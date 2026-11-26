@@ -354,7 +354,17 @@ fn lengthBounded(value: ptr[char], maximum: usize) usize @public {
     return index;
 }
 
-fn lengthRaw(value: ptr[char]) usize @public {
+fn length(value: CString) usize @public {
+    var index: usize = 0;
+
+    while value->[index] != '\0' {
+        index = index + 1;
+    }
+
+    return index;
+}
+
+fn len(value: CString) usize @public {
     var index: usize = 0;
 
     while value->[index] != '\0' {
@@ -380,7 +390,7 @@ fn countOccurrences(value: CString, needle: CString) usize @public {
 }
 
 fn pushAt(destination: ptr[char], capacity: usize, offset: usize, source: ptr[char]) usize @public {
-    return pushRangeAt(destination, capacity, offset, source, lengthRaw(source));
+    return pushRangeAt(destination, capacity, offset, source, length(source as CString));
 }
 
 fn lastIndexOf(value: CString, needle: CString) SearchResult @public {
@@ -429,10 +439,6 @@ fn contains(value: CString, needle: CString) bool @public {
 
 fn terminateAt(destination: ptr[char], index: usize) void @public {
     destination->[index] = '\0';
-}
-
-fn length(value: CString) usize @public {
-    return lengthRaw(value as ptr[char]);
 }
 
 fn isEmpty(value: CString) bool @public {

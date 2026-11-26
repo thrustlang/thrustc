@@ -12,6 +12,8 @@ import std::cstring;
 fn main() s32 @public {
     if cstring::length("hello") != 5 { return 1; }
     if cstring::length("") != 0 { return 2; }
+    if cstring::len("hello") != 5 { return 52; }
+    if cstring::len("") != 0 { return 53; }
     if !cstring::isEmpty("") { return 3; }
     if cstring::isEmpty("x") { return 4; }
 
@@ -69,13 +71,13 @@ fn main() s32 @public {
     var copied: usize = cstring::copy((ref buffer) as ptr[char], 8, "hello" as ptr[char]);
 
     if copied != 5 { return 33; }
-    if cstring::lengthRaw((ref buffer) as ptr[char]) != 5 { return 34; }
+    if cstring::len((ref buffer) as CString) != 5 { return 34; }
     if !cstring::isTerminated((ref buffer) as ptr[char], 8) { return 35; }
 
     var pushed: usize = cstring::pushAt((ref buffer) as ptr[char], 8, 2, "p!" as ptr[char]);
 
     if pushed != 4 { return 36; }
-    if cstring::lengthRaw((ref buffer) as ptr[char]) != 4 { return 37; }
+    if cstring::len((ref buffer) as CString) != 4 { return 37; }
     if !cstring::equals("hep!", (ref buffer) as CString) { return 38; }
 
     var pushedRange: usize = cstring::pushRangeAt((ref buffer) as ptr[char], 8, 4, "world" as ptr[char], 3);
@@ -101,11 +103,11 @@ fn main() s32 @public {
     if cstring::isTerminated((ref raw) as ptr[char], 4) { return 44; }
     if cstring::ensureTerminated((ref raw) as ptr[char], 4) { return 45; }
     if !cstring::isTerminated((ref raw) as ptr[char], 4) { return 46; }
-    if cstring::lengthRaw((ref raw) as ptr[char]) != 3 { return 47; }
+    if cstring::len((ref raw) as CString) != 3 { return 47; }
 
     cstring::terminateAt((ref raw) as ptr[char], 1);
 
-    if cstring::lengthRaw((ref raw) as ptr[char]) != 1 { return 48; }
+    if cstring::len((ref raw) as CString) != 1 { return 48; }
     if !cstring::equals("a", (ref raw) as CString) { return 49; }
 
     var whole: cstring::SearchResult = cstring::lastIndexOf("abc", "abc");

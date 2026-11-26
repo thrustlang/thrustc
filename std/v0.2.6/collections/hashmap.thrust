@@ -294,7 +294,7 @@ fn getKeySize [K, V] (map: ptr[HashMap[K, V]], key: ptr) usize {
      * based on string content. TString follows the same rule through tstring::len.
      */
     if map->keyMode == KEY_MODE_CSTRING {
-        return cstring::lengthRaw(key as ptr[char]);
+        return cstring::length(key as CString);
     }
 
     if map->keyMode == KEY_MODE_TSTRING {
