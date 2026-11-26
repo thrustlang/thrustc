@@ -43,34 +43,36 @@ impl<'parser, 'ctx> ImportContext<'parser, 'ctx> {
 }
 
 impl<'parser, 'ctx> ImportContext<'parser, 'ctx> {
-    #[inline(always)]
+    #[inline]
     pub fn get_modules(&self) -> &'parser [Module] {
         self.modules
     }
 
-    #[inline(always)]
+    #[inline]
     pub fn get_symbols(&self) -> &SymbolTable<'parser> {
         self.symbols
     }
 
-    #[inline(always)]
-    pub fn get_mut_symbols(&mut self) -> &mut SymbolTable<'parser> {
-        self.symbols
-    }
-
-    #[inline(always)]
+    #[inline]
     pub fn get_ast(&self) -> &[Ast<'parser>] {
-        self.ast
-    }
-
-    #[inline(always)]
-    pub fn get_mut_ast(&mut self) -> &mut Vec<Ast<'parser>> {
         self.ast
     }
 }
 
 impl<'parser, 'ctx> ImportContext<'parser, 'ctx> {
-    #[inline(always)]
+    #[inline]
+    pub fn get_mut_ast(&mut self) -> &mut Vec<Ast<'parser>> {
+        self.ast
+    }
+
+    #[inline]
+    pub fn get_mut_symbols(&mut self) -> &mut SymbolTable<'parser> {
+        self.symbols
+    }
+}
+
+impl<'parser, 'ctx> ImportContext<'parser, 'ctx> {
+    #[inline]
     pub fn add_ast_node(&mut self, ast: Ast<'parser>) {
         self.ast.push(ast);
     }

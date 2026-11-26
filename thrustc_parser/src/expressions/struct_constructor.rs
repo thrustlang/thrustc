@@ -19,24 +19,24 @@
 
 use thrustc_ast::traits::AstGetType;
 use thrustc_ast::{
-    ast_logic_data::ConstructorData, traits::AstStructureDataExtensions, Ast, NodeId,
+    Ast, NodeId, ast_logic_data::ConstructorData, traits::AstStructureDataExtensions,
 };
 use thrustc_attributes::ThrustAttributes;
 use thrustc_code_location::Span;
 use thrustc_entities::parser_entities::{FoundSymbolId, Struct};
 use thrustc_errors::{CompilationIssue, CompilationIssueCode};
 use thrustc_preprocessor::signatures::{Signature, Variant};
-use thrustc_token::{traits::TokenExtensions, Token};
+use thrustc_token::{Token, traits::TokenExtensions};
 use thrustc_token_type::TokenType;
-use thrustc_typesystem::{type_metadata::StructTypeMetadata, Type};
+use thrustc_typesystem::{Type, type_metadata::StructTypeMetadata};
 
 use thrustc_parser_external_table::ExternalParserSymbolTable;
+use thrustc_parser_table::GenericStruct;
 use thrustc_parser_table::traits::{
     ConstructorExtensions, FoundSymbolEitherExtensions, StructSymbolExtensions,
 };
-use thrustc_parser_table::GenericStruct;
 
-use crate::{expressions, ParserContext};
+use crate::{ParserContext, expressions};
 
 pub fn build_constructor<'parser>(
     ctx: &mut ParserContext<'parser>,
@@ -188,13 +188,8 @@ pub fn build_constructor<'parser>(
             let mut data: Vec<(String, Type, u32, Span)> = Vec::with_capacity(fields.len());
             let mut position: u32 = 0;
 
-            for (field_name, field_type, field_span) in signature_fields.iter() {
-                data.push((
-                    field_name.clone(),
-                    field_type.clone(),
-                    position,
-                    *field_span,
-                ));
+            for (field_name, field_type, ..) in signature_fields.iter() {
+                data.push((field_name.clone(), field_type.clone(), position, span));
                 position = position.saturating_add(1);
             }
 

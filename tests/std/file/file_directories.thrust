@@ -1,0 +1,71 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+/*
+ * Exercises directory creation, listing and recursive removal.
+ */
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0021";
+directive "--disable-warnings=W0023";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::file;
+import std::tstring;
+import std::collections::vector as vec;
+
+fn main() s32 @public {
+    var created: file::FileResult[bool] = file::createDirectory("thrust_file_dir");
+    if !(created->ok) { return 1; }
+    if !file::isDirectory("thrust_file_dir") { return 2; }
+
+    var nested: file::FileResult[bool] = file::createDirectoryAll("thrust_file_dir/a/b");
+    if !(nested->ok) { return 3; }
+    if !file::isDirectory("thrust_file_dir/a/b") { return 4; }
+
+    var text: tstring::TString = tstring::fromCString("inside");
+    var written: file::FileResult[usize] = file::writeAllText("thrust_file_dir/a/b/inside.txt", ref text);
+    if !(written->ok) { return 5; }
+
+    var entriesResult: file::FileResult[vec::Vector[file::DirectoryEntry]] = file::readDirectory("thrust_file_dir");
+    if !(entriesResult->ok) { return 6; }
+
+    var entries: vec::Vector[file::DirectoryEntry] = entriesResult->value;
+    if vec::getLength[file::DirectoryEntry](ref entries) != 1 { return 7; }
+
+    var entry: file::DirectoryEntry = vec::at[file::DirectoryEntry](ref entries, 0);
+    if !(entry->kind == file::FileType=>Directory) { return 8; }
+
+    file::dropDirectoryEntries(ref entries);
+
+    var removeEmpty: file::FileResult[bool] = file::removeDirectory("thrust_file_dir/a/b/inside.txt");
+    if removeEmpty->ok { return 9; }
+
+    var removed: file::FileResult[bool] = file::removeDirectoryAll("thrust_file_dir");
+    if !(removed->ok) { return 10; }
+    if file::exists("thrust_file_dir") { return 11; }
+
+    tstring::dropTString(ref text);
+
+    return 0;
+}

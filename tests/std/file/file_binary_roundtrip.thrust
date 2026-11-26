@@ -1,0 +1,62 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+/*
+ * Exercises binary reads and writes with embedded NUL bytes.
+ */
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0021";
+directive "--disable-warnings=W0023";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::file;
+import std::collections::vector as vec;
+
+fn main() s32 @public {
+    var data: array[u8; 7] = fixed[65, 0, 66, 255, 67, 10, 0];
+
+    var written: file::FileResult[usize] = file::writeAllBytes("thrust_file_binary.bin", (ref data) as ptr, 7);
+    if !(written->ok) { return 1; }
+    if written->value != 7 { return 2; }
+
+    var read: file::FileResult[vec::Vector[u8]] = file::readAllBytes("thrust_file_binary.bin");
+    if !(read->ok) { return 3; }
+
+    var bytes: vec::Vector[u8] = read->value;
+    if vec::getLength[u8](ref bytes) != 7 { return 4; }
+
+    var index: usize = 0;
+
+    while index < 7 {
+        if vec::at[u8](ref bytes, index) != data->[index] { return 5; }
+        index = index + 1;
+    }
+
+    vec::dropVector[u8](ref bytes);
+
+    var removed: file::FileResult[bool] = file::removeFile("thrust_file_binary.bin");
+    if !(removed->ok) { return 6; }
+
+    return 0;
+}

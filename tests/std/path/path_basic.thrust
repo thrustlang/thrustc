@@ -1,0 +1,101 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+/*
+ * Exercises std::path construction, decomposition and joining.
+ */
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0021";
+directive "--disable-warnings=W0023";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::path;
+import std::tstring;
+import std::optional;
+
+fn main() s32 @public {
+    var value: path::Path = path::fromCString("/home/user/notes.txt");
+
+    if path::isEmpty(ref value) { return 1; }
+    if !path::isAbsolute(ref value) { return 2; }
+    if path::isRelative(ref value) { return 3; }
+    if !path::hasRoot(ref value) { return 4; }
+
+    var name: optional::Optional[tstring::TString] = path::fileName(ref value);
+    if !(name->hasValue) { return 5; }
+
+    var nameValue: tstring::TString = name->value;
+    var expectedName: tstring::TString = tstring::fromCString("notes.txt");
+    if !tstring::equals(ref nameValue, ref expectedName) { return 6; }
+    tstring::dropTString(ref expectedName);
+    tstring::dropTString(ref nameValue);
+
+    var extension: optional::Optional[tstring::TString] = path::extension(ref value);
+    if !(extension->hasValue) { return 7; }
+
+    var extensionValue: tstring::TString = extension->value;
+    var expectedExtension: tstring::TString = tstring::fromCString("txt");
+    if !tstring::equals(ref extensionValue, ref expectedExtension) { return 8; }
+    tstring::dropTString(ref expectedExtension);
+    tstring::dropTString(ref extensionValue);
+
+    var stem: optional::Optional[tstring::TString] = path::fileStem(ref value);
+    if !(stem->hasValue) { return 9; }
+
+    var stemValue: tstring::TString = stem->value;
+    var expectedStem: tstring::TString = tstring::fromCString("notes");
+    if !tstring::equals(ref stemValue, ref expectedStem) { return 10; }
+    tstring::dropTString(ref expectedStem);
+    tstring::dropTString(ref stemValue);
+
+    var parent: optional::Optional[path::Path] = path::parent(ref value);
+    if !(parent->hasValue) { return 11; }
+
+    var parentValue: path::Path = parent->value;
+    var child: path::Path = path::fromCString("extra.txt");
+    var joined: path::Path = path::join(ref parentValue, ref child);
+    var expectedJoined: path::Path = path::fromCString("/home/user/extra.txt");
+
+    if !path::equals(ref joined, ref expectedJoined) { return 12; }
+
+    var withoutExtension: path::Path = path::removeExtension(ref value);
+    var expectedWithoutExtension: path::Path = path::fromCString("/home/user/notes");
+    if !path::equals(ref withoutExtension, ref expectedWithoutExtension) { return 13; }
+
+    var replaced: path::Path = path::withExtension(ref withoutExtension, "md");
+    var expectedReplaced: path::Path = path::fromCString("/home/user/notes.md");
+    if !path::equals(ref replaced, ref expectedReplaced) { return 14; }
+
+    tstring::dropTString(ref expectedReplaced);
+    tstring::dropTString(ref replaced);
+    tstring::dropTString(ref expectedWithoutExtension);
+    tstring::dropTString(ref withoutExtension);
+    tstring::dropTString(ref expectedJoined);
+    tstring::dropTString(ref joined);
+    tstring::dropTString(ref child);
+    tstring::dropTString(ref parentValue);
+    tstring::dropTString(ref value);
+
+    return 0;
+}

@@ -37,11 +37,14 @@ pub struct GenericsContext<'parser, 'ctx> {
     tokens: &'parser [Token],
     position: &'ctx mut usize,
     ast: &'ctx mut Vec<Ast<'parser>>,
+
     symbols: &'ctx mut SymbolTable<'parser>,
-    file: &'parser CompilationUnit,
     builtins: &'ctx mut BuiltinRegistry,
+
+    file: &'parser CompilationUnit,
     options: &'parser CompilerOptions,
     current_function_name: Option<&'parser str>,
+
     errors: &'ctx mut Vec<CompilationIssue>,
     warnings: &'ctx mut Vec<CompilationIssue>,
     diagnostician: &'ctx mut Diagnostician,
@@ -52,11 +55,14 @@ impl<'parser, 'ctx> GenericsContext<'parser, 'ctx> {
         tokens: &'parser [Token],
         position: &'ctx mut usize,
         ast: &'ctx mut Vec<Ast<'parser>>,
-        symbols: &'ctx mut SymbolTable<'parser>,
-        file: &'parser CompilationUnit,
+
         builtins: &'ctx mut BuiltinRegistry,
+        symbols: &'ctx mut SymbolTable<'parser>,
+
+        file: &'parser CompilationUnit,
         options: &'parser CompilerOptions,
         current_function_name: Option<&'parser str>,
+
         errors: &'ctx mut Vec<CompilationIssue>,
         warnings: &'ctx mut Vec<CompilationIssue>,
         diagnostician: &'ctx mut Diagnostician,

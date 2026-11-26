@@ -187,14 +187,14 @@ pub fn synthesize_reference<'parser>(
     match variant {
         Variant::Function | Variant::CompilerIntrinsic => {
             let qualified_symbol: String = if variant == Variant::Function {
-                thrustc_import::synthesis::ensure_qualified_function(
+                thrustc_import::synthesis::build_qualified_function(
                     &mut ctx.import_context(),
                     access,
                     name,
                     span,
                 )?
             } else {
-                thrustc_import::synthesis::ensure_qualified_compiler_intrinsic(
+                thrustc_import::synthesis::build_qualified_compiler_intrinsic(
                     &mut ctx.import_context(),
                     access,
                     name,
@@ -274,7 +274,7 @@ pub fn synthesize_reference<'parser>(
         }
 
         Variant::Constant => {
-            let qualified_symbol: String = thrustc_import::synthesis::ensure_qualified_constant(
+            let qualified_symbol: String = thrustc_import::synthesis::build_qualified_constant(
                 &mut ctx.import_context(),
                 access,
                 name,
@@ -309,7 +309,7 @@ pub fn synthesize_reference<'parser>(
         }
 
         Variant::Static => {
-            let qualified_symbol: String = thrustc_import::synthesis::ensure_qualified_static(
+            let qualified_symbol: String = thrustc_import::synthesis::build_qualified_static(
                 &mut ctx.import_context(),
                 access,
                 name,
@@ -383,19 +383,19 @@ pub fn synthesize_type<'parser>(
     let name: &'parser str = symbol.name.as_str();
 
     let _qualified_symbol: String = match symbol.variant {
-        Variant::Struct => thrustc_import::synthesis::ensure_qualified_struct(
+        Variant::Struct => thrustc_import::synthesis::build_qualified_struct(
             &mut ctx.import_context(),
             access,
             name,
             span,
         )?,
-        Variant::CustomType => thrustc_import::synthesis::ensure_qualified_custom_type(
+        Variant::CustomType => thrustc_import::synthesis::build_qualified_custom_type(
             &mut ctx.import_context(),
             access,
             name,
             span,
         )?,
-        Variant::Enum => thrustc_import::synthesis::ensure_qualified_enum(
+        Variant::Enum => thrustc_import::synthesis::build_qualified_enum(
             &mut ctx.import_context(),
             access,
             name,

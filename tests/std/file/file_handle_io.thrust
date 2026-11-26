@@ -1,0 +1,69 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+/*
+ * Exercises open files, seeks, reads, writes, flush, sync and truncate.
+ */
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0021";
+directive "--disable-warnings=W0023";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::file;
+
+fn main() s32 @public {
+    var options: file::OpenOptions = file::readWriteOptions();
+    var opened: file::FileResult[file::File] = file::open("thrust_file_handle.txt", options);
+    if !(opened->ok) { return 1; }
+
+    var fileValue: file::File = opened->value;
+    var error: file::FileError = file::newFileError();
+    var payload: array[u8; 5] = fixed[65, 66, 67, 68, 69];
+
+    if file::writeFile(ref fileValue, (ref payload) as ptr, 5, ref error) != 5 { return 2; }
+    if !file::flushFile(ref fileValue, ref error) { return 3; }
+    if !file::syncFile(ref fileValue, ref error) { return 4; }
+
+    if !file::seekStart(ref fileValue, ref error) { return 5; }
+
+    var position: s64 = 0;
+    if !file::tellFile(ref fileValue, ref position, ref error) { return 6; }
+    if position != 0 { return 7; }
+
+    var buffer: array[u8; 8];
+    if file::readFile(ref fileValue, (ref buffer) as ptr, 5, ref error) != 5 { return 8; }
+    if buffer->[0] != 65 || buffer->[4] != 69 { return 9; }
+
+    if !file::truncateFile(ref fileValue, 3, ref error) { return 10; }
+    if !file::closeFile(ref fileValue) { return 11; }
+
+    var metadata: file::FileResult[file::FileMetadata] = file::metadata("thrust_file_handle.txt");
+    if !(metadata->ok) { return 12; }
+    if metadata->value->size != 3 { return 13; }
+
+    var removed: file::FileResult[bool] = file::removeFile("thrust_file_handle.txt");
+    if !(removed->ok) { return 14; }
+
+    return 0;
+}

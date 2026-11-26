@@ -1,0 +1,62 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+/*
+ * Exercises absolute and canonical path resolution.
+ */
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0021";
+directive "--disable-warnings=W0023";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::file;
+import std::path;
+import std::tstring;
+
+fn main() s32 @public {
+    var created: file::FileResult[bool] = file::createDirectory("thrust_file_absolute_dir");
+    if !(created->ok) { return 1; }
+
+    var relative: path::Path = path::fromCString("thrust_file_absolute_dir/../thrust_file_absolute_dir");
+    var absolute: file::FileResult[path::Path] = file::absolute(path::asCString(ref relative));
+    if !(absolute->ok) { return 2; }
+
+    var absolutePath: path::Path = absolute->value;
+    if !path::isAbsolute(ref absolutePath) { return 3; }
+
+    var canonical: file::FileResult[path::Path] = file::canonicalize(path::asCString(ref relative));
+    if !(canonical->ok) { return 4; }
+
+    var canonicalPath: path::Path = canonical->value;
+    if !path::isAbsolute(ref canonicalPath) { return 5; }
+
+    var removed: file::FileResult[bool] = file::removeDirectory("thrust_file_absolute_dir");
+    if !(removed->ok) { return 6; }
+
+    tstring::dropTString(ref canonicalPath);
+    tstring::dropTString(ref absolutePath);
+    tstring::dropTString(ref relative);
+
+    return 0;
+}

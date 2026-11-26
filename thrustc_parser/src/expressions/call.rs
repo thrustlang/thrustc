@@ -18,24 +18,24 @@
 */
 
 use thrustc_ast::{
-    traits::{AstCodeLocation, AstGetType},
     Ast, NodeId,
+    traits::{AstCodeLocation, AstGetType},
 };
 use thrustc_attributes::traits::ThrustAttributesExtensions;
 use thrustc_code_location::Span;
 use thrustc_entities::parser_entities::{FoundSymbolId, Function, Intrinsic};
 use thrustc_errors::{CompilationIssue, CompilationIssueCode};
-use thrustc_token::{traits::TokenExtensions, Token};
+use thrustc_token::{Token, traits::TokenExtensions};
 use thrustc_token_type::TokenType;
-use thrustc_typesystem::{traits::FunctionReferenceExtensions, Type};
+use thrustc_typesystem::{Type, traits::FunctionReferenceExtensions};
 
-use thrustc_preprocessor::signatures::{Signature, Symbol, Variant};
 use thrustc_parser_table::traits::{
     FoundSymbolEitherExtensions, FoundSymbolExtensions, FunctionAssemblerExtensions,
     FunctionExtensions, IntrinsicExtensions,
 };
+use thrustc_preprocessor::signatures::{Signature, Symbol, Variant};
 
-use crate::{expressions, ParserContext};
+use crate::{ParserContext, expressions};
 
 #[derive(Debug)]
 pub struct ParsedCallArguments<'parser> {
@@ -316,17 +316,8 @@ pub fn build_call<'parser>(
         }
 
         Err(error) => {
-            if let Some((access, symbol)) =
-                crate::macro_imports::find_symbol(ctx, name, span)?
-            {
-                return self::build_imported_call(
-                    ctx,
-                    name,
-                    span,
-                    &access,
-                    symbol,
-                    arguments,
-                );
+            if let Some((access, symbol)) = crate::macro_imports::find_symbol(ctx, name, span)? {
+                return self::build_imported_call(ctx, name, span, &access, symbol, arguments);
             }
 
             ctx.add_error_report(error);
@@ -346,7 +337,7 @@ fn build_imported_call<'parser>(
     match symbol.variant {
         Variant::CompilerIntrinsic => {
             let qualified_symbol: String =
-                thrustc_import::synthesis::ensure_qualified_compiler_intrinsic(
+                thrustc_import::synthesis::build_qualified_compiler_intrinsic(
                     &mut ctx.import_context(),
                     access,
                     &symbol.name,
@@ -354,9 +345,7 @@ fn build_imported_call<'parser>(
                 )?;
 
             let Some(Signature::CompilerIntrinsic {
-                kind,
-                parameters,
-                ..
+                kind, parameters, ..
             }) = thrustc_import::synthesis::resolve_signature(
                 &ctx.import_context(),
                 access,
@@ -398,13 +387,12 @@ fn build_imported_call<'parser>(
         }
 
         Variant::Function => {
-            let qualified_symbol: String =
-                thrustc_import::synthesis::ensure_qualified_function(
-                    &mut ctx.import_context(),
-                    access,
-                    &symbol.name,
-                    span,
-                )?;
+            let qualified_symbol: String = thrustc_import::synthesis::build_qualified_function(
+                &mut ctx.import_context(),
+                access,
+                &symbol.name,
+                span,
+            )?;
 
             let Some(Signature::Function {
                 kind,

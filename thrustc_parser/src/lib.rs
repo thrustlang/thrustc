@@ -885,7 +885,9 @@ impl<'parser> ParserContext<'parser> {
     pub fn add_ast_node(&mut self, ast: Ast<'parser>) {
         self.ast.push(ast);
     }
+}
 
+impl<'parser> ParserContext<'parser> {
     #[inline(always)]
     pub fn add_error_report(&mut self, error: CompilationIssue) {
         self.errors.push(error);
@@ -928,13 +930,15 @@ impl<'parser> ParserContext<'parser> {
             Err(error) => Err(error),
         }
     }
+}
 
-    #[inline(always)]
+impl<'parser> ParserContext<'parser> {
+    #[inline]
     pub fn set_current_function_name(&mut self, name: &'parser str) {
         self.current_function_name = Some(name);
     }
 
-    #[inline(always)]
+    #[inline]
     pub fn clear_current_function_name(&mut self) {
         self.current_function_name = None;
     }
@@ -966,9 +970,9 @@ impl<'parser> ParserContext<'parser> {
             self.tokens,
             &mut self.position,
             &mut self.ast,
+            &mut *self.builtins,
             &mut self.table,
             self.file,
-            &mut *self.builtins,
             self.options,
             self.current_function_name,
             &mut self.errors,

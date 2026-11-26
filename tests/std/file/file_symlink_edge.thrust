@@ -1,0 +1,81 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+/*
+ * Verifies symlink detection and that recursive removal does not follow links.
+ * Windows returns success without exercising symlink creation.
+ */
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0021";
+directive "--disable-warnings=W0023";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::file;
+import std::path;
+import std::tstring;
+
+fn main() s32 @public {
+    @if(isWindows()) {
+    } @else {
+        var created: file::FileResult[bool] = file::createDirectory("thrust_file_link_target");
+        if !(created->ok) { return 1; }
+
+        var text: tstring::TString = tstring::fromCString("target");
+        var written: file::FileResult[usize] = file::writeAllText("thrust_file_link_target/inside.txt", ref text);
+        if !(written->ok) { return 2; }
+
+        var linked: file::FileResult[bool] = file::createSymlink("thrust_file_link_target", "thrust_file_link");
+        if !(linked->ok) { return 3; }
+
+        if !file::isSymlink("thrust_file_link") { return 4; }
+
+        var metadata: file::FileResult[file::FileMetadata] = file::symlinkMetadata("thrust_file_link");
+        if !(metadata->ok) { return 5; }
+        var linkMetadata: file::FileMetadata = metadata->value;
+        if !(linkMetadata->kind == file::FileType=>Symlink) { return 6; }
+
+        var target: file::FileResult[path::Path] = file::readSymlink("thrust_file_link");
+        if !(target->ok) { return 7; }
+
+        var targetValue: path::Path = target->value;
+        var expectedTarget: path::Path = path::fromCString("thrust_file_link_target");
+
+        if !path::equals(ref targetValue, ref expectedTarget) { return 8; }
+
+        var removedLink: file::FileResult[bool] = file::removeDirectoryAll("thrust_file_link");
+        if !(removedLink->ok) { return 9; }
+
+        if !file::isDirectory("thrust_file_link_target") { return 10; }
+        if !file::exists("thrust_file_link_target/inside.txt") { return 11; }
+
+        var removedTarget: file::FileResult[bool] = file::removeDirectoryAll("thrust_file_link_target");
+        if !(removedTarget->ok) { return 12; }
+
+        tstring::dropTString(ref expectedTarget);
+        tstring::dropTString(ref targetValue);
+        tstring::dropTString(ref text);
+    }
+
+    return 0;
+}

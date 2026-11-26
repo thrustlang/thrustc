@@ -21,12 +21,12 @@
 #![allow(clippy::too_many_arguments)]
 
 use thrustc_ast::{
-    ast_metadata::{ConstantMetadata, FunctionParameterMetadata, StaticMetadata},
     Ast, NodeId,
+    ast_metadata::{ConstantMetadata, FunctionParameterMetadata, StaticMetadata},
 };
-use thrustc_ast_modificators::{traits::ModificatorsExtensions, Modificators};
+use thrustc_ast_modificators::{Modificators, traits::ModificatorsExtensions};
 use thrustc_atomic_ordering::ThrustAtomicOrdering;
-use thrustc_attributes::{traits::ThrustAttributesExtensions, ThrustAttribute, ThrustAttributes};
+use thrustc_attributes::{ThrustAttribute, ThrustAttributes, traits::ThrustAttributesExtensions};
 use thrustc_code_location::Span;
 use thrustc_entities::parser_entities::{FunctionParameterNames, FunctionParametersTypes};
 use thrustc_errors::{CompilationIssue, CompilationIssueCode};
@@ -36,25 +36,28 @@ use thrustc_preprocessor::module::Module;
 use thrustc_preprocessor::signatures::{Signature, Variant};
 use thrustc_thread_mode::ThrustThreadMode;
 
+use thrustc_typesystem::Type;
 use thrustc_typesystem::traits::{TypeCodeLocation, TypePointerExtensions};
 use thrustc_typesystem::type_metadata::StructTypeMetadata;
-use thrustc_typesystem::Type;
 
 use crate::context::ImportContext;
 
+// import "int.thrust" only { sum };
+//                     ^^^^ this
 pub fn synthesize_only_import<'parser>(
     ctx: &mut ImportContext<'parser, '_>,
     access: &[String],
     names: &[String],
     span: Span,
 ) -> Result<(), CompilationIssue> {
-    let table: ExternalParserSymbolTable<'parser> = ExternalParserSymbolTable::new(ctx.get_modules());
+    let table: ExternalParserSymbolTable<'parser> =
+        ExternalParserSymbolTable::new(ctx.get_modules());
 
     let Some(module) = table.resolve(access) else {
         return Ok(());
     };
 
-    let origin: std::path::PathBuf = module.get_path().to_path_buf();
+    let origin_path: std::path::PathBuf = module.get_path().to_path_buf();
 
     for symbol in module.get_symbols() {
         if !names.contains(&symbol.name) || !symbol.public {
@@ -73,7 +76,7 @@ pub fn synthesize_only_import<'parser>(
                 if ctx.get_symbols().has_generic_function(&symbol.name)
                     || ctx.get_symbols().has_function(&symbol.name)
                 {
-                    self::check_only_collision(ctx, &symbol.name, access, &origin, span)?;
+                    self::check_only_collision(ctx, &symbol.name, access, &origin_path, span)?;
                     continue;
                 }
 
@@ -99,7 +102,7 @@ pub fn synthesize_only_import<'parser>(
                     );
 
                     ctx.get_mut_symbols()
-                        .record_import_origin(symbol.name.clone(), origin.clone());
+                        .record_import_origin(symbol.name.clone(), origin_path.clone());
 
                     continue;
                 }
@@ -122,7 +125,7 @@ pub fn synthesize_only_import<'parser>(
                 );
 
                 ctx.get_mut_symbols()
-                    .record_import_origin(symbol.name.clone(), origin.clone());
+                    .record_import_origin(symbol.name.clone(), origin_path.clone());
 
                 self::synthesize_function(
                     ctx,
@@ -136,6 +139,7 @@ pub fn synthesize_only_import<'parser>(
                     span,
                 );
             }
+
             Signature::CompilerIntrinsic {
                 kind,
                 external_name,
@@ -146,7 +150,7 @@ pub fn synthesize_only_import<'parser>(
                 if ctx.get_symbols().has_compiler_intrinsic(&symbol.name)
                     || ctx.get_symbols().has_function(&symbol.name)
                 {
-                    self::check_only_collision(ctx, &symbol.name, access, &origin, span)?;
+                    self::check_only_collision(ctx, &symbol.name, access, &origin_path, span)?;
                     continue;
                 }
 
@@ -165,7 +169,7 @@ pub fn synthesize_only_import<'parser>(
                 );
 
                 ctx.get_mut_symbols()
-                    .record_import_origin(symbol.name.clone(), origin.clone());
+                    .record_import_origin(symbol.name.clone(), origin_path.clone());
 
                 self::synthesize_compiler_intrinsic(
                     ctx,
@@ -177,6 +181,7 @@ pub fn synthesize_only_import<'parser>(
                     span,
                 );
             }
+
             Signature::Constant {
                 kind,
                 attributes,
@@ -185,7 +190,7 @@ pub fn synthesize_only_import<'parser>(
                 ..
             } => {
                 if ctx.get_symbols().has_global_constant(&symbol.name) {
-                    self::check_only_collision(ctx, &symbol.name, access, &origin, span)?;
+                    self::check_only_collision(ctx, &symbol.name, access, &origin_path, span)?;
                     continue;
                 }
 
@@ -198,7 +203,7 @@ pub fn synthesize_only_import<'parser>(
                 );
 
                 ctx.get_mut_symbols()
-                    .record_import_origin(symbol.name.clone(), origin.clone());
+                    .record_import_origin(symbol.name.clone(), origin_path.clone());
 
                 let Some(value_ast) = folded_value else {
                     return Err(CompilationIssue::Error(
@@ -225,6 +230,7 @@ pub fn synthesize_only_import<'parser>(
                     span,
                 );
             }
+
             Signature::Static {
                 kind,
                 is_mutable,
@@ -233,7 +239,7 @@ pub fn synthesize_only_import<'parser>(
                 ..
             } => {
                 if ctx.get_symbols().has_global_static(&symbol.name) {
-                    self::check_only_collision(ctx, &symbol.name, access, &origin, span)?;
+                    self::check_only_collision(ctx, &symbol.name, access, &origin_path, span)?;
                     continue;
                 }
 
@@ -246,7 +252,7 @@ pub fn synthesize_only_import<'parser>(
                 );
 
                 ctx.get_mut_symbols()
-                    .record_import_origin(symbol.name.clone(), origin.clone());
+                    .record_import_origin(symbol.name.clone(), origin_path.clone());
 
                 self::synthesize_global(
                     ctx,
@@ -258,6 +264,7 @@ pub fn synthesize_only_import<'parser>(
                     span,
                 );
             }
+
             Signature::CustomType {
                 kind,
                 attributes,
@@ -267,7 +274,7 @@ pub fn synthesize_only_import<'parser>(
                 if ctx.get_symbols().has_generic_custom_type(&symbol.name)
                     || ctx.get_symbols().has_global_custom_type(&symbol.name)
                 {
-                    self::check_only_collision(ctx, &symbol.name, access, &origin, span)?;
+                    self::check_only_collision(ctx, &symbol.name, access, &origin_path, span)?;
                     continue;
                 }
 
@@ -278,7 +285,7 @@ pub fn synthesize_only_import<'parser>(
                     );
 
                     ctx.get_mut_symbols()
-                        .record_import_origin(symbol.name.clone(), origin.clone());
+                        .record_import_origin(symbol.name.clone(), origin_path.clone());
 
                     continue;
                 }
@@ -289,7 +296,7 @@ pub fn synthesize_only_import<'parser>(
                 );
 
                 ctx.get_mut_symbols()
-                    .record_import_origin(symbol.name.clone(), origin.clone());
+                    .record_import_origin(symbol.name.clone(), origin_path.clone());
 
                 ctx.add_ast_node(Ast::CustomType {
                     name: symbol.name.clone(),
@@ -298,6 +305,7 @@ pub fn synthesize_only_import<'parser>(
                     id: NodeId::new(),
                 });
             }
+
             Signature::Struct {
                 kind,
                 fields,
@@ -307,7 +315,7 @@ pub fn synthesize_only_import<'parser>(
                 if ctx.get_symbols().has_generic_struct(&symbol.name)
                     || ctx.get_symbols().has_global_struct(&symbol.name)
                 {
-                    self::check_only_collision(ctx, &symbol.name, access, &origin, span)?;
+                    self::check_only_collision(ctx, &symbol.name, access, &origin_path, span)?;
                     continue;
                 }
 
@@ -317,34 +325,33 @@ pub fn synthesize_only_import<'parser>(
                 };
 
                 if let Some(type_params) = type_params {
+                    let field_names: Vec<String> =
+                        fields.iter().map(|(name, ..)| name.clone()).collect();
+                    let field_types: Vec<Type> =
+                        fields.iter().map(|(_, ty, ..)| ty.clone()).collect();
+
                     ctx.get_mut_symbols().new_generic_struct(
                         symbol.name.clone(),
                         GenericStruct::new(
                             type_params.clone(),
-                            fields.iter().map(|(name, _, _)| name.clone()).collect(),
-                            fields.iter().map(|(_, ty, _)| ty.clone()).collect(),
+                            field_names,
+                            field_types,
                             metadata,
                             kind.get_code_location(),
                         ),
                     );
 
                     ctx.get_mut_symbols()
-                        .record_import_origin(symbol.name.clone(), origin.clone());
+                        .record_import_origin(symbol.name.clone(), origin_path.clone());
 
                     continue;
                 }
 
                 let mut data: Vec<(String, Type, u32, Span)> = Vec::with_capacity(fields.len());
-
                 let mut position: u32 = 0;
 
-                for (field_name, field_type, field_span) in fields.iter() {
-                    data.push((
-                        field_name.clone(),
-                        field_type.clone(),
-                        position,
-                        *field_span,
-                    ));
+                for (field_name, field_type, ..) in fields.iter() {
+                    data.push((field_name.clone(), field_type.clone(), position, span));
 
                     position = position.saturating_add(1);
                 }
@@ -361,7 +368,7 @@ pub fn synthesize_only_import<'parser>(
                 );
 
                 ctx.get_mut_symbols()
-                    .record_import_origin(symbol.name.clone(), origin.clone());
+                    .record_import_origin(symbol.name.clone(), origin_path.clone());
 
                 ctx.add_ast_node(Ast::Struct {
                     name: symbol.name.clone(),
@@ -372,11 +379,12 @@ pub fn synthesize_only_import<'parser>(
                     id: NodeId::new(),
                 });
             }
+
             Signature::Enum {
                 fields, attributes, ..
             } => {
                 if ctx.get_symbols().has_global_enum(&symbol.name) {
-                    self::check_only_collision(ctx, &symbol.name, access, &origin, span)?;
+                    self::check_only_collision(ctx, &symbol.name, access, &origin_path, span)?;
                     continue;
                 }
 
@@ -389,7 +397,7 @@ pub fn synthesize_only_import<'parser>(
                     .new_global_enum(enum_name.clone(), (data.clone(), attributes.clone()));
 
                 ctx.get_mut_symbols()
-                    .record_import_origin(enum_name.clone(), origin.clone());
+                    .record_import_origin(enum_name.clone(), origin_path.clone());
 
                 ctx.add_ast_node(Ast::Enum {
                     name: enum_name,
@@ -406,33 +414,7 @@ pub fn synthesize_only_import<'parser>(
     Ok(())
 }
 
-pub fn check_qualified_collision<'parser>(
-    ctx: &ImportContext<'parser, '_>,
-    symbol: &'parser str,
-    access: &[String],
-    origin: Option<&std::path::PathBuf>,
-    span: Span,
-) -> Result<(), CompilationIssue> {
-    if let (Some(path), Some(imported)) = (origin, ctx.get_symbols().get_import_origin(symbol)) {
-        if path != imported {
-            return Err(CompilationIssue::Error(
-                CompilationIssueCode::E0043,
-                format!(
-                    "The symbol '{}' is exported by more than one imported module (e.g. '{}').",
-                    symbol,
-                    access.join("::")
-                ),
-                "Rename or disambiguate one of the imports to avoid an ambiguous name.".into(),
-                None,
-                span,
-            ));
-        }
-    }
-
-    Ok(())
-}
-
-pub fn ensure_qualified_function<'parser>(
+pub fn build_qualified_function<'parser>(
     ctx: &mut ImportContext<'parser, '_>,
     access: &[String],
     symbol: &'parser str,
@@ -485,7 +467,7 @@ pub fn ensure_qualified_function<'parser>(
     Ok(qualified_symbol)
 }
 
-pub fn ensure_qualified_compiler_intrinsic<'parser>(
+pub fn build_qualified_compiler_intrinsic<'parser>(
     ctx: &mut ImportContext<'parser, '_>,
     access: &[String],
     symbol: &'parser str,
@@ -497,13 +479,8 @@ pub fn ensure_qualified_compiler_intrinsic<'parser>(
         return Ok(qualified_symbol);
     }
 
-    let Some(signature) = self::resolve_signature(
-        ctx,
-        access,
-        symbol,
-        Variant::CompilerIntrinsic,
-    )
-    .cloned()
+    let Some(signature) =
+        self::resolve_signature(ctx, access, symbol, Variant::CompilerIntrinsic).cloned()
     else {
         return Err(CompilationIssue::Error(
             CompilationIssueCode::E0028,
@@ -524,7 +501,11 @@ pub fn ensure_qualified_compiler_intrinsic<'parser>(
     else {
         return Err(CompilationIssue::Error(
             CompilationIssueCode::E0028,
-            format!("'{}::{}' is not a compiler intrinsic.", access.join("::"), symbol),
+            format!(
+                "'{}::{}' is not a compiler intrinsic.",
+                access.join("::"),
+                symbol
+            ),
             "A compiler intrinsic was expected.".into(),
             None,
             span,
@@ -563,7 +544,7 @@ pub fn ensure_qualified_compiler_intrinsic<'parser>(
     Ok(qualified_symbol)
 }
 
-pub fn ensure_qualified_constant<'parser>(
+pub fn build_qualified_constant<'parser>(
     ctx: &mut ImportContext<'parser, '_>,
     access: &[String],
     symbol: &'parser str,
@@ -575,8 +556,7 @@ pub fn ensure_qualified_constant<'parser>(
         return Ok(qualified_symbol);
     }
 
-    let Some(signature) =
-        self::resolve_signature(ctx, access, symbol, Variant::Constant).cloned()
+    let Some(signature) = self::resolve_signature(ctx, access, symbol, Variant::Constant).cloned()
     else {
         return Err(CompilationIssue::Error(
             CompilationIssueCode::E0028,
@@ -648,7 +628,7 @@ pub fn ensure_qualified_constant<'parser>(
     Ok(qualified_symbol)
 }
 
-pub fn ensure_qualified_static<'parser>(
+pub fn build_qualified_static<'parser>(
     ctx: &mut ImportContext<'parser, '_>,
     access: &[String],
     symbol: &'parser str,
@@ -660,8 +640,7 @@ pub fn ensure_qualified_static<'parser>(
         return Ok(qualified_symbol);
     }
 
-    let Some(signature) =
-        self::resolve_signature(ctx, access, symbol, Variant::Static).cloned()
+    let Some(signature) = self::resolve_signature(ctx, access, symbol, Variant::Static).cloned()
     else {
         return Err(CompilationIssue::Error(
             CompilationIssueCode::E0028,
@@ -718,7 +697,7 @@ pub fn ensure_qualified_static<'parser>(
     Ok(qualified_symbol)
 }
 
-pub fn ensure_qualified_struct<'parser>(
+pub fn build_qualified_struct<'parser>(
     ctx: &mut ImportContext<'parser, '_>,
     access: &[String],
     symbol: &'parser str,
@@ -732,8 +711,7 @@ pub fn ensure_qualified_struct<'parser>(
         return Ok(qualified_symbol);
     }
 
-    let Some(signature) =
-        self::resolve_signature(ctx, access, symbol, Variant::Struct).cloned()
+    let Some(signature) = self::resolve_signature(ctx, access, symbol, Variant::Struct).cloned()
     else {
         return Err(CompilationIssue::Error(
             CompilationIssueCode::E0028,
@@ -800,13 +778,8 @@ pub fn ensure_qualified_struct<'parser>(
     let mut data: Vec<(String, Type, u32, Span)> = Vec::with_capacity(fields.len());
     let mut position: u32 = 0;
 
-    for (field_name, field_type, field_span) in fields.iter() {
-        data.push((
-            field_name.clone(),
-            field_type.clone(),
-            position,
-            *field_span,
-        ));
+    for (field_name, field_type, _field_span) in fields.iter() {
+        data.push((field_name.clone(), field_type.clone(), position, span));
 
         position = position.saturating_add(1);
     }
@@ -839,7 +812,7 @@ pub fn ensure_qualified_struct<'parser>(
     Ok(qualified_symbol)
 }
 
-pub fn ensure_qualified_enum<'parser>(
+pub fn build_qualified_enum<'parser>(
     ctx: &mut ImportContext<'parser, '_>,
     access: &[String],
     symbol: &'parser str,
@@ -863,9 +836,7 @@ pub fn ensure_qualified_enum<'parser>(
     };
 
     let Signature::Enum {
-        fields,
-        attributes,
-        ..
+        fields, attributes, ..
     } = signature
     else {
         return Err(CompilationIssue::Error(
@@ -883,10 +854,9 @@ pub fn ensure_qualified_enum<'parser>(
         .resolve(access)
         .map(|module| module.get_path().to_path_buf());
 
-    let _ = ctx.get_mut_symbols().new_global_enum(
-        qualified_symbol.clone(),
-        (data.clone(), attributes.clone()),
-    );
+    let _ = ctx
+        .get_mut_symbols()
+        .new_global_enum(qualified_symbol.clone(), (data.clone(), attributes.clone()));
 
     if let Some(path) = origin {
         ctx.get_mut_symbols()
@@ -905,7 +875,7 @@ pub fn ensure_qualified_enum<'parser>(
     Ok(qualified_symbol)
 }
 
-pub fn ensure_qualified_custom_type<'parser>(
+pub fn build_qualified_custom_type<'parser>(
     ctx: &mut ImportContext<'parser, '_>,
     access: &[String],
     symbol: &'parser str,
@@ -965,10 +935,9 @@ pub fn ensure_qualified_custom_type<'parser>(
         return Ok(qualified_symbol);
     }
 
-    let _ = ctx.get_mut_symbols().new_global_custom_type(
-        qualified_symbol.clone(),
-        (kind.clone(), attributes.clone()),
-    );
+    let _ = ctx
+        .get_mut_symbols()
+        .new_global_custom_type(qualified_symbol.clone(), (kind.clone(), attributes.clone()));
 
     if let Some(path) = origin {
         ctx.get_mut_symbols()
@@ -1018,7 +987,7 @@ pub fn ensure_deallocator_for_type<'parser>(
     };
 
     let deallocator_name: String = if generic_args.is_empty() {
-        self::ensure_qualified_function(ctx, &access, symbol, span)?
+        self::build_qualified_function(ctx, &access, symbol, span)?
     } else {
         self::ensure_concrete_qualified_function(ctx, &access, symbol, &generic_args, span)?
     };
@@ -1336,7 +1305,7 @@ fn build_enum_data<'parser>(
 ) -> Result<thrustc_ast::ast_logic_data::EnumData<'parser>, CompilationIssue> {
     let mut data: thrustc_ast::ast_logic_data::EnumData<'parser> = Vec::with_capacity(fields.len());
 
-    for (field_name, field_type, value, field_span) in fields {
+    for (field_name, field_type, value, _field_span) in fields {
         let Some(value) = value else {
             return Err(CompilationIssue::Error(
                 CompilationIssueCode::E0028,
@@ -1353,7 +1322,7 @@ fn build_enum_data<'parser>(
         data.push((
             field_name.clone(),
             field_type.clone(),
-            value.to_ast(field_type.clone(), *field_span),
+            value.to_ast(field_type.clone(), span),
         ));
     }
 
@@ -1447,7 +1416,33 @@ pub fn build_static_metadata(
     )
 }
 
-fn check_only_collision<'parser>(
+pub fn check_qualified_collision<'parser>(
+    ctx: &ImportContext<'parser, '_>,
+    symbol: &'parser str,
+    access: &[String],
+    origin: Option<&std::path::PathBuf>,
+    span: Span,
+) -> Result<(), CompilationIssue> {
+    if let (Some(path), Some(imported)) = (origin, ctx.get_symbols().get_import_origin(symbol)) {
+        if path != imported {
+            return Err(CompilationIssue::Error(
+                CompilationIssueCode::E0043,
+                format!(
+                    "The symbol '{}' is exported by more than one imported module (e.g. '{}').",
+                    symbol,
+                    access.join("::")
+                ),
+                "Rename or disambiguate one of the imports to avoid an ambiguous name.".into(),
+                None,
+                span,
+            ));
+        }
+    }
+
+    Ok(())
+}
+
+pub fn check_only_collision<'parser>(
     ctx: &ImportContext<'parser, '_>,
     symbol: &'parser str,
     access: &[String],
@@ -1516,7 +1511,8 @@ pub fn resolve_signature<'parser>(
     symbol: &str,
     variant: Variant,
 ) -> Option<&'parser Signature> {
-    let table: ExternalParserSymbolTable<'parser> = ExternalParserSymbolTable::new(ctx.get_modules());
+    let table: ExternalParserSymbolTable<'parser> =
+        ExternalParserSymbolTable::new(ctx.get_modules());
 
     table.search_signature(access, symbol, variant)
 }

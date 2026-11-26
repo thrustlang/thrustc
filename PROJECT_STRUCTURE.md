@@ -112,18 +112,18 @@ The frontend uses a handwritten recursive descent parser. The backend generates 
   Parser-level monomorphization driver for generics: resolves generic calls and instantiates concrete templates during parsing.
 
 - **`thrustc_import`**  
-  Import resolution and synthesis for functions, intrinsics, constants, statics, structs, enums and custom types, including collision handling and `ensure_qualified_*` helpers used by parser fallback resolution. Thrust-side counterpart of `thrustc_import_c`.
+  Import resolution and synthesis for functions, intrinsics, constants, statics, structs, enums and custom types, including collision handling and on-demand synthesis of imported symbols for the parser. Thrust-side counterpart of `thrustc_import_c`.
 
 ### C Interop: Import and Transpilation
 
 - **`thrustc_import_c`**  
-  C declaration import pipeline. Handles C functions, records, enums, typedefs, statics, constants, and macros. Function-like and object macros are translated through the high-level macro API; named enum fields are exported as module constants for macro resolution.
+  C declaration import pipeline. Handles C functions, records, enums, typedefs, statics, constants, and macros. C macros are translated through the high-level macro API.
 
 - **`thrustc_c_transpiler_macro`**
-  C macro parsing, classification, variadic expansion, token rescanning, type inference, diagnostics, and statement lowering. Owns the neutral `MacroAst`, `ThrustType`, and `Variadic` model in `thrust.rs`, shared by the C transpiler and the macro API.
+  C macro parsing, classification, variadic expansion, token rescanning, type inference, diagnostics, and statement lowering. Owns the neutral macro model shared by the C transpiler and the macro API.
 
 - **`thrustc_c_transpiler_macro_api`**
-  High-level, macro-only API consumed by `importC`. Exposes `MacroType`, `Entity`, `Macro`, `Constant`, `MacroAst`, `MacroExpansion` with argument provenance, `Options`, diagnostics, and expression/statement/type expansion. It does not depend on the parser.
+  High-level, macro-only API consumed by `importC`. Exposes the macro translation interface: entities, expansions, options, and diagnostics. It does not depend on the parser.
 
 - **`thrustc_c_transpiler`**  
   C to Thrust transpiler behind `--import-c`, `--translate-c-*`, and `--emit-c-bindings-*`.
@@ -224,12 +224,12 @@ The frontend uses a handwritten recursive descent parser. The backend generates 
 Imported C macros move through the following layers:
 
 1. `thrustc_import_c` reads Clang declarations and macro definitions.
-2. `thrustc_c_transpiler_macro_api` translates macros into neutral `Entity` values and builds `MacroAst`/`MacroExpansion` data.
-3. `thrustc_preprocessor` stores imported symbols and macro definitions in `Module`.
+2. `thrustc_c_transpiler_macro_api` translates macros into a neutral model shared with the preprocessor.
+3. `thrustc_preprocessor` stores imported symbols and macro definitions.
 4. `thrustc_parser` detects qualified macro calls, expands expressions/statements/types at the call site, and resolves unqualified C names through the macro's module scope.
 5. `thrustc_import` synthesizes missing qualified functions, constants, statics, structs, enums and custom types on demand.
 
-Macro arguments keep call-site name lookup through argument provenance ranges; macro-body identifiers can fall back to the defining module and to a unique transitive module candidate.
+Macro arguments resolve names at the call site; macro-body identifiers can fall back to the defining module.
 
 ---
 

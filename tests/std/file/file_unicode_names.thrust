@@ -1,0 +1,56 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+/*
+ * Exercises Unicode file names through the native platform path conversion.
+ */
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0021";
+directive "--disable-warnings=W0023";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::file;
+import std::tstring;
+
+fn main() s32 @public {
+    var text: tstring::TString = tstring::fromCString("unicode");
+    var written: file::FileResult[usize] = file::writeAllText("thrust_file_ñandú-😀.txt", ref text);
+    if !(written->ok) { return 1; }
+
+    if !file::exists("thrust_file_ñandú-😀.txt") { return 2; }
+
+    var read: file::FileResult[tstring::TString] = file::readAllText("thrust_file_ñandú-😀.txt");
+    if !(read->ok) { return 3; }
+
+    var readText: tstring::TString = read->value;
+    if !tstring::equals(ref readText, ref text) { return 4; }
+    tstring::dropTString(ref readText);
+
+    var removed: file::FileResult[bool] = file::removeFile("thrust_file_ñandú-😀.txt");
+    if !(removed->ok) { return 5; }
+
+    tstring::dropTString(ref text);
+
+    return 0;
+}

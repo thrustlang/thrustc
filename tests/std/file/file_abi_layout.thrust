@@ -1,0 +1,46 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+/*
+ * Locks the ABI layouts used by std::ffi::c::fs.
+ */
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0021";
+directive "--disable-warnings=W0023";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::ffi::c::fs;
+
+fn main() s32 @public {
+    staticAssert(sizeOf(fs::Timespec) == 16, "Timespec size");
+    staticAssert(sizeOf(fs::StatxTimestamp) == 16, "StatxTimestamp size");
+    staticAssert(sizeOf(fs::LinuxStatx) == 256, "LinuxStatx size");
+    staticAssert(sizeOf(fs::LinuxDirent) == 280, "LinuxDirent size");
+    staticAssert(sizeOf(fs::DarwinStat) == 144, "DarwinStat size");
+    staticAssert(sizeOf(fs::DarwinDirent) == 1048, "DarwinDirent size");
+    staticAssert(sizeOf(fs::Win32FindDataW) >= 592, "Win32FindDataW size");
+    staticAssert(sizeOf(fs::ByHandleFileInformation) == 52, "ByHandleFileInformation size");
+
+    return 0;
+}

@@ -28,17 +28,6 @@ pub struct ThrustCompilerHeapAllocator;
 
 static SYSTEM: System = System;
 
-fn abort(msg: &[u8]) -> ! {
-    let stderr: std::io::Stderr = std::io::stderr();
-    let mut handle: std::io::StderrLock<'_> = stderr.lock();
-
-    let _ = handle.write_all(msg);
-    let _ = handle.write_all(b"\n");
-    let _ = handle.flush();
-
-    std::process::exit(thrustc_constants::FAILURE_CODE);
-}
-
 unsafe impl GlobalAlloc for ThrustCompilerHeapAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let alloc_size: usize = layout.size();
@@ -46,13 +35,13 @@ unsafe impl GlobalAlloc for ThrustCompilerHeapAllocator {
         let limit: usize = HEAP_LIMIT_BYTES.load(Ordering::Relaxed);
 
         if limit > 0 && current_usage.saturating_add(alloc_size) > limit {
-            abort("Compiler out of heap space! Compilation failed.".as_bytes());
+            self::abort("Compiler out of heap space! Compilation failed.".as_bytes());
         }
 
         let ptr: *mut u8 = unsafe { SYSTEM.alloc(layout) };
 
         if ptr.is_null() {
-            abort("Heap memory allocation failed! Aborting. Compilation failed.".as_bytes());
+            self::abort("Heap memory allocation failed! Aborting. Compilation failed.".as_bytes());
         }
 
         ALLOCATED_BYTES.fetch_add(alloc_size, Ordering::Relaxed);
@@ -67,4 +56,15 @@ unsafe impl GlobalAlloc for ThrustCompilerHeapAllocator {
 
         ALLOCATED_BYTES.fetch_sub(dealloc_size, Ordering::Relaxed);
     }
+}
+
+fn abort(msg: &[u8]) -> ! {
+    let stderr: std::io::Stderr = std::io::stderr();
+    let mut handle: std::io::StderrLock<'_> = stderr.lock();
+
+    let _ = handle.write_all(msg);
+    let _ = handle.write_all(b"\n");
+    let _ = handle.flush();
+
+    std::process::exit(thrustc_constants::FAILURE_CODE);
 }

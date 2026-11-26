@@ -1,0 +1,3034 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+/*
+ * High-level filesystem and stream API.
+ *
+ * Linux metadata comes from statx(2), which keeps the layout independent of
+ * the architecture: https://man7.org/linux/man-pages/man2/statx.2.html
+ *
+ * Unix directory iteration follows readdir(3):
+ * https://man7.org/linux/man-pages/man3/readdir.3.html
+ * On macOS x86_64 several libc symbols need the $INODE64 spelling. The libc
+ * project documents the same split:
+ * https://github.com/rust-lang/libc/pull/1817
+ *
+ * Windows paths go through UTF-16 and the wide Win32 APIs. The naming rules
+ * and the long-path limitation are documented here:
+ * https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file
+ * https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation
+ *
+ * File streams use open/_wopen plus fdopen/_fdopen so the C stdio buffering
+ * stays available while flags and Unicode paths remain exact:
+ * https://man7.org/linux/man-pages/man3/fdopen.3.html
+ * https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/open-wopen
+ *
+ * Windows reparse points and symbolic links use the documented structures:
+ * https://learn.microsoft.com/en-us/windows/win32/fileio/reparse-points
+ * https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createsymboliclinkw
+ *
+ * Timestamps use utimensat(2) on Unix and SetFileTime on Windows:
+ * https://man7.org/linux/man-pages/man2/utimensat.2.html
+ * https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfiletime
+ *
+ * Support is limited to Linux, macOS and Windows only in this time.
+ */
+
+directive "--disable-warnings=W0010";
+directive "--disable-warnings=W0011";
+directive "--disable-warnings=W0013";
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0021";
+directive "--disable-warnings=W0023";
+directive "--disable-warnings=W0024";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::cstring;
+import std::tstring;
+import std::path;
+import std::optional;
+import std::mem;
+import std::io;
+import std::ffi::c::fs;
+import std::collections::vector as vec;
+
+struct FileError @public {
+    kind: u32,
+    code: s32,
+    hasError: bool
+}
+
+struct FileResult [T] @public {
+    value: T,
+    error: FileError,
+    ok: bool
+}
+
+enum FileErrorKind @public {
+    None: u32 = 0;
+    NotFound: u32 = 1;
+    PermissionDenied: u32 = 2;
+    AlreadyExists: u32 = 3;
+    NotADirectory: u32 = 4;
+    IsADirectory: u32 = 5;
+    DirectoryNotEmpty: u32 = 6;
+    InvalidInput: u32 = 7;
+    TooManyOpenFiles: u32 = 8;
+    StorageFull: u32 = 9;
+    ReadOnlyFilesystem: u32 = 10;
+    CrossDevice: u32 = 11;
+    Busy: u32 = 12;
+    SharingViolation: u32 = 13;
+    NameTooLong: u32 = 14;
+    Unsupported: u32 = 15;
+    UnexpectedEOF: u32 = 16;
+    Other: u32 = 17;
+}
+
+enum FileType @public {
+    Unknown: u32 = 0;
+    File: u32 = 1;
+    Directory: u32 = 2;
+    Symlink: u32 = 3;
+    Other: u32 = 4;
+}
+
+struct OpenOptions @public {
+    canRead: bool,
+    canWrite: bool,
+    canAppend: bool,
+    canCreate: bool,
+    canCreateNew: bool,
+    canTruncate: bool
+}
+
+struct File @public {
+    stream: ptr,
+    open: bool
+}
+
+struct FileMetadata @public {
+    kind: u32,
+    size: u64,
+    modified: s64,
+    accessed: s64,
+    created: s64,
+    readonly: bool,
+    mode: u32
+}
+
+struct DirectoryEntry @public {
+    name: tstring::TString,
+    path: path::Path,
+    kind: u32
+}
+
+struct Directory @public {
+    handle: ptr,
+    first: bool,
+    open: bool,
+    path: path::Path,
+    firstData: fs::Win32FindDataW
+}
+
+const READ_BUFFER_SIZE: usize @public = 8192;
+const COPY_BUFFER_SIZE: usize @public = 65536;
+
+const WHENCE_START: s32 @public = 0;
+const WHENCE_CURRENT: s32 @public = 1;
+const WHENCE_END: s32 @public = 2;
+
+fn newFileError() FileError @public {
+    return new FileError {
+        kind: FileErrorKind=>None,
+        code: 0,
+        hasError: false
+    };
+}
+
+fn newOpenOptions() OpenOptions @public {
+    return new OpenOptions {
+        canRead: false,
+        canWrite: false,
+        canAppend: false,
+        canCreate: false,
+        canCreateNew: false,
+        canTruncate: false
+    };
+}
+
+fn newFile() File @public {
+    return new File {
+        stream: nullptr,
+        open: false
+    };
+}
+
+fn newFileMetadata() FileMetadata @public {
+    return new FileMetadata {
+        kind: FileType=>Unknown,
+        size: 0,
+        modified: 0,
+        accessed: 0,
+        created: 0,
+        readonly: false,
+        mode: 0
+    };
+}
+
+fn newDirectory() Directory @public {
+    // The Windows find-data field is unused on Unix but still part of the
+    // shared struct. A zeroed value keeps construction uniform.
+    var emptyData: fs::Win32FindDataW;
+
+    return new Directory {
+        handle: nullptr,
+        first: false,
+        open: false,
+        path: path::newPath(),
+        firstData: emptyData
+    };
+}
+
+fn readOptions() OpenOptions @public {
+    var options: OpenOptions = newOpenOptions();
+
+    options->canRead = true;
+
+    return options;
+}
+
+fn writeOptions() OpenOptions @public {
+    var options: OpenOptions = newOpenOptions();
+
+    options->canWrite = true;
+    options->canCreate = true;
+    options->canTruncate = true;
+
+    return options;
+}
+
+fn appendOptions() OpenOptions @public {
+    var options: OpenOptions = newOpenOptions();
+
+    options->canWrite = true;
+    options->canAppend = true;
+    options->canCreate = true;
+
+    return options;
+}
+
+fn readWriteOptions() OpenOptions @public {
+    var options: OpenOptions = newOpenOptions();
+
+    options->canRead = true;
+    options->canWrite = true;
+    options->canCreate = true;
+
+    return options;
+}
+
+fn dropFile(file: ptr[File]) void @public @deallocator {
+    var _result: bool = closeFile(file);
+}
+
+fn dropDirectory(directory: ptr[Directory]) void @public @deallocator {
+    var _result: bool = closeDirectory(directory);
+    var directoryPath: path::Path = directory->path;
+
+    tstring::dropTString(ref directoryPath);
+}
+
+fn dropDirectoryEntry(entry: ptr[DirectoryEntry]) void @public {
+    var entryName: tstring::TString = entry->name;
+    var entryPath: path::Path = entry->path;
+
+    tstring::dropTString(ref entryName);
+    tstring::dropTString(ref entryPath);
+}
+
+fn dropDirectoryEntries(entries: ptr[vec::Vector[DirectoryEntry]]) void @public {
+    // The vector owns the entry array but not the strings inside each entry.
+    // Drop each nested TString before releasing the array.
+    var data: ptr[DirectoryEntry] = vec::getDataPointer[DirectoryEntry](entries);
+    var index: usize = 0;
+
+    while index < vec::getLength[DirectoryEntry](entries) {
+        var entry: DirectoryEntry = data->[index];
+
+        dropDirectoryEntry(ref entry);
+
+        index = index + 1;
+    }
+
+    vec::dropVector[DirectoryEntry](entries);
+}
+
+fn readMetadata(pathValue: CString, follow: bool, error: ptr[FileError]) FileMetadata {
+    @if(isLinux()) {
+        // statx uses a fixed 256-byte structure, which avoids per-architecture
+        // stat layouts and keeps aarch64 and x86_64 on the same code path.
+        var info: fs::LinuxStatx;
+        var flags: s32 = 0;
+
+        if !follow {
+            flags = fs::AT_SYMLINK_NOFOLLOW;
+        }
+
+        if fs::statx(-100, pathValue, flags, fs::STATX_BASIC_STATS, (ref info) as ptr) != 0 {
+            error[0] = errnoError();
+
+            return newFileMetadata();
+        }
+
+        var metadata: FileMetadata = newFileMetadata();
+
+        // Linux reports seconds in the statx timestamp records. The file type
+        // comes from the mode mask, and the write bits tell readonly state.
+        var atime: fs::StatxTimestamp = info->atime;
+        var btime: fs::StatxTimestamp = info->btime;
+        var mtime: fs::StatxTimestamp = info->mtime;
+
+        metadata->kind = fileTypeFromUnixMode(info->mode as u32);
+        metadata->size = info->size;
+        metadata->modified = mtime->tvSec;
+        metadata->accessed = atime->tvSec;
+        metadata->created = btime->tvSec;
+        metadata->readonly = (info->mode as u32 & 0x92) == 0;
+        metadata->mode = info->mode as u32;
+
+        return metadata;
+    } @else if(isDarwin()) {
+        // Intel macOS exposes the inode64 stat symbols. Apple Silicon uses the
+        // plain names, so the symbol choice follows the target architecture.
+        var info: fs::DarwinStat;
+
+        if follow {
+            @if(isX8664()) {
+                if fs::statPath64(pathValue, (ref info) as ptr) != 0 {
+                    error[0] = errnoError();
+
+                    return newFileMetadata();
+                }
+            } @else {
+                if fs::statPathPlain(pathValue, (ref info) as ptr) != 0 {
+                    error[0] = errnoError();
+
+                    return newFileMetadata();
+                }
+            }
+        } else {
+            @if(isX8664()) {
+                if fs::lstatPath64(pathValue, (ref info) as ptr) != 0 {
+                    error[0] = errnoError();
+
+                    return newFileMetadata();
+                }
+            } @else {
+                if fs::lstatPathPlain(pathValue, (ref info) as ptr) != 0 {
+                    error[0] = errnoError();
+
+                    return newFileMetadata();
+                }
+            }
+        }
+
+        var metadata: FileMetadata = newFileMetadata();
+
+        var atime: fs::Timespec = info->atime;
+        var birthtime: fs::Timespec = info->birthtime;
+        var mtime: fs::Timespec = info->mtime;
+
+        metadata->kind = fileTypeFromUnixMode(info->mode as u32);
+        metadata->size = info->size as u64;
+        metadata->modified = mtime->tvSec;
+        metadata->accessed = atime->tvSec;
+        metadata->created = birthtime->tvSec;
+        metadata->readonly = (info->mode as u32 & 0x92) == 0;
+        metadata->mode = info->mode as u32;
+
+        return metadata;
+    } @else if(isWindows()) {
+        var widePath: ptr[u16] = toWideLong(pathValue, error);
+
+        if widePath == nullptr {
+            return newFileMetadata();
+        }
+
+        // Attribute-only access is enough for metadata. Backup semantics opens
+        // directories, and the reparse flag keeps symlink metadata on the link.
+        var flags: u32 = fs::WIN_FILE_FLAG_BACKUP_SEMANTICS;
+
+        if !follow {
+            flags = flags | fs::WIN_FILE_FLAG_OPEN_REPARSE_POINT;
+        }
+
+        var handle: ptr = fs::createFile(
+            widePath,
+            fs::WIN_FILE_READ_ATTRIBUTES,
+            fs::WIN_FILE_SHARE_READ | fs::WIN_FILE_SHARE_WRITE | fs::WIN_FILE_SHARE_DELETE,
+            nullptr,
+            fs::WIN_OPEN_EXISTING,
+            flags,
+            nullptr
+        );
+
+        mem::freeMemory(widePath as ptr);
+
+        if (handle as usize) == fs::WIN_INVALID_HANDLE_VALUE as usize {
+            error[0] = win32Error();
+
+            return newFileMetadata();
+        }
+
+        var info: fs::ByHandleFileInformation;
+        var result: s32 = fs::getFileInformation(handle, (ref info) as ptr);
+
+        fs::closeHandle(handle);
+
+        if result == 0 {
+            error[0] = win32Error();
+
+            return newFileMetadata();
+        }
+
+        var metadata: FileMetadata = newFileMetadata();
+        var attributes: u32 = info->attributes;
+        var kind: u32 = FileType=>File;
+
+        if (attributes & fs::WIN_FILE_ATTRIBUTE_REPARSE_POINT) != 0 && !follow {
+            kind = FileType=>Symlink;
+        } else if (attributes & fs::WIN_FILE_ATTRIBUTE_DIRECTORY) != 0 {
+            kind = FileType=>Directory;
+        }
+
+        var accessTime: fs::FileTime = info->accessTime;
+        var creationTime: fs::FileTime = info->creationTime;
+        var writeTime: fs::FileTime = info->writeTime;
+
+        metadata->kind = kind;
+        metadata->size = ((info->sizeHigh as u64) << 32) | (info->sizeLow as u64);
+        metadata->modified = fileTimeToUnix(writeTime);
+        metadata->accessed = fileTimeToUnix(accessTime);
+        metadata->created = fileTimeToUnix(creationTime);
+        metadata->readonly = (attributes & fs::WIN_FILE_ATTRIBUTE_READONLY) != 0;
+
+        return metadata;
+    } @else {
+        setFileError(error, FileErrorKind=>Unsupported, 0);
+
+        return newFileMetadata();
+    }
+}
+
+fn nextDirectoryEntry(directory: ptr[Directory]) FileResult[optional::Optional[DirectoryEntry]] @public {
+    var error: FileError = newFileError();
+    var directoryPath: path::Path = directory->path;
+
+    @if(isWindows()) {
+        loop {
+            // FindFirstFileW already returned the first entry in openDirectory.
+            // firstData holds it until this call consumes it.
+            var findData: fs::Win32FindDataW = directory->firstData;
+            var available: bool = false;
+
+            if directory->first {
+                available = true;
+                directory->first = false;
+            } else {
+                var result: s32 = fs::findNextFile(directory->handle, (ref findData) as ptr);
+
+                if result == 0 {
+                    var code: u32 = fs::getLastError();
+                    var endCode: s32 = 18;
+
+                    if (code as s32) == endCode {
+                        return fileSuccess[optional::Optional[DirectoryEntry]](optional::none[DirectoryEntry]());
+                    }
+
+                    error[0] = win32Error();
+
+                    return fileFailure[optional::Optional[DirectoryEntry]](optional::none[DirectoryEntry](), error);
+                }
+
+                available = true;
+            }
+
+            if !available {
+                return fileSuccess[optional::Optional[DirectoryEntry]](optional::none[DirectoryEntry]());
+            }
+
+            var nameBuffer: array[u16; 260];
+            var nameIndex: usize = 0;
+
+            while nameIndex < 260 {
+                nameBuffer->[nameIndex] = findData.fileName->[nameIndex];
+                nameIndex = nameIndex + 1;
+            }
+
+            var name: tstring::TString = fromWide((ref nameBuffer) as ptr[u16], ref error);
+
+            if error->hasError {
+                return fileFailure[optional::Optional[DirectoryEntry]](optional::none[DirectoryEntry](), error);
+            }
+
+            // Windows usually omits . and .., but network and emulated
+            // filesystems can return them, so keep the guard.
+            if tstring::len(ref name) == 1 && tstring::get(ref name, 0) == '.' {
+                tstring::dropTString(ref name);
+
+                continue;
+            }
+
+            if tstring::len(ref name) == 2 && tstring::get(ref name, 0) == '.' && tstring::get(ref name, 1) == '.' {
+                tstring::dropTString(ref name);
+
+                continue;
+            }
+
+            var entryPath: path::Path = path::join(ref directoryPath, ref name);
+            var entry: DirectoryEntry = new DirectoryEntry {
+                name: name,
+                path: entryPath,
+                kind: directoryEntryKind(findData->attributes)
+            };
+
+            return fileSuccess[optional::Optional[DirectoryEntry]](optional::some[DirectoryEntry](entry));
+        }
+    } @else if(isLinux() || isDarwin()) {
+        loop {
+            // readdir returns storage owned by DIR and reuses it on the next
+            // call. Copy the name and type before advancing.
+            var entryPointer: ptr;
+
+            @if(isDarwin() && isX8664()) {
+                entryPointer = fs::readDirEntry64(directory->handle);
+            } @else {
+                entryPointer = fs::readDirEntryPlain(directory->handle);
+            }
+
+            if entryPointer == nullptr {
+                return fileSuccess[optional::Optional[DirectoryEntry]](optional::none[DirectoryEntry]());
+            }
+
+            var name: tstring::TString;
+            var kind: u32 = FileType=>Unknown;
+
+            @if(isLinux()) {
+                var entry: ptr[fs::LinuxDirent] = entryPointer as ptr[fs::LinuxDirent];
+                var nameLength: usize = 0;
+
+                name = tstring::newTString();
+
+                while nameLength < 256 && entry.name->[nameLength] != ' ' {
+                    tstring::pushUnicodeCodePoint(ref name, entry.name->[nameLength] as u32);
+                    nameLength = nameLength + 1;
+                }
+
+                kind = unixDirentKind(entry->kind);
+            } @else {
+                var entry: ptr[fs::DarwinDirent] = entryPointer as ptr[fs::DarwinDirent];
+                var nameLength: usize = entry->namlen as usize;
+
+                name = tstring::newTString();
+
+                var nameIndex: usize = 0;
+
+                while nameIndex < nameLength {
+                    tstring::pushUnicodeCodePoint(ref name, entry.name->[nameIndex] as u32);
+                    nameIndex = nameIndex + 1;
+                }
+
+                kind = unixDirentKind(entry->kind);
+            }
+
+            if tstring::len(ref name) == 1 && tstring::get(ref name, 0) == '.' {
+                tstring::dropTString(ref name);
+
+                continue;
+            }
+
+            if tstring::len(ref name) == 2 && tstring::get(ref name, 0) == '.' && tstring::get(ref name, 1) == '.' {
+                tstring::dropTString(ref name);
+
+                continue;
+            }
+
+            var entryPath: path::Path = path::join(ref directoryPath, ref name);
+
+            if kind == FileType=>Unknown {
+                var result: FileResult[FileMetadata] = symlinkMetadata(path::asCString(ref entryPath));
+
+                if result->ok {
+                    kind = result->value->kind;
+                }
+            }
+
+            var entry: DirectoryEntry = new DirectoryEntry {
+                name: name,
+                path: entryPath,
+                kind: kind
+            };
+
+            return fileSuccess[optional::Optional[DirectoryEntry]](optional::some[DirectoryEntry](entry));
+        }
+    } @else {
+        return fileUnsupported[optional::Optional[DirectoryEntry]](optional::none[DirectoryEntry]());
+    }
+}
+
+fn readSymlink(pathValue: CString) FileResult[path::Path] @public {
+    var error: FileError = newFileError();
+
+    @if(isWindows()) {
+        var widePath: ptr[u16] = toWideLong(pathValue, ref error);
+
+        if widePath == nullptr {
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        var handle: ptr = fs::createFile(
+            widePath,
+            0,
+            fs::WIN_FILE_SHARE_READ | fs::WIN_FILE_SHARE_WRITE | fs::WIN_FILE_SHARE_DELETE,
+            nullptr,
+            fs::WIN_OPEN_EXISTING,
+            fs::WIN_FILE_FLAG_BACKUP_SEMANTICS | fs::WIN_FILE_FLAG_OPEN_REPARSE_POINT,
+            nullptr
+        );
+
+        mem::freeMemory(widePath as ptr);
+
+        if (handle as usize) == fs::WIN_INVALID_HANDLE_VALUE as usize {
+            error[0] = win32Error();
+
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        // FSCTL_GET_REPARSE_POINT returns a REPARSE_DATA_BUFFER. The fixed
+        // header is 20 bytes, followed by the wide path buffer.
+        var output: array[u8; fs::WIN_MAX_REPARSE_DATA_BUFFER_SIZE];
+        var returned: u32 = 0;
+        var result: s32 = fs::deviceIoControl(
+            handle,
+            fs::WIN_FSCTL_GET_REPARSE_POINT,
+            nullptr,
+            0,
+            (ref output) as ptr,
+            fs::WIN_MAX_REPARSE_DATA_BUFFER_SIZE as u32,
+            ref returned,
+            nullptr
+        );
+
+        fs::closeHandle(handle);
+
+        if result == 0 {
+            error[0] = win32Error();
+
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        var tag: u32 = readU32LE((ref output) as ptr[u8], 0);
+
+        if tag != fs::WIN_IO_REPARSE_TAG_SYMLINK && tag != fs::WIN_IO_REPARSE_TAG_MOUNT_POINT {
+            setFileError(ref error, FileErrorKind=>InvalidInput, 0);
+
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        // The four u16 values at offsets 8 to 14 are relative to the path
+        // buffer that starts at byte 20. PrintName is the user-facing target.
+        var substituteOffset: usize = readU16LE((ref output) as ptr[u8], 8) as usize;
+        var substituteLength: usize = readU16LE((ref output) as ptr[u8], 10) as usize;
+        var printOffset: usize = readU16LE((ref output) as ptr[u8], 12) as usize;
+        var printLength: usize = readU16LE((ref output) as ptr[u8], 14) as usize;
+
+        var nameOffset: usize = 20 + substituteOffset;
+        var nameLength: usize = substituteLength;
+
+        if printLength > 0 {
+            nameOffset = 20 + printOffset;
+            nameLength = printLength;
+        }
+
+        if nameLength == 0 || nameOffset + nameLength > returned as usize {
+            setFileError(ref error, FileErrorKind=>InvalidInput, 0);
+
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        var characterCount: usize = nameLength / 2;
+        var start: usize = 0;
+
+        // NT substitute names usually start with \??\. Strip that prefix
+        // so callers see the same path spelling they gave to createSymlink.
+        if characterCount >= 4 {
+            var first: ptr[u8] = ((ref output) as ptr[u8]);
+
+            if first->[nameOffset + 0] == 92
+                && first->[nameOffset + 1] == 63
+                && first->[nameOffset + 2] == 63
+                && first->[nameOffset + 3] == 92
+            {
+                start = 4;
+            }
+        }
+
+        var wideName: ptr[u16] = (mem::allocateMemory((characterCount - start + 1) * sizeOf(u16))) as ptr[u16];
+
+        if wideName == nullptr {
+            setFileError(ref error, FileErrorKind=>StorageFull, 0);
+
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        var nameBytes: ptr[u8] = wideName as ptr[u8];
+        var index: usize = 0;
+
+        while index < characterCount - start {
+            nameBytes->[index * 2] = output->[nameOffset + (start + index) * 2];
+            nameBytes->[index * 2 + 1] = output->[nameOffset + (start + index) * 2 + 1];
+            index = index + 1;
+        }
+
+        nameBytes->[(characterCount - start) * 2] = 0;
+        nameBytes->[(characterCount - start) * 2 + 1] = 0;
+
+        var text: tstring::TString = fromWide(wideName, ref error);
+
+        mem::freeMemory(wideName as ptr);
+
+        if error->hasError {
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        return fileSuccess[path::Path](text);
+    } @else if(isLinux() || isDarwin()) {
+        var buffer: array[char; 4096];
+        var count: ssize = fs::readSymbolicLink(pathValue, (ref buffer) as ptr, 4096);
+
+        if count < 0 {
+            error[0] = errnoError();
+
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        if (count as usize) >= 4096 {
+            setFileError(ref error, FileErrorKind=>NameTooLong, 0);
+
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        if (count as usize) < 4096 {
+            buffer[count as usize] = '\0';
+        }
+
+        return fileSuccess[path::Path](path::fromCString((ref buffer) as CString));
+    } @else {
+        return fileUnsupported[path::Path](path::newPath());
+    }
+}
+
+fn openFileCore(pathValue: CString, options: ptr[OpenOptions], error: ptr[FileError]) File {
+    @if(isWindows()) {
+        // _O_BINARY avoids CRLF translation, and the long-path form keeps the
+        // same file reachable beyond MAX_PATH.
+        var widePath: ptr[u16] = toWideLong(pathValue, error);
+
+        if widePath == nullptr {
+            return newFile();
+        }
+
+        var flags: s32 = fs::WIN_O_BINARY;
+
+        if options->canAppend {
+            flags = flags | fs::WIN_O_WRONLY | fs::WIN_O_APPEND;
+        } else if options->canRead && options->canWrite {
+            flags = flags | fs::WIN_O_RDWR;
+        } else if options->canWrite {
+            flags = flags | fs::WIN_O_WRONLY;
+        } else {
+            flags = flags | fs::WIN_O_RDONLY;
+        }
+
+        if options->canCreate {
+            flags = flags | fs::WIN_O_CREAT;
+        }
+
+        if options->canCreateNew {
+            flags = flags | fs::WIN_O_EXCL;
+        }
+
+        if options->canTruncate {
+            flags = flags | fs::WIN_O_TRUNC;
+        }
+
+        // _wopen gives the exact flags and accepts the UTF-16 path. _fdopen
+        // then adds the CRT buffer used by readFile and writeFile.
+        var descriptor: s32 = fs::winOpen(widePath, flags, fs::WIN_S_IREAD | fs::WIN_S_IWRITE);
+
+        mem::freeMemory(widePath as ptr);
+
+        if descriptor < 0 {
+            error[0] = errnoError();
+
+            return newFile();
+        }
+
+        var stream: ptr = fs::winFdopen(descriptor, openMode(options));
+
+        if stream == nullptr {
+            error[0] = errnoError();
+            fs::winCloseDescriptor(descriptor);
+
+            return newFile();
+        }
+
+        return new File {
+            stream: stream,
+            open: true
+        };
+    } @else if(isLinux() || isDarwin()) {
+        var flags: s32 = 0;
+
+        @if(isLinux()) {
+            if options->canAppend {
+                flags = fs::LINUX_O_WRONLY | fs::LINUX_O_APPEND;
+            } else if options->canRead && options->canWrite {
+                flags = fs::LINUX_O_RDWR;
+            } else if options->canWrite {
+                flags = fs::LINUX_O_WRONLY;
+            } else {
+                flags = fs::LINUX_O_RDONLY;
+            }
+
+            if options->canCreate {
+                flags = flags | fs::LINUX_O_CREAT;
+            }
+
+            if options->canCreateNew {
+                flags = flags | fs::LINUX_O_EXCL;
+            }
+
+            if options->canTruncate {
+                flags = flags | fs::LINUX_O_TRUNC;
+            }
+        } @else {
+            if options->canAppend {
+                flags = fs::DARWIN_O_WRONLY | fs::DARWIN_O_APPEND;
+            } else if options->canRead && options->canWrite {
+                flags = fs::DARWIN_O_RDWR;
+            } else if options->canWrite {
+                flags = fs::DARWIN_O_WRONLY;
+            } else {
+                flags = fs::DARWIN_O_RDONLY;
+            }
+
+            if options->canCreate {
+                flags = flags | fs::DARWIN_O_CREAT;
+            }
+
+            if options->canCreateNew {
+                flags = flags | fs::DARWIN_O_EXCL;
+            }
+
+            if options->canTruncate {
+                flags = flags | fs::DARWIN_O_TRUNC;
+            }
+        }
+
+        // POSIX open keeps append, exclusive create and truncate independent.
+        // fdopen attaches the stream after the descriptor exists.
+        var descriptor: s32 = fs::openPath(pathValue, flags, 0x1B6 as u32);
+
+        if descriptor < 0 {
+            error[0] = errnoError();
+
+            return newFile();
+        }
+
+        var stream: ptr = fs::openStream(descriptor, openMode(options));
+
+        if stream == nullptr {
+            error[0] = errnoError();
+            fs::closeDescriptor(descriptor);
+
+            return newFile();
+        }
+
+        return new File {
+            stream: stream,
+            open: true
+        };
+    } @else {
+        setFileError(error, FileErrorKind=>Unsupported, 0);
+
+        return newFile();
+    }
+}
+
+fn toWideLong(pathValue: CString, error: ptr[FileError]) ptr[u16] {
+    @if(isWindows()) {
+        // Start from the plain UTF-16 form so already extended paths can pass
+        // through unchanged.
+        var raw: ptr[u16] = toWide(pathValue, error);
+
+        if raw == nullptr {
+            return nullptr;
+        }
+
+        var rawLength: usize = wideLength(raw);
+
+        // Device paths and paths that already carry \\?\ are left alone.
+        if rawLength >= 4
+            && raw->[0] == 92
+            && raw->[1] == 92
+            && (raw->[2] == 63 || raw->[2] == 46)
+            && raw->[3] == 92
+        {
+            return raw;
+        }
+
+        // A relative path has no drive or share to prefix, so resolve it
+        // against the current directory first.
+        var required: u32 = fs::getFullPathName(raw, 0, nullptr, nullptr);
+
+        if required == 0 {
+            mem::freeMemory(raw as ptr);
+            error[0] = win32Error();
+
+            return nullptr;
+        }
+
+        var absolute: ptr[u16] = (mem::allocateMemory((required as usize) * sizeOf(u16))) as ptr[u16];
+
+        if absolute == nullptr {
+            mem::freeMemory(raw as ptr);
+            setFileError(error, FileErrorKind=>StorageFull, 0);
+
+            return nullptr;
+        }
+
+        var written: u32 = fs::getFullPathName(raw, required, absolute, nullptr);
+
+        mem::freeMemory(raw as ptr);
+
+        if written == 0 || written >= required {
+            mem::freeMemory(absolute as ptr);
+            error[0] = win32Error();
+
+            return nullptr;
+        }
+
+        // Extended drive paths use \\?\; UNC paths use \\?\UNC\ and skip
+        // the two opening separators while copying the server and share.
+        var absoluteLength: usize = wideLength(absolute);
+        var unc: bool = absoluteLength >= 2 && absolute->[0] == 92 && absolute->[1] == 92;
+        var prefixLength: usize = 4;
+        var sourceStart: usize = 0;
+
+        if unc {
+            prefixLength = 8;
+            sourceStart = 2;
+        }
+
+        var resultLength: usize = prefixLength + (absoluteLength - sourceStart);
+        var result: ptr[u16] = (mem::allocateMemory((resultLength + 1) * sizeOf(u16))) as ptr[u16];
+
+        if result == nullptr {
+            mem::freeMemory(absolute as ptr);
+            setFileError(error, FileErrorKind=>StorageFull, 0);
+
+            return nullptr;
+        }
+
+        result->[0] = 92;
+        result->[1] = 92;
+        result->[2] = 63;
+        result->[3] = 92;
+
+        if unc {
+            result->[4] = 85;
+            result->[5] = 78;
+            result->[6] = 67;
+            result->[7] = 92;
+        }
+
+        // Copy the remaining UTF-16 code units, including the internal
+        // separators, then add the terminator.
+        var index: usize = 0;
+
+        while index < absoluteLength - sourceStart {
+            result->[prefixLength + index] = absolute->[sourceStart + index];
+            index = index + 1;
+        }
+
+        result->[resultLength] = 0;
+
+        mem::freeMemory(absolute as ptr);
+
+        return result;
+    } @else {
+        return nullptr;
+    }
+}
+
+fn canonicalize(pathValue: CString) FileResult[path::Path] @public {
+    var error: FileError = newFileError();
+
+    @if(isWindows()) {
+        var widePath: ptr[u16] = toWide(pathValue, ref error);
+
+        if widePath == nullptr {
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        var handle: ptr = fs::createFile(
+            widePath,
+            0,
+            fs::WIN_FILE_SHARE_READ | fs::WIN_FILE_SHARE_WRITE | fs::WIN_FILE_SHARE_DELETE,
+            nullptr,
+            fs::WIN_OPEN_EXISTING,
+            fs::WIN_FILE_FLAG_BACKUP_SEMANTICS,
+            nullptr
+        );
+
+        mem::freeMemory(widePath as ptr);
+
+        if (handle as usize) == fs::WIN_INVALID_HANDLE_VALUE as usize {
+            error[0] = win32Error();
+
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        // The first call only asks for the buffer size. The handle stays open
+        // until the second call returns the final path.
+        var required: u32 = fs::getFinalPathNameByHandle(handle, nullptr, 0, 0);
+
+        if required == 0 {
+            fs::closeHandle(handle);
+            error[0] = win32Error();
+
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        var buffer: ptr[u16] = (mem::allocateMemory((required as usize) * sizeOf(u16))) as ptr[u16];
+
+        if buffer == nullptr {
+            fs::closeHandle(handle);
+            setFileError(ref error, FileErrorKind=>StorageFull, 0);
+
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        var written: u32 = fs::getFinalPathNameByHandle(handle, buffer, required, 0);
+
+        fs::closeHandle(handle);
+
+        if written == 0 || written >= required {
+            mem::freeMemory(buffer as ptr);
+            error[0] = win32Error();
+
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        var text: tstring::TString = fromWide(buffer, ref error);
+
+        mem::freeMemory(buffer as ptr);
+
+        if error->hasError {
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        if tstring::len(ref text) >= 4
+            && tstring::get(ref text, 0) == '\\'
+            && tstring::get(ref text, 1) == '\\'
+            && tstring::get(ref text, 2) == '?'
+            && tstring::get(ref text, 3) == '\\'
+        {
+            var stripped: tstring::TString = tstring::substring(ref text, 4, tstring::len(ref text));
+
+            tstring::dropTString(ref text);
+            text = stripped;
+        }
+
+        return fileSuccess[path::Path](text);
+    } @else if(isLinux() || isDarwin()) {
+        var resolved: ptr;
+
+        @if(isDarwin() && isX8664()) {
+            resolved = fs::realPath64(pathValue, nullptr);
+        } @else {
+            resolved = fs::realPathPlain(pathValue, nullptr);
+        }
+
+        if resolved == nullptr {
+            error[0] = errnoError();
+
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        var text: tstring::TString = tstring::fromCString(resolved as CString);
+
+        mem::freeMemory(resolved);
+
+        return fileSuccess[path::Path](text);
+    } @else {
+        return fileUnsupported[path::Path](path::newPath());
+    }
+}
+
+fn copyDirectoryAll(pathValue: CString, newPath: CString) FileResult[u64] @public {
+    var error: FileError = newFileError();
+    var metadataResult: FileResult[FileMetadata] = metadata(pathValue);
+
+    if !(metadataResult->ok) {
+        return fileFailure[u64](0, metadataResult->error);
+    }
+
+    if metadataResult->value->kind != FileType=>Directory {
+        setFileError(ref error, FileErrorKind=>NotADirectory, 0);
+
+        return fileFailure[u64](0, error);
+    }
+
+    var created: FileResult[bool] = createDirectoryAll(newPath);
+
+    if !(created->ok) {
+        return fileFailure[u64](0, created->error);
+    }
+
+    var entriesResult: FileResult[vec::Vector[DirectoryEntry]] = readDirectory(pathValue);
+
+    if !(entriesResult->ok) {
+        return fileFailure[u64](0, entriesResult->error);
+    }
+
+    var entries: vec::Vector[DirectoryEntry] = entriesResult->value;
+    var sourcePath: path::Path = path::fromCString(pathValue);
+    var targetPath: path::Path = path::fromCString(newPath);
+    var total: u64 = 0;
+    var index: usize = 0;
+
+    while index < vec::getLength[DirectoryEntry](ref entries) {
+        var entry: DirectoryEntry = vec::at[DirectoryEntry](ref entries, index);
+        var entryName: tstring::TString = entry->name;
+        var entryPath: path::Path = entry->path;
+        var destination: path::Path = path::join(ref targetPath, ref entryName);
+        var result: FileResult[u64];
+
+        if entry->kind == FileType=>Directory {
+            result = copyDirectoryAll(path::asCString(ref entryPath), path::asCString(ref destination));
+        } else if entry->kind == FileType=>Symlink {
+            // Recreate links instead of following them. A link to a directory
+            // outside the tree must stay a link in the copy.
+            var linkResult: FileResult[path::Path] = readSymlink(path::asCString(ref entryPath));
+
+            if !(linkResult->ok) {
+                error = linkResult->error;
+                tstring::dropTString(ref destination);
+                break;
+            }
+
+            var target: path::Path = linkResult->value;
+            var linkCreated: FileResult[bool] = createSymlink(path::asCString(ref target), path::asCString(ref destination));
+
+            tstring::dropTString(ref target);
+
+            if !(linkCreated->ok) {
+                error = linkCreated->error;
+                tstring::dropTString(ref destination);
+                break;
+            }
+
+            result = fileSuccess[u64](0);
+        } else {
+            result = copyFile(path::asCString(ref entryPath), path::asCString(ref destination));
+        }
+
+        tstring::dropTString(ref destination);
+
+        if !(result->ok) {
+            error = result->error;
+            break;
+        }
+
+        total = total + result->value;
+        index = index + 1;
+    }
+
+    // The vector owns the entry names and paths. Only the joined destination
+    // was allocated per iteration, so the entries are released once here.
+    dropDirectoryEntries(ref entries);
+    tstring::dropTString(ref targetPath);
+    tstring::dropTString(ref sourcePath);
+
+    if error->hasError {
+        return fileFailure[u64](total, error);
+    }
+
+    return fileSuccess[u64](total);
+}
+
+fn setModifiedTime(pathValue: CString, seconds: s64) FileResult[bool] @public {
+    var error: FileError = newFileError();
+
+    @if(isWindows()) {
+        var widePath: ptr[u16] = toWideLong(pathValue, ref error);
+
+        if widePath == nullptr {
+            return fileFailure[bool](false, error);
+        }
+
+        var handle: ptr = fs::createFile(
+            widePath,
+            fs::WIN_FILE_WRITE_ATTRIBUTES,
+            fs::WIN_FILE_SHARE_READ | fs::WIN_FILE_SHARE_WRITE | fs::WIN_FILE_SHARE_DELETE,
+            nullptr,
+            fs::WIN_OPEN_EXISTING,
+            fs::WIN_FILE_FLAG_BACKUP_SEMANTICS,
+            nullptr
+        );
+
+        mem::freeMemory(widePath as ptr);
+
+        if (handle as usize) == fs::WIN_INVALID_HANDLE_VALUE as usize {
+            error[0] = win32Error();
+
+            return fileFailure[bool](false, error);
+        }
+
+        // FILETIME counts 100 ns ticks from 1601. The constant accounts for
+        // the gap between the Windows and Unix epochs.
+        var ticks: u64 = ((seconds + 11644473600) as u64) * 10000000;
+        var value: fs::FileTime = new fs::FileTime {
+            low: (ticks & 0xFFFFFFFF) as u32,
+            high: (ticks >> 32) as u32
+        };
+        var result: s32 = fs::setFileTime(handle, nullptr, nullptr, (ref value) as ptr);
+
+        fs::closeHandle(handle);
+
+        if result == 0 {
+            error[0] = win32Error();
+
+            return fileFailure[bool](false, error);
+        }
+
+        return fileSuccess[bool](true);
+    } @else if(isLinux() || isDarwin()) {
+        var metadataResult: FileResult[FileMetadata] = metadata(pathValue);
+
+        if !(metadataResult->ok) {
+            return fileFailure[bool](false, metadataResult->error);
+        }
+
+        // utimensat replaces both timestamps, so keep the access time that is
+        // already on disk and change only the modification time.
+        var atime: fs::Timespec;
+        var mtime: fs::Timespec;
+
+        atime->tvSec = metadataResult->value->accessed;
+        atime->tvNsec = 0;
+        mtime->tvSec = seconds;
+        mtime->tvNsec = 0;
+
+        var times: array[fs::Timespec; 2];
+        times[0] = atime;
+        times[1] = mtime;
+
+        if fs::updateTimes(fs::AT_FDCWD, pathValue, (ref times) as ptr, 0) != 0 {
+            error[0] = errnoError();
+
+            return fileFailure[bool](false, error);
+        }
+
+        return fileSuccess[bool](true);
+    } @else {
+        return fileUnsupported[bool](false);
+    }
+}
+
+fn absolute(pathValue: CString) FileResult[path::Path] @public {
+    var error: FileError = newFileError();
+
+    @if(isWindows()) {
+        var widePath: ptr[u16] = toWide(pathValue, ref error);
+
+        if widePath == nullptr {
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        // GetFullPathNameW returns the required length when the output buffer
+        // is null, which keeps the allocation exact.
+        var required: u32 = fs::getFullPathName(widePath, 0, nullptr, nullptr);
+
+        if required == 0 {
+            mem::freeMemory(widePath as ptr);
+            error[0] = win32Error();
+
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        var buffer: ptr[u16] = (mem::allocateMemory((required as usize) * sizeOf(u16))) as ptr[u16];
+
+        if buffer == nullptr {
+            mem::freeMemory(widePath as ptr);
+            setFileError(ref error, FileErrorKind=>StorageFull, 0);
+
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        var written: u32 = fs::getFullPathName(widePath, required, buffer, nullptr);
+
+        mem::freeMemory(widePath as ptr);
+
+        if written == 0 || written >= required {
+            mem::freeMemory(buffer as ptr);
+            error[0] = win32Error();
+
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        var text: tstring::TString = fromWide(buffer, ref error);
+
+        mem::freeMemory(buffer as ptr);
+
+        if error->hasError {
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        return fileSuccess[path::Path](text);
+    } @else if(isLinux() || isDarwin()) {
+        var buffer: array[char; 4096];
+
+        if fs::currentDirectory((ref buffer) as ptr, 4096) == nullptr {
+            error[0] = errnoError();
+
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        var current: path::Path = path::fromCString((ref buffer) as CString);
+        var relative: path::Path = path::fromCString(pathValue);
+        var joined: path::Path = path::join(ref current, ref relative);
+        var normalized: path::Path = path::normalize(ref joined);
+
+        tstring::dropTString(ref joined);
+        tstring::dropTString(ref relative);
+        tstring::dropTString(ref current);
+
+        return fileSuccess[path::Path](normalized);
+    } @else {
+        return fileUnsupported[path::Path](path::newPath());
+    }
+}
+
+fn copyFile(pathValue: CString, newPath: CString) FileResult[u64] @public {
+    var error: FileError = newFileError();
+    var sourceOptions: OpenOptions = readOptions();
+    var targetOptions: OpenOptions = writeOptions();
+    var source: File = openFileCore(pathValue, ref sourceOptions, ref error);
+
+    if !(source->open) {
+        return fileFailure[u64](0, error);
+    }
+
+    var target: File = openFileCore(newPath, ref targetOptions, ref error);
+
+    if !(target->open) {
+        closeFile(ref source);
+
+        return fileFailure[u64](0, error);
+    }
+
+    var buffer: array[u8; COPY_BUFFER_SIZE];
+    var total: u64 = 0;
+
+    loop {
+        var count: usize = readFile(ref source, (ref buffer) as ptr, COPY_BUFFER_SIZE, ref error);
+
+        if error->hasError {
+            closeFile(ref source);
+            closeFile(ref target);
+
+            return fileFailure[u64](total, error);
+        }
+
+        if count == 0 {
+            break;
+        }
+
+        var written: usize = 0;
+
+        while written < count {
+            // The copy loop uses the same byte offset rule as writeAllBytes.
+            var chunk: usize = writeFile(
+                ref target,
+                (ref buffer[written]) as ptr,
+                count - written,
+                ref error
+            );
+
+            if error->hasError || chunk == 0 {
+                if !(error->hasError) {
+                    setFileError(ref error, FileErrorKind=>StorageFull, 0);
+                }
+
+                closeFile(ref source);
+                closeFile(ref target);
+
+                return fileFailure[u64](total, error);
+            }
+
+            written = written + chunk;
+            total = total + chunk as u64;
+        }
+    }
+
+    var sourceClosed: bool = closeFile(ref source);
+    var targetClosed: bool = closeFile(ref target);
+
+    if !sourceClosed || !targetClosed {
+        error[0] = errnoError();
+
+        return fileFailure[u64](total, error);
+    }
+
+    return fileSuccess[u64](total);
+}
+
+fn openDirectory(pathValue: CString) FileResult[Directory] @public {
+    var error: FileError = newFileError();
+
+    @if(isWindows()) {
+        // FindFirstFileW wants a wildcard pattern, not the directory path.
+        // Joining * produces dir\* and the long-path conversion keeps it valid.
+        var directoryPath: path::Path = path::fromCString(pathValue);
+        var star: path::Path = path::fromCString("*");
+        var pattern: path::Path = path::join(ref directoryPath, ref star);
+        var widePath: ptr[u16] = toWideLong(path::asCString(ref pattern), ref error);
+
+        tstring::dropTString(ref pattern);
+        tstring::dropTString(ref star);
+
+        if widePath == nullptr {
+            tstring::dropTString(ref directoryPath);
+
+            return fileFailure[Directory](newDirectory(), error);
+        }
+
+        // FindFirstFileW returns the first entry immediately. Keep that data
+        // in the Directory so nextDirectoryEntry does not skip it.
+        var findData: fs::Win32FindDataW;
+        var handle: ptr = fs::findFirstFile(widePath, (ref findData) as ptr);
+
+        mem::freeMemory(widePath as ptr);
+
+        if (handle as usize) == fs::WIN_INVALID_HANDLE_VALUE as usize {
+            tstring::dropTString(ref directoryPath);
+            error[0] = win32Error();
+
+            return fileFailure[Directory](newDirectory(), error);
+        }
+
+        var directory: Directory = new Directory {
+            handle: handle,
+            first: true,
+            open: true,
+            path: directoryPath,
+            firstData: findData
+        };
+
+        return fileSuccess[Directory](directory);
+    } @else if(isLinux() || isDarwin()) {
+        var handle: ptr = fs::openDirectory(pathValue);
+
+        if handle == nullptr {
+            error[0] = errnoError();
+
+            return fileFailure[Directory](newDirectory(), error);
+        }
+
+        var emptyData: fs::Win32FindDataW;
+        var directory: Directory = new Directory {
+            handle: handle,
+            first: false,
+            open: true,
+            path: path::fromCString(pathValue),
+            firstData: emptyData
+        };
+
+        return fileSuccess[Directory](directory);
+    } @else {
+        return fileUnsupported[Directory](newDirectory());
+    }
+}
+
+fn setReadonly(pathValue: CString, readonly: bool) FileResult[bool] @public {
+    var error: FileError = newFileError();
+
+    @if(isWindows()) {
+        var widePath: ptr[u16] = toWideLong(pathValue, ref error);
+
+        if widePath == nullptr {
+            return fileFailure[bool](false, error);
+        }
+
+        var attributes: u32 = fs::getFileAttributes(widePath);
+
+        if attributes == fs::WIN_INVALID_FILE_ATTRIBUTES {
+            mem::freeMemory(widePath as ptr);
+            error[0] = win32Error();
+
+            return fileFailure[bool](false, error);
+        }
+
+        // Preserve unrelated attributes such as hidden, system or archive and
+        // change only the readonly bit.
+        if readonly {
+            attributes = attributes | fs::WIN_FILE_ATTRIBUTE_READONLY;
+        } else {
+            attributes = attributes & ~fs::WIN_FILE_ATTRIBUTE_READONLY;
+        }
+
+        var result: s32 = fs::setFileAttributes(widePath, attributes);
+
+        mem::freeMemory(widePath as ptr);
+
+        if result == 0 {
+            error[0] = win32Error();
+
+            return fileFailure[bool](false, error);
+        }
+
+        return fileSuccess[bool](true);
+    } @else if(isLinux() || isDarwin()) {
+        var metadataResult: FileResult[FileMetadata] = metadata(pathValue);
+
+        if !(metadataResult->ok) {
+            return fileFailure[bool](false, metadataResult->error);
+        }
+
+        var mode: u32 = metadataResult->value->mode;
+
+        // 0o222 is the three write bits. Clearing them makes the file
+        // read-only. Restoring owner write access is enough for the common case.
+        if readonly {
+            mode = mode & ~(0x92 as u32);
+        } else {
+            mode = mode | 0x80;
+        }
+
+        if fs::changeMode(pathValue, mode) != 0 {
+            error[0] = errnoError();
+
+            return fileFailure[bool](false, error);
+        }
+
+        return fileSuccess[bool](true);
+    } @else {
+        return fileUnsupported[bool](false);
+    }
+}
+
+fn removeDirectoryAll(pathValue: CString) FileResult[bool] @public {
+    var metadataResult: FileResult[FileMetadata] = symlinkMetadata(pathValue);
+
+    if !(metadataResult->ok) {
+        return fileFailure[bool](false, metadataResult->error);
+    }
+
+    if metadataResult->value->kind == FileType=>Symlink {
+        return removeLink(pathValue);
+    }
+
+    if metadataResult->value->kind != FileType=>Directory {
+        return removeFile(pathValue);
+    }
+
+    var directoryResult: FileResult[vec::Vector[DirectoryEntry]] = readDirectory(pathValue);
+
+    if !(directoryResult->ok) {
+        return fileFailure[bool](false, directoryResult->error);
+    }
+
+    var entries: vec::Vector[DirectoryEntry] = directoryResult->value;
+    var index: usize = 0;
+    var error: FileError = newFileError();
+
+    while index < vec::getLength[DirectoryEntry](ref entries) {
+        var entry: DirectoryEntry = vec::at[DirectoryEntry](ref entries, index);
+        var entryPath: path::Path = entry->path;
+        var result: FileResult[bool];
+
+        // Do not recurse through links. removeLink removes the link itself.
+        if entry->kind == FileType=>Directory {
+            result = removeDirectoryAll(path::asCString(ref entryPath));
+        } else if entry->kind == FileType=>Symlink {
+            result = removeLink(path::asCString(ref entryPath));
+        } else {
+            result = removeFile(path::asCString(ref entryPath));
+        }
+
+        if !(result->ok) {
+            error = result->error;
+            break;
+        }
+
+        index = index + 1;
+    }
+
+    // Entries are dropped once here. Dropping the copies inside the loop
+    // would free the same buffers a second time.
+    dropDirectoryEntries(ref entries);
+
+    if error->hasError {
+        return fileFailure[bool](false, error);
+    }
+
+    return removeDirectory(pathValue);
+}
+
+fn fromWide(value: ptr[u16], error: ptr[FileError]) tstring::TString {
+    @if(isWindows()) {
+        // Same two-pass sizing rule as toWide. The result is copied into a
+        // TString before the temporary UTF-8 buffer is released.
+        var length: s32 = fs::wideCharToMultiByte(
+            fs::WIN_CP_UTF8,
+            fs::WIN_WC_ERR_INVALID_CHARS,
+            value,
+            -1,
+            nullptr,
+            0,
+            nullptr,
+            nullptr
+        );
+
+        if length <= 0 {
+            error[0] = win32Error();
+
+            return tstring::newTString();
+        }
+
+        var buffer: ptr[char] = (mem::allocateMemory(length as usize)) as ptr[char];
+
+        if buffer == nullptr {
+            setFileError(error, FileErrorKind=>StorageFull, 0);
+
+            return tstring::newTString();
+        }
+
+        var written: s32 = fs::wideCharToMultiByte(
+            fs::WIN_CP_UTF8,
+            fs::WIN_WC_ERR_INVALID_CHARS,
+            value,
+            -1,
+            buffer,
+            length,
+            nullptr,
+            nullptr
+        );
+
+        if written <= 0 {
+            mem::freeMemory(buffer as ptr);
+            error[0] = win32Error();
+
+            return tstring::newTString();
+        }
+
+        var text: tstring::TString = tstring::fromCString(buffer as CString);
+
+        mem::freeMemory(buffer as ptr);
+
+        return text;
+    } @else {
+        return tstring::newTString();
+    }
+}
+
+fn currentDirectory() FileResult[path::Path] @public {
+    var error: FileError = newFileError();
+
+    @if(isWindows()) {
+        // Win32 uses the same size probe for the working directory.
+        var required: u32 = fs::getCurrentDirectory(0, nullptr);
+
+        if required == 0 {
+            error[0] = win32Error();
+
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        var buffer: ptr[u16] = (mem::allocateMemory((required as usize) * sizeOf(u16))) as ptr[u16];
+
+        if buffer == nullptr {
+            setFileError(ref error, FileErrorKind=>StorageFull, 0);
+
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        var written: u32 = fs::getCurrentDirectory(required, buffer);
+
+        if written == 0 || written >= required {
+            mem::freeMemory(buffer as ptr);
+            error[0] = win32Error();
+
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        var text: tstring::TString = fromWide(buffer, ref error);
+
+        mem::freeMemory(buffer as ptr);
+
+        if error->hasError {
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        return fileSuccess[path::Path](text);
+    } @else if(isLinux() || isDarwin()) {
+        var buffer: array[char; 4096];
+
+        if fs::currentDirectory((ref buffer) as ptr, 4096) == nullptr {
+            error[0] = errnoError();
+
+            return fileFailure[path::Path](path::newPath(), error);
+        }
+
+        return fileSuccess[path::Path](path::fromCString((ref buffer) as CString));
+    } @else {
+        return fileUnsupported[path::Path](path::newPath());
+    }
+}
+
+fn createSymlink(target: CString, linkPath: CString) FileResult[bool] @public {
+    var error: FileError = newFileError();
+
+    @if(isWindows()) {
+        var wideTarget: ptr[u16] = toWide(target, ref error);
+
+        if wideTarget == nullptr {
+            return fileFailure[bool](false, error);
+        }
+
+        var wideLink: ptr[u16] = toWideLong(linkPath, ref error);
+
+        if wideLink == nullptr {
+            mem::freeMemory(wideTarget as ptr);
+
+            return fileFailure[bool](false, error);
+        }
+
+        // CreateSymbolicLinkW needs the target kind. Try a file link first
+        // and retry with the directory flag, which also covers existing links
+        // created by older programs.
+        var flags: u32 = fs::WIN_SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE;
+        var created: u8 = fs::winCreateSymbolicLink(wideLink, wideTarget, flags);
+
+        if created == 0 {
+            flags = flags | fs::WIN_SYMBOLIC_LINK_FLAG_DIRECTORY;
+            created = fs::winCreateSymbolicLink(wideLink, wideTarget, flags);
+        }
+
+        mem::freeMemory(wideTarget as ptr);
+        mem::freeMemory(wideLink as ptr);
+
+        if created == 0 {
+            error[0] = win32Error();
+
+            return fileFailure[bool](false, error);
+        }
+
+        return fileSuccess[bool](true);
+    } @else if(isLinux() || isDarwin()) {
+        if fs::createSymbolicLink(target, linkPath) != 0 {
+            error[0] = errnoError();
+
+            return fileFailure[bool](false, error);
+        }
+
+        return fileSuccess[bool](true);
+    } @else {
+        return fileUnsupported[bool](false);
+    }
+}
+
+fn kindFromErrno(code: s32) u32 @public {
+    // Keep the mapping small and stable. Unknown errno values become Other so
+    // the raw code remains available in FileError.
+    @if(isLinux()) {
+        if code == fs::LINUX_ENOENT { return FileErrorKind=>NotFound; }
+        if code == fs::LINUX_EACCES || code == fs::LINUX_EPERM { return FileErrorKind=>PermissionDenied; }
+        if code == fs::LINUX_EEXIST { return FileErrorKind=>AlreadyExists; }
+        if code == fs::LINUX_ENOTDIR { return FileErrorKind=>NotADirectory; }
+        if code == fs::LINUX_EISDIR { return FileErrorKind=>IsADirectory; }
+        if code == fs::LINUX_ENOTEMPTY { return FileErrorKind=>DirectoryNotEmpty; }
+        if code == fs::LINUX_ENAMETOOLONG { return FileErrorKind=>NameTooLong; }
+        if code == fs::LINUX_EMFILE || code == fs::LINUX_ENFILE { return FileErrorKind=>TooManyOpenFiles; }
+        if code == fs::LINUX_ENOSPC { return FileErrorKind=>StorageFull; }
+        if code == fs::LINUX_EROFS { return FileErrorKind=>ReadOnlyFilesystem; }
+        if code == fs::LINUX_EXDEV { return FileErrorKind=>CrossDevice; }
+        if code == fs::LINUX_EBUSY { return FileErrorKind=>Busy; }
+        if code == fs::LINUX_EINVAL { return FileErrorKind=>InvalidInput; }
+        return FileErrorKind=>Other;
+    } @else if(isDarwin()) {
+        if code == fs::DARWIN_ENOENT { return FileErrorKind=>NotFound; }
+        if code == fs::DARWIN_EACCES || code == fs::DARWIN_EPERM { return FileErrorKind=>PermissionDenied; }
+        if code == fs::DARWIN_EEXIST { return FileErrorKind=>AlreadyExists; }
+        if code == fs::DARWIN_ENOTDIR { return FileErrorKind=>NotADirectory; }
+        if code == fs::DARWIN_EISDIR { return FileErrorKind=>IsADirectory; }
+        if code == fs::DARWIN_ENOTEMPTY { return FileErrorKind=>DirectoryNotEmpty; }
+        if code == fs::DARWIN_ENAMETOOLONG { return FileErrorKind=>NameTooLong; }
+        if code == fs::DARWIN_EMFILE || code == fs::DARWIN_ENFILE { return FileErrorKind=>TooManyOpenFiles; }
+        if code == fs::DARWIN_ENOSPC { return FileErrorKind=>StorageFull; }
+        if code == fs::DARWIN_EROFS { return FileErrorKind=>ReadOnlyFilesystem; }
+        if code == fs::DARWIN_EXDEV { return FileErrorKind=>CrossDevice; }
+        if code == fs::DARWIN_EBUSY { return FileErrorKind=>Busy; }
+        if code == fs::DARWIN_EINVAL { return FileErrorKind=>InvalidInput; }
+        return FileErrorKind=>Other;
+    } @else {
+        if code == fs::LINUX_ENOENT { return FileErrorKind=>NotFound; }
+        if code == fs::LINUX_EACCES || code == fs::LINUX_EPERM { return FileErrorKind=>PermissionDenied; }
+        if code == fs::LINUX_EEXIST { return FileErrorKind=>AlreadyExists; }
+        if code == fs::LINUX_ENOTDIR { return FileErrorKind=>NotADirectory; }
+        if code == fs::LINUX_EISDIR { return FileErrorKind=>IsADirectory; }
+        if code == fs::LINUX_ENOTEMPTY { return FileErrorKind=>DirectoryNotEmpty; }
+        if code == fs::LINUX_ENAMETOOLONG { return FileErrorKind=>NameTooLong; }
+        if code == fs::LINUX_EMFILE || code == fs::LINUX_ENFILE { return FileErrorKind=>TooManyOpenFiles; }
+        if code == fs::LINUX_ENOSPC { return FileErrorKind=>StorageFull; }
+        if code == fs::LINUX_EROFS { return FileErrorKind=>ReadOnlyFilesystem; }
+        if code == fs::LINUX_EXDEV { return FileErrorKind=>CrossDevice; }
+        if code == fs::LINUX_EBUSY { return FileErrorKind=>Busy; }
+        if code == fs::LINUX_EINVAL { return FileErrorKind=>InvalidInput; }
+        return FileErrorKind=>Other;
+    }
+}
+
+fn readDirectory(pathValue: CString) FileResult[vec::Vector[DirectoryEntry]] @public {
+    var opened: FileResult[Directory] = openDirectory(pathValue);
+
+    if !(opened->ok) {
+        return fileFailure[vec::Vector[DirectoryEntry]](vec::newVector[DirectoryEntry](), opened->error);
+    }
+
+    var directory: Directory = opened->value;
+    // Entries own their names and paths. If iteration fails, the vector is
+    // released before returning so the caller never sees a partial result.
+    var entries: vec::Vector[DirectoryEntry] = vec::newVector[DirectoryEntry]();
+    var error: FileError = newFileError();
+
+    loop {
+        var result: FileResult[optional::Optional[DirectoryEntry]] = nextDirectoryEntry(ref directory);
+
+        if !(result->ok) {
+            error = result->error;
+            break;
+        }
+
+        if !(result->value->hasValue) {
+            break;
+        }
+
+        var entry: DirectoryEntry = result->value->value;
+
+        vec::push[DirectoryEntry](ref entries, entry);
+    }
+
+    var closed: bool = closeDirectory(ref directory);
+    var directoryPath: path::Path = directory->path;
+
+    tstring::dropTString(ref directoryPath);
+
+    if error->hasError {
+        dropDirectoryEntries(ref entries);
+
+        return fileFailure[vec::Vector[DirectoryEntry]](vec::newVector[DirectoryEntry](), error);
+    }
+
+    if !closed {
+        dropDirectoryEntries(ref entries);
+        error[0] = errnoError();
+
+        return fileFailure[vec::Vector[DirectoryEntry]](vec::newVector[DirectoryEntry](), error);
+    }
+
+    return fileSuccess[vec::Vector[DirectoryEntry]](entries);
+}
+
+fn writeAllBytesCore(pathValue: CString, data: ptr, length: usize, append: bool) FileResult[usize] {
+    var error: FileError = newFileError();
+    var options: OpenOptions;
+
+    if append {
+        options = appendOptions();
+    } else {
+        options = writeOptions();
+    }
+
+    var file: File = openFileCore(pathValue, ref options, ref error);
+
+    if !(file->open) {
+        return fileFailure[usize](0, error);
+    }
+
+    var buffer: ptr[u8] = data as ptr[u8];
+    var written: usize = 0;
+
+    while written < length {
+        // Move the base pointer by whole bytes so a partial write resumes at
+        // the correct offset.
+        var count: usize = writeFile(
+            ref file,
+            (ref buffer[written]) as ptr,
+            length - written,
+            ref error
+        );
+
+        if error->hasError || count == 0 {
+            if !(error->hasError) {
+                setFileError(ref error, FileErrorKind=>StorageFull, 0);
+            }
+
+            closeFile(ref file);
+
+            return fileFailure[usize](written, error);
+        }
+
+        written = written + count;
+    }
+
+    if !closeFile(ref file) {
+        error[0] = errnoError();
+
+        return fileFailure[usize](written, error);
+    }
+
+    return fileSuccess[usize](written);
+}
+
+fn rename(pathValue: CString, newPath: CString) FileResult[bool] @public {
+    var error: FileError = newFileError();
+
+    @if(isWindows()) {
+        var wideOld: ptr[u16] = toWideLong(pathValue, ref error);
+
+        if wideOld == nullptr {
+            return fileFailure[bool](false, error);
+        }
+
+        var wideNew: ptr[u16] = toWideLong(newPath, ref error);
+
+        if wideNew == nullptr {
+            mem::freeMemory(wideOld as ptr);
+
+            return fileFailure[bool](false, error);
+        }
+
+        // Replace an existing target and ask Windows to flush the directory
+        // entry before returning. Unix rename already has this atomic behavior.
+        var result: s32 = fs::moveFile(
+            wideOld,
+            wideNew,
+            fs::WIN_MOVEFILE_REPLACE_EXISTING | fs::WIN_MOVEFILE_WRITE_THROUGH
+        );
+
+        mem::freeMemory(wideOld as ptr);
+        mem::freeMemory(wideNew as ptr);
+
+        if result == 0 {
+            error[0] = win32Error();
+
+            return fileFailure[bool](false, error);
+        }
+
+        return fileSuccess[bool](true);
+    } @else if(isLinux() || isDarwin()) {
+        if fs::renamePath(pathValue, newPath) != 0 {
+            error[0] = errnoError();
+
+            return fileFailure[bool](false, error);
+        }
+
+        return fileSuccess[bool](true);
+    } @else {
+        return fileUnsupported[bool](false);
+    }
+}
+
+fn toWide(pathValue: CString, error: ptr[FileError]) ptr[u16] {
+    @if(isWindows()) {
+        // Ask for the UTF-16 length first, including the terminator, then
+        // allocate the exact buffer and convert a second time.
+        var length: s32 = fs::multiByteToWideChar(
+            fs::WIN_CP_UTF8,
+            fs::WIN_MB_ERR_INVALID_CHARS,
+            pathValue as ptr[char],
+            -1,
+            nullptr,
+            0
+        );
+
+        if length <= 0 {
+            error[0] = win32Error();
+
+            return nullptr;
+        }
+
+        var buffer: ptr[u16] = (mem::allocateMemory((length as usize) * sizeOf(u16))) as ptr[u16];
+
+        if buffer == nullptr {
+            setFileError(error, FileErrorKind=>StorageFull, 0);
+
+            return nullptr;
+        }
+
+        var written: s32 = fs::multiByteToWideChar(
+            fs::WIN_CP_UTF8,
+            fs::WIN_MB_ERR_INVALID_CHARS,
+            pathValue as ptr[char],
+            -1,
+            buffer,
+            length
+        );
+
+        if written <= 0 {
+            mem::freeMemory(buffer as ptr);
+            error[0] = win32Error();
+
+            return nullptr;
+        }
+
+        return buffer;
+    } @else {
+        return nullptr;
+    }
+}
+
+fn readAllBytes(pathValue: CString) FileResult[vec::Vector[u8]] @public {
+    var error: FileError = newFileError();
+    var options: OpenOptions = readOptions();
+    var file: File = openFileCore(pathValue, ref options, ref error);
+
+    if !(file->open) {
+        return fileFailure[vec::Vector[u8]](vec::newVector[u8](), error);
+    }
+
+    // Read in fixed chunks so large files do not need one huge allocation.
+    // The vector grows with the data that was actually read.
+    var output: vec::Vector[u8] = vec::newVector[u8]();
+    var buffer: array[u8; READ_BUFFER_SIZE];
+
+    loop {
+        var count: usize = readFile(ref file, (ref buffer) as ptr, READ_BUFFER_SIZE, ref error);
+
+        if error->hasError {
+            closeFile(ref file);
+            vec::dropVector[u8](ref output);
+
+            return fileFailure[vec::Vector[u8]](vec::newVector[u8](), error);
+        }
+
+        if count == 0 {
+            break;
+        }
+
+        var index: usize = 0;
+
+        while index < count {
+            vec::push[u8](ref output, buffer->[index]);
+            index = index + 1;
+        }
+    }
+
+    if !closeFile(ref file) {
+        error[0] = errnoError();
+        vec::dropVector[u8](ref output);
+
+        return fileFailure[vec::Vector[u8]](vec::newVector[u8](), error);
+    }
+
+    return fileSuccess[vec::Vector[u8]](output);
+}
+
+fn errorTypeFromWin32(code: s32) u32 @public {
+    if code == fs::WIN_ERROR_FILE_NOT_FOUND || code == fs::WIN_ERROR_PATH_NOT_FOUND {
+        return FileErrorKind=>NotFound;
+    }
+
+    if code == fs::WIN_ERROR_ACCESS_DENIED || code == fs::WIN_ERROR_WRITE_PROTECT {
+        return FileErrorKind=>PermissionDenied;
+    }
+
+    if code == fs::WIN_ERROR_ALREADY_EXISTS || code == fs::WIN_ERROR_FILE_EXISTS {
+        return FileErrorKind=>AlreadyExists;
+    }
+
+    if code == fs::WIN_ERROR_DIRECTORY {
+        return FileErrorKind=>NotADirectory;
+    }
+
+    if code == fs::WIN_ERROR_DIR_NOT_EMPTY {
+        return FileErrorKind=>DirectoryNotEmpty;
+    }
+
+    if code == fs::WIN_ERROR_INVALID_NAME || code == fs::WIN_ERROR_INVALID_PARAMETER {
+        return FileErrorKind=>InvalidInput;
+    }
+
+    if code == fs::WIN_ERROR_TOO_MANY_OPEN_FILES {
+        return FileErrorKind=>TooManyOpenFiles;
+    }
+
+    if code == fs::WIN_ERROR_DISK_FULL {
+        return FileErrorKind=>StorageFull;
+    }
+
+    if code == fs::WIN_ERROR_NOT_SAME_DEVICE {
+        return FileErrorKind=>CrossDevice;
+    }
+
+    if code == fs::WIN_ERROR_SHARING_VIOLATION {
+        return FileErrorKind=>SharingViolation;
+    }
+
+    return FileErrorKind=>Other;
+}
+
+fn removeLink(pathValue: CString) FileResult[bool] @public {
+    var error: FileError = newFileError();
+
+    @if(isWindows()) {
+        var widePath: ptr[u16] = toWideLong(pathValue, ref error);
+
+        if widePath == nullptr {
+            return fileFailure[bool](false, error);
+        }
+
+        // Directory symlinks and junctions need RemoveDirectoryW. File links
+        // fail that call, so try DeleteFileW first.
+        var fileResult: s32 = fs::deleteFile(widePath);
+
+        if fileResult != 0 {
+            mem::freeMemory(widePath as ptr);
+
+            return fileSuccess[bool](true);
+        }
+
+        var directoryResult: s32 = fs::winRemoveDirectory(widePath);
+
+        mem::freeMemory(widePath as ptr);
+
+        if directoryResult != 0 {
+            return fileSuccess[bool](true);
+        }
+
+        error[0] = win32Error();
+
+        return fileFailure[bool](false, error);
+    } @else if(isLinux() || isDarwin()) {
+        if fs::removeFile(pathValue) != 0 {
+            error[0] = errnoError();
+
+            return fileFailure[bool](false, error);
+        }
+
+        return fileSuccess[bool](true);
+    } @else {
+        return fileUnsupported[bool](false);
+    }
+}
+
+fn syncFile(file: ptr[File], error: ptr[FileError]) bool @public {
+    if !flushFile(file, error) {
+        return false;
+    }
+
+    // sync and truncate need the CRT descriptor behind the stream. The
+    // accessor name differs between the Windows CRT and POSIX.
+    var descriptor: s32;
+
+    @if(isWindows()) {
+        descriptor = fs::winFileDescriptor(file->stream);
+    } @else {
+        descriptor = fs::fileDescriptor(file->stream);
+    }
+
+    if descriptor < 0 {
+        error[0] = errnoError();
+
+        return false;
+    }
+
+    @if(isWindows()) {
+        if fs::winCommitDescriptor(descriptor) != 0 {
+            error[0] = errnoError();
+
+            return false;
+        }
+    } @else if(isLinux() || isDarwin()) {
+        if fs::syncDescriptor(descriptor) != 0 {
+            error[0] = errnoError();
+
+            return false;
+        }
+    } @else {
+        setFileError(error, FileErrorKind=>Unsupported, 0);
+
+        return false;
+    }
+
+    return true;
+}
+
+fn createDirectoryAll(pathValue: CString) FileResult[bool] @public {
+    if isDirectory(pathValue) {
+        return fileSuccess[bool](true);
+    }
+
+    // Parents are created before the leaf. Existing directories are accepted,
+    // which makes repeated calls safe.
+    var current: path::Path = path::fromCString(pathValue);
+    var parentValue: optional::Optional[path::Path] = path::parent(ref current);
+
+    if parentValue->hasValue {
+        var parentPath: path::Path = parentValue->value;
+        var parentLength: usize = path::length(ref parentPath);
+
+        if parentLength > 0 && !path::equals(ref parentPath, ref current) {
+            var parentResult: FileResult[bool] = createDirectoryAll(path::asCString(ref parentPath));
+
+            if !(parentResult->ok) {
+                tstring::dropTString(ref parentPath);
+                tstring::dropTString(ref current);
+
+                return parentResult;
+            }
+        }
+
+        tstring::dropTString(ref parentPath);
+    }
+
+    var result: FileResult[bool] = createDirectory(path::asCString(ref current));
+
+    tstring::dropTString(ref current);
+
+    if !(result->ok) {
+        if result->error->kind == FileErrorKind=>AlreadyExists && isDirectory(pathValue) {
+            return fileSuccess[bool](true);
+        }
+    }
+
+    return result;
+}
+
+fn truncateFile(file: ptr[File], size: u64, error: ptr[FileError]) bool @public {
+    if !flushFile(file, error) {
+        return false;
+    }
+
+    var descriptor: s32;
+
+    @if(isWindows()) {
+        descriptor = fs::winFileDescriptor(file->stream);
+    } @else {
+        descriptor = fs::fileDescriptor(file->stream);
+    }
+
+    if descriptor < 0 {
+        error[0] = errnoError();
+
+        return false;
+    }
+
+    @if(isWindows()) {
+        if fs::winChangeSize(descriptor, size as s64) != 0 {
+            error[0] = errnoError();
+
+            return false;
+        }
+    } @else if(isLinux() || isDarwin()) {
+        if fs::truncateDescriptor(descriptor, size as s64) != 0 {
+            error[0] = errnoError();
+
+            return false;
+        }
+    } @else {
+        setFileError(error, FileErrorKind=>Unsupported, 0);
+
+        return false;
+    }
+
+    return true;
+}
+
+fn bytesToText(bytes: ptr[vec::Vector[u8]], error: ptr[FileError]) tstring::TString {
+    var length: usize = vec::getLength[u8](bytes);
+    var data: ptr[u8] = vec::getDataPointer[u8](bytes);
+
+    var buffer: ptr[char] = (mem::allocateMemory(length + 1)) as ptr[char];
+
+    if buffer == nullptr {
+        setFileError(error, FileErrorKind=>StorageFull, 0);
+
+        return tstring::newTString();
+    }
+
+    var index: usize = 0;
+
+    while index < length {
+        buffer[index] = data->[index] as char;
+        index = index + 1;
+    }
+
+    buffer[length] = '\0';
+
+    // Text reads are checked before conversion. Invalid UTF-8 would make
+    // TString operations misread the byte length.
+    if !tstring::isValidUTF8(buffer as CString) {
+        mem::freeMemory(buffer as ptr);
+        setFileError(error, FileErrorKind=>InvalidInput, 0);
+
+        return tstring::newTString();
+    }
+
+    var text: tstring::TString = tstring::fromCString(buffer as CString);
+
+    mem::freeMemory(buffer as ptr);
+
+    return text;
+}
+
+fn createDirectory(pathValue: CString) FileResult[bool] @public {
+    var error: FileError = newFileError();
+
+    @if(isWindows()) {
+        var widePath: ptr[u16] = toWideLong(pathValue, ref error);
+
+        if widePath == nullptr {
+            return fileFailure[bool](false, error);
+        }
+
+        var result: s32 = fs::winCreateDirectory(widePath, nullptr);
+
+        mem::freeMemory(widePath as ptr);
+
+        if result == 0 {
+            error[0] = win32Error();
+
+            return fileFailure[bool](false, error);
+        }
+
+        return fileSuccess[bool](true);
+    } @else if(isLinux() || isDarwin()) {
+        if fs::makeDirectory(pathValue, 0x1FF as u32) != 0 {
+            error[0] = errnoError();
+
+            return fileFailure[bool](false, error);
+        }
+
+        return fileSuccess[bool](true);
+    } @else {
+        return fileUnsupported[bool](false);
+    }
+}
+
+fn removeDirectory(pathValue: CString) FileResult[bool] @public {
+    var error: FileError = newFileError();
+
+    @if(isWindows()) {
+        var widePath: ptr[u16] = toWideLong(pathValue, ref error);
+
+        if widePath == nullptr {
+            return fileFailure[bool](false, error);
+        }
+
+        var result: s32 = fs::winRemoveDirectory(widePath);
+
+        mem::freeMemory(widePath as ptr);
+
+        if result == 0 {
+            error[0] = win32Error();
+
+            return fileFailure[bool](false, error);
+        }
+
+        return fileSuccess[bool](true);
+    } @else if(isLinux() || isDarwin()) {
+        if fs::removeDirectory(pathValue) != 0 {
+            error[0] = errnoError();
+
+            return fileFailure[bool](false, error);
+        }
+
+        return fileSuccess[bool](true);
+    } @else {
+        return fileUnsupported[bool](false);
+    }
+}
+
+fn removeFile(pathValue: CString) FileResult[bool] @public {
+    var error: FileError = newFileError();
+
+    @if(isWindows()) {
+        var widePath: ptr[u16] = toWideLong(pathValue, ref error);
+
+        if widePath == nullptr {
+            return fileFailure[bool](false, error);
+        }
+
+        var result: s32 = fs::deleteFile(widePath);
+
+        mem::freeMemory(widePath as ptr);
+
+        if result == 0 {
+            error[0] = win32Error();
+
+            return fileFailure[bool](false, error);
+        }
+
+        return fileSuccess[bool](true);
+    } @else if(isLinux() || isDarwin()) {
+        if fs::removeFile(pathValue) != 0 {
+            error[0] = errnoError();
+
+            return fileFailure[bool](false, error);
+        }
+
+        return fileSuccess[bool](true);
+    } @else {
+        return fileUnsupported[bool](false);
+    }
+}
+
+fn setCurrentDirectory(pathValue: CString) FileResult[bool] @public {
+    var error: FileError = newFileError();
+
+    @if(isWindows()) {
+        var widePath: ptr[u16] = toWideLong(pathValue, ref error);
+
+        if widePath == nullptr {
+            return fileFailure[bool](false, error);
+        }
+
+        var result: s32 = fs::setCurrentDirectory(widePath);
+
+        mem::freeMemory(widePath as ptr);
+
+        if result == 0 {
+            error[0] = win32Error();
+
+            return fileFailure[bool](false, error);
+        }
+
+        return fileSuccess[bool](true);
+    } @else if(isLinux() || isDarwin()) {
+        if fs::changeDirectory(pathValue) != 0 {
+            error[0] = errnoError();
+
+            return fileFailure[bool](false, error);
+        }
+
+        return fileSuccess[bool](true);
+    } @else {
+        return fileUnsupported[bool](false);
+    }
+}
+
+fn validateOptions(options: ptr[OpenOptions], error: ptr[FileError]) bool {
+    // Append implies write, and createNew implies create. Truncation without
+    // write access has no sensible meaning, so reject it.
+    if !(options->canRead) && !(options->canWrite) && !(options->canAppend) {
+        setFileError(error, FileErrorKind=>InvalidInput, 0);
+
+        return false;
+    }
+
+    if options->canAppend {
+        options->canWrite = true;
+    }
+
+    if options->canCreateNew {
+        options->canCreate = true;
+    }
+
+    if options->canTruncate && !(options->canWrite) {
+        setFileError(error, FileErrorKind=>InvalidInput, 0);
+
+        return false;
+    }
+
+    return true;
+}
+
+fn closeDirectory(directory: ptr[Directory]) bool @public {
+    if !(directory->open) {
+        return true;
+    }
+
+    @if(isWindows()) {
+        // FindClose releases the search handle. POSIX uses closedir instead.
+        var result: s32 = fs::findClose(directory->handle);
+
+        directory->open = false;
+
+        return result != 0;
+    } @else if(isLinux() || isDarwin()) {
+        var result: s32 = fs::closeDirectory(directory->handle);
+
+        directory->open = false;
+
+        return result == 0;
+    } @else {
+        directory->open = false;
+
+        return false;
+    }
+}
+
+fn openMode(options: ptr[OpenOptions]) CString {
+    // The mode string only tells fdopen how the descriptor will be used. The
+    // real access flags were already applied by open/_wopen.
+    if options->canAppend {
+        if options->canRead {
+            return "a+b";
+        }
+
+        return "ab";
+    }
+
+    if options->canRead && options->canWrite {
+        return "r+b";
+    }
+
+    if options->canWrite {
+        return "wb";
+    }
+
+    return "rb";
+}
+
+fn readAllText(pathValue: CString) FileResult[tstring::TString] @public {
+    var result: FileResult[vec::Vector[u8]] = readAllBytes(pathValue);
+
+    if !(result->ok) {
+        return fileFailure[tstring::TString](tstring::newTString(), result->error);
+    }
+
+    // The vector is moved out of the result before conversion. The result
+    // wrapper does not own it, so only this local copy is released.
+    var bytes: vec::Vector[u8] = result->value;
+    var error: FileError = newFileError();
+    var text: tstring::TString = bytesToText(ref bytes, ref error);
+
+    vec::dropVector[u8](ref bytes);
+
+    if error->hasError {
+        return fileFailure[tstring::TString](tstring::newTString(), error);
+    }
+
+    return fileSuccess[tstring::TString](text);
+}
+
+fn tellFile(file: ptr[File], position: ptr[s64], error: ptr[FileError]) bool @public {
+    var result: s64;
+
+    @if(isWindows()) {
+        result = fs::winTellStream(file->stream);
+    } @else {
+        result = fs::tellStream(file->stream);
+    }
+
+    if result < 0 {
+        error[0] = errnoError();
+
+        return false;
+    }
+
+    position[0] = result;
+
+    return true;
+}
+
+fn unixDirentKind(kind: u8) u32 {
+    if kind == fs::DT_REG {
+        return FileType=>File;
+    }
+
+    if kind == fs::DT_DIR {
+        return FileType=>Directory;
+    }
+
+    if kind == fs::DT_LNK {
+        return FileType=>Symlink;
+    }
+
+    if kind == fs::DT_UNKNOWN {
+        return FileType=>Unknown;
+    }
+
+    return FileType=>Other;
+}
+
+fn open(pathValue: CString, options: OpenOptions) FileResult[File] @public {
+    // validateOptions fills derived flags, so the caller's options value is
+    // copied before the checks run.
+    var error: FileError = newFileError();
+    var mutableOptions: OpenOptions = options;
+
+    if !validateOptions(ref mutableOptions, ref error) {
+        return fileFailure[File](newFile(), error);
+    }
+
+    var file: File = openFileCore(pathValue, ref mutableOptions, ref error);
+
+    if !(file->open) {
+        return fileFailure[File](newFile(), error);
+    }
+
+    return fileSuccess[File](file);
+}
+
+fn errnoError() FileError @public {
+    var code: s32;
+
+    @if(isLinux()) {
+        code = fs::linuxErrnoLocation()->[0];
+    } @else if(isDarwin()) {
+        code = fs::darwinErrnoLocation()->[0];
+    } @else {
+        code = fs::windowsErrnoLocation()->[0];
+    }
+
+    return new FileError {
+        kind: kindFromErrno(code),
+        code: code,
+        hasError: true
+    };
+}
+
+fn fileTypeFromUnixMode(mode: u32) u32 {
+    var kind: u32 = mode & fs::S_IFMT;
+
+    if kind == fs::S_IFREG {
+        return FileType=>File;
+    }
+
+    if kind == fs::S_IFDIR {
+        return FileType=>Directory;
+    }
+
+    if kind == fs::S_IFLNK {
+        return FileType=>Symlink;
+    }
+
+    return FileType=>Other;
+}
+
+fn readFile(file: ptr[File], buffer: ptr, length: usize, error: ptr[FileError]) usize @public {
+    if !(file->open) {
+        setFileError(error, FileErrorKind=>InvalidInput, 0);
+
+        return 0;
+    }
+
+    // fread reports a short count for both EOF and errors. errno is only read
+    // when the stream flag says an error happened.
+    var read: usize = io::readBytes(buffer, 1, length, file->stream);
+
+    if read == 0 && io::streamHasError(file->stream) != 0 {
+        error[0] = errnoError();
+    }
+
+    return read;
+}
+
+fn seekFile(file: ptr[File], offset: s64, whence: s32, error: ptr[FileError]) bool @public {
+    @if(isWindows()) {
+        if fs::winSeekStream(file->stream, offset, whence) != 0 {
+            error[0] = errnoError();
+
+            return false;
+        }
+    } @else {
+        if fs::seekStream(file->stream, offset, whence) != 0 {
+            error[0] = errnoError();
+
+            return false;
+        }
+    }
+
+    return true;
+}
+
+fn win32Error() FileError @public {
+    @if(isWindows()) {
+        var code: s32 = fs::getLastError() as s32;
+
+        return new FileError {
+            kind: errorTypeFromWin32(code),
+            code: code,
+            hasError: true
+        };
+    } @else {
+        return new FileError {
+            kind: FileErrorKind=>Other,
+            code: 0,
+            hasError: true
+        };
+    }
+}
+
+fn writeFile(file: ptr[File], buffer: ptr, length: usize, error: ptr[FileError]) usize @public {
+    if !(file->open) {
+        setFileError(error, FileErrorKind=>InvalidInput, 0);
+
+        return 0;
+    }
+
+    // A short write is legal. The caller gets the count and can resume from
+    // that byte offset; the error slot is only filled for real failures.
+    var written: usize = io::writeBytes(buffer, 1, length, file->stream);
+
+    if written < length && io::streamHasError(file->stream) != 0 {
+        error[0] = errnoError();
+    }
+
+    return written;
+}
+
+fn wideLength(value: ptr[u16]) usize {
+    @if(isWindows()) {
+        var index: usize = 0;
+
+        // UTF-16 paths end at the first zero code unit. Win32 lengths count
+        // those units, not UTF-8 bytes.
+        while value->[index] != 0 {
+            index = index + 1;
+        }
+
+        return index;
+    } @else {
+        return 0;
+    }
+}
+
+fn closeFile(file: ptr[File]) bool @public {
+    if !(file->open) {
+        return true;
+    }
+
+    var result: s32 = io::closeFile(file->stream);
+
+    file->open = false;
+    file->stream = nullptr;
+
+    return result == 0;
+}
+
+fn directoryEntryKind(attributes: u32) u32 {
+    if (attributes & fs::WIN_FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+        return FileType=>Symlink;
+    }
+
+    if (attributes & fs::WIN_FILE_ATTRIBUTE_DIRECTORY) != 0 {
+        return FileType=>Directory;
+    }
+
+    return FileType=>File;
+}
+
+fn fileTimeToUnix(value: fs::FileTime) s64 {
+    // FILETIME starts in 1601 and counts 100 ns ticks. Unix starts in 1970
+    // and counts seconds, so divide and subtract the epoch gap.
+    var ticks: u64 = ((value->high as u64) << 32) | (value->low as u64);
+
+    if ticks == 0 {
+        return 0;
+    }
+
+    return (ticks / 10000000) as s64 - 11644473600;
+}
+
+fn metadata(pathValue: CString) FileResult[FileMetadata] @public {
+    var error: FileError = newFileError();
+    var metadata: FileMetadata = readMetadata(pathValue, true, ref error);
+
+    if error->hasError {
+        return fileFailure[FileMetadata](newFileMetadata(), error);
+    }
+
+    return fileSuccess[FileMetadata](metadata);
+}
+
+fn symlinkMetadata(pathValue: CString) FileResult[FileMetadata] @public {
+    var error: FileError = newFileError();
+    var metadata: FileMetadata = readMetadata(pathValue, false, ref error);
+
+    if error->hasError {
+        return fileFailure[FileMetadata](newFileMetadata(), error);
+    }
+
+    return fileSuccess[FileMetadata](metadata);
+}
+
+fn flushFile(file: ptr[File], error: ptr[FileError]) bool @public {
+    if io::flush(file->stream) != 0 {
+        error[0] = errnoError();
+
+        return false;
+    }
+
+    return true;
+}
+
+fn isDirectory(pathValue: CString) bool @public {
+    var result: FileResult[FileMetadata] = metadata(pathValue);
+
+    if !(result->ok) {
+        return false;
+    }
+
+    return result->value->kind == FileType=>Directory;
+}
+
+fn isFile(pathValue: CString) bool @public {
+    var result: FileResult[FileMetadata] = metadata(pathValue);
+
+    if !(result->ok) {
+        return false;
+    }
+
+    return result->value->kind == FileType=>File;
+}
+
+fn isSymlink(pathValue: CString) bool @public {
+    var result: FileResult[FileMetadata] = symlinkMetadata(pathValue);
+
+    if !(result->ok) {
+        return false;
+    }
+
+    return result->value->kind == FileType=>Symlink;
+}
+
+fn fileFailure [T] (value: T, error: FileError) FileResult[T] @public {
+    return new FileResult[T] {
+        value: value,
+        error: error,
+        ok: false
+    };
+}
+
+fn fileSuccess [T] (value: T) FileResult[T] @public {
+    return new FileResult[T] {
+        value: value,
+        error: newFileError(),
+        ok: true
+    };
+}
+
+fn fileUnsupported [T] (value: T) FileResult[T] @public {
+    var error: FileError = newFileError();
+
+    setFileError(ref error, FileErrorKind=>Unsupported, 0);
+
+    return fileFailure[T](value, error);
+}
+
+fn readU32LE(data: ptr[u8], offset: usize) u32 {
+    // Same byte order as readU16LE. The tag and attribute words need this.
+    return (data->[offset] as u32)
+        | ((data->[offset + 1] as u32) << 8)
+        | ((data->[offset + 2] as u32) << 16)
+        | ((data->[offset + 3] as u32) << 24);
+}
+
+fn appendAllText(pathValue: CString, text: ptr[tstring::TString]) FileResult[usize] @public {
+    var length: usize = tstring::len(text);
+
+    return writeAllBytesCore(pathValue, tstring::toCString(text) as ptr, length, true);
+}
+
+fn clearFileError(error: ptr[FileError]) void @public {
+    error->kind = FileErrorKind=>None;
+    error->code = 0;
+    error->hasError = false;
+}
+
+fn exists(pathValue: CString) bool @public {
+    var result: FileResult[FileMetadata] = metadata(pathValue);
+
+    return result->ok;
+}
+
+fn setFileError(error: ptr[FileError], kind: u32, code: s32) void @public {
+    error->kind = kind;
+    error->code = code;
+    error->hasError = true;
+}
+
+fn writeAllText(pathValue: CString, text: ptr[tstring::TString]) FileResult[usize] @public {
+    var length: usize = tstring::len(text);
+
+    return writeAllBytesCore(pathValue, tstring::toCString(text) as ptr, length, false);
+}
+
+fn readU16LE(data: ptr[u8], offset: usize) u16 {
+    // Reparse buffers use little-endian u16 fields on every Windows arch.
+    return (data->[offset] as u16) | ((data->[offset + 1] as u16) << 8);
+}
+
+fn absolutePath(value: ptr[path::Path]) FileResult[path::Path] @public {
+    return absolute(path::asCString(value));
+}
+
+fn appendAllBytes(pathValue: CString, data: ptr, length: usize) FileResult[usize] @public {
+    return writeAllBytesCore(pathValue, data, length, true);
+}
+
+fn appendAllBytesPath(value: ptr[path::Path], data: ptr, length: usize) FileResult[usize] @public {
+    return writeAllBytesCore(path::asCString(value), data, length, true);
+}
+
+fn appendAllTextPath(value: ptr[path::Path], text: ptr[tstring::TString]) FileResult[usize] @public {
+    return appendAllText(path::asCString(value), text);
+}
+
+fn canonicalizePath(value: ptr[path::Path]) FileResult[path::Path] @public {
+    return canonicalize(path::asCString(value));
+}
+
+fn copyDirectoryAllPath(value: ptr[path::Path], newValue: ptr[path::Path]) FileResult[u64] @public {
+    return copyDirectoryAll(path::asCString(value), path::asCString(newValue));
+}
+
+fn copyFilePath(value: ptr[path::Path], newValue: ptr[path::Path]) FileResult[u64] @public {
+    return copyFile(path::asCString(value), path::asCString(newValue));
+}
+
+fn createDirectoryAllPath(value: ptr[path::Path]) FileResult[bool] @public {
+    return createDirectoryAll(path::asCString(value));
+}
+
+fn createDirectoryPath(value: ptr[path::Path]) FileResult[bool] @public {
+    return createDirectory(path::asCString(value));
+}
+
+fn isOpen(file: ptr[File]) bool @public {
+    return file->open;
+}
+
+fn metadataIsDirectory(metadata: ptr[FileMetadata]) bool @public {
+    return metadata->kind == FileType=>Directory;
+}
+
+fn metadataIsFile(metadata: ptr[FileMetadata]) bool @public {
+    return metadata->kind == FileType=>File;
+}
+
+fn metadataIsSymlink(metadata: ptr[FileMetadata]) bool @public {
+    return metadata->kind == FileType=>Symlink;
+}
+
+fn metadataPath(value: ptr[path::Path]) FileResult[FileMetadata] @public {
+    return metadata(path::asCString(value));
+}
+
+fn openDirectoryPath(value: ptr[path::Path]) FileResult[Directory] @public {
+    return openDirectory(path::asCString(value));
+}
+
+fn openPath(value: ptr[path::Path], options: OpenOptions) FileResult[File] @public {
+    return open(path::asCString(value), options);
+}
+
+fn readAllBytesPath(value: ptr[path::Path]) FileResult[vec::Vector[u8]] @public {
+    return readAllBytes(path::asCString(value));
+}
+
+fn readAllTextPath(value: ptr[path::Path]) FileResult[tstring::TString] @public {
+    return readAllText(path::asCString(value));
+}
+
+fn readDirectoryPath(value: ptr[path::Path]) FileResult[vec::Vector[DirectoryEntry]] @public {
+    return readDirectory(path::asCString(value));
+}
+
+fn removeDirectoryAllPath(value: ptr[path::Path]) FileResult[bool] @public {
+    return removeDirectoryAll(path::asCString(value));
+}
+
+fn removeDirectoryPath(value: ptr[path::Path]) FileResult[bool] @public {
+    return removeDirectory(path::asCString(value));
+}
+
+fn removeFilePath(value: ptr[path::Path]) FileResult[bool] @public {
+    return removeFile(path::asCString(value));
+}
+
+fn removeLinkPath(value: ptr[path::Path]) FileResult[bool] @public {
+    return removeLink(path::asCString(value));
+}
+
+fn renamePath(value: ptr[path::Path], newValue: ptr[path::Path]) FileResult[bool] @public {
+    return rename(path::asCString(value), path::asCString(newValue));
+}
+
+fn seekCurrent(file: ptr[File], offset: s64, error: ptr[FileError]) bool @public {
+    return seekFile(file, offset, WHENCE_CURRENT, error);
+}
+
+fn seekEnd(file: ptr[File], offset: s64, error: ptr[FileError]) bool @public {
+    return seekFile(file, offset, WHENCE_END, error);
+}
+
+fn seekStart(file: ptr[File], error: ptr[FileError]) bool @public {
+    return seekFile(file, 0, WHENCE_START, error);
+}
+
+fn setCurrentDirectoryPath(value: ptr[path::Path]) FileResult[bool] @public {
+    return setCurrentDirectory(path::asCString(value));
+}
+
+fn setModifiedTimePath(value: ptr[path::Path], seconds: s64) FileResult[bool] @public {
+    return setModifiedTime(path::asCString(value), seconds);
+}
+
+fn setReadonlyPath(value: ptr[path::Path], readonly: bool) FileResult[bool] @public {
+    return setReadonly(path::asCString(value), readonly);
+}
+
+fn symlinkMetadataPath(value: ptr[path::Path]) FileResult[FileMetadata] @public {
+    return symlinkMetadata(path::asCString(value));
+}
+
+fn writeAllBytes(pathValue: CString, data: ptr, length: usize) FileResult[usize] @public {
+    return writeAllBytesCore(pathValue, data, length, false);
+}
+
+fn writeAllBytesPath(value: ptr[path::Path], data: ptr, length: usize) FileResult[usize] @public {
+    return writeAllBytesCore(path::asCString(value), data, length, false);
+}
+
+fn writeAllTextPath(value: ptr[path::Path], text: ptr[tstring::TString]) FileResult[usize] @public {
+    return writeAllText(path::asCString(value), text);
+}

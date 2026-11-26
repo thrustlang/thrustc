@@ -1,0 +1,83 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+/*
+ * Exercises lexical normalization and absolute-child replacement.
+ */
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0021";
+directive "--disable-warnings=W0023";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::path;
+import std::tstring;
+import std::optional;
+
+fn main() s32 @public {
+    var first: path::Path = path::fromCString("/a/b/../c/./d.txt");
+    var normalized: path::Path = path::normalize(ref first);
+    var expectedFirst: path::Path = path::fromCString("/a/c/d.txt");
+
+    if !path::equals(ref normalized, ref expectedFirst) { return 1; }
+
+    var second: path::Path = path::fromCString("a/./b/../c");
+    var normalizedSecond: path::Path = path::normalize(ref second);
+    var expectedSecond: path::Path = path::fromCString("a/c");
+
+    if !path::equals(ref normalizedSecond, ref expectedSecond) { return 2; }
+
+    var third: path::Path = path::fromCString("a/../../b");
+    var normalizedThird: path::Path = path::normalize(ref third);
+    var expectedThird: path::Path = path::fromCString("../b");
+
+    if !path::equals(ref normalizedThird, ref expectedThird) { return 3; }
+
+    var base: path::Path = path::fromCString("/base");
+    var absoluteChild: path::Path = path::fromCString("/absolute");
+    var replaced: path::Path = path::join(ref base, ref absoluteChild);
+
+    if !path::equals(ref replaced, ref absoluteChild) { return 4; }
+
+    var trailing: path::Path = path::fromCString("/a/b/");
+    var parent: optional::Optional[path::Path] = path::parent(ref trailing);
+
+    var parentValue: path::Path = parent->value;
+
+    tstring::dropTString(ref parentValue);
+    tstring::dropTString(ref trailing);
+    tstring::dropTString(ref replaced);
+    tstring::dropTString(ref absoluteChild);
+    tstring::dropTString(ref base);
+    tstring::dropTString(ref expectedThird);
+    tstring::dropTString(ref normalizedThird);
+    tstring::dropTString(ref third);
+    tstring::dropTString(ref expectedSecond);
+    tstring::dropTString(ref normalizedSecond);
+    tstring::dropTString(ref second);
+    tstring::dropTString(ref expectedFirst);
+    tstring::dropTString(ref normalized);
+    tstring::dropTString(ref first);
+
+    return 0;
+}

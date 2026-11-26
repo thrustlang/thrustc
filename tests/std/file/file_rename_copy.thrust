@@ -1,0 +1,66 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+/*
+ * Exercises rename and copy operations.
+ */
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0021";
+directive "--disable-warnings=W0023";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::file;
+import std::tstring;
+
+fn main() s32 @public {
+    var text: tstring::TString = tstring::fromCString("copy me");
+    var written: file::FileResult[usize] = file::writeAllText("thrust_file_source.txt", ref text);
+    if !(written->ok) { return 1; }
+
+    var renamed: file::FileResult[bool] = file::rename("thrust_file_source.txt", "thrust_file_renamed.txt");
+    if !(renamed->ok) { return 2; }
+    if file::exists("thrust_file_source.txt") { return 3; }
+    if !file::exists("thrust_file_renamed.txt") { return 4; }
+
+    var copied: file::FileResult[u64] = file::copyFile("thrust_file_renamed.txt", "thrust_file_copy.txt");
+    if !(copied->ok) { return 5; }
+    if copied->value != 7 { return 6; }
+
+    var read: file::FileResult[tstring::TString] = file::readAllText("thrust_file_copy.txt");
+    if !(read->ok) { return 7; }
+
+    var readText: tstring::TString = read->value;
+    if !tstring::equals(ref readText, ref text) { return 8; }
+    tstring::dropTString(ref readText);
+
+    var removedCopy: file::FileResult[bool] = file::removeFile("thrust_file_copy.txt");
+    if !(removedCopy->ok) { return 9; }
+
+    var removedRenamed: file::FileResult[bool] = file::removeFile("thrust_file_renamed.txt");
+    if !(removedRenamed->ok) { return 10; }
+
+    tstring::dropTString(ref text);
+
+    return 0;
+}

@@ -98,7 +98,7 @@ pub fn build_enum_value<'parser>(
                 && imported_symbol.variant == Variant::Enum
             {
                 let _qualified_enum: String =
-                    thrustc_import::synthesis::ensure_qualified_enum(
+                    thrustc_import::synthesis::build_qualified_enum(
                         &mut ctx.import_context(),
                         &access,
                         &imported_symbol.name,
