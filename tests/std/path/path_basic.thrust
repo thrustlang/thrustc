@@ -18,7 +18,7 @@
 */
 
 /*
- * Exercises std::path construction, decomposition and joining.
+ * Exercises std::path construction, decomposition, joining and length.
  */
 
 directive "--disable-warnings=W0015";
@@ -86,6 +86,16 @@ fn main() s32 @public {
     var replaced: path::Path = path::withExtension(ref withoutExtension, "md");
     var expectedReplaced: path::Path = path::fromCString("/home/user/notes.md");
     if !path::equals(ref replaced, ref expectedReplaced) { return 14; }
+
+    var sized: path::Path = path::fromCString("/home/user/notes.txt");
+    if path::len(ref sized) != 20 { return 15; }
+    if path::len(ref sized) != path::length(ref sized) { return 16; }
+
+    var emptyPath: path::Path = path::newPath();
+    if path::len(ref emptyPath) != 0 { return 17; }
+    if path::len(ref emptyPath) != path::length(ref emptyPath) { return 18; }
+    tstring::dropTString(ref emptyPath);
+    tstring::dropTString(ref sized);
 
     tstring::dropTString(ref expectedReplaced);
     tstring::dropTString(ref replaced);

@@ -107,6 +107,10 @@ fn main() s32 @public {
     if missingEmpty->found { return 51; }
     if missingEmpty->index != 0 { return 52; }
 
+    if tstring::length(ref hello) != tstring::len(ref hello) { return 53; }
+    if tstring::length(ref hello) != 5 { return 54; }
+    if tstring::length(ref empty) != 0 { return 55; }
+
     tstring::dropTString(ref lower);
     tstring::dropTString(ref upper);
     tstring::dropTString(ref mixed);

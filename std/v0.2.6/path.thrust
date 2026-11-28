@@ -659,6 +659,10 @@ fn isValidUTF8(value: ptr[Path]) bool @public {
 }
 
 fn length(value: ptr[Path]) usize @public {
+    return tstring::length(value);
+}
+
+fn len(value: ptr[Path]) usize @public {
     return tstring::len(value);
 }
 

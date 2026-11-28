@@ -463,3 +463,251 @@ fn document_symbol_includes_enum_members_and_global_values() {
                 .any(|child| child.get("name").and_then(Value::as_str) == Some("Done"))
     }));
 }
+
+#[test]
+fn definition_qualified_name_resolves_imported_module() {
+    let result: Value = self::lsp_result(
+        "import std::tstring;\n\nfn length(value: ptr[tstring::TString]) usize {\n    return tstring::length(value);\n}\n\nfn main() s32 @public {\n    return 0;\n}\n",
+        serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "textDocument/definition",
+            "params": {
+                "textDocument": {
+                    "uri": ""
+                },
+                "position": {
+                    "line": 3,
+                    "character": 22
+                }
+            }
+        }),
+    );
+    let target_uri: Option<&str> = result
+        .get("targetUri")
+        .and_then(Value::as_str);
+
+    assert!(
+        target_uri.is_some_and(|uri| uri.ends_with("tstring.thrust")),
+        "qualified tstring::length should resolve to the std module, got: {:?}",
+        result
+    );
+
+    let target_line: Option<u64> = result
+        .get("targetRange")
+        .and_then(|range| range.get("start"))
+        .and_then(|start| start.get("line"))
+        .and_then(Value::as_u64);
+
+    assert!(
+        target_line.is_some_and(|line| line > 0),
+        "qualified tstring::length should resolve below the file start, got: {:?}",
+        result
+    );
+}
+
+#[test]
+fn definition_unqualified_name_prefers_local_symbol() {
+    let result: Value = self::lsp_result(
+        "fn length(value: s32) s32 {\n    return value;\n}\n\nfn main() s32 @public {\n    return length(1);\n}\n",
+        serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "textDocument/definition",
+            "params": {
+                "textDocument": {
+                    "uri": ""
+                },
+                "position": {
+                    "line": 5,
+                    "character": 12
+                }
+            }
+        }),
+    );
+    let uri: Option<&str> = result.get("uri").and_then(Value::as_str);
+    let line: Option<u64> = result
+        .get("range")
+        .and_then(|range| range.get("start"))
+        .and_then(|start| start.get("line"))
+        .and_then(Value::as_u64);
+    let character: Option<u64> = result
+        .get("range")
+        .and_then(|range| range.get("start"))
+        .and_then(|start| start.get("character"))
+        .and_then(Value::as_u64);
+
+    assert!(uri.is_some(), "unqualified length should resolve locally");
+    assert_eq!(line, Some(0));
+    assert_eq!(character, Some(3));
+}
+
+#[test]
+fn definition_qualified_struct_resolves_imported_module() {
+    let result: Value = self::lsp_result(
+        "import std::tstring;\n\nstruct TString {\n    value: s32,\n}\n\nfn main() s32 @public {\n    var text: tstring::TString = tstring::newTString();\n    return 0;\n}\n",
+        serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "textDocument/definition",
+            "params": {
+                "textDocument": {
+                    "uri": ""
+                },
+                "position": {
+                    "line": 7,
+                    "character": 25
+                }
+            }
+        }),
+    );
+    let target_uri: Option<&str> = result.get("targetUri").and_then(Value::as_str);
+
+    assert!(
+        target_uri.is_some_and(|uri| uri.ends_with("tstring.thrust")),
+        "qualified tstring::TString should resolve to the std module, got: {:?}",
+        result
+    );
+}
+
+#[test]
+fn definition_qualified_alias_resolves_imported_module() {
+    let result: Value = self::lsp_result(
+        "import std::path;\n\ntype Path = s32;\n\nfn main() s32 @public {\n    var value: path::Path = path::newPath();\n    return 0;\n}\n",
+        serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "textDocument/definition",
+            "params": {
+                "textDocument": {
+                    "uri": ""
+                },
+                "position": {
+                    "line": 5,
+                    "character": 23
+                }
+            }
+        }),
+    );
+    let target_uri: Option<&str> = result.get("targetUri").and_then(Value::as_str);
+
+    assert!(
+        target_uri.is_some_and(|uri| uri.ends_with("path.thrust")),
+        "qualified path::Path should resolve to the std module, got: {:?}",
+        result
+    );
+}
+
+#[test]
+fn definition_qualified_constant_resolves_imported_module() {
+    let result: Value = self::lsp_result(
+        "import std::math;\n\nconst PI: f64 = 0.0;\n\nfn main() s32 @public {\n    var value: f64 = math::PI;\n    return 0;\n}\n",
+        serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "textDocument/definition",
+            "params": {
+                "textDocument": {
+                    "uri": ""
+                },
+                "position": {
+                    "line": 5,
+                    "character": 28
+                }
+            }
+        }),
+    );
+    let target_uri: Option<&str> = result.get("targetUri").and_then(Value::as_str);
+
+    assert!(
+        target_uri.is_some_and(|uri| uri.ends_with("math.thrust")),
+        "qualified math::PI should resolve to the std module, got: {:?}",
+        result
+    );
+}
+
+#[test]
+fn definition_qualified_enum_resolves_imported_module() {
+    let result: Value = self::lsp_result(
+        "import std::file;\n\nenum FileType {\n    Local: u32 = 0;\n}\n\nfn main() s32 @public {\n    var kind: file::FileType;\n    return 0;\n}\n",
+        serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "textDocument/definition",
+            "params": {
+                "textDocument": {
+                    "uri": ""
+                },
+                "position": {
+                    "line": 7,
+                    "character": 22
+                }
+            }
+        }),
+    );
+    let target_uri: Option<&str> = result.get("targetUri").and_then(Value::as_str);
+
+    assert!(
+        target_uri.is_some_and(|uri| uri.ends_with("file.thrust")),
+        "qualified file::FileType should resolve to the std module, got: {:?}",
+        result
+    );
+}
+
+#[test]
+fn definition_qualified_static_resolves_imported_module() {
+    let result: Value = self::lsp_result(
+        "import std::io;\n\nstatic mut stdin: s32 = 0;\n\nfn main() s32 @public {\n    var stream: io::File = io::stdin;\n    return 0;\n}\n",
+        serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "textDocument/definition",
+            "params": {
+                "textDocument": {
+                    "uri": ""
+                },
+                "position": {
+                    "line": 5,
+                    "character": 33
+                }
+            }
+        }),
+    );
+    let target_uri: Option<&str> = result.get("targetUri").and_then(Value::as_str);
+
+    assert!(
+        target_uri.is_some_and(|uri| uri.ends_with("io.thrust")),
+        "qualified io::stdin should resolve to the std module, got: {:?}",
+        result
+    );
+}
+
+#[test]
+fn definition_unqualified_constant_prefers_local_symbol() {
+    let result: Value = self::lsp_result(
+        "import std::math;\n\nconst PI: f64 = 0.0;\n\nfn main() s32 @public {\n    var value: f64 = PI;\n    return 0;\n}\n",
+        serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "textDocument/definition",
+            "params": {
+                "textDocument": {
+                    "uri": ""
+                },
+                "position": {
+                    "line": 5,
+                    "character": 21
+                }
+            }
+        }),
+    );
+    let uri: Option<&str> = result.get("uri").and_then(Value::as_str);
+    let line: Option<u64> = result
+        .get("range")
+        .and_then(|range| range.get("start"))
+        .and_then(|start| start.get("line"))
+        .and_then(Value::as_u64);
+
+    assert!(uri.is_some(), "unqualified PI should resolve locally");
+    assert_eq!(line, Some(2));
+}

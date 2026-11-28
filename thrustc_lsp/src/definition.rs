@@ -131,26 +131,6 @@ pub fn definition(documents: &Documents, analysis: &Analysis, payload: &Value) -
         .map(|part| part.to_string())
         .collect();
 
-    let target_name: String = reference.clone();
-
-    let origin_start: u64 = start.try_into().unwrap_or(u64::MAX);
-
-    let origin_end: u64 = end.try_into().unwrap_or(u64::MAX);
-
-    for symbol in document_analysis.get_symbols().iter().rev() {
-        if symbol.get_name() != reference {
-            continue;
-        }
-
-        if symbol.get_declaration_line() > line {
-            continue;
-        }
-
-        return self::symbol_location(uri, symbol, &lines);
-    }
-
-    let compiler_options: &thrustc_options::CompilerOptions = analysis.get_options();
-
     let current_path: PathBuf = url::Url::parse(uri)
         .ok()
         .and_then(|parsed| parsed.to_file_path().ok())
@@ -165,6 +145,32 @@ pub fn definition(documents: &Documents, analysis: &Analysis, payload: &Value) -
         .file_stem()
         .map(|name| name.to_string_lossy().to_string())
         .unwrap_or_else(|| "memory".to_string());
+
+    let local_reference: bool = receiver_parts.is_empty()
+        || receiver_parts
+            .last()
+            .is_some_and(|part| part == &current_base);
+
+    let target_name: String = reference.clone();
+    let origin_start: u64 = start.try_into().unwrap_or(u64::MAX);
+
+    let origin_end: u64 = end.try_into().unwrap_or(u64::MAX);
+
+    if local_reference {
+        for symbol in document_analysis.get_symbols().iter().rev() {
+            if symbol.get_name() != reference {
+                continue;
+            }
+
+            if symbol.get_declaration_line() > line {
+                continue;
+            }
+
+            return self::symbol_location(uri, symbol, &lines);
+        }
+    }
+
+    let compiler_options: &thrustc_options::CompilerOptions = analysis.get_options();
 
     let document_text: String = document.get_text().to_string();
 
@@ -334,51 +340,53 @@ pub fn definition(documents: &Documents, analysis: &Analysis, payload: &Value) -
         return link;
     }
 
-    if let Some(symbol) = self::find_field_symbol(document_analysis, &reference) {
-        return self::symbol_location(uri, symbol, &lines);
-    }
-
-    if let Some(symbol) = self::find_enum_value_symbol(document_analysis, &reference) {
-        return self::symbol_location(uri, symbol, &lines);
-    }
-
-    for (candidate_line_index, candidate_line) in
-        lines.iter().enumerate().take(line_index + 1).rev()
-    {
-        let trimmed: &str = candidate_line.trim_start();
-        let is_declaration: bool = trimmed.starts_with("var ")
-            || trimmed.starts_with("const ")
-            || trimmed.starts_with("static ")
-            || trimmed.starts_with("fn ")
-            || trimmed.starts_with("struct ")
-            || trimmed.starts_with("enum ")
-            || trimmed.starts_with("type ")
-            || trimmed.starts_with("import ");
-
-        if !is_declaration {
-            continue;
+    if local_reference {
+        if let Some(symbol) = self::find_field_symbol(document_analysis, &reference) {
+            return self::symbol_location(uri, symbol, &lines);
         }
 
-        let Some(start) = candidate_line.find(&reference) else {
-            continue;
-        };
+        if let Some(symbol) = self::find_enum_value_symbol(document_analysis, &reference) {
+            return self::symbol_location(uri, symbol, &lines);
+        }
 
-        let end: usize = start.saturating_add(reference.len());
-        let candidate_line: u64 = candidate_line_index.try_into().unwrap_or(u64::MAX);
+        for (candidate_line_index, candidate_line) in
+            lines.iter().enumerate().take(line_index + 1).rev()
+        {
+            let trimmed: &str = candidate_line.trim_start();
+            let is_declaration: bool = trimmed.starts_with("var ")
+                || trimmed.starts_with("const ")
+                || trimmed.starts_with("static ")
+                || trimmed.starts_with("fn ")
+                || trimmed.starts_with("struct ")
+                || trimmed.starts_with("enum ")
+                || trimmed.starts_with("type ")
+                || trimmed.starts_with("import ");
 
-        return serde_json::json!({
-            "uri": uri,
-            "range": {
-                "start": {
-                    "line": candidate_line,
-                    "character": start
-                },
-                "end": {
-                    "line": candidate_line,
-                    "character": end
-                }
+            if !is_declaration {
+                continue;
             }
-        });
+
+            let Some(start) = candidate_line.find(&reference) else {
+                continue;
+            };
+
+            let end: usize = start.saturating_add(reference.len());
+            let candidate_line: u64 = candidate_line_index.try_into().unwrap_or(u64::MAX);
+
+            return serde_json::json!({
+                "uri": uri,
+                "range": {
+                    "start": {
+                        "line": candidate_line,
+                        "character": start
+                    },
+                    "end": {
+                        "line": candidate_line,
+                        "character": end
+                    }
+                }
+            });
+        }
     }
 
     Value::Null

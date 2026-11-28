@@ -696,6 +696,16 @@ fn len(text: ptr[TString]) usize @public {
     return length - 1;
 }
 
+fn length(text: ptr[TString]) usize @public {
+    var length: usize = vec::getLength[char](text.buffer);
+
+    if length == 0 {
+        return 0;
+    }
+
+    return length - 1;
+}
+
 fn capacity(text: ptr[TString]) usize @public {
     var currentCapacity: usize = vec::getCapacity[char](text.buffer);
 
