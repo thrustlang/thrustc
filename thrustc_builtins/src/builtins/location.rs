@@ -17,21 +17,35 @@
 
 use thrustc_code_location::Span;
 use thrustc_errors::CompilationIssue;
-use thrustc_typesystem::type_metadata::ArrayTypeMetadata;
 use thrustc_typesystem::Type;
+use thrustc_typesystem::type_metadata::ArrayTypeMetadata;
 
 use crate::context::BuiltinContext;
 use crate::traits::BuiltinFunctionSignature;
+use crate::traits::BuiltinKind;
 use crate::traits::CompileTimeBuiltinFunction;
 use thrustc_compile_time::{BuiltinArgument, BuiltinValue};
 
 #[derive(Debug)]
-pub struct File;
+pub struct File {
+    kind: BuiltinKind,
+}
+
+impl File {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for File {
     #[inline]
     fn name(&self) -> &'static str {
         "file"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -53,12 +67,25 @@ impl CompileTimeBuiltinFunction for File {
 }
 
 #[derive(Debug)]
-pub struct FileLine;
+pub struct FileLine {
+    kind: BuiltinKind,
+}
+
+impl FileLine {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for FileLine {
     #[inline]
     fn name(&self) -> &'static str {
         "fileLine"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -83,12 +110,25 @@ impl CompileTimeBuiltinFunction for FileLine {
 }
 
 #[derive(Debug)]
-pub struct CurrentFuncName;
+pub struct CurrentFuncName {
+    kind: BuiltinKind,
+}
+
+impl CurrentFuncName {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for CurrentFuncName {
     #[inline]
     fn name(&self) -> &'static str {
         "currentFuncName"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]

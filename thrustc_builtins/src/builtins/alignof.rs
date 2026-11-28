@@ -22,17 +22,31 @@ use thrustc_typesystem::Type;
 
 use crate::context::BuiltinContext;
 use crate::traits::BuiltinFunctionSignature;
+use crate::traits::BuiltinKind;
 use crate::traits::BuiltinParameter;
 use crate::traits::CompileTimeBuiltinFunction;
 use thrustc_compile_time::{BuiltinArgument, BuiltinValue};
 
 #[derive(Debug)]
-pub struct AlignOf;
+pub struct AlignOf {
+    kind: BuiltinKind,
+}
+
+impl AlignOf {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for AlignOf {
     #[inline]
     fn name(&self) -> &'static str {
         "alignOf"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]

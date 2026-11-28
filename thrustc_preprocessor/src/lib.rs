@@ -169,20 +169,6 @@ impl<'preprocessor> Preprocessor {
         }
 
         loop {
-            if context.check(TokenType::ElifAttribute) {
-                let condition: bool =
-                    highmodule_parsing::compiletime_conditional::evaluate_condition(context)?;
-
-                if !active && condition {
-                    self.merge_active_import(context, merged)?;
-                    active = true;
-                } else {
-                    highmodule_parsing::compiletime_conditional::skip_import(context)?;
-                }
-
-                continue;
-            }
-
             if context.check(TokenType::ElseAttribute) && context.check_to(TokenType::If, 1) {
                 context.consume(TokenType::ElseAttribute)?;
 

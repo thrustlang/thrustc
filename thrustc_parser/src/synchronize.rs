@@ -24,7 +24,7 @@ use thrustc_token_type::TokenType;
 
 use crate::{ParserContext, statements::code_block};
 
-pub const SYNC_STATEMENTS: [TokenType; 19] = [
+pub const SYNC_STATEMENTS: [TokenType; 18] = [
     TokenType::Return,
     TokenType::Static,
     TokenType::Const,
@@ -34,7 +34,6 @@ pub const SYNC_STATEMENTS: [TokenType; 19] = [
     TokenType::Var,
     TokenType::If,
     TokenType::IfAttribute,
-    TokenType::ElifAttribute,
     TokenType::ElseAttribute,
     TokenType::For,
     TokenType::While,
@@ -46,7 +45,7 @@ pub const SYNC_STATEMENTS: [TokenType; 19] = [
     TokenType::Defer,
 ];
 
-pub const SYNC_DECLARATIONS: [TokenType; 14] = [
+pub const SYNC_DECLARATIONS: [TokenType; 13] = [
     TokenType::Type,
     TokenType::Struct,
     TokenType::Const,
@@ -54,7 +53,6 @@ pub const SYNC_DECLARATIONS: [TokenType; 14] = [
     TokenType::Enum,
     TokenType::Fn,
     TokenType::IfAttribute,
-    TokenType::ElifAttribute,
     TokenType::ElseAttribute,
     TokenType::Asm,
     TokenType::Intrinsic,

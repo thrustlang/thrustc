@@ -2,7 +2,7 @@
  * Assembler function returning void.
  */
 
-@if(isLinux() && isX8664())
+@if(isLinux() && isX86_64())
 asm fn touch() void @public #asm{
     nop
 }
@@ -10,7 +10,7 @@ asm fn touch() void @public #asm{
 const ASM_UNAVAILABLE: s32 = 0;
 
 fn main() s32 @public {
-    @if(isLinux() && isX8664()) {
+    @if(isLinux() && isX86_64()) {
         touch();
         touch();
     } @else {

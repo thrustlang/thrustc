@@ -1,0 +1,11 @@
+/*
+ * staticAssert in a discarded compile-time branch must not run.
+ */
+
+fn main() s32 @public {
+    @if(false) {
+        staticAssert(false, "discarded branch");
+    } @else {
+        return 0;
+    }
+}

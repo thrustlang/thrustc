@@ -50,28 +50,18 @@ pub fn build_conditional<'parser>(
 
     let mut elseif: Vec<Ast> = Vec::with_capacity(u8::MAX as usize);
 
-    while ctx.check(TokenType::Elif)
-        || (ctx.check(TokenType::Else) && ctx.check_to(TokenType::If, 1))
-    {
-        if ctx.check(TokenType::Elif) {
-            ctx.consume(
-                TokenType::Elif,
-                CompilationIssueCode::E0001,
-                "Expected 'elif' keyword.".into(),
-            )?;
-        } else {
-            ctx.consume(
-                TokenType::Else,
-                CompilationIssueCode::E0001,
-                "Expected 'else' keyword.".into(),
-            )?;
+    while ctx.check(TokenType::Else) && ctx.check_to(TokenType::If, 1) {
+        ctx.consume(
+            TokenType::Else,
+            CompilationIssueCode::E0001,
+            "Expected 'else' keyword.".into(),
+        )?;
 
-            ctx.consume(
-                TokenType::If,
-                CompilationIssueCode::E0001,
-                "Expected 'if' keyword.".into(),
-            )?;
-        }
+        ctx.consume(
+            TokenType::If,
+            CompilationIssueCode::E0001,
+            "Expected 'if' keyword.".into(),
+        )?;
 
         let span: Span = ctx.previous().get_code_location();
 

@@ -1,5 +1,5 @@
 /*
- * Compile-time conditional chains: @elif and @else if
+ * Compile-time conditional chains: @else if
  */
 
 fn main() s32 @public {
@@ -7,7 +7,7 @@ fn main() s32 @public {
 
     @if(false) {
         count += 1;
-    } @elif(true) {
+    } @else if(true) {
         count += 2;
     } @else {
         count += 100;
@@ -23,7 +23,7 @@ fn main() s32 @public {
 
     @if(false) {
         count += 100000;
-    } @elif(false) {
+    } @else if(false) {
         count += 1000000;
     } @else {
         count += 8;

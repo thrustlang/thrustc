@@ -18,23 +18,36 @@
 use thrustc_code_location::Span;
 use thrustc_errors::CompilationIssue;
 use thrustc_errors::CompilationIssueCode;
+use thrustc_typesystem::Type;
 use thrustc_typesystem::traits::ConstantTypeExtensions;
 use thrustc_typesystem::traits::TypeIsExtensions;
-use thrustc_typesystem::Type;
 
 use crate::context::BuiltinContext;
 use crate::traits::BuiltinFunctionSignature;
+use crate::traits::BuiltinKind;
 use crate::traits::BuiltinParameter;
 use crate::traits::CompileTimeBuiltinFunction;
 use thrustc_compile_time::{BuiltinArgument, BuiltinValue};
 
 #[derive(Debug)]
-pub struct IsConst;
+pub struct IsConst {
+    kind: BuiltinKind,
+}
+
+impl IsConst {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsConst {
     #[inline]
     fn name(&self) -> &'static str {
         "isConst"
+    }
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -72,9 +85,22 @@ impl CompileTimeBuiltinFunction for IsConst {
 macro_rules! define_predicate_builtin {
     ($struct_name:ident, $builtin_name:literal, $check:expr) => {
         #[derive(Debug)]
-        pub struct $struct_name;
+        pub struct $struct_name {
+            kind: BuiltinKind,
+        }
+
+        impl $struct_name {
+            pub const fn new(kind: BuiltinKind) -> Self {
+                Self { kind }
+            }
+        }
 
         impl CompileTimeBuiltinFunction for $struct_name {
+            #[inline]
+            fn kind(&self) -> BuiltinKind {
+                self.kind
+            }
+
             #[inline]
             fn name(&self) -> &'static str {
                 $builtin_name

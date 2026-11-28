@@ -123,7 +123,6 @@ pub enum TokenType {
 
     // Compile-time conditional compilation
     IfAttribute,
-    ElifAttribute,
     ElseAttribute,
 
     // --- Special ---
@@ -181,7 +180,6 @@ pub enum TokenType {
     BreakAll,
     Defer,
     If,
-    Elif,
     Or,
     Return,
     Var,

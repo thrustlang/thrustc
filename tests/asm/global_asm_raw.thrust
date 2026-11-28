@@ -2,7 +2,7 @@
  * Global assembler using the raw '#asm' block.
  */
 
-@if(isLinux() && isX8664())
+@if(isLinux() && isX86_64())
 global_asm #asm{
     .globl __thrust_global_asm_test,
     __thrust_global_asm_test:

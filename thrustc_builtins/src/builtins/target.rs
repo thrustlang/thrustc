@@ -24,15 +24,29 @@ use thrustc_typesystem::Type;
 use crate::builtins::location;
 use crate::context::BuiltinContext;
 use crate::traits::BuiltinFunctionSignature;
+use crate::traits::BuiltinKind;
 use crate::traits::BuiltinParameter;
 use crate::traits::CompileTimeBuiltinFunction;
 
 use thrustc_compile_time::{BuiltinArgument, BuiltinValue};
 
 #[derive(Debug)]
-pub struct TargetOS;
+pub struct TargetOS {
+    kind: BuiltinKind,
+}
+
+impl TargetOS {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for TargetOS {
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
     #[inline]
     fn name(&self) -> &'static str {
         "targetOS"
@@ -48,16 +62,29 @@ impl CompileTimeBuiltinFunction for TargetOS {
         _args: &[BuiltinArgument],
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
-        let os: &str = self::target_triple(context).get_os();
+        let os: &str = self::get_target_triple(context).get_os();
 
         Ok(BuiltinValue::CString(os.as_bytes().to_vec()))
     }
 }
 
 #[derive(Debug)]
-pub struct TargetArch;
+pub struct TargetArch {
+    kind: BuiltinKind,
+}
+
+impl TargetArch {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for TargetArch {
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
     #[inline]
     fn name(&self) -> &'static str {
         "targetArch"
@@ -73,16 +100,29 @@ impl CompileTimeBuiltinFunction for TargetArch {
         _args: &[BuiltinArgument],
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
-        let arch: &str = self::target_triple(context).get_arch();
+        let arch: &str = self::get_target_triple(context).get_arch();
 
         Ok(BuiltinValue::CString(arch.as_bytes().to_vec()))
     }
 }
 
 #[derive(Debug)]
-pub struct TargetVendor;
+pub struct TargetVendor {
+    kind: BuiltinKind,
+}
+
+impl TargetVendor {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for TargetVendor {
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
     #[inline]
     fn name(&self) -> &'static str {
         "targetVendor"
@@ -98,16 +138,29 @@ impl CompileTimeBuiltinFunction for TargetVendor {
         _args: &[BuiltinArgument],
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
-        let vendor: &str = self::target_triple(context).get_vendor();
+        let vendor: &str = self::get_target_triple(context).get_vendor();
 
         Ok(BuiltinValue::CString(vendor.as_bytes().to_vec()))
     }
 }
 
 #[derive(Debug)]
-pub struct TargetAbi;
+pub struct TargetAbi {
+    kind: BuiltinKind,
+}
+
+impl TargetAbi {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for TargetAbi {
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
     #[inline]
     fn name(&self) -> &'static str {
         "targetAbi"
@@ -123,19 +176,32 @@ impl CompileTimeBuiltinFunction for TargetAbi {
         _args: &[BuiltinArgument],
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
-        let abi: &str = self::target_triple(context).get_abi();
+        let abi: &str = self::get_target_triple(context).get_abi();
 
         Ok(BuiltinValue::CString(abi.as_bytes().to_vec()))
     }
 }
 
 #[derive(Debug)]
-pub struct TargetTriple;
+pub struct TargetTriple {
+    kind: BuiltinKind,
+}
+
+impl TargetTriple {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for TargetTriple {
     #[inline]
     fn name(&self) -> &'static str {
         "targetTriple"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -148,14 +214,22 @@ impl CompileTimeBuiltinFunction for TargetTriple {
         _args: &[BuiltinArgument],
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
-        let normalized: String = self::target_triple(context).get_normalized();
+        let normalized: String = self::get_target_triple(context).get_normalized();
 
         Ok(BuiltinValue::CString(normalized.into_bytes()))
     }
 }
 
 #[derive(Debug)]
-pub struct IsLinux;
+pub struct IsLinux {
+    kind: BuiltinKind,
+}
+
+impl IsLinux {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsLinux {
     #[inline]
@@ -164,6 +238,11 @@ impl CompileTimeBuiltinFunction for IsLinux {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -179,13 +258,21 @@ impl CompileTimeBuiltinFunction for IsLinux {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_linux_based(),
+            self::get_target_triple(context).is_linux_based(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsWindows;
+pub struct IsWindows {
+    kind: BuiltinKind,
+}
+
+impl IsWindows {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsWindows {
     #[inline]
@@ -194,6 +281,11 @@ impl CompileTimeBuiltinFunction for IsWindows {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -209,13 +301,21 @@ impl CompileTimeBuiltinFunction for IsWindows {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_windows_based(),
+            self::get_target_triple(context).is_windows_based(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsDarwin;
+pub struct IsDarwin {
+    kind: BuiltinKind,
+}
+
+impl IsDarwin {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsDarwin {
     #[inline]
@@ -224,6 +324,11 @@ impl CompileTimeBuiltinFunction for IsDarwin {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -239,13 +344,21 @@ impl CompileTimeBuiltinFunction for IsDarwin {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_darwin_os(),
+            self::get_target_triple(context).is_darwin_os(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsApple;
+pub struct IsApple {
+    kind: BuiltinKind,
+}
+
+impl IsApple {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsApple {
     #[inline]
@@ -254,6 +367,11 @@ impl CompileTimeBuiltinFunction for IsApple {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -269,13 +387,21 @@ impl CompileTimeBuiltinFunction for IsApple {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_apple_based(),
+            self::get_target_triple(context).is_apple_based(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsAix;
+pub struct IsAix {
+    kind: BuiltinKind,
+}
+
+impl IsAix {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsAix {
     #[inline]
@@ -284,6 +410,11 @@ impl CompileTimeBuiltinFunction for IsAix {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -298,12 +429,22 @@ impl CompileTimeBuiltinFunction for IsAix {
         _args: &[BuiltinArgument],
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
-        Ok(BuiltinValue::Bool(self::target_triple(context).is_os_aix()))
+        Ok(BuiltinValue::Bool(
+            self::get_target_triple(context).is_os_aix(),
+        ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsUnix;
+pub struct IsUnix {
+    kind: BuiltinKind,
+}
+
+impl IsUnix {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsUnix {
     #[inline]
@@ -312,6 +453,11 @@ impl CompileTimeBuiltinFunction for IsUnix {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -327,13 +473,21 @@ impl CompileTimeBuiltinFunction for IsUnix {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_unix_based(),
+            self::get_target_triple(context).is_unix_based(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsBSD;
+pub struct IsBSD {
+    kind: BuiltinKind,
+}
+
+impl IsBSD {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsBSD {
     #[inline]
@@ -342,6 +496,11 @@ impl CompileTimeBuiltinFunction for IsBSD {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -357,15 +516,28 @@ impl CompileTimeBuiltinFunction for IsBSD {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_bsd_based(),
+            self::get_target_triple(context).is_bsd_based(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsFreeBSD;
+pub struct IsFreeBSD {
+    kind: BuiltinKind,
+}
+
+impl IsFreeBSD {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsFreeBSD {
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
     #[inline]
     fn name(&self) -> &'static str {
         "isFreeBSD"
@@ -387,18 +559,31 @@ impl CompileTimeBuiltinFunction for IsFreeBSD {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_freebsd_os(),
+            self::get_target_triple(context).is_freebsd_os(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsNetBSD;
+pub struct IsNetBSD {
+    kind: BuiltinKind,
+}
+
+impl IsNetBSD {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsNetBSD {
     #[inline]
     fn name(&self) -> &'static str {
         "isNetBSD"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -417,15 +602,28 @@ impl CompileTimeBuiltinFunction for IsNetBSD {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_netbsd_os(),
+            self::get_target_triple(context).is_netbsd_os(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsOpenBSD;
+pub struct IsOpenBSD {
+    kind: BuiltinKind,
+}
+
+impl IsOpenBSD {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsOpenBSD {
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
     #[inline]
     fn name(&self) -> &'static str {
         "isOpenBSD"
@@ -447,13 +645,21 @@ impl CompileTimeBuiltinFunction for IsOpenBSD {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_openbsd_os(),
+            self::get_target_triple(context).is_openbsd_os(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsAndroid;
+pub struct IsAndroid {
+    kind: BuiltinKind,
+}
+
+impl IsAndroid {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsAndroid {
     #[inline]
@@ -462,6 +668,11 @@ impl CompileTimeBuiltinFunction for IsAndroid {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -477,13 +688,21 @@ impl CompileTimeBuiltinFunction for IsAndroid {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_android_os(),
+            self::get_target_triple(context).is_android_os(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsIOS;
+pub struct IsIOS {
+    kind: BuiltinKind,
+}
+
+impl IsIOS {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsIOS {
     #[inline]
@@ -492,6 +711,11 @@ impl CompileTimeBuiltinFunction for IsIOS {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -506,12 +730,22 @@ impl CompileTimeBuiltinFunction for IsIOS {
         _args: &[BuiltinArgument],
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
-        Ok(BuiltinValue::Bool(self::target_triple(context).is_ios_os()))
+        Ok(BuiltinValue::Bool(
+            self::get_target_triple(context).is_ios_os(),
+        ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsSolaris;
+pub struct IsSolaris {
+    kind: BuiltinKind,
+}
+
+impl IsSolaris {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsSolaris {
     #[inline]
@@ -520,6 +754,11 @@ impl CompileTimeBuiltinFunction for IsSolaris {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -535,13 +774,21 @@ impl CompileTimeBuiltinFunction for IsSolaris {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_solaris_os(),
+            self::get_target_triple(context).is_solaris_os(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsHaiku;
+pub struct IsHaiku {
+    kind: BuiltinKind,
+}
+
+impl IsHaiku {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsHaiku {
     #[inline]
@@ -550,6 +797,11 @@ impl CompileTimeBuiltinFunction for IsHaiku {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -565,13 +817,21 @@ impl CompileTimeBuiltinFunction for IsHaiku {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_haiku_os(),
+            self::get_target_triple(context).is_haiku_os(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsWasm32;
+pub struct IsWasm32 {
+    kind: BuiltinKind,
+}
+
+impl IsWasm32 {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsWasm32 {
     #[inline]
@@ -580,6 +840,11 @@ impl CompileTimeBuiltinFunction for IsWasm32 {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -595,13 +860,21 @@ impl CompileTimeBuiltinFunction for IsWasm32 {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_wasm32_arch(),
+            self::get_target_triple(context).is_wasm32_arch(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsWasm64;
+pub struct IsWasm64 {
+    kind: BuiltinKind,
+}
+
+impl IsWasm64 {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsWasm64 {
     #[inline]
@@ -610,6 +883,11 @@ impl CompileTimeBuiltinFunction for IsWasm64 {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -625,13 +903,21 @@ impl CompileTimeBuiltinFunction for IsWasm64 {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_wasm64_arch(),
+            self::get_target_triple(context).is_wasm64_arch(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct Is64Bit;
+pub struct Is64Bit {
+    kind: BuiltinKind,
+}
+
+impl Is64Bit {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for Is64Bit {
     #[inline]
@@ -640,6 +926,11 @@ impl CompileTimeBuiltinFunction for Is64Bit {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -654,12 +945,22 @@ impl CompileTimeBuiltinFunction for Is64Bit {
         _args: &[BuiltinArgument],
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
-        Ok(BuiltinValue::Bool(self::target_triple(context).is_64_bit()))
+        Ok(BuiltinValue::Bool(
+            self::get_target_triple(context).is_64_bit(),
+        ))
     }
 }
 
 #[derive(Debug)]
-pub struct Is32Bit;
+pub struct Is32Bit {
+    kind: BuiltinKind,
+}
+
+impl Is32Bit {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for Is32Bit {
     #[inline]
@@ -668,6 +969,11 @@ impl CompileTimeBuiltinFunction for Is32Bit {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -682,12 +988,22 @@ impl CompileTimeBuiltinFunction for Is32Bit {
         _args: &[BuiltinArgument],
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
-        Ok(BuiltinValue::Bool(self::target_triple(context).is_32_bit()))
+        Ok(BuiltinValue::Bool(
+            self::get_target_triple(context).is_32_bit(),
+        ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsBigEndian;
+pub struct IsBigEndian {
+    kind: BuiltinKind,
+}
+
+impl IsBigEndian {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsBigEndian {
     #[inline]
@@ -696,6 +1012,11 @@ impl CompileTimeBuiltinFunction for IsBigEndian {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -711,13 +1032,21 @@ impl CompileTimeBuiltinFunction for IsBigEndian {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_big_endian(),
+            self::get_target_triple(context).is_big_endian(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsLittleEndian;
+pub struct IsLittleEndian {
+    kind: BuiltinKind,
+}
+
+impl IsLittleEndian {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsLittleEndian {
     #[inline]
@@ -726,6 +1055,11 @@ impl CompileTimeBuiltinFunction for IsLittleEndian {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -741,13 +1075,21 @@ impl CompileTimeBuiltinFunction for IsLittleEndian {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            !self::target_triple(context).is_big_endian(),
+            !self::get_target_triple(context).is_big_endian(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsX86;
+pub struct IsX86 {
+    kind: BuiltinKind,
+}
+
+impl IsX86 {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsX86 {
     #[inline]
@@ -756,6 +1098,11 @@ impl CompileTimeBuiltinFunction for IsX86 {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -771,18 +1118,31 @@ impl CompileTimeBuiltinFunction for IsX86 {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_x86_arch(),
+            self::get_target_triple(context).is_x86_arch(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsX8664;
+pub struct IsX86_64 {
+    kind: BuiltinKind,
+}
 
-impl CompileTimeBuiltinFunction for IsX8664 {
+impl IsX86_64 {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
+
+impl CompileTimeBuiltinFunction for IsX86_64 {
     #[inline]
     fn name(&self) -> &'static str {
-        "isX8664"
+        "isX86_64"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -801,13 +1161,21 @@ impl CompileTimeBuiltinFunction for IsX8664 {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_x86_64_arch(),
+            self::get_target_triple(context).is_x86_64_arch(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsArm;
+pub struct IsArm {
+    kind: BuiltinKind,
+}
+
+impl IsArm {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsArm {
     #[inline]
@@ -816,6 +1184,11 @@ impl CompileTimeBuiltinFunction for IsArm {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -831,13 +1204,21 @@ impl CompileTimeBuiltinFunction for IsArm {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_arm_family(),
+            self::get_target_triple(context).is_arm_family(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsAarch64;
+pub struct IsAarch64 {
+    kind: BuiltinKind,
+}
+
+impl IsAarch64 {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsAarch64 {
     #[inline]
@@ -846,6 +1227,11 @@ impl CompileTimeBuiltinFunction for IsAarch64 {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -861,18 +1247,31 @@ impl CompileTimeBuiltinFunction for IsAarch64 {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_aarch64_arch(),
+            self::get_target_triple(context).is_aarch64_arch(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsRiscv64;
+pub struct IsRiscV64 {
+    kind: BuiltinKind,
+}
 
-impl CompileTimeBuiltinFunction for IsRiscv64 {
+impl IsRiscV64 {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
+
+impl CompileTimeBuiltinFunction for IsRiscV64 {
     #[inline]
     fn name(&self) -> &'static str {
-        "isRiscv64"
+        "isRiscV64"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -891,18 +1290,31 @@ impl CompileTimeBuiltinFunction for IsRiscv64 {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_riscv64_arch(),
+            self::get_target_triple(context).is_riscv64_arch(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsPpc;
+pub struct IsPPC {
+    kind: BuiltinKind,
+}
 
-impl CompileTimeBuiltinFunction for IsPpc {
+impl IsPPC {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
+
+impl CompileTimeBuiltinFunction for IsPPC {
     #[inline]
     fn name(&self) -> &'static str {
-        "isPpc"
+        "isPPC"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -921,18 +1333,31 @@ impl CompileTimeBuiltinFunction for IsPpc {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_ppc_arch(),
+            self::get_target_triple(context).is_ppc_arch(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsPpc64;
+pub struct IsPPC64 {
+    kind: BuiltinKind,
+}
 
-impl CompileTimeBuiltinFunction for IsPpc64 {
+impl IsPPC64 {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
+
+impl CompileTimeBuiltinFunction for IsPPC64 {
     #[inline]
     fn name(&self) -> &'static str {
-        "isPpc64"
+        "isPPC64"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -951,13 +1376,21 @@ impl CompileTimeBuiltinFunction for IsPpc64 {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_ppc64_arch(),
+            self::get_target_triple(context).is_ppc64_arch(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsMips64;
+pub struct IsMips64 {
+    kind: BuiltinKind,
+}
+
+impl IsMips64 {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsMips64 {
     #[inline]
@@ -966,6 +1399,11 @@ impl CompileTimeBuiltinFunction for IsMips64 {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -981,18 +1419,31 @@ impl CompileTimeBuiltinFunction for IsMips64 {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_mips64_arch(),
+            self::get_target_triple(context).is_mips64_arch(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsSystemz;
+pub struct IsSystemZ {
+    kind: BuiltinKind,
+}
 
-impl CompileTimeBuiltinFunction for IsSystemz {
+impl IsSystemZ {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
+
+impl CompileTimeBuiltinFunction for IsSystemZ {
     #[inline]
     fn name(&self) -> &'static str {
-        "isSystemz"
+        "isSystemZ"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -1011,13 +1462,21 @@ impl CompileTimeBuiltinFunction for IsSystemz {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_systemz_arch(),
+            self::get_target_triple(context).is_systemz_arch(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsLoongarch64;
+pub struct IsLoongarch64 {
+    kind: BuiltinKind,
+}
+
+impl IsLoongarch64 {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsLoongarch64 {
     #[inline]
@@ -1026,6 +1485,11 @@ impl CompileTimeBuiltinFunction for IsLoongarch64 {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -1041,13 +1505,21 @@ impl CompileTimeBuiltinFunction for IsLoongarch64 {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_loongarch64_arch(),
+            self::get_target_triple(context).is_loongarch64_arch(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsWasm;
+pub struct IsWasm {
+    kind: BuiltinKind,
+}
+
+impl IsWasm {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsWasm {
     #[inline]
@@ -1056,6 +1528,11 @@ impl CompileTimeBuiltinFunction for IsWasm {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -1071,13 +1548,21 @@ impl CompileTimeBuiltinFunction for IsWasm {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).get_arch().contains("wasm"),
+            self::get_target_triple(context).get_arch().contains("wasm"),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsElf;
+pub struct IsElf {
+    kind: BuiltinKind,
+}
+
+impl IsElf {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsElf {
     #[inline]
@@ -1086,6 +1571,11 @@ impl CompileTimeBuiltinFunction for IsElf {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -1101,13 +1591,21 @@ impl CompileTimeBuiltinFunction for IsElf {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_object_format_elf(),
+            self::get_target_triple(context).is_object_format_elf(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsMachO;
+pub struct IsMachO {
+    kind: BuiltinKind,
+}
+
+impl IsMachO {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsMachO {
     #[inline]
@@ -1116,6 +1614,11 @@ impl CompileTimeBuiltinFunction for IsMachO {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -1131,13 +1634,21 @@ impl CompileTimeBuiltinFunction for IsMachO {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_object_format_mach_o(),
+            self::get_target_triple(context).is_object_format_mach_o(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct IsCoff;
+pub struct IsCoff {
+    kind: BuiltinKind,
+}
+
+impl IsCoff {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsCoff {
     #[inline]
@@ -1146,6 +1657,11 @@ impl CompileTimeBuiltinFunction for IsCoff {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -1161,13 +1677,21 @@ impl CompileTimeBuiltinFunction for IsCoff {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).is_coff_object_format(),
+            self::get_target_triple(context).is_coff_object_format(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct HasPosixThreads;
+pub struct HasPosixThreads {
+    kind: BuiltinKind,
+}
+
+impl HasPosixThreads {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for HasPosixThreads {
     #[inline]
@@ -1176,6 +1700,11 @@ impl CompileTimeBuiltinFunction for HasPosixThreads {
     }
 
     #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
     fn signature(&self) -> BuiltinFunctionSignature {
         BuiltinFunctionSignature::new(
             Type::Bool {
@@ -1191,18 +1720,31 @@ impl CompileTimeBuiltinFunction for HasPosixThreads {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).has_posix_thread_model(),
+            self::get_target_triple(context).has_posix_thread_model(),
         ))
     }
 }
 
 #[derive(Debug)]
-pub struct HasSysvAbi;
+pub struct HasSysVABI {
+    kind: BuiltinKind,
+}
 
-impl CompileTimeBuiltinFunction for HasSysvAbi {
+impl HasSysVABI {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
+
+impl CompileTimeBuiltinFunction for HasSysVABI {
     #[inline]
     fn name(&self) -> &'static str {
-        "hasSysvAbi"
+        "hasSysVABI"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -1221,22 +1763,31 @@ impl CompileTimeBuiltinFunction for HasSysvAbi {
         context: &mut BuiltinContext<'_>,
     ) -> Result<BuiltinValue, CompilationIssue> {
         Ok(BuiltinValue::Bool(
-            self::target_triple(context).has_sysv_abi(),
+            self::get_target_triple(context).has_sysv_abi(),
         ))
     }
 }
 
-fn target_triple<'a>(context: &'a mut BuiltinContext<'_>) -> &'a LLVMTargetTriple {
-    context.get_target_info().get_triple()
+#[derive(Debug)]
+pub struct PointerWidth {
+    kind: BuiltinKind,
 }
 
-#[derive(Debug)]
-pub struct PointerWidth;
+impl PointerWidth {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for PointerWidth {
     #[inline]
     fn name(&self) -> &'static str {
         "pointerWidth"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -1261,12 +1812,25 @@ impl CompileTimeBuiltinFunction for PointerWidth {
 }
 
 #[derive(Debug)]
-pub struct IsizeWidth;
+pub struct IsizeWidth {
+    kind: BuiltinKind,
+}
+
+impl IsizeWidth {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsizeWidth {
     #[inline]
     fn name(&self) -> &'static str {
         "isizeWidth"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -1291,12 +1855,25 @@ impl CompileTimeBuiltinFunction for IsizeWidth {
 }
 
 #[derive(Debug)]
-pub struct UsizeWidth;
+pub struct UsizeWidth {
+    kind: BuiltinKind,
+}
+
+impl UsizeWidth {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for UsizeWidth {
     #[inline]
     fn name(&self) -> &'static str {
         "usizeWidth"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -1321,12 +1898,25 @@ impl CompileTimeBuiltinFunction for UsizeWidth {
 }
 
 #[derive(Debug)]
-pub struct PointerAlign;
+pub struct PointerAlign {
+    kind: BuiltinKind,
+}
+
+impl PointerAlign {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for PointerAlign {
     #[inline]
     fn name(&self) -> &'static str {
         "pointerAlign"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -1351,12 +1941,25 @@ impl CompileTimeBuiltinFunction for PointerAlign {
 }
 
 #[derive(Debug)]
-pub struct MaxAlignment;
+pub struct MaxAlignment {
+    kind: BuiltinKind,
+}
+
+impl MaxAlignment {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for MaxAlignment {
     #[inline]
     fn name(&self) -> &'static str {
         "maxAlignment"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -1400,12 +2003,25 @@ impl CompileTimeBuiltinFunction for MaxAlignment {
 }
 
 #[derive(Debug)]
-pub struct TargetCPU;
+pub struct TargetCPU {
+    kind: BuiltinKind,
+}
+
+impl TargetCPU {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for TargetCPU {
     #[inline]
     fn name(&self) -> &'static str {
         "targetCPU"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -1426,12 +2042,25 @@ impl CompileTimeBuiltinFunction for TargetCPU {
 }
 
 #[derive(Debug)]
-pub struct TargetCpuFeatures;
+pub struct TargetCpuFeatures {
+    kind: BuiltinKind,
+}
+
+impl TargetCpuFeatures {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for TargetCpuFeatures {
     #[inline]
     fn name(&self) -> &'static str {
         "targetCpuFeatures"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -1452,12 +2081,25 @@ impl CompileTimeBuiltinFunction for TargetCpuFeatures {
 }
 
 #[derive(Debug)]
-pub struct HasFeature;
+pub struct HasFeature {
+    kind: BuiltinKind,
+}
+
+impl HasFeature {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for HasFeature {
     #[inline]
     fn name(&self) -> &'static str {
         "hasFeature"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -1501,4 +2143,8 @@ impl CompileTimeBuiltinFunction for HasFeature {
 
         Ok(BuiltinValue::Bool(enabled))
     }
+}
+
+fn get_target_triple<'a>(context: &'a mut BuiltinContext<'_>) -> &'a LLVMTargetTriple {
+    context.get_target_info().get_triple()
 }

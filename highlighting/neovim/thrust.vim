@@ -22,7 +22,7 @@ syntax match thrustOctal  "\<0o[0-7][0-7_]*\>"
 syntax match thrustInt    "\<[0-9][0-9_]*\>"
 
 syntax keyword thrustKeyword
-    \ var fn if elif else for while loop
+    \ var fn if else for while loop
     \ return break continue breakall continueall
     \ defer pass as const struct type enum
     \ alloc address addr load write
@@ -48,13 +48,13 @@ syntax keyword thrustBuiltin
     \ isPointer isArray isFixedArray isStruct isVoid isConst
     \ isNumeric isFunction typeWidth fieldCount fixedArraySize
     \ isSameType isPtrLike isFixedArrayOfSize
-    \ compilerVersion debugBuild stringLength
+    \ compilerVersion isDebugBuild stringLength
     \ targetOS targetArch targetVendor targetAbi targetTriple
     \ isLinux isWindows isDarwin isApple isAix isUnix isBSD isFreeBSD isNetBSD isOpenBSD isAndroid isIOS isSolaris isHaiku isWasm32 isWasm64
     \ is64Bit is32Bit isBigEndian isLittleEndian
-    \ isX86 isX8664 isArm isAarch64 isRiscv64
-    \ isPpc isPpc64 isMips64 isSystemz isLoongarch64
-    \ isWasm isElf isMachO isCoff hasPosixThreads hasSysvAbi
+    \ isX86 isX86_64 isArm isAarch64 isRiscV64
+    \ isPPC isPPC64 isMips64 isSystemZ isLoongarch64
+    \ isWasm isElf isMachO isCoff hasPosixThreads hasSysVABI
     \ pointerWidth isizeWidth usizeWidth pointerAlign maxAlignment
     \ targetCPU targetCpuFeatures hasFeature
     \ hostOsName hostArch hostEndian currentTimestamp
@@ -74,7 +74,7 @@ syntax keyword thrustAtomic
     \ threadInit threadDyn threadExec threadLDyn
 
 syntax match thrustAttribute
-    \ "@\(align\|optFuzzing\|noUnwind\|noReturn\|packed\|heap\|public\|entrypoint\|linkage\|extern\|arbitraryArgs\|noArgCount\|hot\|minSize\|alwaysInline\|noInline\|inline\|safeStack\|weakStack\|strongStack\|preciseFloatingPoint\|convention\|pure\|thunk\|cuda\|constructor\|destructor\|if\|elif\|else\|promote\|asmAlignStack\|asmSyntax\|asmThrowErrors\|asmSideEffects\)\>"
+    \ "@\(align\|optFuzzing\|noUnwind\|noReturn\|packed\|heap\|public\|entrypoint\|linkage\|extern\|arbitraryArgs\|noArgCount\|hot\|minSize\|alwaysInline\|noInline\|inline\|safeStack\|weakStack\|strongStack\|preciseFloatingPoint\|convention\|pure\|thunk\|cuda\|constructor\|destructor\|if\|else\|promote\|asmAlignStack\|asmSyntax\|asmThrowErrors\|asmSideEffects\)\>"
 
 syntax match thrustOperator "\.\.\.\|\.\."
 syntax match thrustOperator "->\|=>"

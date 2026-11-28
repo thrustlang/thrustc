@@ -1,0 +1,17 @@
+/*
+ * compileError in a discarded deferred branch must not run.
+ */
+
+fn check [T] () void {
+    @if(isSameType(T, u32)) {
+        compileError("u32 branch");
+    } @else {
+        return;
+    }
+}
+
+fn main() s32 @public {
+    check[u64]();
+
+    return 0;
+}

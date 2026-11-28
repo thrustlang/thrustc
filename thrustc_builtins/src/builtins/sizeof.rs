@@ -22,16 +22,30 @@ use thrustc_typesystem::Type;
 
 use crate::context::BuiltinContext;
 use crate::traits::BuiltinFunctionSignature;
+use crate::traits::BuiltinKind;
 use crate::traits::BuiltinParameter;
 use crate::traits::CompileTimeBuiltinFunction;
 use thrustc_compile_time::{BuiltinArgument, BuiltinValue};
 
 #[derive(Debug)]
-pub struct SizeOf;
+pub struct SizeOf {
+    kind: BuiltinKind,
+}
+
+impl SizeOf {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for SizeOf {
     fn name(&self) -> &'static str {
         "sizeOf"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     fn signature(&self) -> BuiltinFunctionSignature {

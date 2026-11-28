@@ -3,7 +3,7 @@ fn main() s32 @public {
 
     @if(true) {
         count += 1;
-    } @elif(false) {
+    } @else if(false) {
         count += 100;
     } @else {
         count += 1000;
@@ -11,7 +11,7 @@ fn main() s32 @public {
 
     @if(false) {
         count += 100;
-    } @elif(true) {
+    } @else if(true) {
         count += 2;
     } @else {
         count += 1000;
@@ -19,7 +19,7 @@ fn main() s32 @public {
 
     @if(false) {
         count += 100;
-    } @elif(false) {
+    } @else if(false) {
         count += 1000;
     } @else {
         count += 4;

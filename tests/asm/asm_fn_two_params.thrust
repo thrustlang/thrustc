@@ -2,7 +2,7 @@
  * Assembler function with two typed parameters.
  */
 
-@if(isLinux() && isX8664())
+@if(isLinux() && isX86_64())
 asm fn sum(s32, s32) s32 @public #asm{
     mov $0, $1,
     add $0, $2
@@ -11,7 +11,7 @@ asm fn sum(s32, s32) s32 @public #asm{
 const ASM_UNAVAILABLE: s32 = 0;
 
 fn main() s32 @public {
-    @if(isLinux() && isX8664()) {
+    @if(isLinux() && isX86_64()) {
         if sum(4, 5) != 9 { return 1; }
         if sum(20, 22) != 42 { return 2; }
     } @else {

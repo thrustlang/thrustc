@@ -1,12 +1,12 @@
 /*
- * Conditional user imports: @elif chain
+ * Conditional user imports: @else if chain
  *
- * On x86_64-linux, isLinux() is true so the @elif branch imports mod_b
+ * On x86_64-linux, isLinux() is true so the @else if branch imports mod_b
  * and from_mod_b resolves.
  */
 
 @if(isWindows()) import "mod_a.thrust" only { from_mod_a };
-@elif(isLinux()) import "mod_b.thrust" only { from_mod_b };
+@else if(isLinux()) import "mod_b.thrust" only { from_mod_b };
 @else import "mod_a.thrust" only { from_mod_a };
 
 fn main() s32 @public {

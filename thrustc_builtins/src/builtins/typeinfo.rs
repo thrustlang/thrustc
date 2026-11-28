@@ -19,22 +19,36 @@
 
 use thrustc_code_location::Span;
 use thrustc_errors::{CompilationIssue, CompilationIssueCode};
-use thrustc_typesystem::traits::{ConstantTypeExtensions, TypeCodeLocation, TypePointerExtensions};
 use thrustc_typesystem::Type;
+use thrustc_typesystem::traits::{ConstantTypeExtensions, TypeCodeLocation, TypePointerExtensions};
 
 use crate::context::BuiltinContext;
 use crate::traits::BuiltinFunctionSignature;
+use crate::traits::BuiltinKind;
 use crate::traits::BuiltinParameter;
 use crate::traits::CompileTimeBuiltinFunction;
 use thrustc_compile_time::{BuiltinArgument, BuiltinValue};
 
 #[derive(Debug)]
-pub struct FixedArraySize;
+pub struct FixedArraySize {
+    kind: BuiltinKind,
+}
+
+impl FixedArraySize {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for FixedArraySize {
     #[inline]
     fn name(&self) -> &'static str {
         "fixedArraySize"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -81,12 +95,25 @@ impl CompileTimeBuiltinFunction for FixedArraySize {
 }
 
 #[derive(Debug)]
-pub struct IsSameType;
+pub struct IsSameType {
+    kind: BuiltinKind,
+}
+
+impl IsSameType {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsSameType {
     #[inline]
     fn name(&self) -> &'static str {
         "isSameType"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -137,12 +164,25 @@ impl CompileTimeBuiltinFunction for IsSameType {
 }
 
 #[derive(Debug)]
-pub struct IsPtrLike;
+pub struct IsPtrLike {
+    kind: BuiltinKind,
+}
+
+impl IsPtrLike {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsPtrLike {
     #[inline]
     fn name(&self) -> &'static str {
         "isPtrLike"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -180,12 +220,25 @@ impl CompileTimeBuiltinFunction for IsPtrLike {
 }
 
 #[derive(Debug)]
-pub struct IsFixedArrayOfSize;
+pub struct IsFixedArrayOfSize {
+    kind: BuiltinKind,
+}
+
+impl IsFixedArrayOfSize {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for IsFixedArrayOfSize {
     #[inline]
     fn name(&self) -> &'static str {
         "isFixedArrayOfSize"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]

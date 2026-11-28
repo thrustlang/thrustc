@@ -24,17 +24,31 @@ use thrustc_typesystem::Type;
 use crate::builtins::location::cstring_type;
 use crate::context::BuiltinContext;
 use crate::traits::BuiltinFunctionSignature;
+use crate::traits::BuiltinKind;
 use crate::traits::BuiltinParameter;
 use crate::traits::CompileTimeBuiltinFunction;
 use thrustc_compile_time::{BuiltinArgument, BuiltinValue};
 
 #[derive(Debug)]
-pub struct StringLength;
+pub struct StringLength {
+    kind: BuiltinKind,
+}
+
+impl StringLength {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for StringLength {
     #[inline]
     fn name(&self) -> &'static str {
         "stringLength"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]

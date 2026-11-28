@@ -24,16 +24,30 @@ use thrustc_typesystem::Type;
 use crate::builtins::location::cstring_type;
 use crate::context::BuiltinContext;
 use crate::traits::BuiltinFunctionSignature;
+use crate::traits::BuiltinKind;
 use crate::traits::CompileTimeBuiltinFunction;
 use thrustc_compile_time::{BuiltinArgument, BuiltinValue};
 
 #[derive(Debug)]
-pub struct CompilerVersion;
+pub struct CompilerVersion {
+    kind: BuiltinKind,
+}
+
+impl CompilerVersion {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for CompilerVersion {
     #[inline]
     fn name(&self) -> &'static str {
         "compilerVersion"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -53,12 +67,25 @@ impl CompileTimeBuiltinFunction for CompilerVersion {
 }
 
 #[derive(Debug)]
-pub struct DebugBuild;
+pub struct IsDebugBuild {
+    kind: BuiltinKind,
+}
 
-impl CompileTimeBuiltinFunction for DebugBuild {
+impl IsDebugBuild {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
+
+impl CompileTimeBuiltinFunction for IsDebugBuild {
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
     #[inline]
     fn name(&self) -> &'static str {
-        "debugBuild"
+        "isDebugBuild"
     }
 
     #[inline]

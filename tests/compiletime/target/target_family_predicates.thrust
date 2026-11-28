@@ -3,7 +3,7 @@ fn main() s32 @public {
 
     @if(isAarch64()) {
         count += 100;
-    } @elif(isX8664()) {
+    } @else if(isX86_64()) {
         count += 1;
     } @else {
         count += 1000;
@@ -17,7 +17,7 @@ fn main() s32 @public {
         count += 1000;
     }
 
-    @if(hasSysvAbi()) {
+    @if(hasSysVABI()) {
         count += 4;
     } @else {
         count += 100;

@@ -21,6 +21,7 @@ use thrustc_ast::ast_builtins::{AstBuiltin, DeferredBuiltinArgument};
 use thrustc_ast::traits::{AstBuiltinExtensions, AstCodeLocation};
 use thrustc_ast::{Ast, NodeId};
 use thrustc_builtins::BuiltinFunctionSignature;
+use thrustc_builtins::BuiltinKind;
 use thrustc_code_location::Span;
 use thrustc_compile_time::{BuiltinArgument, BuiltinValue};
 use thrustc_errors::CompilationIssue;
@@ -159,7 +160,17 @@ pub fn build_builtin_call<'parser>(
         return Ok(Ast::invalid_ast(span));
     }
 
-    if should_defer {
+    let builtin_kind: BuiltinKind = ctx
+        .get_builtins()
+        .get_function(name)
+        .map(|function| function.kind())
+        .unwrap_or(BuiltinKind::Normal);
+
+    if should_defer || builtin_kind == BuiltinKind::Deferred {
+        if builtin_kind == BuiltinKind::Deferred {
+            ctx.mark_has_deferred_builtin();
+        }
+
         return Ok(Ast::Builtin {
             builtin: AstBuiltin::DeferredCompileTime {
                 name,

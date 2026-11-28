@@ -18,23 +18,37 @@
 use thrustc_code_location::Span;
 use thrustc_errors::CompilationIssue;
 use thrustc_errors::CompilationIssueCode;
+use thrustc_typesystem::Type;
 use thrustc_typesystem::traits::ConstantTypeExtensions;
 use thrustc_typesystem::traits::TypeCodeLocation;
-use thrustc_typesystem::Type;
 
 use crate::context::BuiltinContext;
 use crate::traits::BuiltinFunctionSignature;
+use crate::traits::BuiltinKind;
 use crate::traits::BuiltinParameter;
 use crate::traits::CompileTimeBuiltinFunction;
 use thrustc_compile_time::{BuiltinArgument, BuiltinValue};
 
 #[derive(Debug)]
-pub struct TypeWidth;
+pub struct TypeWidth {
+    kind: BuiltinKind,
+}
+
+impl TypeWidth {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for TypeWidth {
     #[inline]
     fn name(&self) -> &'static str {
         "typeWidth"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -75,9 +89,22 @@ impl CompileTimeBuiltinFunction for TypeWidth {
 }
 
 #[derive(Debug)]
-pub struct FieldCount;
+pub struct FieldCount {
+    kind: BuiltinKind,
+}
+
+impl FieldCount {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for FieldCount {
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
     #[inline]
     fn name(&self) -> &'static str {
         "fieldCount"

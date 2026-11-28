@@ -100,7 +100,6 @@ enum FileErrorKind @public {
     Busy: u32 = 12;
     SharingViolation: u32 = 13;
     NameTooLong: u32 = 14;
-    Unsupported: u32 = 15;
     UnexpectedEOF: u32 = 16;
     Other: u32 = 17;
 }
@@ -284,14 +283,14 @@ fn dropDirectoryEntries(entries: ptr[vec::Vector[DirectoryEntry]]) void @public 
     vec::dropVector[DirectoryEntry](entries);
 }
 
-fn readMetadata(pathValue: CString, follow: bool, error: ptr[FileError]) FileMetadata {
+fn readFileMetadata(pathValue: CString, followSymlinks: bool, error: ptr[FileError]) FileMetadata {
     @if(isLinux()) {
         // statx uses a fixed 256-byte structure, which avoids per-architecture
         // stat layouts and keeps aarch64 and x86_64 on the same code path.
         var info: fs::LinuxStatx;
         var flags: s32 = 0;
 
-        if !follow {
+        if !followSymlinks {
             flags = fs::AT_SYMLINK_NOFOLLOW;
         }
 
@@ -323,8 +322,8 @@ fn readMetadata(pathValue: CString, follow: bool, error: ptr[FileError]) FileMet
         // plain names, so the symbol choice follows the target architecture.
         var info: fs::DarwinStat;
 
-        if follow {
-            @if(isX8664()) {
+        if followSymlinks {
+            @if(isX86_64()) {
                 if fs::statPath64(pathValue, (ref info) as ptr) != 0 {
                     error[0] = errnoError();
 
@@ -338,7 +337,7 @@ fn readMetadata(pathValue: CString, follow: bool, error: ptr[FileError]) FileMet
                 }
             }
         } else {
-            @if(isX8664()) {
+            @if(isX86_64()) {
                 if fs::lstatPath64(pathValue, (ref info) as ptr) != 0 {
                     error[0] = errnoError();
 
@@ -379,7 +378,7 @@ fn readMetadata(pathValue: CString, follow: bool, error: ptr[FileError]) FileMet
         // directories, and the reparse flag keeps symlink metadata on the link.
         var flags: u32 = fs::WIN_FILE_FLAG_BACKUP_SEMANTICS;
 
-        if !follow {
+        if !followSymlinks {
             flags = flags | fs::WIN_FILE_FLAG_OPEN_REPARSE_POINT;
         }
 
@@ -416,7 +415,7 @@ fn readMetadata(pathValue: CString, follow: bool, error: ptr[FileError]) FileMet
         var attributes: u32 = info->attributes;
         var kind: u32 = FileType=>File;
 
-        if (attributes & fs::WIN_FILE_ATTRIBUTE_REPARSE_POINT) != 0 && !follow {
+        if (attributes & fs::WIN_FILE_ATTRIBUTE_REPARSE_POINT) != 0 && !followSymlinks {
             kind = FileType=>Symlink;
         } else if (attributes & fs::WIN_FILE_ATTRIBUTE_DIRECTORY) != 0 {
             kind = FileType=>Directory;
@@ -435,9 +434,7 @@ fn readMetadata(pathValue: CString, follow: bool, error: ptr[FileError]) FileMet
 
         return metadata;
     } @else {
-        setFileError(error, FileErrorKind=>Unsupported, 0);
-
-        return newFileMetadata();
+        compileError("file::readFileMetadata is not supported: requires Linux, macOS, or Windows");
     }
 }
 
@@ -521,7 +518,7 @@ fn nextDirectoryEntry(directory: ptr[Directory]) FileResult[optional::Optional[D
             // call. Copy the name and type before advancing.
             var entryPointer: ptr;
 
-            @if(isDarwin() && isX8664()) {
+            @if(isDarwin() && isX86_64()) {
                 entryPointer = fs::readDirEntry64(directory->handle);
             } @else {
                 entryPointer = fs::readDirEntryPlain(directory->handle);
@@ -593,7 +590,7 @@ fn nextDirectoryEntry(directory: ptr[Directory]) FileResult[optional::Optional[D
             return fileSuccess[optional::Optional[DirectoryEntry]](optional::some[DirectoryEntry](entry));
         }
     } @else {
-        return fileUnsupported[optional::Optional[DirectoryEntry]](optional::none[DirectoryEntry]());
+        compileError("file::nextDirectoryEntry is not supported: requires Linux, macOS, or Windows");
     }
 }
 
@@ -745,7 +742,7 @@ fn readSymlink(pathValue: CString) FileResult[path::Path] @public {
 
         return fileSuccess[path::Path](path::fromCString((ref buffer) as CString));
     } @else {
-        return fileUnsupported[path::Path](path::newPath());
+        compileError("file::readSymlink is not supported: requires Linux, macOS, or Windows");
     }
 }
 
@@ -881,9 +878,7 @@ fn openFileCore(pathValue: CString, options: ptr[OpenOptions], error: ptr[FileEr
             open: true
         };
     } @else {
-        setFileError(error, FileErrorKind=>Unsupported, 0);
-
-        return newFile();
+        compileError("file::openFileCore is not supported: requires Linux, macOS, or Windows");
     }
 }
 
@@ -1076,7 +1071,7 @@ fn canonicalize(pathValue: CString) FileResult[path::Path] @public {
     } @else if(isLinux() || isDarwin()) {
         var resolved: ptr;
 
-        @if(isDarwin() && isX8664()) {
+        @if(isDarwin() && isX86_64()) {
             resolved = fs::realPath64(pathValue, nullptr);
         } @else {
             resolved = fs::realPathPlain(pathValue, nullptr);
@@ -1094,7 +1089,7 @@ fn canonicalize(pathValue: CString) FileResult[path::Path] @public {
 
         return fileSuccess[path::Path](text);
     } @else {
-        return fileUnsupported[path::Path](path::newPath());
+        compileError("file::canonicalize is not supported: requires Linux, macOS, or Windows");
     }
 }
 
@@ -1265,7 +1260,7 @@ fn setModifiedTime(pathValue: CString, seconds: s64) FileResult[bool] @public {
 
         return fileSuccess[bool](true);
     } @else {
-        return fileUnsupported[bool](false);
+        compileError("file::setModifiedTime is not supported: requires Linux, macOS, or Windows");
     }
 }
 
@@ -1339,7 +1334,7 @@ fn absolute(pathValue: CString) FileResult[path::Path] @public {
 
         return fileSuccess[path::Path](normalized);
     } @else {
-        return fileUnsupported[path::Path](path::newPath());
+        compileError("file::absolute is not supported: requires Linux, macOS, or Windows");
     }
 }
 
@@ -1480,7 +1475,7 @@ fn openDirectory(pathValue: CString) FileResult[Directory] @public {
 
         return fileSuccess[Directory](directory);
     } @else {
-        return fileUnsupported[Directory](newDirectory());
+        compileError("file::openDirectory is not supported: requires Linux, macOS, or Windows");
     }
 }
 
@@ -1547,7 +1542,7 @@ fn setReadonly(pathValue: CString, readonly: bool) FileResult[bool] @public {
 
         return fileSuccess[bool](true);
     } @else {
-        return fileUnsupported[bool](false);
+        compileError("file::setReadonly is not supported: requires Linux, macOS, or Windows");
     }
 }
 
@@ -1716,7 +1711,7 @@ fn currentDirectory() FileResult[path::Path] @public {
 
         return fileSuccess[path::Path](path::fromCString((ref buffer) as CString));
     } @else {
-        return fileUnsupported[path::Path](path::newPath());
+        compileError("file::currentDirectory is not supported: requires Linux, macOS, or Windows");
     }
 }
 
@@ -1768,7 +1763,7 @@ fn createSymlink(target: CString, linkPath: CString) FileResult[bool] @public {
 
         return fileSuccess[bool](true);
     } @else {
-        return fileUnsupported[bool](false);
+        compileError("file::createSymlink is not supported: requires Linux, macOS, or Windows");
     }
 }
 
@@ -1970,7 +1965,7 @@ fn rename(pathValue: CString, newPath: CString) FileResult[bool] @public {
 
         return fileSuccess[bool](true);
     } @else {
-        return fileUnsupported[bool](false);
+        compileError("file::rename is not supported: requires Linux, macOS, or Windows");
     }
 }
 
@@ -2153,7 +2148,7 @@ fn removeLink(pathValue: CString) FileResult[bool] @public {
 
         return fileSuccess[bool](true);
     } @else {
-        return fileUnsupported[bool](false);
+        compileError("file::removeLink is not supported: requires Linux, macOS, or Windows");
     }
 }
 
@@ -2191,9 +2186,7 @@ fn syncFile(file: ptr[File], error: ptr[FileError]) bool @public {
             return false;
         }
     } @else {
-        setFileError(error, FileErrorKind=>Unsupported, 0);
-
-        return false;
+        compileError("file::syncFile is not supported: requires Linux, macOS, or Windows");
     }
 
     return true;
@@ -2272,9 +2265,7 @@ fn truncateFile(file: ptr[File], size: u64, error: ptr[FileError]) bool @public 
             return false;
         }
     } @else {
-        setFileError(error, FileErrorKind=>Unsupported, 0);
-
-        return false;
+        compileError("file::truncateFile is not supported: requires Linux, macOS, or Windows");
     }
 
     return true;
@@ -2347,7 +2338,7 @@ fn createDirectory(pathValue: CString) FileResult[bool] @public {
 
         return fileSuccess[bool](true);
     } @else {
-        return fileUnsupported[bool](false);
+        compileError("file::createDirectory is not supported: requires Linux, macOS, or Windows");
     }
 }
 
@@ -2381,7 +2372,7 @@ fn removeDirectory(pathValue: CString) FileResult[bool] @public {
 
         return fileSuccess[bool](true);
     } @else {
-        return fileUnsupported[bool](false);
+        compileError("file::removeDirectory is not supported: requires Linux, macOS, or Windows");
     }
 }
 
@@ -2415,7 +2406,7 @@ fn removeFile(pathValue: CString) FileResult[bool] @public {
 
         return fileSuccess[bool](true);
     } @else {
-        return fileUnsupported[bool](false);
+        compileError("file::removeFile is not supported: requires Linux, macOS, or Windows");
     }
 }
 
@@ -2449,7 +2440,7 @@ fn setCurrentDirectory(pathValue: CString) FileResult[bool] @public {
 
         return fileSuccess[bool](true);
     } @else {
-        return fileUnsupported[bool](false);
+        compileError("file::setCurrentDirectory is not supported: requires Linux, macOS, or Windows");
     }
 }
 
@@ -2498,9 +2489,7 @@ fn closeDirectory(directory: ptr[Directory]) bool @public {
 
         return result == 0;
     } @else {
-        directory->open = false;
-
-        return false;
+        compileError("file::closeDirectory is not supported: requires Linux, macOS, or Windows");
     }
 }
 
@@ -2770,7 +2759,7 @@ fn fileTimeToUnix(value: fs::FileTime) s64 {
 
 fn metadata(pathValue: CString) FileResult[FileMetadata] @public {
     var error: FileError = newFileError();
-    var metadata: FileMetadata = readMetadata(pathValue, true, ref error);
+    var metadata: FileMetadata = readFileMetadata(pathValue, true, ref error);
 
     if error->hasError {
         return fileFailure[FileMetadata](newFileMetadata(), error);
@@ -2781,7 +2770,7 @@ fn metadata(pathValue: CString) FileResult[FileMetadata] @public {
 
 fn symlinkMetadata(pathValue: CString) FileResult[FileMetadata] @public {
     var error: FileError = newFileError();
-    var metadata: FileMetadata = readMetadata(pathValue, false, ref error);
+    var metadata: FileMetadata = readFileMetadata(pathValue, false, ref error);
 
     if error->hasError {
         return fileFailure[FileMetadata](newFileMetadata(), error);
@@ -2844,14 +2833,6 @@ fn fileSuccess [T] (value: T) FileResult[T] @public {
         error: newFileError(),
         ok: true
     };
-}
-
-fn fileUnsupported [T] (value: T) FileResult[T] @public {
-    var error: FileError = newFileError();
-
-    setFileError(ref error, FileErrorKind=>Unsupported, 0);
-
-    return fileFailure[T](value, error);
 }
 
 fn readU32LE(data: ptr[u8], offset: usize) u32 {

@@ -25,6 +25,7 @@ pub use crate::builtin_type::BuiltinTypeInfo;
 pub use crate::context::BuiltinContext;
 pub use crate::registry::BuiltinRegistry;
 pub use crate::traits::BuiltinFunctionSignature;
+pub use crate::traits::BuiltinKind;
 pub use crate::traits::BuiltinParameter;
 pub use crate::traits::CompileTimeBuiltinFunction;
 

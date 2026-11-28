@@ -24,17 +24,31 @@ use thrustc_typesystem::Type;
 use crate::builtins::location;
 use crate::context::BuiltinContext;
 use crate::traits::BuiltinFunctionSignature;
+use crate::traits::BuiltinKind;
 use crate::traits::CompileTimeBuiltinFunction;
 
 use thrustc_compile_time::{BuiltinArgument, BuiltinValue};
 
 #[derive(Debug)]
-pub struct HostOsName;
+pub struct HostOsName {
+    kind: BuiltinKind,
+}
+
+impl HostOsName {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for HostOsName {
     #[inline]
     fn name(&self) -> &'static str {
         "hostOsName"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -54,9 +68,22 @@ impl CompileTimeBuiltinFunction for HostOsName {
 }
 
 #[derive(Debug)]
-pub struct HostArch;
+pub struct HostArch {
+    kind: BuiltinKind,
+}
+
+impl HostArch {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for HostArch {
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
     #[inline]
     fn name(&self) -> &'static str {
         "hostArch"
@@ -79,9 +106,22 @@ impl CompileTimeBuiltinFunction for HostArch {
 }
 
 #[derive(Debug)]
-pub struct HostEndian;
+pub struct HostEndian {
+    kind: BuiltinKind,
+}
+
+impl HostEndian {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for HostEndian {
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
     #[inline]
     fn name(&self) -> &'static str {
         "hostEndian"
@@ -114,9 +154,22 @@ fn host_endian() -> &'static str {
 }
 
 #[derive(Debug)]
-pub struct CurrentTimestamp;
+pub struct CurrentTimestamp {
+    kind: BuiltinKind,
+}
+
+impl CurrentTimestamp {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for CurrentTimestamp {
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
     #[inline]
     fn name(&self) -> &'static str {
         "currentTimestamp"
@@ -147,9 +200,22 @@ impl CompileTimeBuiltinFunction for CurrentTimestamp {
 }
 
 #[derive(Debug)]
-pub struct ProcessorCount;
+pub struct ProcessorCount {
+    kind: BuiltinKind,
+}
+
+impl ProcessorCount {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for ProcessorCount {
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
     #[inline]
     fn name(&self) -> &'static str {
         "processorCount"
@@ -179,9 +245,22 @@ impl CompileTimeBuiltinFunction for ProcessorCount {
 }
 
 #[derive(Debug)]
-pub struct HostName;
+pub struct HostName {
+    kind: BuiltinKind,
+}
+
+impl HostName {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for HostName {
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
     #[inline]
     fn name(&self) -> &'static str {
         "hostName"

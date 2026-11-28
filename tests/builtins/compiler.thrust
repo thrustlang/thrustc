@@ -1,10 +1,10 @@
 /*
- * Compile-time builtins: compilerVersion, debugBuild.
+ * Compile-time builtins: compilerVersion, isDebugBuild.
  */
 
 fn main() s32 @public {
     if stringLength(compilerVersion()) == 0 { return 1; }
-    if debugBuild() != false { return 2; }
+    if isDebugBuild() != false { return 2; }
 
     return 0;
 }

@@ -117,7 +117,6 @@ lazy_static! {
         attributes.insert("@simd", TokenType::Simd);
 
         attributes.insert("@if", TokenType::IfAttribute);
-        attributes.insert("@elif", TokenType::ElifAttribute);
         attributes.insert("@else", TokenType::ElseAttribute);
 
         if compiler_mode.is_unstable_mode() {
@@ -222,7 +221,6 @@ lazy_static! {
         keywords.insert("var", TokenType::Var);
         keywords.insert("fn", TokenType::Fn);
         keywords.insert("if", TokenType::If);
-        keywords.insert("elif", TokenType::Elif);
         keywords.insert("else", TokenType::Else);
         keywords.insert("for", TokenType::For);
         keywords.insert("while", TokenType::While);

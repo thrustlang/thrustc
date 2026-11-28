@@ -1,7 +1,7 @@
 /*
  * Compile-time target architecture builtins.
  *
- * Uses targetArch and the isX* predicates inside @if/@elif/@else if/@else
+ * Uses targetArch and the isX* predicates inside @if/@else if/@else
  * chains. The expectation assumes an x86_64 target.
  */
 
@@ -10,7 +10,7 @@ fn main() s32 @public {
 
     @if(targetArch() == "aarch64") {
         count += 1000;
-    } @elif(targetArch() == "x86_64") {
+    } @else if(targetArch() == "x86_64") {
         count += 1;
     } @else {
         count += 100000;
@@ -18,13 +18,13 @@ fn main() s32 @public {
 
     @if(isAarch64()) {
         count += 1000;
-    } @else if(isX8664()) {
+    } @else if(isX86_64()) {
         count += 2;
     } @else {
         count += 100000;
     }
 
-    @if(isX8664() && is64Bit()) {
+    @if(isX86_64() && is64Bit()) {
         count += 3;
     } @else {
         count += 100000;

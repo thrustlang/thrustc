@@ -1,0 +1,9 @@
+/*
+ * staticAssert in an active branch must fail compilation.
+ */
+
+// test-expect-error: E0019
+fn main() s32 @public {
+    staticAssert(false, "active branch");
+    return 0;
+}

@@ -21,10 +21,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use thrustc_ast::{
-    Ast, NodeId,
-    ast_metadata::FunctionParameterMetadata,
-};
+use thrustc_ast::{Ast, NodeId, ast_metadata::FunctionParameterMetadata};
 use thrustc_attributes::{ThrustAttribute, ThrustAttributes};
 use thrustc_code_location::Span;
 use thrustc_errors::{CompilationIssue, CompilationIssueCode};
@@ -103,8 +100,8 @@ pub fn parse_type_parameters<'parser>(
     Ok(parameters)
 }
 
-pub fn resolve_generics<'parser>(ctx: &mut GenericsContext<'parser, '_>) {
-    if !ctx.get_symbols().has_any_generic() {
+pub fn resolve_generics<'parser>(ctx: &mut GenericsContext<'parser, '_>, force_deferred: bool) {
+    if !ctx.get_symbols().has_any_generic() && !force_deferred {
         return;
     }
 
@@ -129,7 +126,7 @@ pub fn resolve_generics<'parser>(ctx: &mut GenericsContext<'parser, '_>) {
         }
 
         let resolved: Ast<'parser> =
-            resolve_ast(ctx, node, &templates, &mut memo, &mut output);
+            self::resolve_ast(ctx, node, &templates, &mut memo, &mut output);
 
         output.push(resolved);
     }
@@ -197,7 +194,7 @@ pub fn resolve_generics<'parser>(ctx: &mut GenericsContext<'parser, '_>) {
             }
 
             let resolved: Ast<'parser> =
-                resolve_ast(ctx, concrete, &templates, &mut memo, &mut output);
+                self::resolve_ast(ctx, concrete, &templates, &mut memo, &mut output);
 
             output.push(resolved);
         }
@@ -245,7 +242,7 @@ pub(crate) fn ensure_instantiation<'parser>(
             *original_name = Some(entry.get_name().clone());
         }
 
-        let resolved: Ast<'parser> = resolve_ast(ctx, concrete, templates, memo, output);
+        let resolved: Ast<'parser> = self::resolve_ast(ctx, concrete, templates, memo, output);
 
         output.push(resolved);
 
@@ -426,4 +423,3 @@ fn collect_local_templates<'parser>(
 
     templates
 }
-

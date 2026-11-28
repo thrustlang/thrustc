@@ -70,6 +70,8 @@ pub struct ParserContext<'parser> {
 
     current_function_name: Option<&'parser str>,
 
+    has_deferred_builtins: bool,
+
     diagnostician: Diagnostician,
     table: SymbolTable<'parser>,
 
@@ -156,7 +158,14 @@ impl<'parser> Parser<'parser> {
             }
         }
 
-        thrustc_generics_monomorphization::generics::resolve_generics(&mut ctx.generics_context());
+        let force_deferred_builtins: bool = ctx.has_deferred_builtins();
+
+        thrustc_generics_monomorphization::generics::resolve_generics(
+            &mut ctx.generics_context(),
+            force_deferred_builtins,
+        );
+
+        ctx.reset_deferred_builtins();
 
         let throwed_errors: bool = if verify {
             ctx.verify()
@@ -205,6 +214,8 @@ impl<'parser> ParserContext<'parser> {
             builtins,
 
             current_function_name: None,
+
+            has_deferred_builtins: false,
 
             diagnostician: Diagnostician::new(file, options),
             table,
@@ -901,6 +912,25 @@ impl<'parser> ParserContext<'parser> {
     #[inline(always)]
     pub fn add_bug_report(&mut self, error: CompilationIssue) {
         self.bugs.push(error);
+    }
+}
+
+impl<'parser> ParserContext<'parser> {
+    #[inline]
+    pub fn mark_has_deferred_builtin(&mut self) {
+        self.has_deferred_builtins = true;
+    }
+
+    #[inline]
+    pub fn reset_deferred_builtins(&mut self) {
+        self.has_deferred_builtins = false;
+    }
+}
+
+impl<'parser> ParserContext<'parser> {
+    #[inline]
+    pub fn has_deferred_builtins(&self) -> bool {
+        self.has_deferred_builtins
     }
 }
 

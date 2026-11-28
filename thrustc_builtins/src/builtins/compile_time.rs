@@ -23,17 +23,31 @@ use thrustc_typesystem::Type;
 use crate::builtins::location::cstring_type;
 use crate::context::BuiltinContext;
 use crate::traits::BuiltinFunctionSignature;
+use crate::traits::BuiltinKind;
 use crate::traits::BuiltinParameter;
 use crate::traits::CompileTimeBuiltinFunction;
 use thrustc_compile_time::{BuiltinArgument, BuiltinValue};
 
 #[derive(Debug)]
-pub struct StaticAssert;
+pub struct StaticAssert {
+    kind: BuiltinKind,
+}
+
+impl StaticAssert {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for StaticAssert {
     #[inline]
     fn name(&self) -> &'static str {
         "staticAssert"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -104,12 +118,25 @@ impl CompileTimeBuiltinFunction for StaticAssert {
 }
 
 #[derive(Debug)]
-pub struct CompileError;
+pub struct CompileError {
+    kind: BuiltinKind,
+}
+
+impl CompileError {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for CompileError {
     #[inline]
     fn name(&self) -> &'static str {
         "compileError"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]
@@ -146,12 +173,25 @@ impl CompileTimeBuiltinFunction for CompileError {
 }
 
 #[derive(Debug)]
-pub struct CompileWarning;
+pub struct CompileWarning {
+    kind: BuiltinKind,
+}
+
+impl CompileWarning {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
 
 impl CompileTimeBuiltinFunction for CompileWarning {
     #[inline]
     fn name(&self) -> &'static str {
         "compileWarning"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
     }
 
     #[inline]

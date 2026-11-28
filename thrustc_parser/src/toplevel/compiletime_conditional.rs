@@ -44,21 +44,6 @@ pub fn build_compiletime_declaration<'parser>(
     }
 
     loop {
-        if ctx.check(TokenType::ElifAttribute) {
-            let condition: bool = self::expect_known_condition(
-                compiletime_conditional::evaluate_condition(ctx)?,
-                span,
-            )?;
-
-            if active.is_none() && condition {
-                active = Some(super::parse(ctx)?);
-            } else {
-                self::skip_declaration(ctx);
-            }
-
-            continue;
-        }
-
         if ctx.check(TokenType::ElseAttribute) && ctx.check_to(TokenType::If, 1) {
             ctx.consume(
                 TokenType::ElseAttribute,
@@ -105,7 +90,7 @@ pub fn build_compiletime_declaration<'parser>(
             ctx.add_error_report(CompilationIssue::Error(
                 CompilationIssueCode::E0019,
                 "The '@if' compile-time conditional has no active branch.".into(),
-                "Every '@if'/'@elif' condition was false and there is no '@else' branch. Make a condition true or add an '@else' branch.".into(),
+                "Every '@if'/'@else if' condition was false and there is no '@else' branch. Make a condition true or add an '@else' branch.".into(),
                 None,
                 span,
             ));
@@ -147,7 +132,7 @@ fn skip_declaration(ctx: &mut ParserContext) {
             && (synchronize::SYNC_DECLARATIONS.contains(&token)
                 || matches!(
                     token,
-                    TokenType::IfAttribute | TokenType::ElifAttribute | TokenType::ElseAttribute
+                    TokenType::IfAttribute | TokenType::ElseAttribute
                 ))
         {
             break;

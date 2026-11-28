@@ -1,0 +1,11 @@
+/*
+ * compileWarning in a discarded compile-time branch must not run.
+ */
+
+fn main() s32 @public {
+    @if(false) {
+        compileWarning("discarded branch");
+    } @else {
+        return 0;
+    }
+}

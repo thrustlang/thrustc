@@ -3,7 +3,7 @@
  */
 
 fn main() s32 @public {
-    @if(isLinux() && isX8664()) {
+    @if(isLinux() && isX86_64()) {
         asm () void #asm{
             nop
         } ();

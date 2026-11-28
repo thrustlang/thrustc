@@ -1,6 +1,6 @@
 fn classify(value: s32) s32 {
     if value < 0 { return -1; }
-    elif value == 0 { return 0; }
+    else if value == 0 { return 0; }
     else { return 1; }
 }
 

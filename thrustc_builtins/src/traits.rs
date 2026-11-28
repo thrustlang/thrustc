@@ -21,6 +21,12 @@ use thrustc_typesystem::Type;
 
 use crate::context::BuiltinContext;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuiltinKind {
+    Normal,
+    Deferred,
+}
+
 #[derive(Debug, Clone)]
 pub enum BuiltinParameter {
     Value(Type),
@@ -45,6 +51,7 @@ impl BuiltinFunctionSignature {
 
 pub trait CompileTimeBuiltinFunction: std::fmt::Debug {
     fn name(&self) -> &'static str;
+    fn kind(&self) -> BuiltinKind;
     fn signature(&self) -> BuiltinFunctionSignature;
     fn evaluate(
         &self,

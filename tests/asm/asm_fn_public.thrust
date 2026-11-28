@@ -2,7 +2,7 @@
  * Public assembler function callable from regular code.
  */
 
-@if(isLinux() && isX8664())
+@if(isLinux() && isX86_64())
 asm fn public_value() s32 @public #asm{
     mov $0, 99
 }
@@ -10,7 +10,7 @@ asm fn public_value() s32 @public #asm{
 const ASM_UNAVAILABLE: s32 = 0;
 
 fn main() s32 @public {
-    @if(isLinux() && isX8664()) {
+    @if(isLinux() && isX86_64()) {
         if public_value() != 99 { return 1; }
     } @else {
         return 0;

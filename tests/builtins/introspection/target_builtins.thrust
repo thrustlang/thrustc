@@ -30,7 +30,7 @@ fn main() s32 @public {
     if is32Bit() != false { return 11; }
     if isLittleEndian() != true { return 12; }
     if isBigEndian() != false { return 13; }
-    if isX8664() != true { return 14; }
+    if isX86_64() != true { return 14; }
     if isLinux() != true { return 15; }
     if isWindows() != false { return 16; }
     if isDarwin() != false { return 17; }
@@ -42,7 +42,7 @@ fn main() s32 @public {
     if isApple() != false { return 23; }
     if isAix() != false { return 24; }
     if hasPosixThreads() != true { return 25; }
-    if hasSysvAbi() != true { return 26; }
+    if hasSysVABI() != true { return 26; }
 
     if isUnix() != true { return 27; }
     if isBSD() != false { return 28; }
