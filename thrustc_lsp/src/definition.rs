@@ -28,6 +28,7 @@ use thrustc_typesystem::type_layout::TargetInfo;
 
 use crate::analysis::{Analysis, DocumentAnalysis, Symbol};
 use crate::documents::Documents;
+use crate::lexing::LSPLexing;
 
 pub fn definition(documents: &Documents, analysis: &Analysis, payload: &Value) -> Value {
     let mut uri: Option<&str> = None;
@@ -153,7 +154,6 @@ pub fn definition(documents: &Documents, analysis: &Analysis, payload: &Value) -
 
     let target_name: String = reference.clone();
     let origin_start: u64 = start.try_into().unwrap_or(u64::MAX);
-
     let origin_end: u64 = end.try_into().unwrap_or(u64::MAX);
 
     if local_reference {
@@ -166,7 +166,7 @@ pub fn definition(documents: &Documents, analysis: &Analysis, payload: &Value) -
                 continue;
             }
 
-            return self::symbol_location(uri, symbol, &lines);
+            return LSPLexing::get_symbol_location_text(uri, symbol, &lines);
         }
     }
 
@@ -342,11 +342,11 @@ pub fn definition(documents: &Documents, analysis: &Analysis, payload: &Value) -
 
     if local_reference {
         if let Some(symbol) = self::find_field_symbol(document_analysis, &reference) {
-            return self::symbol_location(uri, symbol, &lines);
+            return LSPLexing::get_symbol_location_text(uri, symbol, &lines);
         }
 
         if let Some(symbol) = self::find_enum_value_symbol(document_analysis, &reference) {
-            return self::symbol_location(uri, symbol, &lines);
+            return LSPLexing::get_symbol_location_text(uri, symbol, &lines);
         }
 
         for (candidate_line_index, candidate_line) in
@@ -428,41 +428,4 @@ fn find_enum_value_symbol<'analysis>(
     }
 
     None
-}
-
-fn symbol_location(uri: &str, symbol: &Symbol, lines: &[&str]) -> Value {
-    let line: u64 = symbol.get_declaration_line();
-    let line_index: usize = line.try_into().unwrap_or(usize::MAX);
-    let source_line: &str = lines.get(line_index).copied().unwrap_or_default();
-    let fallback_start: u64 = source_line
-        .find(symbol.get_name())
-        .unwrap_or(0)
-        .try_into()
-        .unwrap_or(u64::MAX);
-
-    let start: u64 = if symbol.get_declaration_start() == 0 && fallback_start != 0 {
-        fallback_start
-    } else {
-        symbol.get_declaration_start()
-    };
-
-    let end: u64 = if symbol.get_declaration_end() == 0 {
-        start.saturating_add(symbol.get_name().len().try_into().unwrap_or(u64::MAX))
-    } else {
-        symbol.get_declaration_end()
-    };
-
-    serde_json::json!({
-        "uri": uri,
-        "range": {
-            "start": {
-                "line": line,
-                "character": start
-            },
-            "end": {
-                "line": line,
-                "character": end
-            }
-        }
-    })
 }

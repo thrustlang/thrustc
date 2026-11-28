@@ -19,12 +19,14 @@
 
 pub mod analysis;
 pub mod completion;
+pub mod completion_default;
 pub mod config;
 pub mod definition;
 pub mod document_symbol;
 pub mod documents;
 pub mod frontend;
 pub mod hover;
+pub mod lexing;
 pub mod server;
 
 #[cfg(not(target_pointer_width = "64"))]

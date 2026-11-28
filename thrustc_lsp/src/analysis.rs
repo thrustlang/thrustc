@@ -32,6 +32,7 @@ use thrustc_preprocessor::signatures::{Signature, Variant};
 use thrustc_typesystem::type_layout::TargetInfo;
 
 use crate::documents::Document;
+use crate::lexing::LSPLexing;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CompletionKind {
@@ -607,7 +608,7 @@ impl Analysis {
 
 fn analyze_text(uri: &str, text: &str, options: &CompilerOptions) -> DocumentAnalysis {
     let lines: Vec<&str> = text.lines().collect();
-    let line_depths: Vec<u64> = self::build_line_depths(&lines);
+    let line_depths: Vec<u64> = LSPLexing::get_document_line_depth(&lines);
     let total_lines: u64 = lines.len().try_into().unwrap_or(u64::MAX);
 
     let mut symbols: Vec<Symbol> = Vec::with_capacity(u8::MAX as usize);
@@ -622,7 +623,9 @@ fn analyze_text(uri: &str, text: &str, options: &CompilerOptions) -> DocumentAna
 
     while line_index < lines.len() {
         let raw_line: &str = lines[line_index];
-        let line: String = self::clean_line(raw_line, &mut block_comment);
+
+        let line: String = LSPLexing::clean_line_comments(raw_line, &mut block_comment);
+
         let trimmed: &str = line.trim();
         let line_number: u64 = line_index.try_into().unwrap_or(u64::MAX);
 
@@ -633,11 +636,12 @@ fn analyze_text(uri: &str, text: &str, options: &CompilerOptions) -> DocumentAna
         }
 
         if trimmed.starts_with("struct ") {
-            let end_line: u64 = self::find_block_end(&lines, line_index);
-            let name: String = self::parse_named_declaration(trimmed, "struct");
+            let end_line: u64 = LSPLexing::find_block_end(&lines, line_index);
+            let name: String = LSPLexing::parse_declaration_name(trimmed, "struct");
 
             if !name.is_empty() {
-                let fields: Vec<Symbol> = self::parse_struct_fields(&lines, line_index, end_line);
+                let fields: Vec<Symbol> =
+                    LSPLexing::parse_struct_fields(&lines, line_index, end_line);
 
                 let mut symbol: Symbol = Symbol::new(
                     name.clone(),
@@ -667,11 +671,12 @@ fn analyze_text(uri: &str, text: &str, options: &CompilerOptions) -> DocumentAna
         }
 
         if trimmed.starts_with("enum ") {
-            let end_line: u64 = self::find_block_end(&lines, line_index);
-            let name: String = self::parse_named_declaration(trimmed, "enum");
+            let end_line: u64 = LSPLexing::find_block_end(&lines, line_index);
+            let name: String = LSPLexing::parse_declaration_name(trimmed, "enum");
 
             if !name.is_empty() {
-                let values: Vec<Symbol> = self::parse_enum_values(&lines, line_index, end_line);
+                let values: Vec<Symbol> =
+                    LSPLexing::parse_enum_values(&lines, line_index, end_line);
 
                 let mut symbol: Symbol = Symbol::new(
                     name.clone(),
@@ -702,12 +707,12 @@ fn analyze_text(uri: &str, text: &str, options: &CompilerOptions) -> DocumentAna
         }
 
         if trimmed.starts_with("fn ") {
-            let end_line: u64 = self::find_block_end(&lines, line_index);
-            let name: String = self::parse_named_declaration(trimmed, "fn");
+            let end_line: u64 = LSPLexing::find_block_end(&lines, line_index);
+            let name: String = LSPLexing::parse_declaration_name(trimmed, "fn");
 
             if !name.is_empty() {
                 let parameters: Vec<Symbol> =
-                    self::parse_function_parameters(trimmed, line_number, end_line);
+                    LSPLexing::parse_function_parameters(trimmed, line_number, end_line);
 
                 let mut detail: String = String::with_capacity(trimmed.len());
 
@@ -760,9 +765,10 @@ fn analyze_text(uri: &str, text: &str, options: &CompilerOptions) -> DocumentAna
         }
 
         if trimmed.starts_with("type ") {
-            let name: String = self::parse_named_declaration(trimmed, "type");
+            let name: String = LSPLexing::parse_declaration_name(trimmed, "type");
+
             let aliased_type: String = match trimmed.split_once(':') {
-                Some((_, right)) => self::clean_type(right),
+                Some((_, right)) => LSPLexing::clean_type(right),
                 None => String::new(),
             };
 
@@ -789,6 +795,7 @@ fn analyze_text(uri: &str, text: &str, options: &CompilerOptions) -> DocumentAna
 
                 symbol.set_declaration_start(declaration_start);
                 symbol.set_declaration_end(declaration_end);
+
                 symbols.push(symbol);
             }
         }
@@ -805,9 +812,9 @@ fn analyze_text(uri: &str, text: &str, options: &CompilerOptions) -> DocumentAna
             } else {
                 "var"
             };
-            let name: String = self::parse_named_declaration(trimmed, keyword);
+            let name: String = LSPLexing::parse_declaration_name(trimmed, keyword);
             let type_name: String = match trimmed.split_once(':') {
-                Some((_, right)) => self::clean_type(right),
+                Some((_, right)) => LSPLexing::clean_type(right),
                 None => String::new(),
             };
 
@@ -816,7 +823,7 @@ fn analyze_text(uri: &str, text: &str, options: &CompilerOptions) -> DocumentAna
 
             if depth > 0 || keyword == "var" {
                 scope_start = line_number;
-                scope_end = self::find_scope_end(&line_depths, line_index, depth);
+                scope_end = LSPLexing::find_scope_end(&line_depths, line_index, depth);
             }
 
             if !name.is_empty() {
@@ -1095,170 +1102,6 @@ fn analyze_imported_modules(
     modules
 }
 
-fn clean_line(line: &str, block_comment: &mut bool) -> String {
-    let mut result: String = String::with_capacity(line.len());
-    let chars: Vec<char> = line.chars().collect();
-    let mut index: usize = 0;
-    let mut in_string: bool = false;
-    let mut in_char: bool = false;
-
-    while index < chars.len() {
-        let ch: char = chars[index];
-        let next: char = chars.get(index.saturating_add(1)).copied().unwrap_or('\0');
-
-        if *block_comment {
-            if ch == '*' && next == '/' {
-                *block_comment = false;
-                index = index.saturating_add(2);
-
-                continue;
-            }
-
-            index = index.saturating_add(1);
-
-            continue;
-        }
-
-        if !in_string && !in_char && ch == '/' && next == '/' {
-            break;
-        }
-
-        if !in_string && !in_char && ch == '/' && next == '*' {
-            *block_comment = true;
-            index = index.saturating_add(2);
-
-            continue;
-        }
-
-        if ch == '"' && !in_char {
-            in_string = !in_string;
-        }
-
-        if ch == '\'' && !in_string {
-            in_char = !in_char;
-        }
-
-        result.push(ch);
-        index = index.saturating_add(1);
-    }
-
-    result
-}
-
-fn parse_function_parameters(line: &str, declaration_line: u64, scope_end: u64) -> Vec<Symbol> {
-    let mut parameters: Vec<Symbol> = Vec::with_capacity(16);
-
-    let Some(open) = line.find('(') else {
-        return parameters;
-    };
-    let Some(close) = line[open.saturating_add(1)..].find(')') else {
-        return parameters;
-    };
-
-    let close: usize = open.saturating_add(1).saturating_add(close);
-    let text: &str = &line[open.saturating_add(1)..close];
-
-    for parameter in text.split(',') {
-        let parameter: &str = parameter.trim();
-
-        if parameter.is_empty() {
-            continue;
-        }
-
-        let Some((name, ty)) = parameter.split_once(':') else {
-            continue;
-        };
-
-        let name: String = self::clean_identifier(name);
-        let type_name: String = self::clean_type(ty);
-
-        if name.is_empty() {
-            continue;
-        }
-
-        let mut symbol: Symbol = Symbol::new(
-            name,
-            CompletionKind::Variable,
-            type_name.clone(),
-            None,
-            Some(type_name),
-            declaration_line,
-            scope_end,
-            declaration_line,
-        );
-        let declaration_start: u64 = line
-            .find(symbol.get_name())
-            .unwrap_or(0)
-            .try_into()
-            .unwrap_or(u64::MAX);
-        let declaration_end: u64 = declaration_start
-            .saturating_add(symbol.get_name().len().try_into().unwrap_or(u64::MAX));
-
-        symbol.set_declaration_start(declaration_start);
-        symbol.set_declaration_end(declaration_end);
-        parameters.push(symbol);
-    }
-
-    parameters
-}
-
-fn parse_struct_fields(lines: &[&str], start: usize, end: u64) -> Vec<Symbol> {
-    let mut fields: Vec<Symbol> = Vec::with_capacity(u8::MAX as usize);
-    let mut line_index: usize = start.saturating_add(1);
-    let end: usize = end.try_into().unwrap_or(usize::MAX);
-    let mut block_comment: bool = false;
-
-    while line_index <= end && line_index < lines.len() {
-        let raw_line: &str = lines[line_index];
-        let line: String = self::clean_line(raw_line, &mut block_comment);
-        let trimmed: &str = line.trim();
-        let line_number: u64 = line_index.try_into().unwrap_or(u64::MAX);
-
-        if !trimmed.contains(':') || trimmed.starts_with("fn ") {
-            line_index = line_index.saturating_add(1);
-
-            continue;
-        }
-
-        let Some((name, ty)) = trimmed.split_once(':') else {
-            line_index = line_index.saturating_add(1);
-
-            continue;
-        };
-
-        let name: String = self::clean_identifier(name);
-        let type_name: String = self::clean_type(ty);
-
-        if !name.is_empty() {
-            let mut symbol: Symbol = Symbol::new(
-                name.clone(),
-                CompletionKind::Field,
-                type_name.clone(),
-                None,
-                Some(type_name),
-                0,
-                u64::MAX,
-                line_number,
-            );
-            let declaration_start: u64 = raw_line
-                .find(&name)
-                .unwrap_or(0)
-                .try_into()
-                .unwrap_or(u64::MAX);
-            let declaration_end: u64 =
-                declaration_start.saturating_add(name.len().try_into().unwrap_or(u64::MAX));
-
-            symbol.set_declaration_start(declaration_start);
-            symbol.set_declaration_end(declaration_end);
-            fields.push(symbol);
-        }
-
-        line_index = line_index.saturating_add(1);
-    }
-
-    fields
-}
-
 fn convert_imported_module(module: &thrustc_preprocessor::module::Module) -> ImportedModule {
     let mut symbols: Vec<Symbol> = Vec::with_capacity(u8::MAX as usize);
     let mut functions: Vec<Function> = Vec::with_capacity(u8::MAX as usize);
@@ -1307,59 +1150,6 @@ fn convert_imported_module(module: &thrustc_preprocessor::module::Module) -> Imp
     )
 }
 
-fn parse_enum_values(lines: &[&str], start: usize, end: u64) -> Vec<Symbol> {
-    let mut values: Vec<Symbol> = Vec::with_capacity(u8::MAX as usize);
-    let mut line_index: usize = start.saturating_add(1);
-    let end: usize = end.try_into().unwrap_or(usize::MAX);
-    let mut block_comment: bool = false;
-
-    while line_index <= end && line_index < lines.len() {
-        let raw_line: &str = lines[line_index];
-        let line: String = self::clean_line(raw_line, &mut block_comment);
-        let trimmed: &str = line.trim();
-        let line_number: u64 = line_index.try_into().unwrap_or(u64::MAX);
-
-        if trimmed.is_empty() || trimmed.starts_with('}') {
-            line_index = line_index.saturating_add(1);
-
-            continue;
-        }
-
-        let left: &str = trimmed.split(':').next().unwrap_or(trimmed);
-        let left: &str = left.split('=').next().unwrap_or(left);
-        let left: &str = left.split(';').next().unwrap_or(left);
-        let name: String = self::clean_identifier(left);
-
-        if !name.is_empty() {
-            let mut symbol: Symbol = Symbol::new(
-                name.clone(),
-                CompletionKind::EnumMember,
-                "enum value".into(),
-                None,
-                None,
-                0,
-                u64::MAX,
-                line_number,
-            );
-            let declaration_start: u64 = raw_line
-                .find(&name)
-                .unwrap_or(0)
-                .try_into()
-                .unwrap_or(u64::MAX);
-            let declaration_end: u64 =
-                declaration_start.saturating_add(name.len().try_into().unwrap_or(u64::MAX));
-
-            symbol.set_declaration_start(declaration_start);
-            symbol.set_declaration_end(declaration_end);
-            values.push(symbol);
-        }
-
-        line_index = line_index.saturating_add(1);
-    }
-
-    values
-}
-
 fn convert_module_function(symbol: &thrustc_preprocessor::signatures::Symbol) -> Option<Function> {
     let (Signature::Function {
         parameters,
@@ -1399,136 +1189,4 @@ fn convert_module_function(symbol: &thrustc_preprocessor::signatures::Symbol) ->
         converted_parameters,
         attributes.has_ignore_attribute(),
     ))
-}
-
-fn find_block_end(lines: &[&str], start: usize) -> u64 {
-    let mut depth: u64 = 0;
-    let mut saw_open: bool = false;
-    let mut line_index: usize = start;
-    let mut block_comment: bool = false;
-
-    while line_index < lines.len() {
-        let line: String = self::clean_line(lines[line_index], &mut block_comment);
-
-        for ch in line.chars() {
-            if ch == '{' {
-                saw_open = true;
-                depth = depth.saturating_add(1);
-            }
-
-            if ch == '}' {
-                depth = depth.saturating_sub(1);
-
-                if saw_open && depth == 0 {
-                    return line_index.try_into().unwrap_or(u64::MAX);
-                }
-            }
-        }
-
-        if saw_open {
-            line_index = line_index.saturating_add(1);
-
-            continue;
-        }
-
-        if line.contains(';') {
-            return line_index.try_into().unwrap_or(u64::MAX);
-        }
-
-        line_index = line_index.saturating_add(1);
-    }
-
-    lines.len().try_into().unwrap_or(u64::MAX)
-}
-
-fn build_line_depths(lines: &[&str]) -> Vec<u64> {
-    let mut line_depths: Vec<u64> = Vec::with_capacity(lines.len());
-    let mut depth: u64 = 0;
-    let mut block_comment: bool = false;
-
-    for line in lines {
-        let line: String = self::clean_line(line, &mut block_comment);
-
-        line_depths.push(depth);
-
-        for ch in line.chars() {
-            if ch == '{' {
-                depth = depth.saturating_add(1);
-            }
-
-            if ch == '}' {
-                depth = depth.saturating_sub(1);
-            }
-        }
-    }
-
-    line_depths
-}
-
-fn parse_named_declaration(line: &str, keyword: &str) -> String {
-    let mut source: &str = line.trim();
-
-    if let Some(rest) = source.strip_prefix(keyword) {
-        source = rest.trim_start();
-    }
-
-    let mut name: String = String::with_capacity(32);
-
-    for ch in source.chars() {
-        if ch == '_' || ch.is_ascii_alphanumeric() {
-            name.push(ch);
-
-            continue;
-        }
-
-        break;
-    }
-
-    name
-}
-
-fn find_scope_end(line_depths: &[u64], start: usize, depth: u64) -> u64 {
-    let mut line_index: usize = start.saturating_add(1);
-
-    while line_index < line_depths.len() {
-        let line_depth: u64 = line_depths[line_index];
-
-        if line_depth < depth {
-            return line_index.try_into().unwrap_or(u64::MAX);
-        }
-
-        line_index = line_index.saturating_add(1);
-    }
-
-    line_depths.len().try_into().unwrap_or(u64::MAX)
-}
-
-fn clean_identifier(value: &str) -> String {
-    let mut result: String = String::with_capacity(value.len());
-
-    for ch in value.trim().chars() {
-        if ch == '_' || ch.is_ascii_alphanumeric() {
-            result.push(ch);
-
-            continue;
-        }
-
-        break;
-    }
-
-    result
-}
-
-fn clean_type(value: &str) -> String {
-    let mut result: String = String::with_capacity(value.len());
-
-    for ch in value.trim().chars() {
-        if ch == '=' || ch == ',' || ch == ';' || ch == '{' || ch == '@' {
-            break;
-        }
-
-        result.push(ch);
-    }
-
-    result.trim().to_string()
 }

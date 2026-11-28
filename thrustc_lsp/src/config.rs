@@ -32,8 +32,8 @@ pub struct LSPConfiguration {
     std_path: String,
 }
 
-impl Default for LSPConfiguration {
-    fn default() -> Self {
+impl LSPConfiguration {
+    pub fn new() -> Self {
         Self {
             mode: CompilerFeaturesMode::Stable,
             cpu: String::new(),
@@ -67,7 +67,7 @@ impl LSPConfiguration {
             .get("params")
             .and_then(|params| params.get("initializationOptions"))
         else {
-            return Self::default();
+            return Self::new();
         };
 
         let mode: CompilerFeaturesMode = match options.get("mode").and_then(Value::as_str) {
@@ -175,9 +175,7 @@ impl LSPConfiguration {
     pub fn get_std_version(&self) -> &str {
         &self.std_version
     }
-}
 
-impl LSPConfiguration {
     #[inline]
     pub fn get_std_path(&self) -> &str {
         &self.std_path

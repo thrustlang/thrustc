@@ -44,7 +44,7 @@ pub fn run() {
     let mut documents: Documents = Documents::new();
     let mut analysis: Analysis = Analysis::new();
 
-    while let Some(message) = self::read_message(&mut input) {
+    while let Some(message) = self::read_message_event(&mut input) {
         let Ok(payload) = serde_json::from_slice::<Value>(&message) else {
             continue;
         };
@@ -312,7 +312,7 @@ pub fn run() {
     }
 }
 
-fn read_message(input: &mut impl Read) -> Option<Vec<u8>> {
+fn read_message_event(input: &mut impl Read) -> Option<Vec<u8>> {
     let mut headers: Vec<u8> = Vec::with_capacity(u8::MAX as usize);
     let mut byte: [u8; 1] = [0];
 

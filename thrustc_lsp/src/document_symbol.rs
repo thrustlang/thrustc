@@ -21,6 +21,7 @@ use serde_json::Value;
 
 use crate::analysis::{Analysis, CompletionKind, Symbol};
 use crate::documents::Documents;
+use crate::lexing::LSPLexing;
 
 pub fn document_symbols(documents: &Documents, analysis: &Analysis, payload: &Value) -> Value {
     let mut uri: Option<&str> = None;
@@ -63,7 +64,7 @@ pub fn document_symbols(documents: &Documents, analysis: &Analysis, payload: &Va
                     .find(|structure| structure.get_name() == symbol.get_name())
                 {
                     for field in structure.get_fields() {
-                        children.push(self::symbol_to_document_symbol(
+                        children.push(self::language_symbol_to_document_symbol(
                             field,
                             &lines,
                             Vec::with_capacity(0),
@@ -78,7 +79,7 @@ pub fn document_symbols(documents: &Documents, analysis: &Analysis, payload: &Va
                     .find(|enumeration| enumeration.get_name() == symbol.get_name())
                 {
                     for value in enumeration.get_values() {
-                        children.push(self::symbol_to_document_symbol(
+                        children.push(self::language_symbol_to_document_symbol(
                             value,
                             &lines,
                             Vec::with_capacity(0),
@@ -93,7 +94,7 @@ pub fn document_symbols(documents: &Documents, analysis: &Analysis, payload: &Va
                     .find(|function| function.get_name() == symbol.get_name())
                 {
                     for parameter in function.get_parameters() {
-                        children.push(self::symbol_to_document_symbol(
+                        children.push(self::language_symbol_to_document_symbol(
                             parameter,
                             &lines,
                             Vec::with_capacity(0),
@@ -104,7 +105,7 @@ pub fn document_symbols(documents: &Documents, analysis: &Analysis, payload: &Va
             _ => {}
         }
 
-        let item: Value = self::symbol_to_document_symbol(symbol, &lines, children);
+        let item: Value = self::language_symbol_to_document_symbol(symbol, &lines, children);
 
         symbols.push(item);
     }
@@ -112,27 +113,15 @@ pub fn document_symbols(documents: &Documents, analysis: &Analysis, payload: &Va
     Value::Array(symbols)
 }
 
-fn symbol_to_document_symbol(symbol: &Symbol, lines: &[&str], children: Vec<Value>) -> Value {
-    let line: u64 = symbol.get_declaration_line();
+fn language_symbol_to_document_symbol(
+    symbol: &Symbol,
+    lines: &[&str],
+    children: Vec<Value>,
+) -> Value {
+    let (line, start, end): (u64, u64, u64) = LSPLexing::get_symbol_selection(symbol, lines);
+
     let line_index: usize = line.try_into().unwrap_or(usize::MAX);
     let source_line: &str = lines.get(line_index).copied().unwrap_or_default();
-    let fallback_start: u64 = source_line
-        .find(symbol.get_name())
-        .unwrap_or(0)
-        .try_into()
-        .unwrap_or(u64::MAX);
-
-    let start: u64 = if symbol.get_declaration_start() == 0 && fallback_start != 0 {
-        fallback_start
-    } else {
-        symbol.get_declaration_start()
-    };
-
-    let end: u64 = if symbol.get_declaration_end() == 0 {
-        start.saturating_add(symbol.get_name().len().try_into().unwrap_or(u64::MAX))
-    } else {
-        symbol.get_declaration_end()
-    };
 
     let kind: u64 = match symbol.get_kind() {
         CompletionKind::Function => 12,

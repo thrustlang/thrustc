@@ -30,6 +30,7 @@ use crate::analysis::{
     Analysis, CompletionKind, DocumentAnalysis, Function, ImportedModule, Symbol,
 };
 use crate::documents::Documents;
+use crate::lexing::LSPLexing;
 
 fn try_import_completion(
     items: &mut Vec<Value>,
@@ -123,7 +124,7 @@ fn try_import_completion(
                 continue;
             }
 
-            let Some(symbol) = self::convert_import_symbol(symbol) else {
+            let Some(symbol) = self::convert_import_to_symbol(symbol) else {
                 continue;
             };
 
@@ -418,7 +419,7 @@ fn local_import_symbols_from_file(
 
     for module in modules {
         for symbol in module.get_symbols() {
-            let Some(symbol) = self::convert_import_symbol(symbol) else {
+            let Some(symbol) = self::convert_import_to_symbol(symbol) else {
                 continue;
             };
 
@@ -455,41 +456,41 @@ pub fn complete(documents: &Documents, analysis: &Analysis, payload: &Value) -> 
     }
 
     let Some(uri) = uri else {
-        self::push_keywords(&mut items, &mut seen, unstable);
-        self::push_types(&mut items, &mut seen, unstable);
-        self::push_builtins(&mut items, &mut seen);
-        self::push_top_level_templates(&mut items, &mut seen);
-        self::push_statement_templates(&mut items, &mut seen);
+        crate::completion_default::push_keywords(&mut items, &mut seen, unstable);
+        crate::completion_default::push_types(&mut items, &mut seen, unstable);
+        crate::completion_default::push_builtins(&mut items, &mut seen);
+        crate::completion_default::push_top_level_templates(&mut items, &mut seen);
+        crate::completion_default::push_statement_templates(&mut items, &mut seen);
 
         return items;
     };
 
     let Some(line) = line else {
-        self::push_keywords(&mut items, &mut seen, unstable);
-        self::push_types(&mut items, &mut seen, unstable);
-        self::push_builtins(&mut items, &mut seen);
-        self::push_top_level_templates(&mut items, &mut seen);
-        self::push_statement_templates(&mut items, &mut seen);
+        crate::completion_default::push_keywords(&mut items, &mut seen, unstable);
+        crate::completion_default::push_types(&mut items, &mut seen, unstable);
+        crate::completion_default::push_builtins(&mut items, &mut seen);
+        crate::completion_default::push_top_level_templates(&mut items, &mut seen);
+        crate::completion_default::push_statement_templates(&mut items, &mut seen);
 
         return items;
     };
 
     let Some(character) = character else {
-        self::push_keywords(&mut items, &mut seen, unstable);
-        self::push_types(&mut items, &mut seen, unstable);
-        self::push_builtins(&mut items, &mut seen);
-        self::push_top_level_templates(&mut items, &mut seen);
-        self::push_statement_templates(&mut items, &mut seen);
+        crate::completion_default::push_keywords(&mut items, &mut seen, unstable);
+        crate::completion_default::push_types(&mut items, &mut seen, unstable);
+        crate::completion_default::push_builtins(&mut items, &mut seen);
+        crate::completion_default::push_top_level_templates(&mut items, &mut seen);
+        crate::completion_default::push_statement_templates(&mut items, &mut seen);
 
         return items;
     };
 
     let Some(document) = documents.get(uri) else {
-        self::push_keywords(&mut items, &mut seen, unstable);
-        self::push_types(&mut items, &mut seen, unstable);
-        self::push_builtins(&mut items, &mut seen);
-        self::push_top_level_templates(&mut items, &mut seen);
-        self::push_statement_templates(&mut items, &mut seen);
+        crate::completion_default::push_keywords(&mut items, &mut seen, unstable);
+        crate::completion_default::push_types(&mut items, &mut seen, unstable);
+        crate::completion_default::push_builtins(&mut items, &mut seen);
+        crate::completion_default::push_top_level_templates(&mut items, &mut seen);
+        crate::completion_default::push_statement_templates(&mut items, &mut seen);
 
         return items;
     };
@@ -520,12 +521,12 @@ pub fn complete(documents: &Documents, analysis: &Analysis, payload: &Value) -> 
     }
 
     if trimmed.ends_with('@') || last_word.is_some_and(|last_word| last_word.starts_with('@')) {
-        self::push_attributes(&mut items, &mut seen, unstable);
+        crate::completion_default::push_attributes(&mut items, &mut seen, unstable);
 
         return items;
     }
 
-    let is_type_context: bool = self::is_type_context(&prefix, trimmed);
+    let is_type_context: bool = LSPLexing::is_type_context(&prefix, trimmed);
 
     if is_type_context {
         if let Some(document_analysis) = document_analysis {
@@ -534,7 +535,7 @@ pub fn complete(documents: &Documents, analysis: &Analysis, payload: &Value) -> 
             }
         }
 
-        self::push_types(&mut items, &mut seen, unstable);
+        crate::completion_default::push_types(&mut items, &mut seen, unstable);
 
         if let Some(document_analysis) = document_analysis {
             self::push_type_symbols(&mut items, &mut seen, document_analysis);
@@ -565,35 +566,35 @@ pub fn complete(documents: &Documents, analysis: &Analysis, payload: &Value) -> 
         let depth: u64 = document_analysis.get_line_depth(line);
 
         if depth == 0 {
-            self::push_top_level_keywords(&mut items, &mut seen);
+            crate::completion_default::push_top_level_keywords(&mut items, &mut seen);
             self::push_type_symbols(&mut items, &mut seen, document_analysis);
             self::push_global_symbols(&mut items, &mut seen, document_analysis);
             self::push_only_imported_symbols(&mut items, &mut seen, document_analysis);
-            self::push_top_level_templates(&mut items, &mut seen);
+            crate::completion_default::push_top_level_templates(&mut items, &mut seen);
 
             return items;
         }
 
         self::push_visible_symbols(&mut items, &mut seen, document_analysis, line);
         self::push_only_imported_symbols(&mut items, &mut seen, document_analysis);
-        self::push_statement_keywords(&mut items, &mut seen);
-        self::push_expression_keywords(&mut items, &mut seen, unstable);
-        self::push_builtins(&mut items, &mut seen);
-        self::push_statement_templates(&mut items, &mut seen);
+        crate::completion_default::push_statement_keywords(&mut items, &mut seen);
+        crate::completion_default::push_expression_keywords(&mut items, &mut seen, unstable);
+        crate::completion_default::push_builtins(&mut items, &mut seen);
+        crate::completion_default::push_statement_templates(&mut items, &mut seen);
 
         return items;
     }
 
-    self::push_keywords(&mut items, &mut seen, unstable);
-    self::push_types(&mut items, &mut seen, unstable);
-    self::push_builtins(&mut items, &mut seen);
-    self::push_top_level_templates(&mut items, &mut seen);
-    self::push_statement_templates(&mut items, &mut seen);
+    crate::completion_default::push_keywords(&mut items, &mut seen, unstable);
+    crate::completion_default::push_types(&mut items, &mut seen, unstable);
+    crate::completion_default::push_builtins(&mut items, &mut seen);
+    crate::completion_default::push_top_level_templates(&mut items, &mut seen);
+    crate::completion_default::push_statement_templates(&mut items, &mut seen);
 
     items
 }
 
-fn convert_import_symbol(symbol: &thrustc_preprocessor::signatures::Symbol) -> Option<Symbol> {
+fn convert_import_to_symbol(symbol: &thrustc_preprocessor::signatures::Symbol) -> Option<Symbol> {
     let kind: CompletionKind = match symbol.variant {
         Variant::Function | Variant::CompilerIntrinsic => CompletionKind::Function,
         Variant::Constant => CompletionKind::Constant,
@@ -733,19 +734,24 @@ fn try_call_argument_completion(
     document_analysis: &DocumentAnalysis,
     prefix: &str,
 ) -> bool {
-    let Some(open_index) = self::find_active_call_open(prefix) else {
+    let Some(open_index) = LSPLexing::find_active_call_open_paren(prefix) else {
         return false;
     };
+
     let mut source: &str = prefix[..open_index].trim_end();
 
-    source = self::strip_trailing_generic_args(source).trim_end();
+    source = LSPLexing::strip_trailing_generic_args(source).trim_end();
 
-    let Some(function_path) = self::previous_path(source) else {
+    let Some(function_path) = LSPLexing::get_previous_qualified_module_path(source) else {
         return false;
     };
+
     let arguments: &str = &prefix[open_index.saturating_add(1)..];
-    let split_arguments: Vec<&str> = self::split_top_level_arguments(arguments);
+
+    let split_arguments: Vec<&str> = LSPLexing::split_top_level_call_arguments(arguments);
+
     let current_argument_index: usize = split_arguments.len().saturating_sub(1);
+
     let mut used_named_arguments: HashSet<String> = HashSet::with_capacity(8);
 
     for argument in &split_arguments {
@@ -812,173 +818,6 @@ fn try_call_argument_completion(
             current_argument_index,
             &used_named_arguments,
         );
-    }
-
-    false
-}
-
-fn push_top_level_keywords(items: &mut Vec<Value>, seen: &mut HashSet<String>) {
-    self::push_item(
-        items,
-        seen,
-        "fn",
-        CompletionKind::Keyword,
-        "function declaration",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "struct",
-        CompletionKind::Keyword,
-        "structure declaration",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "enum",
-        CompletionKind::Keyword,
-        "enum declaration",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "type",
-        CompletionKind::Keyword,
-        "type alias",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "const",
-        CompletionKind::Keyword,
-        "constant declaration",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "static",
-        CompletionKind::Keyword,
-        "static declaration",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "import",
-        CompletionKind::Keyword,
-        "module import",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "intrinsic",
-        CompletionKind::Keyword,
-        "compiler intrinsic",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "directive",
-        CompletionKind::Keyword,
-        "compiler directive",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "@if",
-        CompletionKind::Keyword,
-        "compile-time conditional",
-        Some("@if(${1:condition}) $0"),
-    );
-}
-
-fn is_type_context(prefix: &str, trimmed: &str) -> bool {
-    if (trimmed.ends_with(':') && !trimmed.ends_with("::"))
-        || trimmed.ends_with(" as")
-        || trimmed.ends_with(" as ")
-    {
-        return true;
-    }
-
-    let line: &str = prefix.trim_start();
-    let words: Vec<&str> = trimmed.split_whitespace().collect();
-
-    if let Some(last) = words.last() {
-        if matches!(*last, "ptr" | "array" | "fixed" | "Fn" | "const") {
-            return true;
-        }
-    }
-
-    if line.starts_with("type ") {
-        if let Some(eq_index) = line.rfind('=') {
-            let after_eq: &str = line[eq_index.saturating_add(1)..].trim();
-
-            if !after_eq.contains(';') && !after_eq.contains('{') {
-                return true;
-            }
-        }
-    }
-
-    if line.starts_with("fn ") {
-        if let Some(close_index) = line.rfind(')') {
-            let after_close: &str = line[close_index.saturating_add(1)..].trim();
-
-            if !after_close.contains('{')
-                && !after_close.contains(';')
-                && !after_close.contains('@')
-            {
-                return true;
-            }
-        }
-    }
-
-    if let Some(as_index) = line.rfind(" as ") {
-        let after_as: &str = line[as_index.saturating_add(" as ".len())..].trim();
-
-        if !after_as.contains(';') && !after_as.contains('{') && !after_as.contains(')') {
-            return true;
-        }
-    }
-
-    if let Some(colon_index) = line.rfind(':') {
-        let before_colon: &str = &line[..colon_index];
-        let after_colon: &str = line[colon_index.saturating_add(1)..].trim();
-        let previous_is_colon: bool = before_colon.ends_with(':');
-        let next_is_colon: bool = line[colon_index.saturating_add(1)..].starts_with(':');
-
-        if !previous_is_colon
-            && !next_is_colon
-            && !after_colon.contains('=')
-            && !after_colon.contains(';')
-            && !after_colon.contains('{')
-            && !after_colon.contains(')')
-        {
-            return true;
-        }
-    }
-
-    if let Some(open_index) = line.rfind('[') {
-        if line[open_index.saturating_add(1)..].contains(']') {
-            return false;
-        }
-
-        let before_open: &str = line[..open_index].trim_end();
-        let type_constructor: &str = before_open
-            .rsplit(|ch: char| !(ch == '_' || ch.is_ascii_alphanumeric()))
-            .next()
-            .unwrap_or_default();
-
-        if matches!(type_constructor, "ptr" | "array" | "Fn") {
-            return true;
-        }
     }
 
     false
@@ -1126,136 +965,6 @@ fn try_module_type_completion(
     false
 }
 
-fn push_expression_keywords(items: &mut Vec<Value>, seen: &mut HashSet<String>, unstable: bool) {
-    self::push_item(
-        items,
-        seen,
-        "true",
-        CompletionKind::Keyword,
-        "keyword",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "false",
-        CompletionKind::Keyword,
-        "keyword",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "nullptr",
-        CompletionKind::Keyword,
-        "keyword",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "deref",
-        CompletionKind::Keyword,
-        "keyword",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "load",
-        CompletionKind::Keyword,
-        "keyword",
-        None,
-    );
-    self::push_item(items, seen, "ref", CompletionKind::Keyword, "keyword", None);
-    self::push_item(items, seen, "new", CompletionKind::Keyword, "keyword", None);
-    self::push_item(
-        items,
-        seen,
-        "fixed",
-        CompletionKind::Keyword,
-        "keyword",
-        None,
-    );
-    if unstable {
-        self::push_item(
-            items,
-            seen,
-            "native",
-            CompletionKind::Keyword,
-            "keyword",
-            Some("native[$0]"),
-        );
-    }
-    self::push_item(
-        items,
-        seen,
-        "unreachable",
-        CompletionKind::Keyword,
-        "keyword",
-        None,
-    );
-}
-
-fn split_top_level_arguments(arguments: &str) -> Vec<&str> {
-    let mut result: Vec<&str> = Vec::with_capacity(8);
-    let mut start: usize = 0;
-    let mut paren_depth: usize = 0;
-    let mut bracket_depth: usize = 0;
-    let mut brace_depth: usize = 0;
-    let mut in_string: bool = false;
-    let mut in_char: bool = false;
-    let mut escaped: bool = false;
-
-    for (index, ch) in arguments.char_indices() {
-        if escaped {
-            escaped = false;
-
-            continue;
-        }
-
-        if (in_string || in_char) && ch == '\\' {
-            escaped = true;
-
-            continue;
-        }
-
-        if ch == '"' && !in_char {
-            in_string = !in_string;
-
-            continue;
-        }
-
-        if ch == '\'' && !in_string {
-            in_char = !in_char;
-
-            continue;
-        }
-
-        if in_string || in_char {
-            continue;
-        }
-
-        match ch {
-            '(' => paren_depth = paren_depth.saturating_add(1),
-            ')' => paren_depth = paren_depth.saturating_sub(1),
-            '[' => bracket_depth = bracket_depth.saturating_add(1),
-            ']' => bracket_depth = bracket_depth.saturating_sub(1),
-            '{' => brace_depth = brace_depth.saturating_add(1),
-            '}' => brace_depth = brace_depth.saturating_sub(1),
-            ',' if paren_depth == 0 && bracket_depth == 0 && brace_depth == 0 => {
-                result.push(arguments[start..index].trim());
-                start = index.saturating_add(1);
-            }
-            _ => {}
-        }
-    }
-
-    result.push(arguments[start..].trim());
-
-    result
-}
-
 fn try_member_completion(
     items: &mut Vec<Value>,
     seen: &mut HashSet<String>,
@@ -1267,11 +976,11 @@ fn try_member_completion(
     let receiver: Option<String> = if prefix.ends_with("->") {
         let source: &str = prefix.trim_end_matches("->").trim_end();
 
-        self::previous_identifier(source)
+        LSPLexing::get_previous_identifier_before_cursor(source)
     } else if prefix.ends_with('.') {
         let source: &str = prefix.trim_end_matches('.').trim_end();
 
-        self::previous_identifier(source)
+        LSPLexing::get_previous_identifier_before_cursor(source)
     } else {
         None
     };
@@ -1280,7 +989,30 @@ fn try_member_completion(
         return false;
     };
 
-    let Some(type_name) = self::resolve_symbol_type(document_analysis, &receiver, line) else {
+    // Finds the receiver's declared type, checking visible symbols from newest to oldest.
+    let type_name: Option<String> = {
+        let mut found_type: Option<String> = None;
+
+        for symbol in document_analysis.get_symbols().iter().rev() {
+            if symbol.get_name() != receiver {
+                continue;
+            }
+
+            if !symbol.is_visible_at(line) {
+                continue;
+            }
+
+            if let Some(type_name) = symbol.get_type_name() {
+                found_type = Some(type_name.to_string());
+
+                break;
+            }
+        }
+
+        found_type
+    };
+
+    let Some(type_name) = type_name else {
         return false;
     };
 
@@ -1359,91 +1091,6 @@ fn push_call_argument_completions(
     true
 }
 
-fn find_active_call_open(prefix: &str) -> Option<usize> {
-    let mut stack: Vec<usize> = Vec::with_capacity(8);
-    let mut in_string: bool = false;
-    let mut in_char: bool = false;
-    let mut escaped: bool = false;
-
-    for (index, ch) in prefix.char_indices() {
-        if escaped {
-            escaped = false;
-
-            continue;
-        }
-
-        if (in_string || in_char) && ch == '\\' {
-            escaped = true;
-
-            continue;
-        }
-
-        if ch == '"' && !in_char {
-            in_string = !in_string;
-
-            continue;
-        }
-
-        if ch == '\'' && !in_string {
-            in_char = !in_char;
-
-            continue;
-        }
-
-        if in_string || in_char {
-            continue;
-        }
-
-        if ch == '(' {
-            stack.push(index);
-        } else if ch == ')' {
-            stack.pop();
-        }
-    }
-
-    stack.pop()
-}
-
-fn push_keywords(items: &mut Vec<Value>, seen: &mut HashSet<String>, unstable: bool) {
-    self::push_statement_keywords(items, seen);
-    self::push_expression_keywords(items, seen, unstable);
-    self::push_item(items, seen, "fn", CompletionKind::Keyword, "keyword", None);
-    self::push_item(
-        items,
-        seen,
-        "import",
-        CompletionKind::Keyword,
-        "keyword",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "only",
-        CompletionKind::Keyword,
-        "keyword",
-        None,
-    );
-    self::push_item(items, seen, "as", CompletionKind::Keyword, "keyword", None);
-    self::push_item(items, seen, "mut", CompletionKind::Keyword, "keyword", None);
-    self::push_item(
-        items,
-        seen,
-        "intrinsic",
-        CompletionKind::Keyword,
-        "keyword",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "directive",
-        CompletionKind::Keyword,
-        "keyword",
-        None,
-    );
-}
-
 fn try_enum_completion(
     items: &mut Vec<Value>,
     seen: &mut HashSet<String>,
@@ -1457,7 +1104,8 @@ fn try_enum_completion(
     }
 
     let source: &str = prefix.trim_end_matches("=>").trim_end();
-    let Some(enum_name) = self::previous_identifier(source) else {
+
+    let Some(enum_name) = LSPLexing::get_previous_identifier_before_cursor(source) else {
         return false;
     };
 
@@ -1476,35 +1124,47 @@ fn try_enum_completion(
     false
 }
 
-fn previous_path(source: &str) -> Option<String> {
-    let mut chars: Vec<char> = Vec::with_capacity(32);
-
-    for ch in source.chars().rev() {
-        if ch == '_' || ch.is_ascii_alphanumeric() || ch == ':' {
-            chars.push(ch);
-
-            continue;
+fn find_imported_module<'a>(
+    module: &'a ImportedModule,
+    receiver: &str,
+) -> Option<&'a ImportedModule> {
+    fn find_imported_module_parts<'a>(
+        module: &'a ImportedModule,
+        parts: &[&str],
+    ) -> Option<&'a ImportedModule> {
+        if parts.is_empty() {
+            return Some(module);
         }
 
-        if !chars.is_empty() {
-            break;
+        if module.get_name() != parts[0] {
+            return None;
         }
-    }
 
-    if chars.is_empty() {
-        return None;
-    }
+        if parts.len() == 1 {
+            return Some(module);
+        }
 
-    chars.reverse();
+        for submodule in module.get_submodules() {
+            if let Some(module) = find_imported_module_parts(submodule, &parts[1..]) {
+                return Some(module);
+            }
+        }
 
-    let path: String = chars.into_iter().collect();
-    let path: &str = path.trim_matches(':');
-
-    if path.is_empty() {
         None
-    } else {
-        Some(path.to_string())
     }
+
+    if module.get_name() == receiver {
+        return Some(module);
+    }
+
+    let parts: Vec<&str> = receiver
+        .split("::")
+        .filter(|part| !part.is_empty())
+        .collect();
+
+    let module: Option<&ImportedModule> = find_imported_module_parts(module, &parts);
+
+    module
 }
 
 fn push_item(
@@ -1551,69 +1211,6 @@ fn push_item(
     }
 
     items.push(item);
-}
-
-fn find_imported_module_parts<'a>(
-    module: &'a ImportedModule,
-    parts: &[&str],
-) -> Option<&'a ImportedModule> {
-    if parts.is_empty() {
-        return Some(module);
-    }
-
-    if module.get_name() != parts[0] {
-        return None;
-    }
-
-    if parts.len() == 1 {
-        return Some(module);
-    }
-
-    for submodule in module.get_submodules() {
-        if let Some(module) = self::find_imported_module_parts(submodule, &parts[1..]) {
-            return Some(module);
-        }
-    }
-
-    None
-}
-
-fn find_imported_module<'a>(
-    module: &'a ImportedModule,
-    receiver: &str,
-) -> Option<&'a ImportedModule> {
-    if module.get_name() == receiver {
-        return Some(module);
-    }
-
-    let parts: Vec<&str> = receiver
-        .split("::")
-        .filter(|part| !part.is_empty())
-        .collect();
-
-    self::find_imported_module_parts(module, &parts)
-}
-
-fn resolve_symbol_type(
-    document_analysis: &DocumentAnalysis,
-    name: &str,
-    line: u64,
-) -> Option<String> {
-    for symbol in document_analysis.get_symbols().iter().rev() {
-        if symbol.get_name() != name {
-            continue;
-        }
-
-        if !symbol.is_visible_at(line) {
-            continue;
-        }
-
-        if let Some(type_name) = symbol.get_type_name() {
-            return Some(type_name.to_string());
-        }
-    }
-
-    None
 }
 
 fn push_type_symbols(
@@ -1689,1140 +1286,4 @@ fn push_symbol(items: &mut Vec<Value>, seen: &mut HashSet<String>, symbol: &Symb
         symbol.get_detail(),
         symbol.get_insert_text(),
     );
-}
-
-fn push_top_level_templates(items: &mut Vec<Value>, seen: &mut HashSet<String>) {
-    self::push_item(
-        items,
-        seen,
-        "main-fn",
-        CompletionKind::Snippet,
-        "template",
-        Some("fn main() s32 @public {\n    $0\n\n    return 0;\n}"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "fn-template",
-        CompletionKind::Snippet,
-        "template",
-        Some("fn ${1:name}(${2:args}) ${3:void} {\n    $0\n}"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "public-fn",
-        CompletionKind::Snippet,
-        "template",
-        Some("fn ${1:name}(${2:args}) ${3:void} @public {\n    $0\n}"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "struct-template",
-        CompletionKind::Snippet,
-        "template",
-        Some("struct ${1:Name} {\n    $0\n}"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "generic-struct",
-        CompletionKind::Snippet,
-        "template",
-        Some("struct ${1:Name} [${2:T}] {\n    $0\n}"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "enum-template",
-        CompletionKind::Snippet,
-        "template",
-        Some("enum ${1:Name} {\n    $0\n}"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "type-alias",
-        CompletionKind::Snippet,
-        "template",
-        Some("type ${1:Name} = ${2:u32};"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "const-template",
-        CompletionKind::Snippet,
-        "template",
-        Some("const ${1:NAME}: ${2:type} = ${3:value};"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "static-template",
-        CompletionKind::Snippet,
-        "template",
-        Some("static ${1:name}: ${2:type} = ${3:value};"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "directive-template",
-        CompletionKind::Snippet,
-        "template",
-        Some("directive \"${1:--disable-warnings=W0000}\";"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "compiletime-if",
-        CompletionKind::Snippet,
-        "template",
-        Some("@if(${1:condition}) {\n    $0\n}"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "compiletime-if-else",
-        CompletionKind::Snippet,
-        "template",
-        Some("@if(${1:condition}) {\n    $2\n} @else {\n    $0\n}"),
-    );
-}
-
-fn push_statement_templates(items: &mut Vec<Value>, seen: &mut HashSet<String>) {
-    self::push_item(
-        items,
-        seen,
-        "for-loop",
-        CompletionKind::Snippet,
-        "template",
-        Some("for var ${1:i}: usize = 0; ${1:i} < ${2:limit}; ${1:i} = ${1:i} + 1; {\n    $0\n}"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "while-loop",
-        CompletionKind::Snippet,
-        "template",
-        Some("while ${1:condition} {\n    $0\n}"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "loop-block",
-        CompletionKind::Snippet,
-        "template",
-        Some("loop {\n    $0\n}"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "if-block",
-        CompletionKind::Snippet,
-        "template",
-        Some("if ${1:condition} {\n    $0\n}"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "if-else",
-        CompletionKind::Snippet,
-        "template",
-        Some("if ${1:condition} {\n    $2\n} else {\n    $0\n}"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "else-if-block",
-        CompletionKind::Snippet,
-        "template",
-        Some("else if ${1:condition} {\n    $0\n}"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "defer-block",
-        CompletionKind::Snippet,
-        "template",
-        Some("defer {\n    $0\n}"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "var-template",
-        CompletionKind::Snippet,
-        "template",
-        Some("var ${1:name}: ${2:type} = ${3:value};"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "infer-var",
-        CompletionKind::Snippet,
-        "template",
-        Some("var ${1:name} := ${2:value};"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "compiletime-if",
-        CompletionKind::Snippet,
-        "template",
-        Some("@if(${1:condition}) {\n    $0\n}"),
-    );
-}
-
-fn push_types(items: &mut Vec<Value>, seen: &mut HashSet<String>, unstable: bool) {
-    self::push_item(
-        items,
-        seen,
-        "const",
-        CompletionKind::Keyword,
-        "type qualifier",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "s8",
-        CompletionKind::TypeParameter,
-        "type",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "s16",
-        CompletionKind::TypeParameter,
-        "type",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "s32",
-        CompletionKind::TypeParameter,
-        "type",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "s64",
-        CompletionKind::TypeParameter,
-        "type",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "ssize",
-        CompletionKind::TypeParameter,
-        "type",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "u8",
-        CompletionKind::TypeParameter,
-        "type",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "u16",
-        CompletionKind::TypeParameter,
-        "type",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "u32",
-        CompletionKind::TypeParameter,
-        "type",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "u64",
-        CompletionKind::TypeParameter,
-        "type",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "u128",
-        CompletionKind::TypeParameter,
-        "type",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "usize",
-        CompletionKind::TypeParameter,
-        "type",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "f32",
-        CompletionKind::TypeParameter,
-        "type",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "f64",
-        CompletionKind::TypeParameter,
-        "type",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "f128",
-        CompletionKind::TypeParameter,
-        "type",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "f80",
-        CompletionKind::TypeParameter,
-        "type",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "fppc_128",
-        CompletionKind::TypeParameter,
-        "type",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "bool",
-        CompletionKind::TypeParameter,
-        "type",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "char",
-        CompletionKind::TypeParameter,
-        "type",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "CString",
-        CompletionKind::TypeParameter,
-        "type",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "CNString",
-        CompletionKind::TypeParameter,
-        "type",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "ptr",
-        CompletionKind::TypeParameter,
-        "type",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "void",
-        CompletionKind::TypeParameter,
-        "type",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "addr",
-        CompletionKind::TypeParameter,
-        "type",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "array",
-        CompletionKind::TypeParameter,
-        "type",
-        None,
-    );
-    if unstable {
-        self::push_item(
-            items,
-            seen,
-            "NativeVector",
-            CompletionKind::TypeParameter,
-            "type",
-            Some("NativeVector[${1:f32}; ${2:4}]"),
-        );
-    }
-    self::push_item(
-        items,
-        seen,
-        "Fn",
-        CompletionKind::TypeParameter,
-        "type",
-        None,
-    );
-}
-
-fn push_builtins(items: &mut Vec<Value>, seen: &mut HashSet<String>) {
-    self::push_item(
-        items,
-        seen,
-        "halloc",
-        CompletionKind::Function,
-        "builtin",
-        Some("halloc($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "abiSizeOf",
-        CompletionKind::Function,
-        "builtin",
-        Some("abiSizeOf($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "bitSizeOf",
-        CompletionKind::Function,
-        "builtin",
-        Some("bitSizeOf($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "abiAlignOf",
-        CompletionKind::Function,
-        "builtin",
-        Some("abiAlignOf($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "memcpy",
-        CompletionKind::Function,
-        "builtin",
-        Some("memcpy($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "memmove",
-        CompletionKind::Function,
-        "builtin",
-        Some("memmove($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "memset",
-        CompletionKind::Function,
-        "builtin",
-        Some("memset($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "arbitraryArg",
-        CompletionKind::Function,
-        "builtin",
-        Some("arbitraryArg($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "arbitraryArgs",
-        CompletionKind::Function,
-        "builtin",
-        Some("arbitraryArgs($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "arbitraryArgsStart",
-        CompletionKind::Function,
-        "builtin",
-        Some("arbitraryArgsStart($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "arbitraryArgsCopy",
-        CompletionKind::Function,
-        "builtin",
-        Some("arbitraryArgsCopy($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "arbitraryArgsEnd",
-        CompletionKind::Function,
-        "builtin",
-        Some("arbitraryArgsEnd($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "arbitraryArgFrom",
-        CompletionKind::Function,
-        "builtin",
-        Some("arbitraryArgFrom($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "arbitraryArgsCount",
-        CompletionKind::Function,
-        "builtin",
-        Some("arbitraryArgsCount($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "atomicStore",
-        CompletionKind::Function,
-        "builtin",
-        Some("atomicStore($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "atomicAdd",
-        CompletionKind::Function,
-        "builtin",
-        Some("atomicAdd($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "atomicSubtract",
-        CompletionKind::Function,
-        "builtin",
-        Some("atomicSubtract($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "atomicAnd",
-        CompletionKind::Function,
-        "builtin",
-        Some("atomicAnd($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "atomicNand",
-        CompletionKind::Function,
-        "builtin",
-        Some("atomicNand($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "atomicOr",
-        CompletionKind::Function,
-        "builtin",
-        Some("atomicOr($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "atomicXor",
-        CompletionKind::Function,
-        "builtin",
-        Some("atomicXor($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "atomicSignedMaximum",
-        CompletionKind::Function,
-        "builtin",
-        Some("atomicSignedMaximum($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "atomicSignedMinimum",
-        CompletionKind::Function,
-        "builtin",
-        Some("atomicSignedMinimum($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "atomicUnsignedMaximum",
-        CompletionKind::Function,
-        "builtin",
-        Some("atomicUnsignedMaximum($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "atomicUnsignedMinimum",
-        CompletionKind::Function,
-        "builtin",
-        Some("atomicUnsignedMinimum($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "atomicCompareAndSwap",
-        CompletionKind::Function,
-        "builtin",
-        Some("atomicCompareAndSwap($0)"),
-    );
-
-    for builtin in [
-        "sizeOf",
-        "alignOf",
-        "file",
-        "fileLine",
-        "currentFuncName",
-        "staticAssert",
-        "compileError",
-        "compileWarning",
-        "isSigned",
-        "isUnsigned",
-        "isInteger",
-        "isFloat",
-        "isBool",
-        "isChar",
-        "isPointer",
-        "isArray",
-        "isFixedArray",
-        "isStruct",
-        "isVoid",
-        "isConst",
-        "isNumeric",
-        "isFunction",
-        "typeWidth",
-        "fieldCount",
-        "fixedArraySize",
-        "isSameType",
-        "isPtrLike",
-        "isFixedArrayOfSize",
-        "compilerVersion",
-        "isDebugBuild",
-        "stringLength",
-        "targetOS",
-        "targetArch",
-        "targetVendor",
-        "targetAbi",
-        "targetTriple",
-        "isLinux",
-        "isWindows",
-        "isDarwin",
-        "isApple",
-        "isAix",
-        "isUnix",
-        "isBSD",
-        "isFreeBSD",
-        "isNetBSD",
-        "isOpenBSD",
-        "isAndroid",
-        "isIOS",
-        "isSolaris",
-        "isHaiku",
-        "isWasm32",
-        "isWasm64",
-        "is64Bit",
-        "is32Bit",
-        "isBigEndian",
-        "isLittleEndian",
-        "isX86",
-        "isX86_64",
-        "isArm",
-        "isAarch64",
-        "isRiscV64",
-        "isPPC",
-        "isPPC64",
-        "isMips64",
-        "isSystemZ",
-        "isLoongarch64",
-        "isWasm",
-        "isElf",
-        "isMachO",
-        "isCoff",
-        "hasPosixThreads",
-        "hasSysVABI",
-        "pointerWidth",
-        "isizeWidth",
-        "usizeWidth",
-        "pointerAlign",
-        "maxAlignment",
-        "targetCPU",
-        "targetCpuFeatures",
-        "hasFeature",
-        "hostOsName",
-        "hostArch",
-        "hostEndian",
-        "currentTimestamp",
-        "processorCount",
-        "hostName",
-    ] {
-        self::push_item(
-            items,
-            seen,
-            builtin,
-            CompletionKind::Function,
-            "compiler builtin",
-            Some(&format!("{}($0)", builtin)),
-        );
-    }
-}
-
-fn push_attributes(items: &mut Vec<Value>, seen: &mut HashSet<String>, unstable: bool) {
-    self::push_item(
-        items,
-        seen,
-        "@heap",
-        CompletionKind::Keyword,
-        "attribute",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "@dealloc",
-        CompletionKind::Keyword,
-        "attribute",
-        Some("@dealloc"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "@deallocator",
-        CompletionKind::Keyword,
-        "attribute",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "@extern",
-        CompletionKind::Keyword,
-        "attribute",
-        Some("@extern(\"$0\")"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "@arbitraryArgs",
-        CompletionKind::Keyword,
-        "attribute",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "@noArgCount",
-        CompletionKind::Keyword,
-        "attribute",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "@public",
-        CompletionKind::Keyword,
-        "attribute",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "@entrypoint",
-        CompletionKind::Keyword,
-        "attribute",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "@minSize",
-        CompletionKind::Keyword,
-        "attribute",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "@noInline",
-        CompletionKind::Keyword,
-        "attribute",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "@alwaysInline",
-        CompletionKind::Keyword,
-        "attribute",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "@inline",
-        CompletionKind::Keyword,
-        "attribute",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "@hot",
-        CompletionKind::Keyword,
-        "attribute",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "@safeStack",
-        CompletionKind::Keyword,
-        "attribute",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "@weakStack",
-        CompletionKind::Keyword,
-        "attribute",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "@strongStack",
-        CompletionKind::Keyword,
-        "attribute",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "@preciseFloatingPoint",
-        CompletionKind::Keyword,
-        "attribute",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "@convention",
-        CompletionKind::Keyword,
-        "attribute",
-        Some("@convention(\"$0\")"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "@noUnwind",
-        CompletionKind::Keyword,
-        "attribute",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "@noReturn",
-        CompletionKind::Keyword,
-        "attribute",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "@packed",
-        CompletionKind::Keyword,
-        "attribute",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "@optFuzzing",
-        CompletionKind::Keyword,
-        "attribute",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "@align",
-        CompletionKind::Keyword,
-        "attribute",
-        Some("@align($0)"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "@linkage",
-        CompletionKind::Keyword,
-        "attribute",
-        Some("@linkage(\"$0\")"),
-    );
-    self::push_item(
-        items,
-        seen,
-        "@pure",
-        CompletionKind::Keyword,
-        "attribute",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "@cuda",
-        CompletionKind::Keyword,
-        "attribute",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "@thunk",
-        CompletionKind::Keyword,
-        "attribute",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "@constructor",
-        CompletionKind::Keyword,
-        "attribute",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "@destructor",
-        CompletionKind::Keyword,
-        "attribute",
-        None,
-    );
-
-    if unstable {
-        self::push_item(
-            items,
-            seen,
-            "@simd",
-            CompletionKind::Keyword,
-            "attribute",
-            None,
-        );
-    }
-}
-
-fn push_statement_keywords(items: &mut Vec<Value>, seen: &mut HashSet<String>) {
-    self::push_item(items, seen, "var", CompletionKind::Keyword, "keyword", None);
-    self::push_item(
-        items,
-        seen,
-        "const",
-        CompletionKind::Keyword,
-        "keyword",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "static",
-        CompletionKind::Keyword,
-        "keyword",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "struct",
-        CompletionKind::Keyword,
-        "keyword",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "enum",
-        CompletionKind::Keyword,
-        "keyword",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "type",
-        CompletionKind::Keyword,
-        "keyword",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "return",
-        CompletionKind::Keyword,
-        "keyword",
-        None,
-    );
-    self::push_item(items, seen, "if", CompletionKind::Keyword, "keyword", None);
-    self::push_item(
-        items,
-        seen,
-        "else",
-        CompletionKind::Keyword,
-        "keyword",
-        None,
-    );
-    self::push_item(items, seen, "for", CompletionKind::Keyword, "keyword", None);
-    self::push_item(
-        items,
-        seen,
-        "while",
-        CompletionKind::Keyword,
-        "keyword",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "loop",
-        CompletionKind::Keyword,
-        "keyword",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "break",
-        CompletionKind::Keyword,
-        "keyword",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "breakall",
-        CompletionKind::Keyword,
-        "keyword",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "continue",
-        CompletionKind::Keyword,
-        "keyword",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "continueall",
-        CompletionKind::Keyword,
-        "keyword",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "defer",
-        CompletionKind::Keyword,
-        "keyword",
-        None,
-    );
-    self::push_item(
-        items,
-        seen,
-        "@if",
-        CompletionKind::Keyword,
-        "compile-time conditional",
-        Some("@if(${1:condition}) $0"),
-    );
-}
-
-fn strip_trailing_generic_args(source: &str) -> &str {
-    let source: &str = source.trim_end();
-
-    if !source.ends_with(']') {
-        return source;
-    }
-
-    let mut depth: usize = 0;
-
-    for (index, ch) in source.char_indices().rev() {
-        if ch == ']' {
-            depth = depth.saturating_add(1);
-
-            continue;
-        }
-
-        if ch == '[' {
-            depth = depth.saturating_sub(1);
-
-            if depth == 0 {
-                return &source[..index];
-            }
-        }
-    }
-
-    source
-}
-
-fn previous_identifier(source: &str) -> Option<String> {
-    let mut chars: Vec<char> = Vec::with_capacity(32);
-
-    for ch in source.chars().rev() {
-        if ch == '_' || ch.is_ascii_alphanumeric() {
-            chars.push(ch);
-
-            continue;
-        }
-
-        if !chars.is_empty() {
-            break;
-        }
-    }
-
-    if chars.is_empty() {
-        return None;
-    }
-
-    chars.reverse();
-
-    Some(chars.into_iter().collect())
 }

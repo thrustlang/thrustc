@@ -67,7 +67,7 @@ pub fn diagnostics(uri: &str, text: &str, options: &CompilerOptions) -> Vec<Valu
         Ok(tokens) => tokens,
         Err(errors) => {
             for error in errors {
-                diagnostics.push(self::compilation_issue_to_diagnostic(&error));
+                diagnostics.push(self::compilation_issue_to_editor_diagnostic(&error));
             }
 
             return diagnostics;
@@ -78,7 +78,7 @@ pub fn diagnostics(uri: &str, text: &str, options: &CompilerOptions) -> Vec<Valu
         match thrustc_directive::apply_file_directives(&tokens, options.get_compiler_features()) {
             Ok(directives) => directives,
             Err(error) => {
-                diagnostics.push(self::compilation_issue_to_diagnostic(&error));
+                diagnostics.push(self::compilation_issue_to_editor_diagnostic(&error));
 
                 return diagnostics;
             }
@@ -91,8 +91,8 @@ pub fn diagnostics(uri: &str, text: &str, options: &CompilerOptions) -> Vec<Valu
 
     let Ok(modules) = preprocessor.generate_modules(&tokens, &file_options, &file, &builtins)
     else {
-        for issue in self::unstable_std_import_issues(&tokens, options) {
-            diagnostics.push(self::compilation_issue_to_diagnostic(&issue));
+        for issue in self::extract_and_reinterpret_unstable_std_import_issues(&tokens, options) {
+            diagnostics.push(self::compilation_issue_to_editor_diagnostic(&issue));
         }
 
         return diagnostics;
@@ -110,15 +110,15 @@ pub fn diagnostics(uri: &str, text: &str, options: &CompilerOptions) -> Vec<Valu
     let parser_context: thrustc_parser::ParserContext<'_> = parser_result.0;
 
     for error in parser_context.get_errors() {
-        diagnostics.push(self::compilation_issue_to_diagnostic(error));
+        diagnostics.push(self::compilation_issue_to_editor_diagnostic(error));
     }
 
     for bug in parser_context.get_bugs() {
-        diagnostics.push(self::compilation_issue_to_diagnostic(bug));
+        diagnostics.push(self::compilation_issue_to_editor_diagnostic(bug));
     }
 
     for warning in parser_context.get_warnings() {
-        diagnostics.push(self::compilation_issue_to_diagnostic(warning));
+        diagnostics.push(self::compilation_issue_to_editor_diagnostic(warning));
     }
 
     let ast = parser_context.get_ast();
@@ -126,7 +126,7 @@ pub fn diagnostics(uri: &str, text: &str, options: &CompilerOptions) -> Vec<Valu
     if let Some(issue) = thrustc_errors::simd::check_simd_usage_issue(ast, || {
         options.get_llvm_backend().validate_cpu_features()
     }) {
-        diagnostics.push(self::compilation_issue_to_diagnostic(&issue));
+        diagnostics.push(self::compilation_issue_to_editor_diagnostic(&issue));
     }
 
     if options
@@ -136,14 +136,14 @@ pub fn diagnostics(uri: &str, text: &str, options: &CompilerOptions) -> Vec<Valu
         .is_x86_64_arch()
     {
         if let Some(issue) = thrustc_errors::simd::unsupported_variadic_simd_issue_from_ast(ast) {
-            diagnostics.push(self::compilation_issue_to_diagnostic(&issue));
+            diagnostics.push(self::compilation_issue_to_editor_diagnostic(&issue));
         }
     }
 
     diagnostics
 }
 
-fn unstable_std_import_issues(
+fn extract_and_reinterpret_unstable_std_import_issues(
     tokens: &[Token],
     options: &CompilerOptions,
 ) -> Vec<thrustc_errors::CompilationIssue> {
@@ -216,7 +216,7 @@ fn unstable_std_import_issues(
     issues
 }
 
-fn compilation_issue_to_diagnostic(issue: &CompilationIssue) -> Value {
+fn compilation_issue_to_editor_diagnostic(issue: &CompilationIssue) -> Value {
     match issue {
         CompilationIssue::Error(code, message, help, note, span) => {
             let line: u32 = span.get_line().saturating_sub(1);

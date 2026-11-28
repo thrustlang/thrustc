@@ -19,8 +19,9 @@
 
 use serde_json::Value;
 
-use crate::analysis::{Analysis, DocumentAnalysis};
+use crate::analysis::Analysis;
 use crate::documents::Documents;
+use crate::lexing::LSPLexing;
 
 pub fn hover(documents: &Documents, analysis: &Analysis, payload: &Value) -> Value {
     let mut uri: Option<&str> = None;
@@ -76,7 +77,7 @@ pub fn hover(documents: &Documents, analysis: &Analysis, payload: &Value) -> Val
         return Value::Null;
     }
 
-    let Some((start, end)) = self::select_hover_reference_range(&chars, character_index) else {
+    let Some((start, end)) = LSPLexing::select_hover_reference_range(&chars, character_index) else {
         return Value::Null;
     };
 
@@ -148,11 +149,49 @@ pub fn hover(documents: &Documents, analysis: &Analysis, payload: &Value) -> Val
     }
 
     if detail.is_none() {
-        detail = self::find_field_detail(document_analysis, &reference);
+        // Falls back to matching struct fields.
+        detail = {
+            let mut found: Option<String> = None;
+
+            for structure in document_analysis.get_structures() {
+                let Some(field) = structure
+                    .get_fields()
+                    .iter()
+                    .find(|field| field.get_name() == reference)
+                else {
+                    continue;
+                };
+
+                found = Some(field.get_detail().to_string());
+
+                break;
+            }
+
+            found
+        };
     }
 
     if detail.is_none() {
-        detail = self::find_enum_value_detail(document_analysis, &reference);
+        // Falls back to matching enum values.
+        detail = {
+            let mut found: Option<String> = None;
+
+            for enumeration in document_analysis.get_enumerations() {
+                let Some(value) = enumeration
+                    .get_values()
+                    .iter()
+                    .find(|value| value.get_name() == reference)
+                else {
+                    continue;
+                };
+
+                found = Some(value.get_detail().to_string());
+
+                break;
+            }
+
+            found
+        };
     }
 
     let Some(detail) = detail else {
@@ -165,65 +204,4 @@ pub fn hover(documents: &Documents, analysis: &Analysis, payload: &Value) -> Val
             "value": format!("```thrust\n{}\n```", detail)
         }
     })
-}
-
-fn select_hover_reference_range(chars: &[char], character_index: usize) -> Option<(usize, usize)> {
-    let mut start: usize = character_index.min(chars.len().saturating_sub(1));
-    let mut end: usize = character_index.min(chars.len());
-
-    if start < chars.len() && !self::is_hover_reference_char(chars[start]) {
-        if start > 0 && self::is_hover_reference_char(chars[start - 1]) {
-            start = start.saturating_sub(1);
-            end = start.saturating_add(1);
-        } else {
-            return None;
-        }
-    }
-
-    while start > 0 && self::is_hover_reference_char(chars[start - 1]) {
-        start = start.saturating_sub(1);
-    }
-
-    while end < chars.len() && self::is_hover_reference_char(chars[end]) {
-        end = end.saturating_add(1);
-    }
-
-    Some((start, end))
-}
-
-fn find_field_detail(document_analysis: &DocumentAnalysis, reference: &str) -> Option<String> {
-    for structure in document_analysis.get_structures() {
-        let Some(field) = structure
-            .get_fields()
-            .iter()
-            .find(|field| field.get_name() == reference)
-        else {
-            continue;
-        };
-
-        return Some(field.get_detail().to_string());
-    }
-
-    None
-}
-
-fn find_enum_value_detail(document_analysis: &DocumentAnalysis, reference: &str) -> Option<String> {
-    for enumeration in document_analysis.get_enumerations() {
-        let Some(value) = enumeration
-            .get_values()
-            .iter()
-            .find(|value| value.get_name() == reference)
-        else {
-            continue;
-        };
-
-        return Some(value.get_detail().to_string());
-    }
-
-    None
-}
-
-#[inline]
-fn is_hover_reference_char(ch: char) -> bool {
-    ch == '_' || ch.is_ascii_alphanumeric() || ch == ':' || ch == '@'
 }
