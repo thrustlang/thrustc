@@ -26,6 +26,7 @@ directive "--disable-warnings=W0029";
 directive "--disable-warnings=W0030";
 
 import std::cstring;
+import std::collections::vector as vec;
 import std::mem;
 import std::random;
 import std::tstring;
@@ -84,6 +85,19 @@ fn withCapacity [K, V] (capacity: usize) HashMap[K, V] @public {
     }
 
     return map;
+}
+
+fn dropHashMap [K, V] (map: ptr[HashMap[K, V]]) void @public @deallocator {
+    clear(map);
+    
+    if map->entries != nullptr {
+        mem::freeMemory(map->entries as ptr);
+    }
+    
+    map->entries = nullptr;
+    map->length = 0;
+    map->capacity = 0;
+    map->tombstones = 0;
 }
 
 fn freeEntryKey [V] (entry: ptr[HashMapEntry[V]]) void {
@@ -203,6 +217,60 @@ fn get [K, V] (map: ptr[HashMap[K, V]], key: ptr) ptr[V] @public {
     return nullptr;
 }
 
+fn getKeys [K, V] (map: ptr[HashMap[K, V]]) vec::Vector[K] @public {
+    var result: vec::Vector[K] = vec::withCapacity[K](map->length);
+    var index: usize = 0;
+
+    while index < map->capacity {
+        if entryState(map->entries[index]) == ENTRY_OCCUPIED {
+            var entry: ptr[HashMapEntry[V]] = map->entries[index];
+
+            @if(isSameType(K, CString)) {
+                var keySize: usize = entry->keySize;
+                var keyBuffer: ptr[char] = (mem::allocateMemory(keySize + 1)) as ptr[char];
+
+                mem::copyMemory(keyBuffer as ptr, entry->key, keySize);
+                keyBuffer[keySize] = '\0';
+
+                vec::push[K](ref result, keyBuffer as CString);
+            } @else if(isSameType(K, tstring::TString)) {
+                var keySize: usize = entry->keySize;
+                var keyBuffer: ptr[char] = (mem::allocateMemory(keySize + 1)) as ptr[char];
+
+                mem::copyMemory(keyBuffer as ptr, entry->key, keySize);
+                keyBuffer[keySize] = '\0';
+
+                var keyText: tstring::TString = tstring::fromCString(keyBuffer as CString);
+
+                mem::freeMemory(keyBuffer as ptr);
+
+                vec::push[K](ref result, keyText);
+            } @else {
+                vec::push[K](ref result, (entry->key as ptr[K])->[0]);
+            }
+        }
+
+        index = index + 1;
+    }
+
+    return result;
+}
+
+fn getValues [K, V] (map: ptr[HashMap[K, V]]) vec::Vector[V] @public {
+    var result: vec::Vector[V] = vec::withCapacity[V](map->length);
+    var index: usize = 0;
+
+    while index < map->capacity {
+        if entryState(map->entries[index]) == ENTRY_OCCUPIED {
+            vec::push[V](ref result, entryValue(map->entries[index])->[0]);
+        }
+
+        index = index + 1;
+    }
+
+    return result;
+}
+
 fn sipHash13(data: ptr[u8], length: usize, seed0: u64, seed1: u64) u64 {
     var v0: u64 = 0x736F6D6570736575 ^ seed0;
     var v1: u64 = 0x646F72616E646F6D ^ seed1;
@@ -272,6 +340,10 @@ fn sipRound(v0: ptr[u64], v1: ptr[u64], v2: ptr[u64], v3: ptr[u64]) void {
     v2[0] = rotateLeft64(v2->[0], 32);
 }
 
+fn rotateLeft64(value: u64, bits: u32) u64 {
+    return (value << bits) | (value >> (64 - bits));
+}
+
 fn clear [K, V] (map: ptr[HashMap[K, V]]) void @public {
     var index: usize = 0;
 
@@ -332,19 +404,6 @@ fn insertRehashed [K, V] (target: ptr[HashMap[K, V]], source: ptr[HashMapEntry[V
 
         index = (index + 1) % target->capacity;
     }
-}
-
-fn dropHashMap [K, V] (map: ptr[HashMap[K, V]]) void @public @deallocator {
-    clear(map);
-
-    if map->entries != nullptr {
-        mem::freeMemory(map->entries as ptr);
-    }
-
-    map->entries = nullptr;
-    map->length = 0;
-    map->capacity = 0;
-    map->tombstones = 0;
 }
 
 fn reserveCapacity [K, V] (map: ptr[HashMap[K, V]], requestedCapacity: usize) void @public {
@@ -483,6 +542,3 @@ fn hashKeyData [K, V] (map: ptr[HashMap[K, V]], key: ptr, keySize: usize) u64 {
     return sipHash13(keyDataPointer(map, key) as ptr[u8], keySize, map->seed0, map->seed1);
 }
 
-fn rotateLeft64(value: u64, bits: u32) u64 {
-    return (value << bits) | (value >> (64 - bits));
-}

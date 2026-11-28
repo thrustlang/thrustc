@@ -1,0 +1,48 @@
+/*
+ * Exercises vector::asArray as an independent snapshot of the vector's current
+ * length, ignoring spare capacity.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::tarray;
+import std::collections::vector;
+
+directive "--disable-warnings=W0020";
+
+fn main() s32 @public {
+    var values := vector::newVector[s32]();
+
+    vector::push(ref values, 10);
+    vector::push(ref values, 20);
+    vector::push(ref values, 30);
+    vector::reserveCapacity(ref values, 64);
+
+    var snapshot := vector::asArray[s32](ref values);
+
+    if tarray::getLength[s32](ref snapshot) != 3 { return 1; }
+    if tarray::at[s32](ref snapshot, 0) != 10 { return 2; }
+    if tarray::at[s32](ref snapshot, 2) != 30 { return 3; }
+
+    vector::push(ref values, 40);
+    vector::clear(ref values);
+    vector::push(ref values, 99);
+
+    if tarray::getLength[s32](ref snapshot) != 3 { return 4; }
+    if tarray::at[s32](ref snapshot, 0) != 10 { return 5; }
+    if tarray::at[s32](ref snapshot, 2) != 30 { return 6; }
+
+    vector::dropVector[s32](ref values);
+
+    if tarray::at[s32](ref snapshot, 1) != 20 { return 7; }
+
+    var empty := vector::newVector[s32]();
+    var emptySnapshot := vector::asArray[s32](ref empty);
+
+    if !tarray::isEmpty[s32](ref emptySnapshot) { return 8; }
+
+    tarray::dropTArray[s32](ref emptySnapshot);
+    vector::dropVector[s32](ref empty);
+    tarray::dropTArray[s32](ref snapshot);
+
+    return 0;
+}

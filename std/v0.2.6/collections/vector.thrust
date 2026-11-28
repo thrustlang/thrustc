@@ -19,6 +19,7 @@
 
 directive "--disable-warnings=W0020";
 
+import std::collections::tarray;
 import std::mem;
 import std::optional;
 
@@ -263,5 +264,36 @@ fn back [T] (vector: ptr[Vector[T]]) T @public {
 
 fn clear [T] (vector: ptr[Vector[T]]) void @public {
     vector->length = 0;
+}
+
+fn toArray [T] (vector: ptr[Vector[T]]) tarray::TArray[T] @public {
+    var data: ptr[T] = vector->data;
+    var length: usize = vector->length;
+    var capacity: usize = vector->capacity;
+
+    vector->data = nullptr;
+    vector->length = 0;
+    vector->capacity = 0;
+
+    if length == 0 {
+        if data != nullptr {
+            mem::freeMemory(data as ptr);
+        }
+
+        return tarray::newTArray[T]();
+    }
+
+    if capacity > length {
+        data = (mem::reallocateMemory(data as ptr, sizeOf(T) * length)) as ptr[T];
+    }
+
+    return new tarray::TArray[T] {
+        data: data,
+        length: length
+    };
+}
+
+fn asArray [T] (vector: ptr[Vector[T]]) tarray::TArray[T] @public {
+    return tarray::fromPointer[T](vector->data, vector->length);
 }
 

@@ -25,6 +25,7 @@ directive "--disable-warnings=W0028";
 directive "--disable-warnings=W0030";
 
 import std::cstring;
+import std::collections::tarray;
 import std::collections::vector as vec;
 
 type UnicodeCodePoint @public = u32;
@@ -55,6 +56,84 @@ fn fromCString(text: CString) TString @public {
     var length: usize = cstring::length(text);
 
     return copyCStringRange(text, 0, length);
+}
+
+fn fromVector [T] (vector: ptr[vec::Vector[T]]) TString @public {
+    staticAssert(isSameType(T, char) || isInteger(T), "tstring::fromVector requires char or integer elements");
+
+    var count: usize = vec::getLength[T](vector);
+
+    if count == 0 {
+        return newTString();
+    }
+
+    var text: TString = buildWithCapacity(count);
+
+    removeNullTerminator(ref text);
+
+    @if(isSameType(T, char)) {
+        var index: usize = 0;
+
+        while index < count {
+            appendByteUnchecked(ref text, vec::at[T](vector, index) as char);
+            index = index + 1;
+        }
+
+        pushNullTerminator(ref text);
+    } @else {
+        var index: usize = 0;
+
+        while index < count {
+            var codePoint: UnicodeCodePoint = vec::at[T](vector, index) as UnicodeCodePoint;
+
+            appendUTF8Encoded(ref text, codePoint);
+            index = index + 1;
+        }
+
+        removeNullTerminator(ref text);
+        pushNullTerminator(ref text);
+    }
+
+    return text;
+}
+
+fn fromTArray [T] (source: ptr[tarray::TArray[T]]) TString @public {
+    staticAssert(isSameType(T, char) || isInteger(T), "tstring::fromTArray requires char or integer elements");
+
+    var count: usize = tarray::getLength[T](source);
+
+    if count == 0 {
+        return newTString();
+    }
+
+    var text: TString = buildWithCapacity(count);
+
+    removeNullTerminator(ref text);
+
+    @if(isSameType(T, char)) {
+        var index: usize = 0;
+
+        while index < count {
+            appendByteUnchecked(ref text, tarray::at[T](source, index) as char);
+            index = index + 1;
+        }
+
+        pushNullTerminator(ref text);
+    } @else {
+        var index: usize = 0;
+
+        while index < count {
+            var codePoint: UnicodeCodePoint = tarray::at[T](source, index) as UnicodeCodePoint;
+
+            appendUTF8Encoded(ref text, codePoint);
+            index = index + 1;
+        }
+
+        removeNullTerminator(ref text);
+        pushNullTerminator(ref text);
+    }
+
+    return text;
 }
 
 fn dropTString(text: ptr[TString]) void @public {

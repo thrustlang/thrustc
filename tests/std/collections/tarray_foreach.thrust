@@ -1,0 +1,52 @@
+/*
+ * Exercises TArray::forEach with and without variadic arguments, plus an empty
+ * array.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::tarray;
+
+directive "--disable-warnings=W0020";
+
+static mut sum: s32 = 0;
+
+fn addToSum(value: const ptr[s32], args: ptr, count: usize) void {
+    sum = sum + value->[0];
+}
+
+fn addWithFactor(value: const ptr[s32], args: ptr, count: usize) void {
+    var factor: s32 = arbitraryArgFrom(args, s32);
+
+    sum = sum + value->[0] * factor;
+}
+
+fn main() s32 @public {
+    var raw: array[s32; 5] = fixed[1, 2, 3, 4, 5];
+    var values := tarray::fromPointer[s32]((ref raw) as ptr[s32], 5);
+
+    sum = 0;
+
+    tarray::forEach[s32](ref values, addToSum);
+
+    if sum != 15 { return 1; }
+
+    sum = 0;
+
+    tarray::forEach[s32](ref values, addWithFactor, 10 as s32);
+
+    if sum != 150 { return 2; }
+
+    tarray::dropTArray[s32](ref values);
+
+    var empty := tarray::newTArray[s32]();
+
+    sum = 0;
+
+    tarray::forEach[s32](ref empty, addToSum);
+
+    if sum != 0 { return 3; }
+
+    tarray::dropTArray[s32](ref empty);
+
+    return 0;
+}

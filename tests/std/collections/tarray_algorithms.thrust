@@ -1,0 +1,62 @@
+/*
+ * Exercises std::collections::tarray filter and map for empty and non-empty
+ * arrays without mutating the source.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::tarray;
+
+fn isEven(value: s32) bool {
+    return value % 2 == 0;
+}
+
+fn rejectAll(value: s32) bool {
+    return value < 0;
+}
+
+fn timesThree(value: s32) s64 {
+    return (value * 3) as s64;
+}
+
+fn main() s32 @public {
+    var raw: array[s32; 5] = fixed[1, 2, 3, 4, 5];
+    var values := tarray::fromPointer[s32]((ref raw) as ptr[s32], 5);
+
+    var evens := tarray::filter[s32](ref values, isEven);
+
+    if tarray::getLength[s32](ref evens) != 2 { return 1; }
+    if tarray::at[s32](ref evens, 0) != 2 { return 2; }
+    if tarray::at[s32](ref evens, 1) != 4 { return 3; }
+
+    var rejected := tarray::filter[s32](ref values, rejectAll);
+
+    if !tarray::isEmpty[s32](ref rejected) { return 4; }
+
+    var mapped := tarray::map[s32, s64](ref values, timesThree);
+
+    if tarray::getLength[s64](ref mapped) != 5 { return 5; }
+    if tarray::at[s64](ref mapped, 0) != 3 { return 6; }
+    if tarray::at[s64](ref mapped, 4) != 15 { return 7; }
+
+    if tarray::getLength[s32](ref values) != 5 { return 8; }
+    if tarray::at[s32](ref values, 0) != 1 { return 9; }
+    if tarray::at[s32](ref values, 4) != 5 { return 10; }
+
+    tarray::dropTArray[s64](ref mapped);
+    tarray::dropTArray[s32](ref rejected);
+    tarray::dropTArray[s32](ref evens);
+    tarray::dropTArray[s32](ref values);
+
+    var empty := tarray::newTArray[s32]();
+    var emptyFiltered := tarray::filter[s32](ref empty, isEven);
+    var emptyMapped := tarray::map[s32, s64](ref empty, timesThree);
+
+    if !tarray::isEmpty[s32](ref emptyFiltered) { return 11; }
+    if !tarray::isEmpty[s64](ref emptyMapped) { return 12; }
+
+    tarray::dropTArray[s64](ref emptyMapped);
+    tarray::dropTArray[s32](ref emptyFiltered);
+    tarray::dropTArray[s32](ref empty);
+
+    return 0;
+}

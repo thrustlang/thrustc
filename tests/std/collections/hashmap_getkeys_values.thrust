@@ -1,0 +1,155 @@
+/*
+ * Exercises hashmap::getKeys and hashmap::getValues with numeric, CString and
+ * TString keys. Results are vectors in unspecified hash order.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::cstring;
+import std::collections::hashmap;
+import std::collections::vector;
+import std::mem;
+import std::tstring;
+
+directive "--disable-warnings=W0020";
+
+fn testNumeric() s32 {
+    var map := hashmap::newHashMap[u64, s32]();
+    var key10: u64 = 10;
+    var key20: u64 = 20;
+    var keys := hashmap::getKeys[u64, s32](ref map);
+    var values := hashmap::getValues[u64, s32](ref map);
+
+    if !vector::isEmpty[u64](ref keys) { return 1; }
+    if !vector::isEmpty[s32](ref values) { return 2; }
+
+    vector::dropVector[u64](ref keys);
+    vector::dropVector[s32](ref values);
+
+    hashmap::insert(ref map, ref key10, 100);
+    hashmap::insert(ref map, ref key20, 200);
+
+    keys = hashmap::getKeys[u64, s32](ref map);
+    values = hashmap::getValues[u64, s32](ref map);
+
+    if vector::getLength[u64](ref keys) != 2 { return 3; }
+    if vector::getLength[s32](ref values) != 2 { return 4; }
+
+    var key10Seen: bool = false;
+    var key20Seen: bool = false;
+    var value100Seen: bool = false;
+    var value200Seen: bool = false;
+    var index: usize = 0;
+
+    while index < vector::getLength[u64](ref keys) {
+        var key: u64 = vector::at[u64](ref keys, index);
+
+        if key == 10 { key10Seen = true; }
+        if key == 20 { key20Seen = true; }
+
+        index = index + 1;
+    }
+
+    index = 0;
+
+    while index < vector::getLength[s32](ref values) {
+        var value: s32 = vector::at[s32](ref values, index);
+
+        if value == 100 { value100Seen = true; }
+        if value == 200 { value200Seen = true; }
+
+        index = index + 1;
+    }
+
+    if !key10Seen { return 5; }
+    if !key20Seen { return 6; }
+    if !value100Seen { return 7; }
+    if !value200Seen { return 8; }
+
+    vector::dropVector[u64](ref keys);
+    vector::dropVector[s32](ref values);
+    hashmap::dropHashMap(ref map);
+
+    return 0;
+}
+
+fn testCStringKeys() s32 {
+    var map := hashmap::newHashMap[CString, s32]();
+    var one: CString = "one";
+    var two: CString = "two";
+    var keys: vector::Vector[CString];
+
+    hashmap::insert(ref map, one as ptr, 1);
+    hashmap::insert(ref map, two as ptr, 2);
+
+    keys = hashmap::getKeys[CString, s32](ref map);
+
+    if vector::getLength[CString](ref keys) != 2 { return 1; }
+
+    var oneSeen: bool = false;
+    var twoSeen: bool = false;
+    var index: usize = 0;
+
+    while index < vector::getLength[CString](ref keys) {
+        var key: CString = vector::at[CString](ref keys, index);
+
+        if cstring::equals(key, one) { oneSeen = true; }
+        if cstring::equals(key, two) { twoSeen = true; }
+
+        mem::freeMemory(key as ptr);
+        index = index + 1;
+    }
+
+    if !oneSeen { return 2; }
+    if !twoSeen { return 3; }
+
+    vector::dropVector[CString](ref keys);
+    hashmap::dropHashMap(ref map);
+
+    return 0;
+}
+
+fn testTStringKeys() s32 {
+    var map := hashmap::newHashMap[tstring::TString, s32]();
+    var first := tstring::fromCString("alpha");
+    var second := tstring::fromCString("beta");
+    var keys: vector::Vector[tstring::TString];
+
+    hashmap::insert(ref map, ref first as ptr, 11);
+    hashmap::insert(ref map, ref second as ptr, 22);
+
+    keys = hashmap::getKeys[tstring::TString, s32](ref map);
+
+    if vector::getLength[tstring::TString](ref keys) != 2 { return 1; }
+
+    var firstSeen: bool = false;
+    var secondSeen: bool = false;
+    var index: usize = 0;
+
+    while index < vector::getLength[tstring::TString](ref keys) {
+        var key: tstring::TString = vector::at[tstring::TString](ref keys, index);
+
+        if tstring::equals(ref key, ref first) { firstSeen = true; }
+        if tstring::equals(ref key, ref second) { secondSeen = true; }
+
+        tstring::dropTString(ref key);
+        index = index + 1;
+    }
+
+    if !firstSeen { return 2; }
+    if !secondSeen { return 3; }
+
+    vector::dropVector[tstring::TString](ref keys);
+    hashmap::dropHashMap(ref map);
+    tstring::dropTString(ref first);
+    tstring::dropTString(ref second);
+
+    return 0;
+}
+
+fn main() s32 @public {
+    if testNumeric() != 0 { return 1; }
+    if testCStringKeys() != 0 { return 2; }
+    if testTStringKeys() != 0 { return 3; }
+
+    return 0;
+}

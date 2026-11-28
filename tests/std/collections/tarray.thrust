@@ -1,0 +1,63 @@
+/*
+ * Exercises std::collections::tarray construction, access, copying and
+ * destruction with primitive and struct element types.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::tarray;
+
+directive "--disable-warnings=W0020";
+
+struct Pair {
+    first: s32,
+    second: s32
+}
+
+fn main() s32 @public {
+    var empty := tarray::newTArray[s32]();
+
+    if tarray::getLength[s32](ref empty) != 0 { return 1; }
+    if !tarray::isEmpty[s32](ref empty) { return 2; }
+
+    tarray::dropTArray[s32](ref empty);
+
+    var raw: array[s32; 4] = fixed[10, 20, 30, 40];
+    var values := tarray::fromFixedArray[s32]((ref raw) as ptr[s32], 4);
+
+    if tarray::getLength[s32](ref values) != 4 { return 3; }
+    if tarray::isEmpty[s32](ref values) { return 4; }
+    if tarray::at[s32](ref values, 0) != 10 { return 5; }
+    if tarray::front[s32](ref values) != 10 { return 6; }
+    if tarray::back[s32](ref values) != 40 { return 7; }
+
+    var data: const ptr[s32] = tarray::getDataPointer[s32](ref values);
+
+    if data->[1] != 20 { return 8; }
+
+    var copy := tarray::copyTArray[s32](ref values);
+
+    if tarray::at[s32](ref copy, 2) != 30 { return 9; }
+
+    tarray::dropTArray[s32](ref copy);
+
+    var pointerValues := tarray::fromPointer[s32]((ref raw) as ptr[s32], 4);
+
+    if tarray::at[s32](ref pointerValues, 3) != 40 { return 10; }
+
+    tarray::dropTArray[s32](ref pointerValues);
+
+    var pairsRaw: array[Pair; 2];
+
+    pairsRaw[0] = new Pair { first: 1, second: 2 };
+    pairsRaw[1] = new Pair { first: 3, second: 4 };
+
+    var pairs := tarray::fromPointer[Pair]((ref pairsRaw) as ptr[Pair], 2);
+
+    if tarray::at[Pair](ref pairs, 1)->first != 3 { return 11; }
+    if tarray::at[Pair](ref pairs, 1)->second != 4 { return 12; }
+
+    tarray::dropTArray[Pair](ref pairs);
+    tarray::dropTArray[s32](ref values);
+
+    return 0;
+}

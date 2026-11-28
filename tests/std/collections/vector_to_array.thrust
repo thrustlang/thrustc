@@ -1,0 +1,56 @@
+/*
+ * Exercises vector::toArray as an ownership transfer: the vector is emptied and
+ * the resulting array owns the original elements.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::tarray;
+import std::collections::vector;
+
+directive "--disable-warnings=W0020";
+
+fn main() s32 @public {
+    var values := vector::newVector[s32]();
+
+    vector::push(ref values, 10);
+    vector::push(ref values, 20);
+    vector::push(ref values, 30);
+    vector::reserveCapacity(ref values, 64);
+
+    var valuesArray := vector::toArray[s32](ref values);
+
+    if tarray::getLength[s32](ref valuesArray) != 3 { return 1; }
+    if tarray::at[s32](ref valuesArray, 0) != 10 { return 2; }
+    if tarray::at[s32](ref valuesArray, 2) != 30 { return 3; }
+    if vector::getLength(ref values) != 0 { return 4; }
+    if vector::getCapacity(ref values) != 0 { return 5; }
+    if !vector::isEmpty(ref values) { return 6; }
+
+    vector::dropVector[s32](ref values);
+
+    if tarray::at[s32](ref valuesArray, 1) != 20 { return 7; }
+
+    tarray::dropTArray[s32](ref valuesArray);
+
+    var empty := vector::newVector[s32]();
+    var emptyArray := vector::toArray[s32](ref empty);
+
+    if !tarray::isEmpty[s32](ref emptyArray) { return 8; }
+    if vector::getLength(ref empty) != 0 { return 9; }
+    if vector::getCapacity(ref empty) != 0 { return 10; }
+
+    tarray::dropTArray[s32](ref emptyArray);
+    vector::dropVector[s32](ref empty);
+
+    var capacityOnly := vector::withCapacity[s32](16);
+    var capacityArray := vector::toArray[s32](ref capacityOnly);
+
+    if !tarray::isEmpty[s32](ref capacityArray) { return 11; }
+    if vector::getLength(ref capacityOnly) != 0 { return 12; }
+    if vector::getCapacity(ref capacityOnly) != 0 { return 13; }
+
+    tarray::dropTArray[s32](ref capacityArray);
+    vector::dropVector[s32](ref capacityOnly);
+
+    return 0;
+}

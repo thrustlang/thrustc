@@ -1,0 +1,24 @@
+/*
+ * Exercises automatic @dealloc resolution for std::collections::tarray.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::tarray;
+
+directive "--disable-warnings=W0005";
+directive "--disable-warnings=W0020";
+
+fn main() s32 @public {
+    var raw: array[s32; 3] = fixed[10, 20, 30];
+    var values @dealloc: tarray::TArray[s32] =
+        tarray::fromPointer[s32]((ref raw) as ptr[s32], 3);
+
+    if tarray::getLength[s32](ref values) != 3 { return 1; }
+    if tarray::at[s32](ref values, 1) != 20 { return 2; }
+
+    var empty @dealloc: tarray::TArray[s32] = tarray::newTArray[s32]();
+
+    if !tarray::isEmpty[s32](ref empty) { return 3; }
+
+    return 0;
+}

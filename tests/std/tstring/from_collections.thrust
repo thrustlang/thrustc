@@ -1,0 +1,87 @@
+/*
+ * Exercises tstring::fromVector and tstring::fromTArray for char elements and
+ * integer Unicode code points.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::tarray;
+import std::collections::vector;
+import std::tstring;
+
+fn main() s32 @public {
+    var chars := vector::newVector[char]();
+
+    vector::push[char](ref chars, 'h');
+    vector::push[char](ref chars, 'i');
+
+    var fromChars := tstring::fromVector[char](ref chars);
+
+    if tstring::len(ref fromChars) != 2 { return 1; }
+    if tstring::get(ref fromChars, 0) != 'h' { return 2; }
+    if tstring::get(ref fromChars, 1) != 'i' { return 3; }
+
+    tstring::dropTString(ref fromChars);
+    vector::dropVector[char](ref chars);
+
+    var rawChars: array[char; 3] = fixed['a', 'b', 'c'];
+    var charsArray := tarray::fromPointer[char]((ref rawChars) as ptr[char], 3);
+    var fromCharsArray := tstring::fromTArray[char](ref charsArray);
+
+    if tstring::len(ref fromCharsArray) != 3 { return 4; }
+    if tstring::get(ref fromCharsArray, 0) != 'a' { return 5; }
+    if tstring::get(ref fromCharsArray, 2) != 'c' { return 6; }
+
+    tstring::dropTString(ref fromCharsArray);
+    tarray::dropTArray[char](ref charsArray);
+
+    var codePoints := vector::newVector[u32]();
+
+    vector::push[u32](ref codePoints, 0x41);
+    vector::push[u32](ref codePoints, 0xF1);
+    vector::push[u32](ref codePoints, 0x1F642);
+
+    var fromCodePoints := tstring::fromVector[u32](ref codePoints);
+    var expectedUnicode := tstring::fromCString("Añ🙂");
+
+    if !tstring::equals(ref fromCodePoints, ref expectedUnicode) { return 7; }
+
+    tstring::dropTString(ref expectedUnicode);
+    tstring::dropTString(ref fromCodePoints);
+    vector::dropVector[u32](ref codePoints);
+
+    var rawCodePoints: array[u32; 2] = fixed[0x41, 0xF1];
+    var codePointArray := tarray::fromPointer[u32]((ref rawCodePoints) as ptr[u32], 2);
+    var fromCodePointArray := tstring::fromTArray[u32](ref codePointArray);
+    var expectedArray := tstring::fromCString("Añ");
+
+    if !tstring::equals(ref fromCodePointArray, ref expectedArray) { return 8; }
+
+    tstring::dropTString(ref expectedArray);
+    tstring::dropTString(ref fromCodePointArray);
+    tarray::dropTArray[u32](ref codePointArray);
+
+    var invalid := vector::newVector[u32]();
+
+    vector::push[u32](ref invalid, 0x41);
+    vector::push[u32](ref invalid, 0xD800);
+    vector::push[u32](ref invalid, 0x42);
+
+    var sanitized := tstring::fromVector[u32](ref invalid);
+    var expectedSanitized := tstring::fromCString("AB");
+
+    if !tstring::equals(ref sanitized, ref expectedSanitized) { return 9; }
+
+    tstring::dropTString(ref expectedSanitized);
+    tstring::dropTString(ref sanitized);
+    vector::dropVector[u32](ref invalid);
+
+    var emptyVector := vector::newVector[char]();
+    var emptyString := tstring::fromVector[char](ref emptyVector);
+
+    if !tstring::isEmpty(ref emptyString) { return 10; }
+
+    tstring::dropTString(ref emptyString);
+    vector::dropVector[char](ref emptyVector);
+
+    return 0;
+}

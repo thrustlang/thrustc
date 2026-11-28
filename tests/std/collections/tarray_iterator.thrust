@@ -1,0 +1,45 @@
+/*
+ * Exercises std::collections::tarray iteration, exhausted iterators and empty
+ * arrays.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::tarray;
+import std::optional;
+
+fn main() s32 @public {
+    var raw: array[s32; 3] = fixed[7, 8, 9];
+    var values := tarray::fromPointer[s32]((ref raw) as ptr[s32], 3);
+    var iterator := tarray::iter[s32](ref values);
+
+    var first := tarray::next[s32](ref iterator);
+
+    if optional::isNone(ref first) { return 1; }
+    if optional::unwrap(ref first) != 7 { return 2; }
+
+    var second := tarray::next[s32](ref iterator);
+
+    if optional::isNone(ref second) { return 3; }
+    if optional::unwrap(ref second) != 8 { return 4; }
+
+    var third := tarray::next[s32](ref iterator);
+
+    if optional::isNone(ref third) { return 5; }
+    if optional::unwrap(ref third) != 9 { return 6; }
+
+    var end := tarray::next[s32](ref iterator);
+
+    if !optional::isNone(ref end) { return 7; }
+
+    tarray::dropTArray[s32](ref values);
+
+    var empty := tarray::newTArray[s32]();
+    var emptyIterator := tarray::iter[s32](ref empty);
+    var emptyItem := tarray::next[s32](ref emptyIterator);
+
+    if !optional::isNone(ref emptyItem) { return 8; }
+
+    tarray::dropTArray[s32](ref empty);
+
+    return 0;
+}
