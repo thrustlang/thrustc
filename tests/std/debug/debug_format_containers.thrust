@@ -1,0 +1,90 @@
+/*
+
+    Copyright (C) 2026  Stevens Benavides
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0021";
+
+import std::collections::tarray;
+import std::collections::vector;
+import std::debug;
+import std::file;
+import std::io;
+import std::tstring;
+
+fn main() s32 @public {
+    var raw: array[s32; 3] = fixed[10, 20, 30];
+    var empty: tarray::TArray[s32] = tarray::newTArray[s32]();
+    var values: tarray::TArray[s32] = tarray::fromFixedArray[s32]((ref raw) as ptr[s32], 3);
+    var vectorValues: vector::Vector[s32] = vector::newVector[s32]();
+    var stream: ptr;
+
+    vector::push[s32](ref vectorValues, 10);
+    vector::push[s32](ref vectorValues, 20);
+    vector::push[s32](ref vectorValues, 30);
+
+    stream = io::reopenFile("debug_format_containers.out", "w", io::stderr);
+
+    if stream == nullptr {
+        tarray::dropTArray[s32](ref empty);
+        tarray::dropTArray[s32](ref values);
+        vector::dropVector[s32](ref vectorValues);
+        return 1;
+    }
+
+    debug::debugFormat("%?\n", values);
+    debug::debugFormat("%#?\n", values);
+    debug::debugFormat("a %? b\n", values);
+    debug::debugFormat("%?", empty);
+    debug::debugFormat("%#?", empty);
+    debug::debugFormat("%?\n", vectorValues);
+    debug::debugFormat("%#?\n", vectorValues);
+
+    io::flush(io::stderr);
+    io::closeFile(io::stderr);
+
+    var result: file::FileResult[tstring::TString] = file::readAllText("debug_format_containers.out");
+
+    if !(result->ok) {
+        tarray::dropTArray[s32](ref empty);
+        tarray::dropTArray[s32](ref values);
+        vector::dropVector[s32](ref vectorValues);
+        return 2;
+    }
+
+    var actual: tstring::TString = result->value;
+    var expected: tstring::TString = tstring::fromCString("[10, 20, 30]\n[\n    10,\n    20,\n    30\n]\na [10, 20, 30] b\n[]\n[]\n[10, 20, 30]\n[\n    10,\n    20,\n    30\n]\n");
+
+    if !tstring::equals(ref actual, ref expected) {
+        tarray::dropTArray[s32](ref empty);
+        tarray::dropTArray[s32](ref values);
+        vector::dropVector[s32](ref vectorValues);
+        return 3;
+    }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref actual);
+    tarray::dropTArray[s32](ref empty);
+    tarray::dropTArray[s32](ref values);
+    vector::dropVector[s32](ref vectorValues);
+    io::deleteFile("debug_format_containers.out");
+
+    return 0;
+}

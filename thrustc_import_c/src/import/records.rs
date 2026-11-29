@@ -102,7 +102,7 @@ pub fn import_structs<'clang>(
 
         if import_c.get_mut_exported_structs().insert(name.clone()) {
             let metadata: StructTypeMetadata = match &kind {
-                Type::Struct { metadata, .. } => *metadata,
+                Type::Struct { metadata, .. } => metadata.clone(),
                 _ => StructTypeMetadata::default(),
             };
 

@@ -27,7 +27,8 @@ use thrustc_errors::{CompilationIssue, CompilationIssueCode};
 use thrustc_token::{traits::TokenExtensions, Token};
 use thrustc_token_type::TokenType;
 use thrustc_typesystem::{
-    type_metadata::StructTypeMetadata, type_modificators::StructureTypeModificator, Type,
+    type_metadata::StructTypeMetadata, type_metadata::StructTypeOrigin,
+    type_modificators::StructureTypeModificator, Type,
 };
 
 use thrustc_ast::traits::AstStructureDataExtensions;
@@ -76,9 +77,15 @@ pub fn build_structure<'parser>(
         "Expected '{'.".into(),
     )?;
 
-    let metadata: StructTypeMetadata = StructTypeMetadata::new(modificator);
+    let source_path: String = ctx
+        .get_file()
+        .get_path()
+        .to_string_lossy()
+        .into_owned();
+    let origin: StructTypeOrigin = StructTypeOrigin::from_source_path(&source_path);
+    let metadata: StructTypeMetadata = StructTypeMetadata::new(modificator, origin);
 
-    let mut data: StructureData = StructureData::new(name.to_string(), metadata, span);
+    let mut data: StructureData = StructureData::new(name.to_string(), metadata.clone(), span);
     let mut field_position: u32 = 0;
 
     loop {

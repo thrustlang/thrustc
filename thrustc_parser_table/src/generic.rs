@@ -258,7 +258,7 @@ impl GenericStruct {
 
     #[inline]
     pub fn get_metadata(&self) -> StructTypeMetadata {
-        self.metadata
+        self.metadata.clone()
     }
 
     #[inline]

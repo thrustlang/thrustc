@@ -23,7 +23,7 @@ mod scope;
 mod solve;
 mod substitution;
 
-pub use self::hashing::instantiation_key;
+pub use self::hashing::get_key;
 pub use self::pending::{
     PendingInstantiation, has_pending_for, has_pending_instantiations, pending_module_paths,
     record_pending, reset_pending_instantiations, take_pending,

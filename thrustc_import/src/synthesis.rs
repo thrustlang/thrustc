@@ -127,7 +127,7 @@ pub fn synthesize_only_import<'parser>(
                 ctx.get_mut_symbols()
                     .record_import_origin(symbol.name.clone(), origin_path.clone());
 
-                self::synthesize_function(
+                self::add_function(
                     ctx,
                     &symbol.name,
                     &symbol.name,
@@ -171,7 +171,7 @@ pub fn synthesize_only_import<'parser>(
                 ctx.get_mut_symbols()
                     .record_import_origin(symbol.name.clone(), origin_path.clone());
 
-                self::synthesize_compiler_intrinsic(
+                self::add_compiler_intrinsic(
                     ctx,
                     &symbol.name,
                     external_name,
@@ -220,7 +220,7 @@ pub fn synthesize_only_import<'parser>(
                     ));
                 };
 
-                self::synthesize_constant(
+                self::add_constant(
                     ctx,
                     &symbol.name,
                     kind.clone(),
@@ -254,7 +254,7 @@ pub fn synthesize_only_import<'parser>(
                 ctx.get_mut_symbols()
                     .record_import_origin(symbol.name.clone(), origin_path.clone());
 
-                self::synthesize_global(
+                self::add_global(
                     ctx,
                     &symbol.name,
                     kind.clone(),
@@ -319,8 +319,8 @@ pub fn synthesize_only_import<'parser>(
                     continue;
                 }
 
-                let metadata: StructTypeMetadata = match kind {
-                    Type::Struct { metadata, .. } => *metadata,
+                let metadata: StructTypeMetadata = match &kind {
+                    Type::Struct { metadata, .. } => metadata.clone(),
                     _ => continue,
                 };
 
@@ -362,7 +362,7 @@ pub fn synthesize_only_import<'parser>(
                         symbol.name.clone(),
                         data.clone(),
                         ThrustAttributes::new(),
-                        metadata,
+                        metadata.clone(),
                         span,
                     ),
                 );
@@ -389,8 +389,31 @@ pub fn synthesize_only_import<'parser>(
                 }
 
                 let enum_name: String = symbol.name.clone();
-                let data: thrustc_ast::ast_logic_data::EnumData<'parser> =
-                    self::build_enum_data(fields, span)?;
+
+                let mut data: thrustc_ast::ast_logic_data::EnumData<'parser> =
+                    Vec::with_capacity(fields.len());
+
+                for (field_name, field_type, value, _field_span) in fields.iter() {
+                    let Some(value) = value else {
+                        return Err(CompilationIssue::Error(
+                            CompilationIssueCode::E0028,
+                            format!(
+                                "Enum field '{}' cannot be resolved to a compile-time value.",
+                                field_name
+                            ),
+                            "Enum fields imported from modules must be resolvable to literals."
+                                .into(),
+                            None,
+                            span,
+                        ));
+                    };
+
+                    data.push((
+                        field_name.clone(),
+                        field_type.clone(),
+                        value.to_ast(field_type.clone(), span),
+                    ));
+                }
 
                 let _ = ctx
                     .get_mut_symbols()
@@ -448,11 +471,11 @@ pub fn build_qualified_function<'parser>(
         return Ok(qualified_symbol);
     }
 
-    if self::has_any_synthetized_function(ctx, &qualified_symbol) {
+    if self::has_any_existing_function(ctx, &qualified_symbol) {
         return Ok(qualified_symbol);
     }
 
-    self::synthesize_function(
+    self::add_function(
         ctx,
         &qualified_symbol,
         symbol,
@@ -531,7 +554,7 @@ pub fn build_qualified_compiler_intrinsic<'parser>(
             .record_import_origin(qualified_symbol.clone(), path);
     }
 
-    self::synthesize_compiler_intrinsic(
+    self::add_compiler_intrinsic(
         ctx,
         &qualified_symbol,
         &external_name,
@@ -615,7 +638,7 @@ pub fn build_qualified_constant<'parser>(
             .record_import_origin(qualified_symbol.clone(), path);
     }
 
-    self::synthesize_constant(
+    self::add_constant(
         ctx,
         &qualified_symbol,
         kind,
@@ -684,7 +707,7 @@ pub fn build_qualified_static<'parser>(
             .record_import_origin(qualified_symbol.clone(), path);
     }
 
-    self::synthesize_global(
+    self::add_global(
         ctx,
         &qualified_symbol,
         kind,
@@ -738,8 +761,8 @@ pub fn build_qualified_struct<'parser>(
         ));
     };
 
-    let metadata: StructTypeMetadata = match kind {
-        Type::Struct { metadata, .. } => metadata,
+    let metadata: StructTypeMetadata = match &kind {
+        Type::Struct { metadata, .. } => metadata.clone(),
         _ => {
             return Err(CompilationIssue::Error(
                 CompilationIssueCode::E0028,
@@ -762,7 +785,7 @@ pub fn build_qualified_struct<'parser>(
                 type_params,
                 fields.iter().map(|(name, ..)| name.clone()).collect(),
                 fields.iter().map(|(_, ty, _)| ty.clone()).collect(),
-                metadata,
+                metadata.clone(),
                 span,
             ),
         );
@@ -790,7 +813,7 @@ pub fn build_qualified_struct<'parser>(
             qualified_symbol.clone(),
             data.clone(),
             ThrustAttributes::new(),
-            metadata,
+            metadata.clone(),
             span,
         ),
     );
@@ -848,8 +871,29 @@ pub fn build_qualified_enum<'parser>(
         ));
     };
 
-    let data: thrustc_ast::ast_logic_data::EnumData<'parser> =
-        self::build_enum_data(&fields, span)?;
+    let mut data: thrustc_ast::ast_logic_data::EnumData<'parser> = Vec::with_capacity(fields.len());
+
+    for (field_name, field_type, value, _field_span) in fields.iter() {
+        let Some(value) = value else {
+            return Err(CompilationIssue::Error(
+                CompilationIssueCode::E0028,
+                format!(
+                    "Enum field '{}' cannot be resolved to a compile-time value.",
+                    field_name
+                ),
+                "Enum fields imported from modules must be resolvable to literals.".into(),
+                None,
+                span,
+            ));
+        };
+
+        data.push((
+            field_name.clone(),
+            field_type.clone(),
+            value.to_ast(field_type.clone(), span),
+        ));
+    }
+
     let origin: Option<std::path::PathBuf> = ExternalParserSymbolTable::new(ctx.get_modules())
         .resolve(access)
         .map(|module| module.get_path().to_path_buf());
@@ -1033,9 +1077,9 @@ fn ensure_concrete_qualified_function<'parser>(
     let origin_key: Option<String> = origin
         .as_ref()
         .map(|path| path.to_string_lossy().to_string());
-    let key: String = thrustc_generics::instantiation_key(origin_key.as_deref(), symbol, &env);
+    let key: String = thrustc_generics::get_key(origin_key.as_deref(), symbol, &env);
 
-    if !self::has_any_synthetized_function(ctx, &key) {
+    if !self::has_any_existing_function(ctx, &key) {
         let parameter_types: Vec<Type> = parameters
             .iter()
             .map(|(_, ty, _)| thrustc_generics::substitute(ty, &env))
@@ -1051,7 +1095,7 @@ fn ensure_concrete_qualified_function<'parser>(
                 |module| format!("{}.{}", module.to_string_lossy(), key),
             );
 
-        self::synthesize_function(
+        self::add_function(
             ctx,
             &key,
             symbol,
@@ -1213,7 +1257,7 @@ pub fn resolve_qualified_generic<'parser>(
     None
 }
 
-pub fn synthesize_function<'parser>(
+pub fn add_function<'parser>(
     ctx: &mut ImportContext<'parser, '_>,
     symbol: &str,
     original_name: &str,
@@ -1262,7 +1306,7 @@ pub fn synthesize_function<'parser>(
     ctx.add_ast_node(declaration);
 }
 
-pub fn synthesize_compiler_intrinsic<'parser>(
+pub fn add_compiler_intrinsic<'parser>(
     ctx: &mut ImportContext<'parser, '_>,
     symbol: &str,
     external_name: &str,
@@ -1294,42 +1338,7 @@ pub fn synthesize_compiler_intrinsic<'parser>(
     ctx.add_ast_node(declaration);
 }
 
-fn build_enum_data<'parser>(
-    fields: &[(
-        String,
-        Type,
-        Option<thrustc_compile_time::BuiltinValue>,
-        Span,
-    )],
-    span: Span,
-) -> Result<thrustc_ast::ast_logic_data::EnumData<'parser>, CompilationIssue> {
-    let mut data: thrustc_ast::ast_logic_data::EnumData<'parser> = Vec::with_capacity(fields.len());
-
-    for (field_name, field_type, value, _field_span) in fields {
-        let Some(value) = value else {
-            return Err(CompilationIssue::Error(
-                CompilationIssueCode::E0028,
-                format!(
-                    "Enum field '{}' cannot be resolved to a compile-time value.",
-                    field_name
-                ),
-                "Enum fields imported from modules must be resolvable to literals.".into(),
-                None,
-                span,
-            ));
-        };
-
-        data.push((
-            field_name.clone(),
-            field_type.clone(),
-            value.to_ast(field_type.clone(), span),
-        ));
-    }
-
-    Ok(data)
-}
-
-pub fn synthesize_global<'parser>(
+pub fn add_global<'parser>(
     ctx: &mut ImportContext<'parser, '_>,
     symbol: &str,
     kind: thrustc_typesystem::Type,
@@ -1356,7 +1365,7 @@ pub fn synthesize_global<'parser>(
     ctx.add_ast_node(declaration);
 }
 
-pub fn synthesize_constant<'parser>(
+pub fn add_constant<'parser>(
     ctx: &mut ImportContext<'parser, '_>,
     symbol: &str,
     kind: thrustc_typesystem::Type,
@@ -1487,7 +1496,8 @@ pub fn qualified_symbol_name(access: &[String], symbol: &str) -> String {
     name
 }
 
-pub fn has_any_synthetized_function<'parser>(ctx: &ImportContext<'parser, '_>, name: &str) -> bool {
+#[inline]
+pub fn has_any_existing_function<'parser>(ctx: &ImportContext<'parser, '_>, name: &str) -> bool {
     for node in ctx.get_ast() {
         let Ast::Function {
             name: function_name,

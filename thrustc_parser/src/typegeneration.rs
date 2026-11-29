@@ -20,27 +20,27 @@
 #![allow(unused_assignments)]
 
 use thrustc_ast::{
+    Ast,
     ast_logic_data::StructureData,
     traits::{AstGetType, AstStructFieldsDataExtensions},
-    Ast,
 };
-use thrustc_attributes::{traits::ThrustAttributesExtensions, ThrustAttributes};
+use thrustc_attributes::{ThrustAttributes, traits::ThrustAttributesExtensions};
 use thrustc_code_location::Span;
 use thrustc_compile_time::BuiltinValue;
 use thrustc_constants::COMPILER_TOO_MANY_EXPRESSION_DEPTH;
 use thrustc_errors::{CompilationIssue, CompilationIssueCode};
 
-use thrustc_token::{traits::TokenExtensions, Token};
-use thrustc_token_type::traits::TokenTypeExtensions;
+use thrustc_token::{Token, traits::TokenExtensions};
 use thrustc_token_type::TokenType;
+use thrustc_token_type::traits::TokenTypeExtensions;
 use thrustc_typesystem::{
+    Type,
     traits::ConstantTypeExtensions,
     type_metadata::{ArrayTypeMetadata, FixedArrayTypeMetadata},
     type_modificators::{
         FunctionReferenceTypeModificator, GCCFunctionReferenceTypeModificator,
         LLVMFunctionReferenceTypeModificator,
     },
-    Type,
 };
 
 use thrustc_entities::parser_entities::{
@@ -54,7 +54,7 @@ use thrustc_parser_table::traits::{
     StructSymbolExtensions,
 };
 
-use crate::{attributes, expressions, ParserContext};
+use crate::{ParserContext, attributes, expressions};
 
 pub fn build_type<'parser>(
     ctx: &mut ParserContext<'parser>,
@@ -178,9 +178,8 @@ fn build_type_inner<'parser>(
                             if type_macro.get_kind()
                                 == thrustc_c_transpiler_macro_api::types::MacroType::Type
                             {
-                                let macros: Vec<
-                                    thrustc_c_transpiler_macro_api::types::Macro,
-                                > = module.get_macros().to_vec();
+                                let macros: Vec<thrustc_c_transpiler_macro_api::types::Macro> =
+                                    module.get_macros().to_vec();
 
                                 let expansion: thrustc_c_transpiler_macro_api::types::MacroExpansion =
                                     thrustc_c_transpiler_macro_api::expand::expand_type(
@@ -267,9 +266,10 @@ fn build_type_inner<'parser>(
                         .map(|field| thrustc_generics::substitute(field, &env))
                         .collect();
 
-                    let ty = Type::Struct {
+                    let ty: Type = Type::Struct {
                         name: name.to_string(),
                         fields,
+                        field_names: generic.get_field_names().clone(),
                         metadata: generic.get_metadata(),
                         span,
                     };
@@ -295,6 +295,7 @@ fn build_type_inner<'parser>(
                     {
                         let macros: Vec<thrustc_c_transpiler_macro_api::types::Macro> =
                             module.get_macros().to_vec();
+
                         let expansion: thrustc_c_transpiler_macro_api::types::MacroExpansion =
                             thrustc_c_transpiler_macro_api::expand::expand_type(
                                 &macros,
@@ -313,20 +314,13 @@ fn build_type_inner<'parser>(
                                 )
                             })?;
 
-                        return ctx.parse_expanded_macro_type(
-                            &expansion,
-                            module,
-                            &access,
-                            span,
-                        );
+                        return ctx.parse_expanded_macro_type(&expansion, module, &access, span);
                     }
 
                     if let Some((access, symbol)) =
                         crate::macro_imports::find_symbol(ctx, name, span)?
                     {
-                        return crate::macro_imports::synthesize_type(
-                            ctx, &access, symbol, span,
-                        );
+                        return crate::macro_imports::synthesize_type(ctx, &access, symbol, span);
                     }
 
                     self::resolve_builtin_type_or_unknown(ctx, name, span)
@@ -461,24 +455,6 @@ fn build_type_inner<'parser>(
             ctx.peek().get_code_location(),
         )),
     }
-}
-
-fn resolve_builtin_type_or_unknown<'parser>(
-    ctx: &mut ParserContext<'parser>,
-    name: &'parser str,
-    span: Span,
-) -> Result<Type, CompilationIssue> {
-    if let Some(builtin_type) = ctx.get_builtins().get_type(name) {
-        return Ok(builtin_type.clone());
-    }
-
-    Err(CompilationIssue::Error(
-        CompilationIssueCode::E0001,
-        format!("Unknown type '{}'.", name),
-        "You should make sure that it exist at this scope.".into(),
-        None,
-        span,
-    ))
 }
 
 fn parse_generic_type_arguments<'parser>(
@@ -930,4 +906,22 @@ fn check_native_vector_element_count(
             span,
         )
     })
+}
+
+fn resolve_builtin_type_or_unknown<'parser>(
+    ctx: &mut ParserContext<'parser>,
+    name: &'parser str,
+    span: Span,
+) -> Result<Type, CompilationIssue> {
+    if let Some(builtin_type) = ctx.get_builtins().get_type(name) {
+        return Ok(builtin_type.clone());
+    }
+
+    Err(CompilationIssue::Error(
+        CompilationIssueCode::E0001,
+        format!("Unknown type '{}'.", name),
+        "You should make sure that it exist at this scope.".into(),
+        None,
+        span,
+    ))
 }

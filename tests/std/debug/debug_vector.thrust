@@ -1,0 +1,81 @@
+/*
+
+    Copyright (C) 2026  Stevens Benavides
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0021";
+
+import std::collections::vector;
+import std::debug;
+import std::file;
+import std::io;
+import std::tstring;
+
+fn main() s32 @public {
+    var empty: vector::Vector[s32] = vector::newVector[s32]();
+    var values: vector::Vector[s32] = vector::withCapacity[s32](8);
+    var stream: ptr;
+
+    vector::push[s32](ref values, 10);
+    vector::push[s32](ref values, 20);
+    vector::push[s32](ref values, 30);
+
+    stream = io::reopenFile("debug_vector.out", "w", io::stderr);
+
+    if stream == nullptr {
+        vector::dropVector[s32](ref empty);
+        vector::dropVector[s32](ref values);
+        return 1;
+    }
+
+    debug::debug(empty);
+    debug::debug(values);
+    debug::debugWithDetail(values);
+    debug::debugVector(values);
+    debug::debugVectorWithDetail(values);
+
+    io::flush(io::stderr);
+    io::closeFile(io::stderr);
+
+    var result: file::FileResult[tstring::TString] = file::readAllText("debug_vector.out");
+
+    if !(result->ok) {
+        vector::dropVector[s32](ref empty);
+        vector::dropVector[s32](ref values);
+        return 2;
+    }
+
+    var actual: tstring::TString = result->value;
+    var expected: tstring::TString = tstring::fromCString("[]\n[10, 20, 30]\n[\n    10,\n    20,\n    30\n]\n[10, 20, 30]\n[\n    10,\n    20,\n    30\n]\n");
+
+    if !tstring::equals(ref actual, ref expected) {
+        vector::dropVector[s32](ref empty);
+        vector::dropVector[s32](ref values);
+        return 3;
+    }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref actual);
+    vector::dropVector[s32](ref empty);
+    vector::dropVector[s32](ref values);
+    io::deleteFile("debug_vector.out");
+
+    return 0;
+}

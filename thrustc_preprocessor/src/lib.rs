@@ -94,8 +94,9 @@ impl<'preprocessor> Preprocessor {
             std::cell::RefCell::new(crate::registry::ModuleRegistry::new()),
         );
 
-        let mut context: PreprocessorContext<'_> =
-            PreprocessorContext::new(tokens, options, file, visited, registry, builtins, discovery);
+        let mut context: PreprocessorContext<'_> = PreprocessorContext::new(
+            tokens, options, file, visited, registry, builtins, discovery,
+        );
 
         let mut merged: ahash::AHashMap<(std::path::PathBuf, Option<Vec<String>>), usize> =
             ahash::AHashMap::with_capacity(u8::MAX as usize);
@@ -138,7 +139,7 @@ impl<'preprocessor> Preprocessor {
             }
 
             if block_depth == 0 && context.check(TokenType::IfAttribute) {
-                self.handle_conditional_imports(&mut context, &mut merged)?;
+                self.evaluate_conditional_imports(&mut context, &mut merged)?;
 
                 continue;
             }
@@ -149,58 +150,6 @@ impl<'preprocessor> Preprocessor {
         context.check_status()?;
 
         Ok(self.modules.as_slice())
-    }
-
-    fn handle_conditional_imports(
-        &mut self,
-        context: &mut PreprocessorContext<'_>,
-        merged: &mut ahash::AHashMap<(std::path::PathBuf, Option<Vec<String>>), usize>,
-    ) -> Result<(), ()> {
-        let first_condition: bool =
-            highmodule_parsing::compiletime_conditional::evaluate_condition(context)?;
-
-        let mut active: bool = false;
-
-        if first_condition {
-            self.merge_active_import(context, merged)?;
-            active = true;
-        } else {
-            highmodule_parsing::compiletime_conditional::skip_import(context)?;
-        }
-
-        loop {
-            if context.check(TokenType::ElseAttribute) && context.check_to(TokenType::If, 1) {
-                context.consume(TokenType::ElseAttribute)?;
-
-                let condition: bool =
-                    highmodule_parsing::compiletime_conditional::evaluate_condition(context)?;
-
-                if !active && condition {
-                    self.merge_active_import(context, merged)?;
-                    active = true;
-                } else {
-                    highmodule_parsing::compiletime_conditional::skip_import(context)?;
-                }
-
-                continue;
-            }
-
-            if context.check(TokenType::ElseAttribute) {
-                context.consume(TokenType::ElseAttribute)?;
-
-                if active {
-                    highmodule_parsing::compiletime_conditional::skip_import(context)?;
-                } else {
-                    self.merge_active_import(context, merged)?;
-                }
-
-                break;
-            }
-
-            break;
-        }
-
-        Ok(())
     }
 }
 
@@ -250,5 +199,59 @@ impl Preprocessor {
 
             merged.insert(key, index);
         }
+    }
+}
+
+impl Preprocessor {
+    fn evaluate_conditional_imports(
+        &mut self,
+        context: &mut PreprocessorContext<'_>,
+        merged: &mut ahash::AHashMap<(std::path::PathBuf, Option<Vec<String>>), usize>,
+    ) -> Result<(), ()> {
+        let first_condition: bool =
+            highmodule_parsing::compiletime_conditional::evaluate_condition(context)?;
+
+        let mut active: bool = false;
+
+        if first_condition {
+            self.merge_active_import(context, merged)?;
+            active = true;
+        } else {
+            highmodule_parsing::compiletime_conditional::skip_import(context)?;
+        }
+
+        loop {
+            if context.check(TokenType::ElseAttribute) && context.check_to(TokenType::If, 1) {
+                context.consume(TokenType::ElseAttribute)?;
+
+                let condition: bool =
+                    highmodule_parsing::compiletime_conditional::evaluate_condition(context)?;
+
+                if !active && condition {
+                    self.merge_active_import(context, merged)?;
+                    active = true;
+                } else {
+                    highmodule_parsing::compiletime_conditional::skip_import(context)?;
+                }
+
+                continue;
+            }
+
+            if context.check(TokenType::ElseAttribute) {
+                context.consume(TokenType::ElseAttribute)?;
+
+                if active {
+                    highmodule_parsing::compiletime_conditional::skip_import(context)?;
+                } else {
+                    self.merge_active_import(context, merged)?;
+                }
+
+                break;
+            }
+
+            break;
+        }
+
+        Ok(())
     }
 }

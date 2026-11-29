@@ -37,7 +37,8 @@ impl LLVMModificatorPasses {
         let mut passes: Vec<LLVMModificatorPasses> = Vec::with_capacity(10);
 
         for pass in raw.split(';') {
-            let pass = pass.trim();
+            let pass: &str = pass.trim();
+
             if pass.is_empty() {
                 continue;
             }

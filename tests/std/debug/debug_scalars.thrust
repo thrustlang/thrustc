@@ -1,0 +1,66 @@
+/*
+
+    Copyright (C) 2026  Stevens Benavides
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0021";
+
+import std::debug;
+import std::file;
+import std::io;
+import std::tstring;
+
+fn main() s32 @public {
+    var stream: ptr = io::reopenFile("debug_scalars.out", "w", io::stderr);
+
+    if stream == nullptr { return 1; }
+
+    debug::debug(true);
+    debug::debug(false);
+    debug::debug('A');
+    debug::debug(-123 as s8);
+    debug::debug(-1234 as s16);
+    debug::debug(-123456 as s32);
+    debug::debug(-1234567890123);
+    debug::debug(255 as u8);
+    debug::debug(65535 as u16);
+    debug::debug(4294967295 as u32);
+    debug::debug(12345678901234567890 as u64);
+    debug::debug(2.5 as f32);
+    debug::debug(-4.0);
+
+    io::flush(io::stderr);
+    io::closeFile(io::stderr);
+
+    var result: file::FileResult[tstring::TString] = file::readAllText("debug_scalars.out");
+
+    if !(result->ok) { return 2; }
+
+    var actual: tstring::TString = result->value;
+    var expected: tstring::TString = tstring::fromCString("true\nfalse\n'A'\n-123\n-1234\n-123456\n-1234567890123\n255\n65535\n4294967295\n12345678901234567890\n2.5\n-4\n");
+
+    if !tstring::equals(ref actual, ref expected) { return 3; }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref actual);
+    io::deleteFile("debug_scalars.out");
+
+    return 0;
+}

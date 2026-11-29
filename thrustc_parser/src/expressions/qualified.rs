@@ -155,7 +155,7 @@ pub fn build_qualified_expression<'parser>(
                         .record_import_origin(qualified_symbol.clone(), path.clone());
                 }
 
-                thrustc_import::synthesis::synthesize_compiler_intrinsic(
+                thrustc_import::synthesis::add_compiler_intrinsic(
                     &mut ctx.import_context(),
                     &qualified_symbol,
                     external_name,
@@ -245,11 +245,11 @@ pub fn build_qualified_expression<'parser>(
             }
         };
 
-        if !thrustc_import::synthesis::has_any_synthetized_function(
+        if !thrustc_import::synthesis::has_any_existing_function(
             &ctx.import_context(),
             &qualified_symbol,
         ) {
-            thrustc_import::synthesis::synthesize_function(
+            thrustc_import::synthesis::add_function(
                 &mut ctx.import_context(),
                 &qualified_symbol,
                 symbol,
@@ -315,7 +315,7 @@ pub fn build_qualified_expression<'parser>(
                 ));
             };
 
-            thrustc_import::synthesis::synthesize_constant(
+            thrustc_import::synthesis::add_constant(
                 &mut ctx.import_context(),
                 &qualified_symbol,
                 kind.clone(),
@@ -371,7 +371,7 @@ pub fn build_qualified_expression<'parser>(
                     .record_import_origin(qualified_symbol.clone(), path.clone());
             }
 
-            thrustc_import::synthesis::synthesize_global(
+            thrustc_import::synthesis::add_global(
                 &mut ctx.import_context(),
                 &qualified_symbol,
                 kind.clone(),
@@ -605,8 +605,8 @@ fn parse_macro_arguments<'parser>(
                     current.push(format!("\"{escaped}\""));
                 }
 
-            TokenType::Char if lexeme.chars().count() == 1 => {
-                let mut escaped: String = String::with_capacity(lexeme.len());
+                TokenType::Char if lexeme.chars().count() == 1 => {
+                    let mut escaped: String = String::with_capacity(lexeme.len());
 
                     for ch in lexeme.chars() {
                         match ch {
@@ -776,9 +776,9 @@ fn build_qualified_generic_call<'parser>(
     let origin_key: Option<String> = origin
         .as_ref()
         .map(|path| path.to_string_lossy().to_string());
-    let key: String = thrustc_generics::instantiation_key(origin_key.as_deref(), symbol, &env);
+    let key: String = thrustc_generics::get_key(origin_key.as_deref(), symbol, &env);
 
-    if !thrustc_import::synthesis::has_any_synthetized_function(&ctx.import_context(), &key) {
+    if !thrustc_import::synthesis::has_any_existing_function(&ctx.import_context(), &key) {
         let concrete_parameter_types: Vec<Type> = parameter_types
             .iter()
             .map(|parameter| thrustc_generics::substitute(parameter, &env))
@@ -793,7 +793,7 @@ fn build_qualified_generic_call<'parser>(
                 |module| format!("{}.{}", module.to_string_lossy(), key),
             );
 
-        thrustc_import::synthesis::synthesize_function(
+        thrustc_import::synthesis::add_function(
             &mut ctx.import_context(),
             &key,
             symbol,

@@ -56,6 +56,7 @@ pub fn substitute(ty: &Type, env: &TypeEnv) -> Type {
         Type::Struct {
             name,
             fields,
+            field_names,
             metadata,
             span,
         } => Type::Struct {
@@ -64,7 +65,8 @@ pub fn substitute(ty: &Type, env: &TypeEnv) -> Type {
                 .iter()
                 .map(|field| self::substitute(field, env))
                 .collect(),
-            metadata: *metadata,
+            field_names: field_names.clone(),
+            metadata: metadata.clone(),
             span: *span,
         },
         Type::FixedArray {

@@ -21,10 +21,22 @@ use std::collections::HashSet;
 
 #[derive(Debug)]
 pub struct LLVMTargetCPU {
-    pub target_cpu: String,
-    pub target_cpu_features: String,
-    pub(super) target_cpu_configured: bool,
-    pub(super) target_cpu_features_configured: bool,
+    target_cpu: String,
+    target_cpu_features: String,
+    target_cpu_configured: bool,
+    target_cpu_features_configured: bool,
+}
+
+impl LLVMTargetCPU {
+    #[inline]
+    pub fn new(target_cpu: String, target_cpu_features: String) -> Self {
+        Self {
+            target_cpu,
+            target_cpu_features,
+            target_cpu_configured: false,
+            target_cpu_features_configured: false,
+        }
+    }
 }
 
 impl LLVMTargetCPU {
@@ -41,23 +53,51 @@ impl LLVMTargetCPU {
 
 impl LLVMTargetCPU {
     #[inline]
+    pub fn is_cpu_configured(&self) -> bool {
+        self.target_cpu_configured
+    }
+
+    #[inline]
+    pub fn is_cpu_features_configured(&self) -> bool {
+        self.target_cpu_features_configured
+    }
+}
+
+impl LLVMTargetCPU {
+    #[inline]
+    pub fn get_mut_cpu_name(&mut self) -> &mut String {
+        &mut self.target_cpu
+    }
+
+    #[inline]
+    pub fn get_mut_cpu_features(&mut self) -> &mut String {
+        &mut self.target_cpu_features
+    }
+}
+
+impl LLVMTargetCPU {
+    #[inline]
     pub fn set_cpu_name(&mut self, name: String) {
         self.target_cpu = name;
         self.target_cpu_configured = true;
     }
 
     #[inline]
-    pub fn set_processador_features(&mut self, features: String) {
+    pub fn set_cpu_features(&mut self, features: String) {
         self.target_cpu_features = features;
         self.target_cpu_features_configured = true;
     }
+}
 
+impl LLVMTargetCPU {
     #[inline]
     pub fn disable_cpu_all_features(&mut self) {
         self.target_cpu_features = "".into();
         self.target_cpu_features_configured = true;
     }
+}
 
+impl LLVMTargetCPU {
     pub fn remove_cpu_features(&mut self, blacklist: Vec<&str>) {
         self.target_cpu_features_configured = true;
 

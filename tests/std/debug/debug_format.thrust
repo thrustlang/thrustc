@@ -1,0 +1,57 @@
+/*
+ * Captures debugFormat output for scalar formats, strings and invalid
+ * specifiers, then compares it against a fixed result.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::debug;
+import std::file;
+import std::io;
+import std::tstring;
+
+struct Point {
+    x: s32,
+    y: u64
+}
+
+fn main() s32 @public {
+    var point := new Point { x: 42, y: 7 };
+    var big: s64 = -1234567890123;
+    var unsignedBig: u64 = 12345678901234567890;
+    var key: u32 = 255;
+    var ratio: f64 = 2.5;
+    var text: tstring::TString = tstring::fromCString("hello");
+    var stream: ptr = io::reopenFile("debug_format.out", "w", io::stderr);
+
+    if stream == nullptr { return 1; }
+
+    debug::debugFormat("%d\n", big);
+    debug::debugFormat("%u\n", unsignedBig);
+    debug::debugFormat("%x\n", key);
+    debug::debugFormat("%f\n", ratio);
+    debug::debugFormat("%c\n", 'Z');
+    debug::debugFormat("%s\n", text);
+    debug::debugFormat("%s\n", "raw");
+    debug::debugFormat("%%\n", point);
+    debug::debugFormat("left %? right\n", point);
+    debug::debugFormat("bad %q\n", point);
+
+    io::flush(io::stderr);
+    io::closeFile(io::stderr);
+
+    var result: file::FileResult[tstring::TString] = file::readAllText("debug_format.out");
+
+    if !(result->ok) { return 2; }
+
+    var actual: tstring::TString = result->value;
+    var expected: tstring::TString = tstring::fromCString("-1234567890123\n12345678901234567890\nff\n2.5\nZ\nhello\nraw\n%\nleft Point { x: 42, y: 7 } right\nbad debug::debugFormat requires a valid printf-like format string\n");
+
+    if !tstring::equals(ref actual, ref expected) { return 3; }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref actual);
+    tstring::dropTString(ref text);
+    io::deleteFile("debug_format.out");
+
+    return 0;
+}

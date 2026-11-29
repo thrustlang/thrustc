@@ -70,7 +70,9 @@ impl DebugConfiguration {
     pub fn is_debug_mode(&self) -> bool {
         self.debug_mode
     }
+}
 
+impl DebugConfiguration {
     #[inline]
     pub fn need_split_debug_inlining(&self) -> bool {
         self.split_debug_inlining
@@ -80,7 +82,9 @@ impl DebugConfiguration {
     pub fn need_debug_info_for_profiling(&self) -> bool {
         self.debug_for_profiling
     }
+}
 
+impl DebugConfiguration {
     #[inline]
     pub fn get_dwarf_version(&self) -> u64 {
         match self.dwarf_version {

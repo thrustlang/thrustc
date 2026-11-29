@@ -24,6 +24,7 @@ use thrustc_token_type::TokenType;
 use thrustc_typesystem::{
     Type,
     type_metadata::StructTypeMetadata,
+    type_metadata::StructTypeOrigin,
     type_modificators::{
         GCCStructureTypeModificator, LLVMStructureTypeModificator, StructureTypeModificator,
     },
@@ -99,11 +100,19 @@ pub fn parse_structure<'module_parser>(
         GCCStructureTypeModificator::new(),
     );
 
-    let metadata: StructTypeMetadata = StructTypeMetadata::new(structure_modificator);
+    let source_path: String = ctx.get_module().get_path().to_string_lossy().into_owned();
 
+    let origin: StructTypeOrigin = StructTypeOrigin::from_source_path(&source_path);
+    let metadata: StructTypeMetadata = StructTypeMetadata::new(structure_modificator, origin);
+
+    let field_names: Vec<String> = fields
+        .iter()
+        .map(|(field_name, ..)| field_name.clone())
+        .collect();
     let structure_type: Type = Type::Struct {
         name: name.clone(),
         fields: field_types,
+        field_names,
         metadata,
         span,
     };

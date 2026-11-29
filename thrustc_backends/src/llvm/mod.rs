@@ -102,12 +102,10 @@ impl LLVMBackend {
                 None,
                 None,
             ),
-            target_cpu: LLVMTargetCPU {
-                target_cpu: TargetMachine::get_host_cpu_name().to_string(),
-                target_cpu_features: TargetMachine::get_host_cpu_features().to_string(),
-                target_cpu_configured: false,
-                target_cpu_features_configured: false,
-            },
+            target_cpu: LLVMTargetCPU::new(
+                TargetMachine::get_host_cpu_name().to_string(),
+                TargetMachine::get_host_cpu_features().to_string(),
+            ),
             optimization: ThrustOptimization::None,
             reloc_mode: RelocMode::PIC,
             code_model: CodeModel::Default,
@@ -508,14 +506,14 @@ impl LLVMBackend {
 
         let is_cross_compilation: bool = !host_target_triple.has_same_platform(target_triple);
 
-        let cpu: &str = if is_cross_compilation && !self.target_cpu.target_cpu_configured {
+        let cpu: &str = if is_cross_compilation && !self.target_cpu.is_cpu_configured() {
             "generic"
         } else {
             self.target_cpu.get_cpu_name()
         };
 
         let features: &str =
-            if is_cross_compilation && !self.target_cpu.target_cpu_features_configured {
+            if is_cross_compilation && !self.target_cpu.is_cpu_features_configured() {
                 ""
             } else {
                 self.target_cpu.get_cpu_features()

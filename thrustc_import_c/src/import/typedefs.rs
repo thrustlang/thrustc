@@ -341,7 +341,7 @@ fn lower_record_typedef<'clang>(
                 .insert(struct_name.clone())
             {
                 let metadata: StructTypeMetadata = match &struct_ty {
-                    Type::Struct { metadata, .. } => *metadata,
+                    Type::Struct { metadata, .. } => metadata.clone(),
                     _ => StructTypeMetadata::default(),
                 };
 

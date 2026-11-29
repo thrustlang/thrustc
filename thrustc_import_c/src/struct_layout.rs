@@ -23,6 +23,7 @@ use std::hash::{Hash, Hasher};
 use thrustc_code_location::Span;
 use thrustc_typesystem::Type;
 use thrustc_typesystem::type_metadata::StructTypeMetadata;
+use thrustc_typesystem::type_metadata::StructTypeOrigin;
 use thrustc_typesystem::type_modificators::{
     GCCStructureTypeModificator, LLVMStructureTypeModificator, StructureTypeModificator,
 };
@@ -87,13 +88,15 @@ pub fn build_struct<'clang>(
         LLVMStructureTypeModificator::new(is_packed, align);
     let gcc_mod: GCCStructureTypeModificator = GCCStructureTypeModificator::new();
     let modificator: StructureTypeModificator = StructureTypeModificator::new(llvm_mod, gcc_mod);
-    let metadata: StructTypeMetadata = StructTypeMetadata::new(modificator);
+    let metadata: StructTypeMetadata =
+        StructTypeMetadata::new(modificator, StructTypeOrigin::unknown());
 
     // Seed the cache before walking fields so self-referential pointer fields do not recurse forever.
     let placeholder_kind: Type = Type::Struct {
         name: name.clone(),
         fields: Vec::new(),
-        metadata,
+        field_names: Vec::new(),
+        metadata: metadata.clone(),
         span,
     };
 
@@ -188,9 +191,11 @@ pub fn build_struct<'clang>(
         ));
     }
 
+    let field_names: Vec<String> = out_fields.iter().map(|(name, ..)| name.clone()).collect();
     let kind: Type = Type::Struct {
         name: name.clone(),
         fields: field_types,
+        field_names,
         metadata,
         span,
     };

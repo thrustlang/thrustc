@@ -25,7 +25,7 @@ use thrustc_typesystem::type_metadata::ArrayTypeMetadata;
 use thrustc_typesystem::type_metadata::FixedArrayTypeMetadata;
 
 use crate::diagnostics::{CImportDiagnostic, CImportDiagnosticKind};
-use crate::record_layout::{self, StructCache};
+use crate::struct_layout::{self, StructCache};
 
 pub fn map_type<'clang>(
     ty: &clang::Type<'clang>,
@@ -108,7 +108,7 @@ pub fn map_type<'clang>(
                     };
 
                     if decl.get_kind() == clang::EntityKind::StructDecl {
-                        if let Ok((_, struct_ty)) = crate::record_layout::build_struct(
+                        if let Ok((_, struct_ty)) = crate::struct_layout::build_struct(
                             &decl,
                             span,
                             struct_cache,
@@ -204,7 +204,7 @@ pub fn map_type<'clang>(
                 ));
             }
 
-            let (_, ty) = record_layout::build_struct(&decl, span, struct_cache, diagnostics)?;
+            let (_, ty) = struct_layout::build_struct(&decl, span, struct_cache, diagnostics)?;
 
             ty
         }

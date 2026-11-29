@@ -38,7 +38,7 @@ use crate::model::{
     CImportedTypedef,
 };
 use crate::options::CImportScope;
-use crate::record_layout::StructCache;
+use crate::struct_layout::StructCache;
 use crate::{decl_index, parse};
 
 #[derive(Debug)]

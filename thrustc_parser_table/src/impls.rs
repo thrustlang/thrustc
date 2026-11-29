@@ -266,7 +266,7 @@ impl<'parser> StructSymbolExtensions<'parser> for Struct<'parser> {
 
     #[inline]
     fn get_metadata(&self) -> StructTypeMetadata {
-        self.3
+        self.3.clone()
     }
 
     #[inline]
@@ -281,7 +281,7 @@ impl<'parser> StructSymbolExtensions<'parser> for Struct<'parser> {
 
     #[inline]
     fn get_data(&self) -> StructureData {
-        (self.0.clone(), self.1.clone(), self.3, self.4)
+        (self.0.clone(), self.1.clone(), self.3.clone(), self.4)
     }
 }
 
@@ -377,7 +377,14 @@ impl ConstructorExtensions for ConstructorData<'_> {
     #[inline]
     fn get_type(&self, name: &str, metadata: StructTypeMetadata, span: Span) -> Type {
         let types: Vec<Type> = self.iter().map(|field| field.2.clone()).collect();
+        let field_names: Vec<String> = self.iter().map(|field| field.0.clone()).collect();
 
-        Type::create_struct_type(name.to_string(), types.as_slice(), metadata, span)
+        Type::create_struct_type(
+            name.to_string(),
+            types.as_slice(),
+            field_names.as_slice(),
+            metadata,
+            span,
+        )
     }
 }

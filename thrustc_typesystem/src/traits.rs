@@ -102,6 +102,7 @@ pub trait TypeStructExtensions {
     fn create_struct_type(
         name: String,
         fields: &[Type],
+        field_names: &[String],
         metadata: StructTypeMetadata,
         span: Span,
     ) -> Type;

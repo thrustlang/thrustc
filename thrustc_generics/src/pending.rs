@@ -107,12 +107,12 @@ pub fn record_pending(module: PathBuf, function: String, env: TypeEnv) {
     PENDING_INSTANTIATIONS.with(|cell| {
         let mut pending: std::cell::RefMut<'_, PendingInstantiations> = cell.borrow_mut();
 
-        let key: String = hashing::type_env_fingerprint(&env);
+        let key: String = hashing::get_type_env_hash_fingerprint(&env);
 
         if !pending.required.iter().any(|entry| {
             entry.get_module() == &module
                 && entry.get_function() == &function
-                && hashing::type_env_fingerprint(entry.get_env()) == key
+                && hashing::get_type_env_hash_fingerprint(entry.get_env()) == key
         }) {
             pending
                 .required

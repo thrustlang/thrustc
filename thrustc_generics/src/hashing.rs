@@ -21,7 +21,7 @@ use thrustc_typesystem::Type;
 
 use crate::solve::TypeEnv;
 
-fn type_fingerprint(ty: &Type, output: &mut String) {
+fn type_hash_fingerprint(ty: &Type, output: &mut String) {
     match ty {
         Type::S8 { .. } => output.push_str("s8"),
         Type::S16 { .. } => output.push_str("s16"),
@@ -49,7 +49,7 @@ fn type_fingerprint(ty: &Type, output: &mut String) {
         Type::Const(inner, _) => {
             output.push_str("const(");
 
-            self::type_fingerprint(inner, output);
+            self::type_hash_fingerprint(inner, output);
 
             output.push(')');
         }
@@ -61,7 +61,7 @@ fn type_fingerprint(ty: &Type, output: &mut String) {
             output.push_str("ptr[");
 
             if let Some(inner) = subtype {
-                self::type_fingerprint(inner, output);
+                self::type_hash_fingerprint(inner, output);
             } else {
                 output.push('_');
             }
@@ -88,7 +88,7 @@ fn type_fingerprint(ty: &Type, output: &mut String) {
                     output.push(',');
                 }
 
-                self::type_fingerprint(field, output);
+                self::type_hash_fingerprint(field, output);
             }
 
             output.push(':');
@@ -109,7 +109,7 @@ fn type_fingerprint(ty: &Type, output: &mut String) {
         } => {
             output.push_str("fixedarray[");
 
-            self::type_fingerprint(base_type, output);
+            self::type_hash_fingerprint(base_type, output);
 
             output.push(';');
             output.push_str(&size.to_string());
@@ -129,7 +129,7 @@ fn type_fingerprint(ty: &Type, output: &mut String) {
         } => {
             output.push_str("array[");
 
-            self::type_fingerprint(base_type, output);
+            self::type_hash_fingerprint(base_type, output);
 
             if let Some((_, count)) = infered_type {
                 output.push(';');
@@ -150,7 +150,7 @@ fn type_fingerprint(ty: &Type, output: &mut String) {
         } => {
             output.push_str("NativeVector[");
 
-            self::type_fingerprint(element_type, output);
+            self::type_hash_fingerprint(element_type, output);
 
             output.push(';');
             output.push_str(&element_count.to_string());
@@ -168,23 +168,23 @@ fn type_fingerprint(ty: &Type, output: &mut String) {
                     output.push(',');
                 }
 
-                self::type_fingerprint(parameter, output);
+                self::type_hash_fingerprint(parameter, output);
             }
 
             output.push_str("]->");
 
-            self::type_fingerprint(return_type, output);
+            self::type_hash_fingerprint(return_type, output);
         }
     }
 }
 
-pub fn type_env_fingerprint(env: &TypeEnv) -> String {
+pub fn get_type_env_hash_fingerprint(env: &TypeEnv) -> String {
     let mut entries: Vec<(String, String)> = env
         .iter()
         .map(|(hint, ty)| {
             let mut fingerprint: String = String::with_capacity(16);
 
-            self::type_fingerprint(ty, &mut fingerprint);
+            self::type_hash_fingerprint(ty, &mut fingerprint);
 
             (hint.clone(), fingerprint)
         })
@@ -198,6 +198,7 @@ pub fn type_env_fingerprint(env: &TypeEnv) -> String {
         if index != 0 {
             output.push(',');
         }
+
         output.push_str(hint);
         output.push('=');
         output.push_str(fingerprint);
@@ -207,9 +208,9 @@ pub fn type_env_fingerprint(env: &TypeEnv) -> String {
 }
 
 // Builds the unique symbol name for a monomorphized generic instantiation from its type environment fingerprint.
-pub fn instantiation_key(module: Option<&str>, name: &str, env: &TypeEnv) -> String {
+pub fn get_key(module: Option<&str>, name: &str, env: &TypeEnv) -> String {
     let module: &str = module.unwrap_or("");
-    let content: String = format!("{module}::{name}({})", self::type_env_fingerprint(env));
+    let content: String = format!("{module}::{name}({})", self::get_type_env_hash_fingerprint(env));
 
     format!("__generic_{}_{:x}", name, self::fnv1a(content.as_bytes()))
 }

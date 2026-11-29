@@ -15,8 +15,9 @@ thrustc_code_location = { path = "../thrustc_code_location" }
 thrustc_token_type = { path = "../thrustc_token_type" }
 
 thrustc_llvm_target_triple = { path = "../thrustc_llvm_target_triple" }
+thrustc_logging = { path = "../thrustc_logging" }
 
 arbitrary =  { version = "1.4.2", features = ["derive"], optional = true }
 
 [features]
-fuzz = ["dep:arbitrary"]
+fuzz = ["dep:arbitrary", "thrustc_code_location/fuzz"]

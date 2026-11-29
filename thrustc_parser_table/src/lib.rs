@@ -242,9 +242,7 @@ impl<'parser> SymbolTable<'parser> {
     }
 
     #[inline]
-    pub fn iter_generic_custom_types(
-        &self,
-    ) -> impl Iterator<Item = (&String, &GenericCustomType)> {
+    pub fn iter_generic_custom_types(&self) -> impl Iterator<Item = (&String, &GenericCustomType)> {
         self.generic_custom_types.iter()
     }
 }
@@ -593,10 +591,16 @@ impl<'parser> SymbolTable<'parser> {
             if let Some((name, fields, _, metadata, span)) = scope.get(id) {
                 let field_types: Vec<Type> =
                     fields.iter().map(|(_, kind, ..)| kind.clone()).collect();
+                let field_names: Vec<String> = fields
+                    .iter()
+                    .map(|(field_name, ..)| field_name.clone())
+                    .collect();
+
                 let struct_type: Type = Type::Struct {
                     name: name.clone(),
                     fields: field_types,
-                    metadata: *metadata,
+                    field_names,
+                    metadata: metadata.clone(),
                     span: *span,
                 };
 
@@ -645,10 +649,16 @@ impl<'parser> SymbolTable<'parser> {
 
         if let Some((name, fields, _, metadata, span)) = self.global_structs.get(id) {
             let field_types: Vec<Type> = fields.iter().map(|(_, kind, ..)| kind.clone()).collect();
+            let field_names: Vec<String> = fields
+                .iter()
+                .map(|(field_name, ..)| field_name.clone())
+                .collect();
+
             let struct_type: Type = Type::Struct {
                 name: name.clone(),
                 fields: field_types,
-                metadata: *metadata,
+                field_names,
+                metadata: metadata.clone(),
                 span: *span,
             };
 

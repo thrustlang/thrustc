@@ -120,7 +120,7 @@ pub fn build_constructor<'parser>(
         };
 
         metadata = match &kind {
-            Type::Struct { metadata, .. } => *metadata,
+            Type::Struct { metadata, .. } => metadata.clone(),
 
             _ => {
                 return Err(CompilationIssue::Error(
@@ -166,7 +166,7 @@ pub fn build_constructor<'parser>(
                             .iter()
                             .map(|(_, ty, _)| ty.clone())
                             .collect(),
-                        metadata,
+                        metadata.clone(),
                         span,
                     ),
                 );
@@ -199,14 +199,14 @@ pub fn build_constructor<'parser>(
                     symbol.to_string(),
                     data.clone(),
                     ThrustAttributes::new(),
-                    metadata,
+                    metadata.clone(),
                     span,
                 ),
             );
 
             ctx.add_ast_node(Ast::Struct {
                 name: symbol.to_string(),
-                data: (symbol.to_string(), data.clone(), metadata, span),
+                data: (symbol.to_string(), data.clone(), metadata.clone(), span),
                 kind: kind.clone(),
                 attributes: ThrustAttributes::new(),
                 span,

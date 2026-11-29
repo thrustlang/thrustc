@@ -28,6 +28,7 @@ mod pointer_type;
 mod structure_type;
 pub mod traits;
 mod type_cast;
+mod type_id;
 mod type_indexation;
 mod type_inference;
 pub mod type_layout;
@@ -128,6 +129,7 @@ pub enum Type {
     Struct {
         name: String,
         fields: std::vec::Vec<Type>,
+        field_names: std::vec::Vec<String>,
         metadata: StructTypeMetadata,
         span: Span,
     },

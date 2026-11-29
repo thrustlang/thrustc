@@ -1,0 +1,89 @@
+/*
+
+    Copyright (C) 2026  Stevens Benavides
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0021";
+
+import std::collections::tarray;
+import std::collections::vector;
+import std::debug;
+import std::file;
+import std::io;
+import std::tstring;
+
+struct Pair {
+    first: s32,
+    second: s32
+}
+
+fn main() s32 @public {
+    var raw: array[Pair; 2] = fixed[
+        new Pair { first: 1, second: 2 },
+        new Pair { first: 3, second: 4 }
+    ];
+    var values: tarray::TArray[Pair] = tarray::fromFixedArray[Pair]((ref raw) as ptr[Pair], 2);
+    var vectorValues: vector::Vector[Pair] = vector::newVector[Pair]();
+    var stream: ptr;
+
+    vector::push[Pair](ref vectorValues, new Pair { first: 1, second: 2 });
+    vector::push[Pair](ref vectorValues, new Pair { first: 3, second: 4 });
+
+    stream = io::reopenFile("debug_containers_structs.out", "w", io::stderr);
+
+    if stream == nullptr {
+        tarray::dropTArray[Pair](ref values);
+        vector::dropVector[Pair](ref vectorValues);
+        return 1;
+    }
+
+    debug::debug(values);
+    debug::debugWithDetail(values);
+    debug::debug(vectorValues);
+    debug::debugWithDetail(vectorValues);
+
+    io::flush(io::stderr);
+    io::closeFile(io::stderr);
+
+    var result: file::FileResult[tstring::TString] = file::readAllText("debug_containers_structs.out");
+
+    if !(result->ok) {
+        tarray::dropTArray[Pair](ref values);
+        vector::dropVector[Pair](ref vectorValues);
+        return 2;
+    }
+
+    var actual: tstring::TString = result->value;
+    var expected: tstring::TString = tstring::fromCString("[Pair { first: 1, second: 2 }, Pair { first: 3, second: 4 }]\n[\n    Pair {\n        first: 1,\n        second: 2\n    },\n    Pair {\n        first: 3,\n        second: 4\n    }\n]\n[Pair { first: 1, second: 2 }, Pair { first: 3, second: 4 }]\n[\n    Pair {\n        first: 1,\n        second: 2\n    },\n    Pair {\n        first: 3,\n        second: 4\n    }\n]\n");
+
+    if !tstring::equals(ref actual, ref expected) {
+        tarray::dropTArray[Pair](ref values);
+        vector::dropVector[Pair](ref vectorValues);
+        return 3;
+    }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref actual);
+    tarray::dropTArray[Pair](ref values);
+    vector::dropVector[Pair](ref vectorValues);
+    io::deleteFile("debug_containers_structs.out");
+
+    return 0;
+}

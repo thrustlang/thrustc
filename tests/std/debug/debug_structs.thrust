@@ -1,0 +1,54 @@
+/*
+ * Captures debug and debugWithDetail output for nested structs and arrays and
+ * compares it against a fixed result.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::debug;
+import std::file;
+import std::io;
+import std::tstring;
+
+struct Inner {
+    a: s32,
+    b: bool
+}
+
+struct Outer {
+    inner: Inner,
+    values: array[u16; 3],
+    big: s64
+}
+
+fn main() s32 @public {
+    var inner := new Inner { a: -7, b: true };
+    var outer := new Outer {
+        inner: inner,
+        values: fixed[1, 2, 65535],
+        big: 1234567890123
+    };
+    var stream: ptr = io::reopenFile("debug_structs.out", "w", io::stderr);
+
+    if stream == nullptr { return 1; }
+
+    debug::debug(outer);
+    debug::debugWithDetail(outer);
+
+    io::flush(io::stderr);
+    io::closeFile(io::stderr);
+
+    var result: file::FileResult[tstring::TString] = file::readAllText("debug_structs.out");
+
+    if !(result->ok) { return 2; }
+
+    var actual: tstring::TString = result->value;
+    var expected: tstring::TString = tstring::fromCString("Outer { inner: Inner { a: -7, b: true }, values: [1, 2, 65535], big: 1234567890123 }\nOuter {\n    inner: Inner {\n        a: -7,\n        b: true\n    },\n    values: [\n        1,\n        2,\n        65535\n    ],\n    big: 1234567890123\n}\n");
+
+    if !tstring::equals(ref actual, ref expected) { return 3; }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref actual);
+    io::deleteFile("debug_structs.out");
+
+    return 0;
+}

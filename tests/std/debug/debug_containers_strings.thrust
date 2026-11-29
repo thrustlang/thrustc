@@ -1,0 +1,91 @@
+/*
+
+    Copyright (C) 2026  Stevens Benavides
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0021";
+
+import std::collections::tarray;
+import std::collections::vector;
+import std::debug;
+import std::file;
+import std::io;
+import std::tstring;
+
+fn main() s32 @public {
+    var first: tstring::TString = tstring::fromCString("alpha");
+    var second: tstring::TString = tstring::fromCString("beta");
+    var raw: array[tstring::TString; 2] = fixed[first, second];
+    var values: tarray::TArray[tstring::TString] = tarray::fromFixedArray[tstring::TString]((ref raw) as ptr[tstring::TString], 2);
+    var vectorValues: vector::Vector[tstring::TString] = vector::newVector[tstring::TString]();
+    var stream: ptr;
+
+    vector::push[tstring::TString](ref vectorValues, first);
+    vector::push[tstring::TString](ref vectorValues, second);
+
+    stream = io::reopenFile("debug_containers_strings.out", "w", io::stderr);
+
+    if stream == nullptr {
+        tarray::dropTArray[tstring::TString](ref values);
+        vector::dropVector[tstring::TString](ref vectorValues);
+        tstring::dropTString(ref first);
+        tstring::dropTString(ref second);
+        return 1;
+    }
+
+    debug::debug(values);
+    debug::debugWithDetail(values);
+    debug::debug(vectorValues);
+    debug::debugWithDetail(vectorValues);
+
+    io::flush(io::stderr);
+    io::closeFile(io::stderr);
+
+    var result: file::FileResult[tstring::TString] = file::readAllText("debug_containers_strings.out");
+
+    if !(result->ok) {
+        tarray::dropTArray[tstring::TString](ref values);
+        vector::dropVector[tstring::TString](ref vectorValues);
+        tstring::dropTString(ref first);
+        tstring::dropTString(ref second);
+        return 2;
+    }
+
+    var actual: tstring::TString = result->value;
+    var expected: tstring::TString = tstring::fromCString("[\"alpha\", \"beta\"]\n[\n    \"alpha\",\n    \"beta\"\n]\n[\"alpha\", \"beta\"]\n[\n    \"alpha\",\n    \"beta\"\n]\n");
+
+    if !tstring::equals(ref actual, ref expected) {
+        tarray::dropTArray[tstring::TString](ref values);
+        vector::dropVector[tstring::TString](ref vectorValues);
+        tstring::dropTString(ref first);
+        tstring::dropTString(ref second);
+        return 3;
+    }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref actual);
+    tarray::dropTArray[tstring::TString](ref values);
+    vector::dropVector[tstring::TString](ref vectorValues);
+    tstring::dropTString(ref first);
+    tstring::dropTString(ref second);
+    io::deleteFile("debug_containers_strings.out");
+
+    return 0;
+}

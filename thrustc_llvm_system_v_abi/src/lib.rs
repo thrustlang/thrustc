@@ -4241,6 +4241,7 @@ mod tests {
         let ty: Type = Type::Struct {
             name: "V".to_string(),
             fields: vec![vector_type],
+            field_names: Vec::new(),
             metadata: Default::default(),
             span,
         };

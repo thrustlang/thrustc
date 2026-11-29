@@ -685,7 +685,15 @@ impl AstConstructorDataExtensions for ConstructorData<'_> {
     #[inline]
     fn get_struct_type(&self, name: &str, metadata: StructTypeMetadata, span: Span) -> Type {
         let types: Vec<Type> = self.iter().map(|field| field.2.clone()).collect();
-        Type::create_struct_type(name.to_string(), types.as_slice(), metadata, span)
+        let field_names: Vec<String> = self.iter().map(|field| field.0.clone()).collect();
+
+        Type::create_struct_type(
+            name.to_string(),
+            types.as_slice(),
+            field_names.as_slice(),
+            metadata,
+            span,
+        )
     }
 }
 
@@ -705,18 +713,25 @@ impl AstStructFieldsDataExtensions for StructureData {
     #[inline]
     fn get_struct_type(&self) -> Type {
         let types: Vec<Type> = self.1.iter().map(|field| field.1.clone()).collect();
+        let field_names: Vec<String> = self.1.iter().map(|field| field.0.clone()).collect();
 
         let name: String = self.0.clone();
         let span: Span = self.3;
 
         let metadata: StructTypeMetadata = self.get_struct_metadata();
 
-        Type::create_struct_type(name, types.as_slice(), metadata, span)
+        Type::create_struct_type(
+            name,
+            types.as_slice(),
+            field_names.as_slice(),
+            metadata,
+            span,
+        )
     }
 
     #[inline]
     fn get_struct_metadata(&self) -> StructTypeMetadata {
-        self.2
+        self.2.clone()
     }
 }
 

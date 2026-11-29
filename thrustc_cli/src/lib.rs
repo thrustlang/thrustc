@@ -780,7 +780,7 @@ impl CommandLine {
                 self.get_mut_options()
                     .get_mut_llvm_backend()
                     .get_mut_target_cpu()
-                    .set_processador_features(features);
+                    .set_cpu_features(features);
 
                 self.advance();
             }

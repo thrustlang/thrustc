@@ -125,7 +125,7 @@ impl ImportC {
 pub fn parse_import_c<'preprocessor>(
     parser: &mut PreprocessorContext<'preprocessor>,
 ) -> Result<Option<Module>, ()> {
-    let request: ImportC = self::parse_import_request(parser)?;
+    let request: ImportC = self::parse_import_c_request(parser)?;
 
     let base_name: String = Path::new(if request.outside_header() {
         request.import_path()
@@ -150,15 +150,15 @@ pub fn parse_import_c<'preprocessor>(
     let context: thrustc_import_c::context::CImportContext =
         self::synthesize_imported_header(parser, &request, options)?;
 
-    self::emit_import_diagnostics(parser, &context, request.span());
-    self::emit_imported_symbols(&mut module, &context, request.span());
+    self::add_import_diagnostics(parser, &context, request.span());
+    self::add_imported_symbols_to_module(&mut module, &context, request.span());
 
     parser.get_registry().borrow_mut().register(&module);
 
     Ok(Some(module))
 }
 
-fn emit_import_diagnostics(
+fn add_import_diagnostics(
     parser: &mut PreprocessorContext,
     context: &thrustc_import_c::context::CImportContext,
     span: Span,
@@ -224,7 +224,7 @@ fn emit_import_diagnostics(
     }
 }
 
-fn emit_imported_symbols(
+fn add_imported_symbols_to_module(
     module: &mut Module,
     context: &thrustc_import_c::context::CImportContext,
     span: Span,
@@ -289,11 +289,17 @@ fn emit_imported_symbols(
             field_types.push(field_type.clone());
         }
 
-        let metadata: StructTypeMetadata = *record.metadata();
+        let metadata: StructTypeMetadata = record.metadata().clone();
+
+        let field_names: Vec<String> = fields
+            .iter()
+            .map(|(field_name, ..)| field_name.clone())
+            .collect();
 
         let kind: Type = Type::Struct {
             name: name.clone(),
             fields: field_types,
+            field_names,
             metadata,
             span,
         };
@@ -448,7 +454,7 @@ fn emit_imported_symbols(
     }
 }
 
-fn parse_import_request(parser: &mut PreprocessorContext) -> Result<ImportC, ()> {
+fn parse_import_c_request(parser: &mut PreprocessorContext) -> Result<ImportC, ()> {
     parser.consume(TokenType::ImportC)?;
 
     let current_path: PathBuf = parser.get_compilation_unit().get_path().to_path_buf();

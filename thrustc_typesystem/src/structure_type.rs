@@ -26,12 +26,14 @@ impl TypeStructExtensions for Type {
     fn create_struct_type(
         name: String,
         fields: &[Type],
+        field_names: &[String],
         metadata: StructTypeMetadata,
         span: Span,
     ) -> Type {
         Type::Struct {
             name,
             fields: fields.to_vec(),
+            field_names: field_names.to_vec(),
             metadata,
             span,
         }

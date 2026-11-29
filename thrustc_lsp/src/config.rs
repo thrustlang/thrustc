@@ -154,7 +154,7 @@ impl LSPConfiguration {
         options
             .get_mut_llvm_backend()
             .get_mut_target_cpu()
-            .set_processador_features(self.cpu_features.clone());
+            .set_cpu_features(self.cpu_features.clone());
 
         if !self.std_version.is_empty() {
             options.set_std_version(self.std_version.clone());

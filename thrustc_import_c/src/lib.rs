@@ -24,5 +24,5 @@ pub mod import;
 pub mod model;
 pub mod options;
 pub mod parse;
-pub mod record_layout;
+pub mod struct_layout;
 pub mod type_map;

@@ -1000,7 +1000,7 @@ pub(crate) fn resolve_ast<'parser>(
                         .get_import_origin(&name)
                         .map(|path| path.to_string_lossy().to_string());
 
-                    let key: String = thrustc_generics::instantiation_key(
+                    let key: String = thrustc_generics::get_key(
                         origin.as_deref(),
                         entry.get_name(),
                         &env,

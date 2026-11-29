@@ -76,7 +76,9 @@ impl JITConfiguration {
     pub fn set_entry(&mut self, value: Vec<u8>) {
         self.entry = value;
     }
+}
 
+impl JITConfiguration {
     #[inline]
     pub fn add_library(&mut self, value: PathBuf) {
         self.libraries.push(value);

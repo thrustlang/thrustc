@@ -1,0 +1,3 @@
+struct LocalStruct @public {
+    value: s32
+}

@@ -1,0 +1,1303 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+import std::collections::tarray;
+import std::collections::vector;
+import std::cstring;
+import std::io;
+import std::tstring;
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0021";
+
+// typeInfo(T, detailed) returns a CString with the script that describes the type.
+// The builtin in thrustc_builtins/src/builtins/typeinfo.rs produces it and this file consumes it.
+// It has two shapes. The value shape mixes literals and values.
+// l|text| prints text as is. v|kind|size|offset| reads memory.
+// The kind letter names the stored value type:
+// kind is b bool of 1 byte, c char of 1, i signed int of 1/2/4/8, u unsigned of 1/2/4/8/16,
+// f float of 4/8, p pointer, s C string, t TString with size 0.
+// l marks a literal chunk and prints it: l|text| prints text as is and carries no size or offset.
+// v marks a value slot and loads it: v|kind|size|offset| loads size bytes at base + offset with the given kind.
+// size and offset are bytes. offset counts from base, which is ref copy.
+// Example with struct Point { x: s32, y: u64 } on 64 bits, compact:
+// l|Point|l| { |l|x|l|: |v|i|4|0|l|,|l| |l|y|l|: |v|u|8|8|l| }|
+// The reader prints Point, then { , then x, and for y it uses v|u|8|8| because layout puts it at byte 8.
+// With detailed set to true the same script carries breaks and indent inside l|...| tokens, so the reader prints formatted output.
+// Fixed arrays are flattened. array[u16; 3] becomes v|u|2|0|, v|u|2|2|, v|u|2|4|.
+// The collection shape is for TArray and Vector:
+// C|data_offset|length_offset|element_size|detailed|script_length|element_script
+// data_offset tells in which byte of the struct the data pointer lives. length_offset tells where the length lives.
+// element_size is the stride per element. detailed is 1 or 0. script_length measures the element script.
+// The reader first parses those five numbers digit by digit until each |. Then it skips the | and keeps going.
+// With those offsets it loads dataPointer and collectionLength from structureBytes, and walks each element at elementBytes[index * elementSize].
+// In short: Rust writes numbers and tokens with | as separator, Thrust reads them with headerCursor and cursor, converts digits with * 10 + (char - '0'), and runs l to print and v to load from base + offset.
+
+fn debugFormat [T] (format: CString, value: T) void @public {
+    var formatLength: usize = cstring::length(format);
+    var formatData: ptr[char] = format as ptr[char];
+    var copy: T = value;
+    var base: ptr = (ref copy) as ptr;
+    var formatIndex: usize = 0;
+    var placeholderUsed: bool = false;
+
+    while formatIndex < formatLength {
+        var character: char = formatData->[formatIndex];
+
+        if character != '%' {
+            io::printTo(io::stderr, "%c", character as s32);
+            formatIndex = formatIndex + 1;
+            continue;
+        }
+
+        formatIndex = formatIndex + 1;
+
+        if formatIndex >= formatLength {
+            io::printTo(io::stderr, "debug::debugFormat requires a valid printf-like format string\n");
+            return;
+        }
+
+        var spec: char = formatData->[formatIndex];
+        formatIndex = formatIndex + 1;
+
+        if spec == '%' {
+            io::printTo(io::stderr, "%%");
+            continue;
+        }
+
+        if placeholderUsed {
+            io::printTo(io::stderr, "debug::debugFormat requires a valid printf-like format string\n");
+            return;
+        }
+
+        placeholderUsed = true;
+
+        var info: CString = typeInfo(T, false);
+
+        if spec == '#' {
+            if formatIndex >= formatLength || formatData->[formatIndex] != '?' {
+                io::printTo(io::stderr, "debug::debugFormat requires a valid printf-like format string\n");
+                return;
+            }
+
+            formatIndex = formatIndex + 1;
+            info = typeInfo(T, true);
+        } else if spec == '?' {
+            info = typeInfo(T, false);
+        } else if spec == 'd' || spec == 'i' || spec == 'u' || spec == 'x' || spec == 'X' || spec == 'f' || spec == 'c' || spec == 's' || spec == 'p' {
+            var infoLength: usize = cstring::length(info);
+            var data: ptr[char] = (load info) as ptr[char];
+
+            if infoLength < 5 || data->[0] != 'v' || data->[1] != '|' || data->[3] != '|' {
+                io::printTo(io::stderr, "debug::debugFormat requires a compatible value type\n");
+                return;
+            }
+
+            var kind: char = data->[2];
+            var size: usize = 0;
+            var sizeIndex: usize = 4;
+
+            // typeInfo encodes the value as v|<kind>|<size>|..., so the size starts at index 4.
+            // This while walks sizeIndex forward while it stays inside the buffer and the char is not |.
+            // Each step it takes data->[sizeIndex], subtracts '0' to get the digit, and folds it into size with size * 10 + digit.
+            // It stops at the closing |. The %d/%i code below needs that size to pick s8/s16/s32/s64, otherwise a 1-byte int gets read as 8 bytes.
+            while sizeIndex < infoLength && data->[sizeIndex] != '|' {
+                size = size * 10 + (data->[sizeIndex] as usize - '0' as usize);
+                sizeIndex = sizeIndex + 1;
+            }
+
+            if spec == 'd' || spec == 'i' {
+                if kind != 'i' {
+                    io::printTo(io::stderr, "debug::debugFormat requires a signed integer value\n");
+                    return;
+                }
+
+                var number: s64 = 0;
+
+                if size == 1 {
+                    number = ((base as ptr[s8])->[0]) as s64;
+                } else if size == 2 {
+                    number = ((base as ptr[s16])->[0]) as s64;
+                } else if size == 4 {
+                    number = ((base as ptr[s32])->[0]) as s64;
+                } else if size == 8 {
+                    number = (base as ptr[s64])->[0];
+                } else {
+                    io::printTo(io::stderr, "debug::debugFormat requires a supported signed integer width\n");
+                    return;
+                }
+
+                io::printTo(io::stderr, "%lld", number);
+            } else if spec == 'u' || spec == 'x' || spec == 'X' {
+                if kind != 'u' {
+                    io::printTo(io::stderr, "debug::debugFormat requires an unsigned integer value\n");
+                    return;
+                }
+
+                var number: u64 = 0;
+
+                if size == 1 {
+                    number = ((base as ptr[u8])->[0]) as u64;
+                } else if size == 2 {
+                    number = ((base as ptr[u16])->[0]) as u64;
+                } else if size == 4 {
+                    number = ((base as ptr[u32])->[0]) as u64;
+                } else if size == 8 {
+                    number = (base as ptr[u64])->[0];
+                } else {
+                    io::printTo(io::stderr, "debug::debugFormat requires a supported unsigned integer width\n");
+                    return;
+                }
+
+                if spec == 'u' {
+                    io::printTo(io::stderr, "%llu", number);
+                } else if spec == 'x' {
+                    io::printTo(io::stderr, "%llx", number);
+                } else {
+                    io::printTo(io::stderr, "%llX", number);
+                }
+            } else if spec == 'f' {
+                if kind != 'f' {
+                    io::printTo(io::stderr, "debug::debugFormat requires a floating-point value\n");
+                    return;
+                }
+
+                var number: f64 = 0.0;
+
+                if size == 4 {
+                    number = ((base as ptr[f32])->[0]) as f64;
+                } else if size == 8 {
+                    number = (base as ptr[f64])->[0];
+                } else {
+                    io::printTo(io::stderr, "debug::debugFormat requires a supported floating-point width\n");
+                    return;
+                }
+
+                io::printTo(io::stderr, "%g", number);
+            } else if spec == 'c' {
+                if kind != 'c' {
+                    io::printTo(io::stderr, "debug::debugFormat requires a char value\n");
+                    return;
+                }
+
+                var character: char = (base as ptr[char])->[0];
+                io::printTo(io::stderr, "%c", character as s32);
+            } else if spec == 's' {
+                if kind == 's' {
+                    var pointer: ptr = (base as ptr[ptr])->[0];
+                    io::printTo(io::stderr, "%s", pointer);
+                } else if kind == 't' {
+                    var text: CString = tstring::toCString(base as ptr[tstring::TString]);
+                    io::printTo(io::stderr, "%s", text);
+                } else {
+                    io::printTo(io::stderr, "debug::debugFormat requires a string value\n");
+                    return;
+                }
+            } else if spec == 'p' {
+                if kind != 'p' {
+                    io::printTo(io::stderr, "debug::debugFormat requires a pointer value\n");
+                    return;
+                }
+
+                var pointer: ptr = (base as ptr[ptr])->[0];
+                io::printTo(io::stderr, "%p", pointer);
+            }
+
+            continue;
+        } else {
+            io::printTo(io::stderr, "debug::debugFormat requires a valid printf-like format string\n");
+            return;
+        }
+
+        var infoLength: usize = cstring::length(info);
+        var data: ptr[char] = (load info) as ptr[char];
+        var scriptEnd: usize = infoLength;
+        var collectionMode: bool = infoLength > 0 && data->[0] == 'C';
+        var collectionLength: usize = 1;
+        var collectionPretty: usize = 0;
+        var collectionScriptStart: usize = 0;
+        var elementSize: usize = 0;
+        var dataPointer: ptr = nullptr;
+        var collectionIndex: usize = 0;
+        var indentLiterals: bool = false;
+
+        if collectionMode {
+            // Header layout is C|<dataOffset>|<lengthOffset>|<elementSize>|<pretty>|<scriptLength>|...
+            // Cursor starts at 2 to skip the leading C|.
+            var headerCursor: usize = 2;
+            var dataOffset: usize = 0;
+            var lengthOffset: usize = 0;
+            var scriptLength: usize = 0;
+
+            // First field: byte offset inside the struct where the data pointer lives.
+            // Walks headerCursor until |, folding each digit with dataOffset * 10 + (char - '0').
+            while headerCursor < infoLength && data->[headerCursor] != '|' {
+                dataOffset = dataOffset * 10 + (data->[headerCursor] as usize - '0' as usize);
+                headerCursor = headerCursor + 1;
+            }
+
+            if headerCursor < infoLength {
+                headerCursor = headerCursor + 1;
+            }
+
+            // Second field: byte offset where the length lives.
+            // Same walk, accumulates into lengthOffset and stops at the next |.
+            while headerCursor < infoLength && data->[headerCursor] != '|' {
+                lengthOffset = lengthOffset * 10 + (data->[headerCursor] as usize - '0' as usize);
+                headerCursor = headerCursor + 1;
+            }
+
+            if headerCursor < infoLength {
+                headerCursor = headerCursor + 1;
+            }
+
+            // Third field: size in bytes of one element.
+            // It tells the loop below how far to step per index (index * elementSize).
+            while headerCursor < infoLength && data->[headerCursor] != '|' {
+                elementSize = elementSize * 10 + (data->[headerCursor] as usize - '0' as usize);
+                headerCursor = headerCursor + 1;
+            }
+
+            if headerCursor < infoLength {
+                headerCursor = headerCursor + 1;
+            }
+
+            // Fourth field: pretty flag, 0 compact and nonzero expanded with newlines and indent.
+            while headerCursor < infoLength && data->[headerCursor] != '|' {
+                collectionPretty = collectionPretty * 10 + (data->[headerCursor] as usize - '0' as usize);
+                headerCursor = headerCursor + 1;
+            }
+
+            if headerCursor < infoLength {
+                headerCursor = headerCursor + 1;
+            }
+
+            // Fifth field: length of the type script that follows the header.
+            // scriptStart lands right after this | and scriptEnd is start + scriptLength.
+            while headerCursor < infoLength && data->[headerCursor] != '|' {
+                scriptLength = scriptLength * 10 + (data->[headerCursor] as usize - '0' as usize);
+                headerCursor = headerCursor + 1;
+            }
+
+            if headerCursor < infoLength {
+                headerCursor = headerCursor + 1;
+            }
+
+            collectionScriptStart = headerCursor;
+            scriptEnd = collectionScriptStart + scriptLength;
+            indentLiterals = collectionPretty != 0;
+
+            var structureBytes: ptr[u8] = base as ptr[u8];
+            
+            dataPointer = ((ref structureBytes[dataOffset]) as ptr[ptr])->[0];
+            collectionLength = ((ref structureBytes[lengthOffset]) as ptr[usize])->[0];
+
+            if collectionLength == 0 {
+                io::printTo(io::stderr, "[]");
+                continue;
+            }
+
+            if collectionPretty == 0 {
+                io::printTo(io::stderr, "[");
+            } else {
+                io::printTo(io::stderr, "[\n    ");
+            }
+        }
+
+        var cursor: usize = 0;
+
+        while collectionIndex < collectionLength {
+            if collectionMode {
+                var elementBytes: ptr[u8] = dataPointer as ptr[u8];
+                base = (ref elementBytes[collectionIndex * elementSize]) as ptr;
+                cursor = collectionScriptStart;
+            } else {
+                cursor = 0;
+            }
+
+            while cursor < scriptEnd {
+                var op: char = data->[cursor];
+                cursor = cursor + 1;
+
+                if cursor < scriptEnd && data->[cursor] == '|' {
+                    cursor = cursor + 1;
+                }
+
+                if op == 'l' {
+                    while cursor < scriptEnd && data->[cursor] != '|' {
+                        var literalCharacter: char = data->[cursor];
+
+                        if indentLiterals && literalCharacter == '\n' {
+                            io::printTo(io::stderr, "\n    ");
+                        } else {
+                            io::printTo(io::stderr, "%c", literalCharacter as s32);
+                        }
+
+                        cursor = cursor + 1;
+                    }
+
+                    if cursor < scriptEnd {
+                        cursor = cursor + 1;
+                    }
+                } else if op == 'v' {
+                    var kind: char = data->[cursor];
+                    cursor = cursor + 1;
+
+                    if cursor < scriptEnd && data->[cursor] == '|' {
+                        cursor = cursor + 1;
+                    }
+
+                    var size: usize = 0;
+
+                    while cursor < scriptEnd && data->[cursor] != '|' {
+                        size = size * 10 + (data->[cursor] as usize - '0' as usize);
+                        cursor = cursor + 1;
+                    }
+
+                    if cursor < scriptEnd {
+                        cursor = cursor + 1;
+                    }
+
+                    var offset: usize = 0;
+
+                    while cursor < scriptEnd && data->[cursor] != '|' {
+                        offset = offset * 10 + (data->[cursor] as usize - '0' as usize);
+                        cursor = cursor + 1;
+                    }
+
+                    if cursor < scriptEnd {
+                        cursor = cursor + 1;
+                    }
+
+                    var bytes: ptr[u8] = base as ptr[u8];
+                    var field: ptr = (ref bytes[offset]) as ptr;
+
+                    if kind == 'i' {
+                        var number: s64 = 0;
+
+                        if size == 1 {
+                            number = ((field as ptr[s8])->[0]) as s64;
+                        } else if size == 2 {
+                            number = ((field as ptr[s16])->[0]) as s64;
+                        } else if size == 4 {
+                            number = ((field as ptr[s32])->[0]) as s64;
+                        } else {
+                            number = (field as ptr[s64])->[0];
+                        }
+
+                        io::printTo(io::stderr, "%lld", number);
+                    } else if kind == 'u' {
+                        var number: u64 = 0;
+
+                        if size == 1 {
+                            number = ((field as ptr[u8])->[0]) as u64;
+                        } else if size == 2 {
+                            number = ((field as ptr[u16])->[0]) as u64;
+                        } else if size == 4 {
+                            number = ((field as ptr[u32])->[0]) as u64;
+                        } else if size == 8 {
+                            number = (field as ptr[u64])->[0];
+                        }
+
+                        io::printTo(io::stderr, "%llu", number);
+                    } else if kind == 'f' {
+                        var number: f64 = 0.0;
+
+                        if size == 4 {
+                            number = ((field as ptr[f32])->[0]) as f64;
+                        } else if size == 8 {
+                            number = (field as ptr[f64])->[0];
+                        }
+
+                        io::printTo(io::stderr, "%g", number);
+                    } else if kind == 'b' {
+                        if (field as ptr[u8])->[0] != 0 {
+                            io::printTo(io::stderr, "true");
+                        } else {
+                            io::printTo(io::stderr, "false");
+                        }
+                    } else if kind == 'c' {
+                        var character: char = (field as ptr[char])->[0];
+                        io::printTo(io::stderr, "'%c'", character as s32);
+                    } else if kind == 'p' {
+                        var pointer: ptr = (field as ptr[ptr])->[0];
+                        io::printTo(io::stderr, "%p", pointer);
+                    } else if kind == 's' {
+                        var raw: ptr = (field as ptr[ptr])->[0];
+                        var textData: ptr[char] = raw as ptr[char];
+                        var textLength: usize = cstring::length(textData as CString);
+                        var index: usize = 0;
+
+                        io::printTo(io::stderr, "\"");
+
+                        while index < textLength {
+                            io::printTo(io::stderr, "%c", (textData->[index]) as s32);
+                            index = index + 1;
+                        }
+
+                        io::printTo(io::stderr, "\"");
+                    } else if kind == 't' {
+                        var text: CString = tstring::toCString(field as ptr[tstring::TString]);
+                        var textData: ptr[char] = (load text) as ptr[char];
+                        var textLength: usize = cstring::length(text);
+                        var index: usize = 0;
+
+                        io::printTo(io::stderr, "\"");
+
+                        while index < textLength {
+                            io::printTo(io::stderr, "%c", (textData->[index]) as s32);
+                            index = index + 1;
+                        }
+
+                        io::printTo(io::stderr, "\"");
+                    } else {
+                        io::printTo(io::stderr, "<unsupported>");
+                    }
+                }
+
+            }
+
+            collectionIndex = collectionIndex + 1;
+
+            if collectionMode {
+                if collectionIndex < collectionLength {
+                    if collectionPretty == 0 {
+                        io::printTo(io::stderr, ", ");
+                    } else {
+                        io::printTo(io::stderr, ",\n    ");
+                    }
+                } else if collectionPretty != 0 {
+                    io::printTo(io::stderr, "\n");
+                }
+            }
+        }
+
+        if collectionMode {
+            io::printTo(io::stderr, "]");
+        }
+        continue;
+    }
+
+    if formatLength == 0 || formatData->[formatLength - 1] != '\n' {
+        io::printTo(io::stderr, "\n");
+    }
+}
+
+fn debugTArrayWithDetail [T] (value: T) void @public {
+    var collectionInfo: CString = typeInfo(T, true);
+    var collectionLength: usize = cstring::length(collectionInfo);
+    var data: ptr[char] = (load collectionInfo) as ptr[char];
+
+    // Header layout is C|<dataOffset>|<lengthOffset>|<elementSize>|<pretty>|<scriptLength>|...
+    // Cursor starts at 2 to skip the leading C|.
+    var headerCursor: usize = 2;
+    var dataOffset: usize = 0;
+    var lengthOffset: usize = 0;
+    var elementSize: usize = 0;
+    var collectionPretty: usize = 0;
+    var scriptLength: usize = 0;
+
+    // First field: byte offset inside the struct where the data pointer lives.
+    // Walks headerCursor until |, folding each digit with dataOffset * 10 + (char - '0').
+    while headerCursor < collectionLength && data->[headerCursor] != '|' {
+        dataOffset = dataOffset * 10 + (data->[headerCursor] as usize - '0' as usize);
+        headerCursor = headerCursor + 1;
+    }
+
+    if headerCursor < collectionLength {
+        headerCursor = headerCursor + 1;
+    }
+
+    // Second field: byte offset where the length lives.
+    // Same walk, accumulates into lengthOffset and stops at the next |.
+    while headerCursor < collectionLength && data->[headerCursor] != '|' {
+        lengthOffset = lengthOffset * 10 + (data->[headerCursor] as usize - '0' as usize);
+        headerCursor = headerCursor + 1;
+    }
+
+    if headerCursor < collectionLength {
+        headerCursor = headerCursor + 1;
+    }
+
+    // Third field: size in bytes of one element, used as index * elementSize.
+    while headerCursor < collectionLength && data->[headerCursor] != '|' {
+        elementSize = elementSize * 10 + (data->[headerCursor] as usize - '0' as usize);
+        headerCursor = headerCursor + 1;
+    }
+
+    if headerCursor < collectionLength {
+        headerCursor = headerCursor + 1;
+    }
+
+    // Fourth field: pretty flag, 0 compact and nonzero expanded.
+    while headerCursor < collectionLength && data->[headerCursor] != '|' {
+        collectionPretty = collectionPretty * 10 + (data->[headerCursor] as usize - '0' as usize);
+        headerCursor = headerCursor + 1;
+    }
+
+    if headerCursor < collectionLength {
+        headerCursor = headerCursor + 1;
+    }
+
+    // Fifth field: length of the type script that follows the header.
+    while headerCursor < collectionLength && data->[headerCursor] != '|' {
+        scriptLength = scriptLength * 10 + (data->[headerCursor] as usize - '0' as usize);
+        headerCursor = headerCursor + 1;
+    }
+
+    if headerCursor < collectionLength {
+        headerCursor = headerCursor + 1;
+    }
+
+    var scriptStart: usize = headerCursor;
+    var infoLength: usize = scriptStart + scriptLength;
+    var copy: T = value;
+    var base: ptr = (ref copy) as ptr;
+    var structureBytes: ptr[u8] = base as ptr[u8];
+    var dataPointer: ptr = ((ref structureBytes[dataOffset]) as ptr[ptr])->[0];
+    var length: usize = ((ref structureBytes[lengthOffset]) as ptr[usize])->[0];
+
+    if length == 0 {
+        io::printTo(io::stderr, "[]\n");
+        return;
+    }
+
+    io::printTo(io::stderr, "[\n");
+    io::printTo(io::stderr, "    ");
+
+    var index: usize = 0;
+
+    while index < length {
+        var elementBytes: ptr[u8] = dataPointer as ptr[u8];
+        var elementBase: ptr = (ref elementBytes[index * elementSize]) as ptr;
+        var cursor: usize = scriptStart;
+        var base: ptr = elementBase;
+
+        while cursor < infoLength {
+            var op: char = data->[cursor];
+            cursor = cursor + 1;
+
+            if cursor < infoLength && data->[cursor] == '|' {
+                cursor = cursor + 1;
+            }
+
+            if op == 'l' {
+                while cursor < infoLength && data->[cursor] != '|' {
+                    var literalCharacter: char = data->[cursor];
+
+                    if literalCharacter == '\n' {
+                        io::printTo(io::stderr, "\n    ");
+                    } else {
+                        io::printTo(io::stderr, "%c", literalCharacter as s32);
+                    }
+
+                    cursor = cursor + 1;
+                }
+
+                if cursor < infoLength {
+                    cursor = cursor + 1;
+                }
+            } else if op == 'v' {
+                var kind: char = data->[cursor];
+                cursor = cursor + 1;
+
+                if cursor < infoLength && data->[cursor] == '|' {
+                    cursor = cursor + 1;
+                }
+
+                var size: usize = 0;
+
+                while cursor < infoLength && data->[cursor] != '|' {
+                    size = size * 10 + (data->[cursor] as usize - '0' as usize);
+                    cursor = cursor + 1;
+                }
+
+                if cursor < infoLength {
+                    cursor = cursor + 1;
+                }
+
+                var offset: usize = 0;
+
+                while cursor < infoLength && data->[cursor] != '|' {
+                    offset = offset * 10 + (data->[cursor] as usize - '0' as usize);
+                    cursor = cursor + 1;
+                }
+
+                if cursor < infoLength {
+                    cursor = cursor + 1;
+                }
+
+                var bytes: ptr[u8] = base as ptr[u8];
+                var field: ptr = (ref bytes[offset]) as ptr;
+
+                if kind == 'i' {
+                    var number: s64 = 0;
+
+                    if size == 1 {
+                        number = ((field as ptr[s8])->[0]) as s64;
+                    } else if size == 2 {
+                        number = ((field as ptr[s16])->[0]) as s64;
+                    } else if size == 4 {
+                        number = ((field as ptr[s32])->[0]) as s64;
+                    } else {
+                        number = (field as ptr[s64])->[0];
+                    }
+
+                    io::printTo(io::stderr, "%lld", number);
+                } else if kind == 'u' {
+                    var number: u64 = 0;
+
+                    if size == 1 {
+                        number = ((field as ptr[u8])->[0]) as u64;
+                    } else if size == 2 {
+                        number = ((field as ptr[u16])->[0]) as u64;
+                    } else if size == 4 {
+                        number = ((field as ptr[u32])->[0]) as u64;
+                    } else if size == 8 {
+                        number = (field as ptr[u64])->[0];
+                    }
+
+                    io::printTo(io::stderr, "%llu", number);
+                } else if kind == 'f' {
+                    var number: f64 = 0.0;
+
+                    if size == 4 {
+                        number = ((field as ptr[f32])->[0]) as f64;
+                    } else if size == 8 {
+                        number = (field as ptr[f64])->[0];
+                    }
+
+                    io::printTo(io::stderr, "%g", number);
+                } else if kind == 'b' {
+                    if (field as ptr[u8])->[0] != 0 {
+                        io::printTo(io::stderr, "true");
+                    } else {
+                        io::printTo(io::stderr, "false");
+                    }
+                } else if kind == 'c' {
+                    var character: char = (field as ptr[char])->[0];
+                    io::printTo(io::stderr, "'%c'", character as s32);
+                } else if kind == 'p' {
+                    var pointer: ptr = (field as ptr[ptr])->[0];
+                    io::printTo(io::stderr, "%p", pointer);
+                } else if kind == 's' {
+                    var raw: ptr = (field as ptr[ptr])->[0];
+                    var textData: ptr[char] = raw as ptr[char];
+                    var textLength: usize = cstring::length(textData as CString);
+                    var index: usize = 0;
+
+                    io::printTo(io::stderr, "\"");
+
+                    while index < textLength {
+                        io::printTo(io::stderr, "%c", (textData->[index]) as s32);
+                        index = index + 1;
+                    }
+
+                    io::printTo(io::stderr, "\"");
+                } else if kind == 't' {
+                    var text: CString = tstring::toCString(field as ptr[tstring::TString]);
+                    var textData: ptr[char] = (load text) as ptr[char];
+                    var textLength: usize = cstring::length(text);
+                    var index: usize = 0;
+
+                    io::printTo(io::stderr, "\"");
+
+                    while index < textLength {
+                        io::printTo(io::stderr, "%c", (textData->[index]) as s32);
+                        index = index + 1;
+                    }
+
+                    io::printTo(io::stderr, "\"");
+                } else {
+                    io::printTo(io::stderr, "<unsupported>");
+                }
+            }
+        }
+
+        index = index + 1;
+
+        if index < length {
+            io::printTo(io::stderr, ",\n");
+            io::printTo(io::stderr, "    ");
+        } else {
+            io::printTo(io::stderr, "\n");
+        }
+    }
+
+    io::printTo(io::stderr, "]\n");
+}
+
+fn debugTArray [T] (value: T) void @public {
+    var collectionInfo: CString = typeInfo(T, false);
+    var collectionLength: usize = cstring::length(collectionInfo);
+    var data: ptr[char] = (load collectionInfo) as ptr[char];
+
+    // Header layout is C|<dataOffset>|<lengthOffset>|<elementSize>|<pretty>|<scriptLength>|...
+    // Cursor starts at 2 to skip the leading C|.
+    var headerCursor: usize = 2;
+    var dataOffset: usize = 0;
+    var lengthOffset: usize = 0;
+    var elementSize: usize = 0;
+    var collectionPretty: usize = 0;
+    var scriptLength: usize = 0;
+
+    // First field: byte offset inside the struct where the data pointer lives.
+    // Walks headerCursor until |, folding each digit with dataOffset * 10 + (char - '0').
+    while headerCursor < collectionLength && data->[headerCursor] != '|' {
+        dataOffset = dataOffset * 10 + (data->[headerCursor] as usize - '0' as usize);
+        headerCursor = headerCursor + 1;
+    }
+
+    if headerCursor < collectionLength {
+        headerCursor = headerCursor + 1;
+    }
+
+    // Second field: byte offset where the length lives.
+    // Same walk, accumulates into lengthOffset and stops at the next |.
+    while headerCursor < collectionLength && data->[headerCursor] != '|' {
+        lengthOffset = lengthOffset * 10 + (data->[headerCursor] as usize - '0' as usize);
+        headerCursor = headerCursor + 1;
+    }
+
+    if headerCursor < collectionLength {
+        headerCursor = headerCursor + 1;
+    }
+
+    // Third field: size in bytes of one element, used as index * elementSize.
+    while headerCursor < collectionLength && data->[headerCursor] != '|' {
+        elementSize = elementSize * 10 + (data->[headerCursor] as usize - '0' as usize);
+        headerCursor = headerCursor + 1;
+    }
+
+    if headerCursor < collectionLength {
+        headerCursor = headerCursor + 1;
+    }
+
+    // Fourth field: pretty flag, 0 compact and nonzero expanded.
+    while headerCursor < collectionLength && data->[headerCursor] != '|' {
+        collectionPretty = collectionPretty * 10 + (data->[headerCursor] as usize - '0' as usize);
+        headerCursor = headerCursor + 1;
+    }
+
+    if headerCursor < collectionLength {
+        headerCursor = headerCursor + 1;
+    }
+
+    // Fifth field: length of the type script that follows the header.
+    while headerCursor < collectionLength && data->[headerCursor] != '|' {
+        scriptLength = scriptLength * 10 + (data->[headerCursor] as usize - '0' as usize);
+        headerCursor = headerCursor + 1;
+    }
+
+    if headerCursor < collectionLength {
+        headerCursor = headerCursor + 1;
+    }
+
+    var scriptStart: usize = headerCursor;
+    var infoLength: usize = scriptStart + scriptLength;
+    var copy: T = value;
+    var base: ptr = (ref copy) as ptr;
+    var structureBytes: ptr[u8] = base as ptr[u8];
+    var dataPointer: ptr = ((ref structureBytes[dataOffset]) as ptr[ptr])->[0];
+    var length: usize = ((ref structureBytes[lengthOffset]) as ptr[usize])->[0];
+
+    var index: usize = 0;
+
+    io::printTo(io::stderr, "[");
+
+    while index < length {
+        if index > 0 {
+            io::printTo(io::stderr, ", ");
+        }
+
+        var elementBytes: ptr[u8] = dataPointer as ptr[u8];
+        var elementBase: ptr = (ref elementBytes[index * elementSize]) as ptr;
+        var cursor: usize = scriptStart;
+        var base: ptr = elementBase;
+
+        while cursor < infoLength {
+            var op: char = data->[cursor];
+            cursor = cursor + 1;
+
+            if cursor < infoLength && data->[cursor] == '|' {
+                cursor = cursor + 1;
+            }
+
+            if op == 'l' {
+                while cursor < infoLength && data->[cursor] != '|' {
+                    io::printTo(io::stderr, "%c", (data->[cursor]) as s32);
+                    cursor = cursor + 1;
+                }
+
+                if cursor < infoLength {
+                    cursor = cursor + 1;
+                }
+            } else if op == 'v' {
+                var kind: char = data->[cursor];
+                cursor = cursor + 1;
+
+                if cursor < infoLength && data->[cursor] == '|' {
+                    cursor = cursor + 1;
+                }
+
+                var size: usize = 0;
+
+                while cursor < infoLength && data->[cursor] != '|' {
+                    size = size * 10 + (data->[cursor] as usize - '0' as usize);
+                    cursor = cursor + 1;
+                }
+
+                if cursor < infoLength {
+                    cursor = cursor + 1;
+                }
+
+                var offset: usize = 0;
+
+                while cursor < infoLength && data->[cursor] != '|' {
+                    offset = offset * 10 + (data->[cursor] as usize - '0' as usize);
+                    cursor = cursor + 1;
+                }
+
+                if cursor < infoLength {
+                    cursor = cursor + 1;
+                }
+
+                var bytes: ptr[u8] = base as ptr[u8];
+                var field: ptr = (ref bytes[offset]) as ptr;
+
+                if kind == 'i' {
+                    var number: s64 = 0;
+
+                    if size == 1 {
+                        number = ((field as ptr[s8])->[0]) as s64;
+                    } else if size == 2 {
+                        number = ((field as ptr[s16])->[0]) as s64;
+                    } else if size == 4 {
+                        number = ((field as ptr[s32])->[0]) as s64;
+                    } else {
+                        number = (field as ptr[s64])->[0];
+                    }
+
+                    io::printTo(io::stderr, "%lld", number);
+                } else if kind == 'u' {
+                    var number: u64 = 0;
+
+                    if size == 1 {
+                        number = ((field as ptr[u8])->[0]) as u64;
+                    } else if size == 2 {
+                        number = ((field as ptr[u16])->[0]) as u64;
+                    } else if size == 4 {
+                        number = ((field as ptr[u32])->[0]) as u64;
+                    } else if size == 8 {
+                        number = (field as ptr[u64])->[0];
+                    }
+
+                    io::printTo(io::stderr, "%llu", number);
+                } else if kind == 'f' {
+                    var number: f64 = 0.0;
+
+                    if size == 4 {
+                        number = ((field as ptr[f32])->[0]) as f64;
+                    } else if size == 8 {
+                        number = (field as ptr[f64])->[0];
+                    }
+
+                    io::printTo(io::stderr, "%g", number);
+                } else if kind == 'b' {
+                    if (field as ptr[u8])->[0] != 0 {
+                        io::printTo(io::stderr, "true");
+                    } else {
+                        io::printTo(io::stderr, "false");
+                    }
+                } else if kind == 'c' {
+                    var character: char = (field as ptr[char])->[0];
+                    io::printTo(io::stderr, "'%c'", character as s32);
+                } else if kind == 'p' {
+                    var pointer: ptr = (field as ptr[ptr])->[0];
+                    io::printTo(io::stderr, "%p", pointer);
+                } else if kind == 's' {
+                    var raw: ptr = (field as ptr[ptr])->[0];
+                    var textData: ptr[char] = raw as ptr[char];
+                    var textLength: usize = cstring::length(textData as CString);
+                    var index: usize = 0;
+
+                    io::printTo(io::stderr, "\"");
+
+                    while index < textLength {
+                        io::printTo(io::stderr, "%c", (textData->[index]) as s32);
+                        index = index + 1;
+                    }
+
+                    io::printTo(io::stderr, "\"");
+                } else if kind == 't' {
+                    var text: CString = tstring::toCString(field as ptr[tstring::TString]);
+                    var textData: ptr[char] = (load text) as ptr[char];
+                    var textLength: usize = cstring::length(text);
+                    var index: usize = 0;
+
+                    io::printTo(io::stderr, "\"");
+
+                    while index < textLength {
+                        io::printTo(io::stderr, "%c", (textData->[index]) as s32);
+                        index = index + 1;
+                    }
+
+                    io::printTo(io::stderr, "\"");
+                } else {
+                    io::printTo(io::stderr, "<unsupported>");
+                }
+            }
+        }
+        index = index + 1;
+    }
+
+    io::printTo(io::stderr, "]\n");
+}
+
+fn debug [T] (value: T) void @public {
+    var handled: bool = false;
+
+    @if(isStructTypeFromModule(T, "std::collections::tarray")) {
+        debugTArray[T](value);
+        handled = true;
+    } @else if(isStructTypeFromModule(T, "std::collections::vector")) {
+        debugVector[T](value);
+        handled = true;
+    } @else {
+        handled = false;
+    }
+
+    if handled {
+        return;
+    }
+
+    var info: CString = typeInfo(T, false);
+    var infoLength: usize = cstring::length(info);
+    var data: ptr[char] = (load info) as ptr[char];
+    var cursor: usize = 0;
+    var copy: T = value;
+    var base: ptr = (ref copy) as ptr;
+
+    while cursor < infoLength {
+        var op: char = data->[cursor];
+        cursor = cursor + 1;
+
+        if cursor < infoLength && data->[cursor] == '|' {
+            cursor = cursor + 1;
+        }
+
+        if op == 'l' {
+            while cursor < infoLength && data->[cursor] != '|' {
+                io::printTo(io::stderr, "%c", (data->[cursor]) as s32);
+                cursor = cursor + 1;
+            }
+
+            if cursor < infoLength {
+                cursor = cursor + 1;
+            }
+        } else if op == 'v' {
+            var kind: char = data->[cursor];
+            cursor = cursor + 1;
+
+            if cursor < infoLength && data->[cursor] == '|' {
+                cursor = cursor + 1;
+            }
+
+            var size: usize = 0;
+
+            while cursor < infoLength && data->[cursor] != '|' {
+                size = size * 10 + (data->[cursor] as usize - '0' as usize);
+                cursor = cursor + 1;
+            }
+
+            if cursor < infoLength {
+                cursor = cursor + 1;
+            }
+
+            var offset: usize = 0;
+
+            while cursor < infoLength && data->[cursor] != '|' {
+                offset = offset * 10 + (data->[cursor] as usize - '0' as usize);
+                cursor = cursor + 1;
+            }
+
+            if cursor < infoLength {
+                cursor = cursor + 1;
+            }
+
+            var bytes: ptr[u8] = base as ptr[u8];
+            var field: ptr = (ref bytes[offset]) as ptr;
+
+            if kind == 'i' {
+                var number: s64 = 0;
+
+                if size == 1 {
+                    number = ((field as ptr[s8])->[0]) as s64;
+                } else if size == 2 {
+                    number = ((field as ptr[s16])->[0]) as s64;
+                } else if size == 4 {
+                    number = ((field as ptr[s32])->[0]) as s64;
+                } else {
+                    number = (field as ptr[s64])->[0];
+                }
+
+                io::printTo(io::stderr, "%lld", number);
+            } else if kind == 'u' {
+                var number: u64 = 0;
+
+                if size == 1 {
+                    number = ((field as ptr[u8])->[0]) as u64;
+                } else if size == 2 {
+                    number = ((field as ptr[u16])->[0]) as u64;
+                } else if size == 4 {
+                    number = ((field as ptr[u32])->[0]) as u64;
+                } else if size == 8 {
+                    number = (field as ptr[u64])->[0];
+                }
+
+                io::printTo(io::stderr, "%llu", number);
+            } else if kind == 'f' {
+                var number: f64 = 0.0;
+
+                if size == 4 {
+                    number = ((field as ptr[f32])->[0]) as f64;
+                } else if size == 8 {
+                    number = (field as ptr[f64])->[0];
+                }
+
+                io::printTo(io::stderr, "%g", number);
+            } else if kind == 'b' {
+                if (field as ptr[u8])->[0] != 0 {
+                    io::printTo(io::stderr, "true");
+                } else {
+                    io::printTo(io::stderr, "false");
+                }
+            } else if kind == 'c' {
+                var character: char = (field as ptr[char])->[0];
+                io::printTo(io::stderr, "'%c'", character as s32);
+            } else if kind == 'p' {
+                var pointer: ptr = (field as ptr[ptr])->[0];
+                io::printTo(io::stderr, "%p", pointer);
+            } else if kind == 's' {
+                var raw: ptr = (field as ptr[ptr])->[0];
+                var textData: ptr[char] = raw as ptr[char];
+                var textLength: usize = cstring::length(textData as CString);
+                var index: usize = 0;
+
+                io::printTo(io::stderr, "\"");
+
+                while index < textLength {
+                    io::printTo(io::stderr, "%c", (textData->[index]) as s32);
+                    index = index + 1;
+                }
+
+                io::printTo(io::stderr, "\"");
+            } else if kind == 't' {
+                var text: CString = tstring::toCString(field as ptr[tstring::TString]);
+                var textData: ptr[char] = (load text) as ptr[char];
+                var textLength: usize = cstring::length(text);
+                var index: usize = 0;
+
+                io::printTo(io::stderr, "\"");
+
+                while index < textLength {
+                    io::printTo(io::stderr, "%c", (textData->[index]) as s32);
+                    index = index + 1;
+                }
+
+                io::printTo(io::stderr, "\"");
+            } else {
+                io::printTo(io::stderr, "<unsupported>");
+            }
+        }
+    }
+
+    io::printTo(io::stderr, "\n");
+}
+
+fn debugWithDetail [T] (value: T) void @public {
+    var handled: bool = false;
+
+    @if(isStructTypeFromModule(T, "std::collections::tarray")) {
+        debugTArrayWithDetail[T](value);
+        handled = true;
+    } @else if(isStructTypeFromModule(T, "std::collections::vector")) {
+        debugVectorWithDetail[T](value);
+        handled = true;
+    } @else {
+        handled = false;
+    }
+
+    if handled {
+        return;
+    }
+
+    var info: CString = typeInfo(T, true);
+    var infoLength: usize = cstring::length(info);
+    var data: ptr[char] = (load info) as ptr[char];
+    var cursor: usize = 0;
+    var copy: T = value;
+    var base: ptr = (ref copy) as ptr;
+
+    while cursor < infoLength {
+        var op: char = data->[cursor];
+        cursor = cursor + 1;
+
+        if cursor < infoLength && data->[cursor] == '|' {
+            cursor = cursor + 1;
+        }
+
+        if op == 'l' {
+            while cursor < infoLength && data->[cursor] != '|' {
+                io::printTo(io::stderr, "%c", (data->[cursor]) as s32);
+                cursor = cursor + 1;
+            }
+
+            if cursor < infoLength {
+                cursor = cursor + 1;
+            }
+        } else if op == 'v' {
+            var kind: char = data->[cursor];
+            cursor = cursor + 1;
+
+            if cursor < infoLength && data->[cursor] == '|' {
+                cursor = cursor + 1;
+            }
+
+            var size: usize = 0;
+
+            while cursor < infoLength && data->[cursor] != '|' {
+                size = size * 10 + (data->[cursor] as usize - '0' as usize);
+                cursor = cursor + 1;
+            }
+
+            if cursor < infoLength {
+                cursor = cursor + 1;
+            }
+
+            var offset: usize = 0;
+
+            while cursor < infoLength && data->[cursor] != '|' {
+                offset = offset * 10 + (data->[cursor] as usize - '0' as usize);
+                cursor = cursor + 1;
+            }
+
+            if cursor < infoLength {
+                cursor = cursor + 1;
+            }
+
+            var bytes: ptr[u8] = base as ptr[u8];
+            var field: ptr = (ref bytes[offset]) as ptr;
+
+            if kind == 'i' {
+                var number: s64 = 0;
+
+                if size == 1 {
+                    number = ((field as ptr[s8])->[0]) as s64;
+                } else if size == 2 {
+                    number = ((field as ptr[s16])->[0]) as s64;
+                } else if size == 4 {
+                    number = ((field as ptr[s32])->[0]) as s64;
+                } else {
+                    number = (field as ptr[s64])->[0];
+                }
+
+                io::printTo(io::stderr, "%lld", number);
+            } else if kind == 'u' {
+                var number: u64 = 0;
+
+                if size == 1 {
+                    number = ((field as ptr[u8])->[0]) as u64;
+                } else if size == 2 {
+                    number = ((field as ptr[u16])->[0]) as u64;
+                } else if size == 4 {
+                    number = ((field as ptr[u32])->[0]) as u64;
+                } else if size == 8 {
+                    number = (field as ptr[u64])->[0];
+                }
+
+                io::printTo(io::stderr, "%llu", number);
+            } else if kind == 'f' {
+                var number: f64 = 0.0;
+
+                if size == 4 {
+                    number = ((field as ptr[f32])->[0]) as f64;
+                } else if size == 8 {
+                    number = (field as ptr[f64])->[0];
+                }
+
+                io::printTo(io::stderr, "%g", number);
+            } else if kind == 'b' {
+                if (field as ptr[u8])->[0] != 0 {
+                    io::printTo(io::stderr, "true");
+                } else {
+                    io::printTo(io::stderr, "false");
+                }
+            } else if kind == 'c' {
+                var character: char = (field as ptr[char])->[0];
+                io::printTo(io::stderr, "'%c'", character as s32);
+            } else if kind == 'p' {
+                var pointer: ptr = (field as ptr[ptr])->[0];
+                io::printTo(io::stderr, "%p", pointer);
+            } else if kind == 's' {
+                var raw: ptr = (field as ptr[ptr])->[0];
+                var textData: ptr[char] = raw as ptr[char];
+                var textLength: usize = cstring::length(textData as CString);
+                var index: usize = 0;
+
+                io::printTo(io::stderr, "\"");
+
+                while index < textLength {
+                    io::printTo(io::stderr, "%c", (textData->[index]) as s32);
+                    index = index + 1;
+                }
+
+                io::printTo(io::stderr, "\"");
+            } else if kind == 't' {
+                var text: CString = tstring::toCString(field as ptr[tstring::TString]);
+                var textData: ptr[char] = (load text) as ptr[char];
+                var textLength: usize = cstring::length(text);
+                var index: usize = 0;
+
+                io::printTo(io::stderr, "\"");
+
+                while index < textLength {
+                    io::printTo(io::stderr, "%c", (textData->[index]) as s32);
+                    index = index + 1;
+                }
+
+                io::printTo(io::stderr, "\"");
+            } else {
+                io::printTo(io::stderr, "<unsupported>");
+            }
+        }
+    }
+
+    io::printTo(io::stderr, "\n");
+}
+
+fn debugVector [T] (value: T) void @public {
+    debugTArray[T](value);
+}
+
+fn debugVectorWithDetail [T] (value: T) void @public {
+    debugTArrayWithDetail[T](value);
+}

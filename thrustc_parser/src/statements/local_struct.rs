@@ -27,6 +27,7 @@ use thrustc_errors::{CompilationIssue, CompilationIssueCode};
 use thrustc_token::{Token, traits::TokenExtensions};
 use thrustc_token_type::TokenType;
 use thrustc_typesystem::type_metadata::StructTypeMetadata;
+use thrustc_typesystem::type_metadata::StructTypeOrigin;
 use thrustc_typesystem::{Type, type_modificators::StructureTypeModificator};
 
 use crate::{ParserContext, attributes, modificators, typegeneration};
@@ -61,9 +62,15 @@ pub fn parse_structure_stmt<'parser>(
     let name: &str = name_tk.get_lexeme();
     let span: Span = name_tk.get_code_location();
 
-    let metadata: StructTypeMetadata = StructTypeMetadata::new(modificator);
+    let source_path: String = ctx
+        .get_file()
+        .get_path()
+        .to_string_lossy()
+        .into_owned();
+    let origin: StructTypeOrigin = StructTypeOrigin::from_source_path(&source_path);
+    let metadata: StructTypeMetadata = StructTypeMetadata::new(modificator, origin);
 
-    let mut data: StructureData = StructureData::new(name.to_string(), metadata, span);
+    let mut data: StructureData = StructureData::new(name.to_string(), metadata.clone(), span);
     let mut field_position: u32 = 0;
 
     loop {

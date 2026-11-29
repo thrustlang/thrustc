@@ -107,7 +107,9 @@ impl LLVMTarget {
 
         Some((major, minor))
     }
+}
 
+impl LLVMTarget {
     pub fn dissamble_target_triple(&self) -> (String, String, String, String) {
         let triple: std::borrow::Cow<'_, str> = self.target_triple.as_str().to_string_lossy();
         let mut split: std::str::Split<'_, char> = triple.split('-');

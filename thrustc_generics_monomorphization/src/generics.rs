@@ -160,7 +160,7 @@ pub fn resolve_generics<'parser>(ctx: &mut GenericsContext<'parser, '_>, force_d
 
             let module_str: String = pending.get_module().to_string_lossy().to_string();
 
-            let key: String = thrustc_generics::instantiation_key(
+            let key: String = thrustc_generics::get_key(
                 Some(&module_str),
                 entry.get_name(),
                 pending.get_env(),

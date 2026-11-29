@@ -1,0 +1,63 @@
+/*
+
+    Copyright (C) 2026  Stevens Benavides
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0021";
+
+import std::debug;
+import std::file;
+import std::io;
+import std::tstring;
+
+fn main() s32 @public {
+    var nested: array[array[u8; 2]; 2] = fixed[
+        fixed[1, 2],
+        fixed[3, 4]
+    ];
+    var flags: array[bool; 3] = fixed[true, false, true];
+    var letters: array[char; 4] = fixed['A', 'B', 'C', 'D'];
+    var stream: ptr = io::reopenFile("debug_arrays.out", "w", io::stderr);
+
+    if stream == nullptr { return 1; }
+
+    debug::debug(nested);
+    debug::debug(flags);
+    debug::debug(letters);
+    debug::debugWithDetail(nested);
+
+    io::flush(io::stderr);
+    io::closeFile(io::stderr);
+
+    var result: file::FileResult[tstring::TString] = file::readAllText("debug_arrays.out");
+
+    if !(result->ok) { return 2; }
+
+    var actual: tstring::TString = result->value;
+    var expected: tstring::TString = tstring::fromCString("[[1, 2], [3, 4]]\n[true, false, true]\n['A', 'B', 'C', 'D']\n[\n    [\n        1,\n        2\n    ],\n    [\n        3,\n        4\n    ]\n]\n");
+
+    if !tstring::equals(ref actual, ref expected) { return 3; }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref actual);
+    io::deleteFile("debug_arrays.out");
+
+    return 0;
+}

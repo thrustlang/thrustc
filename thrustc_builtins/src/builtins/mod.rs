@@ -67,6 +67,8 @@ pub fn register_default_builtins(registry: &mut BuiltinRegistry) {
     registry.register_function(typeinfo::IsSameType::new(BuiltinKind::Normal));
     registry.register_function(typeinfo::IsPtrLike::new(BuiltinKind::Normal));
     registry.register_function(typeinfo::IsFixedArrayOfSize::new(BuiltinKind::Normal));
+    registry.register_function(typeinfo::TypeInfo::new(BuiltinKind::Normal));
+    registry.register_function(typeinfo::IsStructTypeFromModule::new(BuiltinKind::Normal));
 
     registry.register_function(compiler::CompilerVersion::new(BuiltinKind::Normal));
     registry.register_function(compiler::IsDebugBuild::new(BuiltinKind::Normal));

@@ -1,0 +1,63 @@
+/*
+
+    Copyright (C) 2026  Stevens Benavides
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0020";
+
+import std::collections::tarray;
+import std::collections::vector;
+
+struct LocalStruct {
+    value: s32
+}
+
+fn main() s32 @public {
+    if !isStructTypeFromModule(tarray::TArray[s32], "std::collections::tarray") {
+        return 1;
+    }
+
+    if !isStructTypeFromModule(tarray::TArray[s32], "std/collections/tarray.thrust") {
+        return 2;
+    }
+
+    if !isStructTypeFromModule(vector::Vector[s32], "std::collections::vector") {
+        return 3;
+    }
+
+    if !isStructTypeFromModule(vector::Vector[s32], "std/collections/vector.thrust") {
+        return 4;
+    }
+
+    if !isStructTypeFromModule(LocalStruct, "./debug_module_paths.thrust") {
+        return 5;
+    }
+
+    if isStructTypeFromModule(LocalStruct, "std::collections::tarray") {
+        return 6;
+    }
+
+    if isStructTypeFromModule(LocalStruct, "std/collections/tarray.thrust") {
+        return 7;
+    }
+
+    if isStructTypeFromModule(s32, "std::collections::tarray") {
+        return 8;
+    }
+
+    return 0;
+}
