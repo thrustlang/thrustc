@@ -34,13 +34,11 @@ import std::collections::hashset;
 import std::tstring;
 
 /*
- * Reference counting runtime (single threaded).
+ * Single-threaded reference counting.
  *
- * An Rc[T] owns a heap box: { header: { strong, dropValue }, value: T }.
- * Copying the handle transfers ownership; retaining is explicit through
- * clone/retain. Releasing consumes the handle: the count drops and the
- * last release frees the value buffers through the stored dropper and
- * then the box itself.
+ * Each Rc[T] owns a heap box with a count and the value. Copying a handle
+ * moves ownership; clone or retain shares it. Each release lowers the
+ * count; the last one drops the value and frees the box.
  */
 
 struct RcBoxHeader @public {

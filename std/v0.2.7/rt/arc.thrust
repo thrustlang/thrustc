@@ -34,12 +34,11 @@ import std::collections::hashset;
 import std::tstring;
 
 /*
- * Atomic reference counting runtime (multi threaded).
+ * Multi-threaded reference counting.
  *
- * Same box layout as the single threaded runtime, but the counter is
- * manipulated with atomic operations: the release decrements with
- * release ordering, and only the final releasurer runs the acquire
- * fence before dropping the value buffers and freeing the box.
+ * Same box layout as Rc, but the count uses atomics. Releasing lowers the
+ * count with release ordering, and only the thread that reaches zero runs
+ * an acquire fence before dropping the value and freeing the box.
  */
 
 struct ArcBoxHeader @public {
