@@ -32,7 +32,7 @@ use crate::{
 use arbitrary::Arbitrary;
 
 pub mod assembler;
-pub mod callconventions;
+pub mod call_conventions;
 mod impls;
 pub mod linkage;
 pub mod traits;
@@ -73,6 +73,7 @@ pub enum ThrustAttribute {
     Stack(Span),
     Heap(Span),
     Dealloc(Option<Vec<String>>, Span),
+    RuntimeDealloc(Vec<String>, Span),
     Deallocator(Span),
 
     AsmThrow(Span),
@@ -123,6 +124,7 @@ pub enum ThrustAttributeComparator {
     Stack,
     Heap,
     Dealloc,
+    RuntimeDealloc,
     Deallocator,
 
     AsmThrow,
@@ -205,6 +207,11 @@ impl ThrustAttribute {
     #[inline]
     pub fn is_deallocator_attribute(&self) -> bool {
         matches!(self, ThrustAttribute::Deallocator(..))
+    }
+
+    #[inline]
+    pub fn is_runtime_dealloc_attribute(&self) -> bool {
+        matches!(self, ThrustAttribute::RuntimeDealloc(..))
     }
 
     #[inline]
@@ -295,6 +302,7 @@ impl ThrustAttribute {
             ThrustAttribute::Stack(span) => *span,
             ThrustAttribute::Heap(span) => *span,
             ThrustAttribute::Dealloc(_, span) => *span,
+            ThrustAttribute::RuntimeDealloc(_, span) => *span,
             ThrustAttribute::Deallocator(span) => *span,
             ThrustAttribute::Packed(span) => *span,
             ThrustAttribute::NoUnwind(span) => *span,
@@ -501,6 +509,7 @@ impl ThrustAttributeComparatorExtensions for ThrustAttribute {
             ThrustAttribute::Stack(..) => ThrustAttributeComparator::Stack,
             ThrustAttribute::Heap(..) => ThrustAttributeComparator::Heap,
             ThrustAttribute::Dealloc(..) => ThrustAttributeComparator::Dealloc,
+            ThrustAttribute::RuntimeDealloc(..) => ThrustAttributeComparator::RuntimeDealloc,
             ThrustAttribute::Deallocator(..) => ThrustAttributeComparator::Deallocator,
             ThrustAttribute::Public(..) => ThrustAttributeComparator::Public,
             ThrustAttribute::EntryPoint(..) => ThrustAttributeComparator::EntryPoint,

@@ -83,6 +83,13 @@ pub fn compile<'ctx>(codegen: &mut LLVMCodegen<'_, 'ctx>, node: &'ctx Ast<'ctx>)
         .get_mut_loop_context()
         .add_break_branch(exit);
 
+    let start_rt_depth: usize = codegen.get_context().rt_scope_depth();
+
+    codegen
+        .get_mut_context()
+        .get_mut_loop_context()
+        .add_rt_depth(start_rt_depth);
+
     codegen.codegen_block(block);
 
     if codegen

@@ -25,8 +25,10 @@ use thrustc_code_location::Span;
 use thrustc_compile_time::BuiltinArgument;
 use thrustc_diagnostician::Diagnostician;
 use thrustc_errors::{CompilationIssue, CompilationIssueCode, CompilationPosition};
+use thrustc_import::context::ImportContext;
 use thrustc_options::{CompilationUnit, CompilerOptions};
 use thrustc_parser_table::SymbolTable;
+use thrustc_preprocessor::module::Module;
 use thrustc_token::{Token, traits::TokenExtensions};
 use thrustc_token_type::TokenType;
 
@@ -41,9 +43,12 @@ pub struct GenericsContext<'parser, 'ctx> {
     symbols: &'ctx mut SymbolTable<'parser>,
     builtins: &'ctx mut BuiltinRegistry,
 
+    modules: &'parser [Module],
+
     file: &'parser CompilationUnit,
     options: &'parser CompilerOptions,
     current_function_name: Option<&'parser str>,
+    local_functions: Vec<Ast<'parser>>,
 
     errors: &'ctx mut Vec<CompilationIssue>,
     warnings: &'ctx mut Vec<CompilationIssue>,
@@ -58,6 +63,8 @@ impl<'parser, 'ctx> GenericsContext<'parser, 'ctx> {
 
         builtins: &'ctx mut BuiltinRegistry,
         symbols: &'ctx mut SymbolTable<'parser>,
+
+        modules: &'parser [Module],
 
         file: &'parser CompilationUnit,
         options: &'parser CompilerOptions,
@@ -76,6 +83,8 @@ impl<'parser, 'ctx> GenericsContext<'parser, 'ctx> {
             builtins: &mut *builtins,
             options,
             current_function_name,
+            modules,
+            local_functions: Vec::new(),
             errors,
             warnings,
             diagnostician,
@@ -202,6 +211,20 @@ impl<'parser, 'ctx> GenericsContext<'parser, 'ctx> {
 }
 
 impl<'parser, 'ctx> GenericsContext<'parser, 'ctx> {
+    #[inline]
+    pub fn set_local_functions(&mut self, functions: Vec<Ast<'parser>>) {
+        self.local_functions = functions;
+    }
+}
+
+impl<'parser, 'ctx> GenericsContext<'parser, 'ctx> {
+    #[inline]
+    pub fn get_local_functions(&self) -> &[Ast<'parser>] {
+        &self.local_functions
+    }
+}
+
+impl<'parser, 'ctx> GenericsContext<'parser, 'ctx> {
     #[inline(always)]
     pub fn get_symbols(&self) -> &SymbolTable<'parser> {
         self.symbols
@@ -233,7 +256,7 @@ impl<'parser, 'ctx> GenericsContext<'parser, 'ctx> {
         span: Span,
     ) -> Result<Ast<'parser>, CompilationIssue> {
         let result: Result<(Ast<'parser>, Vec<CompilationIssue>), CompilationIssue> =
-            self.builtins.evaluate(
+            self.builtins.evaluate_function_to_ast_node(
                 name,
                 args,
                 span,
@@ -250,5 +273,11 @@ impl<'parser, 'ctx> GenericsContext<'parser, 'ctx> {
             }
             Err(error) => Err(error),
         }
+    }
+}
+
+impl<'parser, 'ctx> GenericsContext<'parser, 'ctx> {
+    pub fn import_context(&mut self) -> ImportContext<'parser, '_> {
+        ImportContext::new(self.modules, &mut *self.symbols, &mut *self.ast)
     }
 }

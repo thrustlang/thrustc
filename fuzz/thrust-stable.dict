@@ -80,6 +80,7 @@
 "file"
 "fileLine"
 "currentFuncName"
+"currentModulePath"
 "typeWidth"
 "fieldCount"
 "fixedArraySize"

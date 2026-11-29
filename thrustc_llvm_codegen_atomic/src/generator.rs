@@ -112,3 +112,23 @@ pub fn generate_atomicrmw<'ctx>(
             )
         })
 }
+
+pub fn generate_fence<'ctx>(
+    context: &mut LLVMAtomicCodeGenContext<'ctx>,
+    ordering: inkwell::AtomicOrdering,
+    span: thrustc_code_location::Span,
+) {
+    let builder: &inkwell::builder::Builder<'ctx> = context.get_builder();
+
+    builder
+        .build_fence(ordering, 0, "")
+        .unwrap_or_else(|_| {
+            abort::abort_atomic_codegen(
+                context,
+                "Failed to build an atomic fence instruction!",
+                span,
+                PathBuf::from(file!()),
+                line!(),
+            )
+        });
+}

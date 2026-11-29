@@ -106,6 +106,13 @@ pub fn compile<'ctx>(codegen: &mut LLVMCodegen<'_, 'ctx>, node: &'ctx Ast<'ctx>)
         .get_mut_loop_context()
         .add_break_branch(exit);
 
+    let start_rt_depth: usize = codegen.get_context().rt_scope_depth();
+
+    codegen
+        .get_mut_context()
+        .get_mut_loop_context()
+        .add_rt_depth(start_rt_depth);
+
     codegen.codegen_block(block);
 
     if codegen
@@ -157,13 +164,7 @@ fn short_circuit_comparison<'ctx>(
 
     if let Ast::UnaryOp { operator, node, .. } = condition {
         if *operator == TokenType::Bang && node.get_type_for_llvm().is_bool_type() {
-            self::short_circuit_comparison(
-                codegen,
-                node,
-                target_exit,
-                target_body,
-                llvm_function,
-            );
+            self::short_circuit_comparison(codegen, node, target_exit, target_body, llvm_function);
 
             return;
         }

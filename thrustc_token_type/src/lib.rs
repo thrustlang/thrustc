@@ -119,6 +119,7 @@ pub enum TokenType {
     Destructor,
     Dealloc,
     Deallocator,
+    RuntimeDealloc,
     Promote,
 
     // Compile-time conditional compilation
@@ -217,6 +218,9 @@ pub enum TokenType {
     AtomicUnsignedMaximum,
     AtomicUnsignedMinimum,
     AtomicCompareAndSwap,
+    AtomicFence,
+    HasDeallocator,
+    DeallocatorOf,
 
     // -- Variadic Builtins --
     ArbitraryArgsStart,

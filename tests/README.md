@@ -131,10 +131,11 @@ Tests are organized by feature area. Each directory contains `.thrust` test root
 | `modules/` + `modules/reexportation/` | Module imports, aliases, and re-exports. |
 | `c_transpile/` | C-to-Thrust transpiler goldens (separate runner phase, see below). |
 | `std/` | Standard library module tests. |
+| `rt/` | Reference counting runtime: automatic release paths, collections, derived deallocators for user structures, and the handle copy warnings. |
 | `stress/` | Excluded from discovery (see below). |
 | Other feature areas (`abi/`, `atomics/`, `import_c/`, `sanitizers/`, `optimization/`, …) | End-to-end tests for a specific feature. |
 
-Tests under `atomics/`, tests using `NativeVector`/`native[...]`, and tests using `importC` compile with `-mode unstable`.
+Tests under `atomics/`, tests using `NativeVector`/`native[...]`, tests using `importC`, and tests importing `std::rt::arc` compile with `-mode unstable`.
 
 ## Test metadata
 

@@ -78,7 +78,7 @@ impl BuiltinRegistry {
 }
 
 impl BuiltinRegistry {
-    pub fn evaluate<'builtin>(
+    pub fn evaluate_function_to_ast_node<'builtin>(
         &mut self,
         name: &str,
         args: &[BuiltinArgument],
@@ -128,7 +128,7 @@ impl BuiltinRegistry {
         ))
     }
 
-    pub fn evaluate_function(
+    pub fn evaluate_function_to_builtin_value(
         &self,
         name: &str,
         args: &[BuiltinArgument],

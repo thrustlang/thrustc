@@ -41,9 +41,9 @@ syntax keyword thrustBuiltin
     \ arbitraryArgsStart arbitraryArgsCopy arbitraryArgsEnd arbitraryArgFrom arbitraryArgsCount
     \ atomicStore atomicAdd atomicSubtract atomicAnd atomicNand
     \ atomicOr atomicXor atomicSignedMaximum atomicSignedMinimum
-    \ atomicUnsignedMaximum atomicUnsignedMinimum atomicCompareAndSwap
+    \ atomicUnsignedMaximum atomicUnsignedMinimum atomicCompareAndSwap atomicFence
     \ alignOf sizeOf staticAssert compileError compileWarning
-    \ file fileLine currentFuncName
+    \ file fileLine currentFuncName currentModulePath
     \ isSigned isUnsigned isInteger isFloat isBool isChar
     \ isPointer isArray isFixedArray isStruct isVoid isConst
     \ isNumeric isFunction typeWidth fieldCount fixedArraySize

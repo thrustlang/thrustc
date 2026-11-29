@@ -38,6 +38,7 @@ MAIN_FUNCTION_RE: re.Pattern[str] = re.compile(r'^\s*fn\s+main\b', re.MULTILINE)
 STD_MATH_RE: re.Pattern[str] = re.compile(r'import\s+std::(?:math|ffi::c::math)\b')
 FLOAT_VALUE_RE: re.Pattern[str] = re.compile(r'\bf(?:32|64)\b|\b\d+\.\d+')
 NATIVE_VECTOR_RE: re.Pattern[str] = re.compile(r'\bNativeVector\b|\bnative\s*\[')
+ARC_RUNTIME_RE: re.Pattern[str] = re.compile(r'import\s+std::rt::arc\b')
 TEST_REQUIRES_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-requires:\s*(.+)$', re.MULTILINE)
 TEST_CPU_FEATURES_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-cpu-features:\s*(.+)$', re.MULTILINE)
 TEST_EXPECT_ERROR_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-expect-error:\s*(E\d+)\s*$', re.MULTILINE)
@@ -349,6 +350,18 @@ def uses_native_vector(files: list[Path]) -> bool:
 
     return False
 
+def uses_arc_runtime(files: list[Path]) -> bool:
+    for path in files:
+        if not path.exists():
+            continue
+
+        content: str = path.read_text(encoding="utf-8")
+
+        if ARC_RUNTIME_RE.search(content) is not None:
+            return True
+
+    return False
+
 def needs_math_linkage(files: list[Path]) -> bool:
     for path in files:
 
@@ -520,6 +533,7 @@ def compile_test(
     auto_cc_args: list[str] = []
     import_c_test: bool = uses_import_c(test_path)
     native_vector_test: bool = uses_native_vector(files)
+    arc_runtime_test: bool = uses_arc_runtime(files)
 
     auto_cc_args.extend(["-o", str(binary_path)])
 
@@ -545,6 +559,7 @@ def compile_test(
         or "atomics" in test_path.parts
         or import_c_test
         or native_vector_test
+        or arc_runtime_test
     ):
         command.extend(["-mode", "unstable"])
 

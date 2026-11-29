@@ -913,6 +913,125 @@ pub(crate) fn resolve_children<'parser>(
             span,
             id,
         },
+
+        Ast::Builtin {
+            builtin: AstBuiltin::HasDeallocator { ty, span },
+            ..
+        } => {
+            let mut report: Option<CompilationIssue> = None;
+
+            let local_functions: Vec<Ast<'parser>> = ctx.get_local_functions().to_vec();
+
+            let found: bool = {
+                let mut import_context: thrustc_import::context::ImportContext<'parser, '_> =
+                    ctx.import_context();
+
+                let imported: bool = match thrustc_import::synthesis::ensure_deallocator_for_type(
+                    &mut import_context,
+                    &ty,
+                    span,
+                ) {
+                    Ok(found) => found.is_some(),
+                    Err(error) => {
+                        report = Some(error);
+
+                        false
+                    }
+                };
+
+                let synthesized: Vec<Ast<'parser>> = std::mem::take(import_context.get_mut_ast());
+
+                for node in synthesized {
+                    output.push(node);
+                }
+
+                imported
+                    || crate::builtins::deallocator::find_local_deallocator_candidate(
+                        &import_context,
+                        &local_functions,
+                        &ty,
+                        span,
+                    )
+                    .is_some()
+            };
+
+            if let Some(error) = report {
+                ctx.add_error_report(error);
+            }
+
+            Ast::new_boolean(Type::Bool { span }, found as u64, span)
+        }
+
+        Ast::Builtin {
+            builtin: AstBuiltin::DeallocatorOf { ty, span },
+            ..
+        } => {
+            let mut report: Option<CompilationIssue> = None;
+
+            let local_functions: Vec<Ast<'parser>> = ctx.get_local_functions().to_vec();
+
+            let built: Option<(Ast<'parser>, Ast<'parser>)> = {
+                let mut import_context: thrustc_import::context::ImportContext<'parser, '_> =
+                    ctx.import_context();
+
+                let built: Option<(Ast<'parser>, Ast<'parser>)> =
+                    match crate::builtins::deallocator::build_deallocator_value(
+                        &mut import_context,
+                        &local_functions,
+                        &ty,
+                        span,
+                    ) {
+                        Ok(built) => built,
+                        Err(error) => {
+                            report = Some(error);
+
+                            None
+                        }
+                    };
+
+                let synthesized: Vec<Ast<'parser>> = std::mem::take(import_context.get_mut_ast());
+
+                for node in synthesized {
+                    output.push(node);
+                }
+
+                built
+            };
+
+            if let Some(error) = report {
+                ctx.add_error_report(error);
+            }
+
+            let Some((wrapper, reference)) = built else {
+                ctx.add_error_report(CompilationIssue::Error(
+                    CompilationIssueCode::E0019,
+                    "The type has no deallocator.".into(),
+                    "Mark a function that receives ptr[T] with '@deallocator', or pass a manual dropper to newRcWithDrop/newArcWithDrop.".into(),
+                    None,
+                    span,
+                ));
+
+                return Ast::invalid_ast(span);
+            };
+
+            let wrapper_name: String = match &wrapper {
+                Ast::Function { name, .. } => name.clone(),
+                _ => String::new(),
+            };
+
+            let already_synthesized: bool = output
+                .iter()
+                .any(|node| matches!(node, Ast::Function { name, .. } if *name == wrapper_name));
+
+            if !already_synthesized {
+                let resolved: Ast<'parser> =
+                    self::resolve_ast(ctx, wrapper, templates, memo, output);
+
+                output.push(resolved);
+            }
+
+            reference
+        }
         Ast::Builtin {
             builtin,
             kind,
@@ -1000,11 +1119,8 @@ pub(crate) fn resolve_ast<'parser>(
                         .get_import_origin(&name)
                         .map(|path| path.to_string_lossy().to_string());
 
-                    let key: String = thrustc_generics::get_key(
-                        origin.as_deref(),
-                        entry.get_name(),
-                        &env,
-                    );
+                    let key: String =
+                        thrustc_generics::get_key(origin.as_deref(), entry.get_name(), &env);
 
                     generics::ensure_instantiation(
                         ctx, &name, &entry, &env, &key, templates, memo, output,
@@ -1172,6 +1288,9 @@ pub(crate) fn resolve_builtin<'parser>(
             failure,
             span,
         },
+        AstBuiltin::AtomicFence { ordering, span } => AstBuiltin::AtomicFence { ordering, span },
+        AstBuiltin::HasDeallocator { ty, span } => AstBuiltin::HasDeallocator { ty, span },
+        AstBuiltin::DeallocatorOf { ty, span } => AstBuiltin::DeallocatorOf { ty, span },
         AstBuiltin::ArbitraryArgsStart { span } => AstBuiltin::ArbitraryArgsStart { span },
         AstBuiltin::ArbitraryArgsCopy { source, span } => AstBuiltin::ArbitraryArgsCopy {
             source: std::boxed::Box::new(self::resolve_ast(ctx, *source, templates, memo, output)),

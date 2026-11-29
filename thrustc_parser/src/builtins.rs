@@ -25,6 +25,10 @@ use thrustc_errors::{CompilationIssue, CompilationIssueCode};
 use thrustc_token::{Token, traits::TokenExtensions};
 use thrustc_token_type::TokenType;
 use thrustc_typesystem::Type;
+use thrustc_typesystem::type_modificators::{
+    FunctionReferenceTypeModificator, GCCFunctionReferenceTypeModificator,
+    LLVMFunctionReferenceTypeModificator,
+};
 
 use crate::{ParserContext, expressions, typegeneration};
 
@@ -69,6 +73,9 @@ pub fn build_compiler_builtin<'parser>(
             self::build_atomic_rmw(ctx, tk_type, ThrustAtomicRMWOperation::UnsignedMinimum)
         }
         TokenType::AtomicCompareAndSwap => self::build_atomic_compare_and_swap(ctx),
+        TokenType::AtomicFence => self::build_atomic_fence(ctx),
+        TokenType::HasDeallocator => self::build_has_deallocator(ctx),
+        TokenType::DeallocatorOf => self::build_deallocator_of(ctx),
 
         TokenType::ArbitraryArgsStart => self::build_arbitrary_args_start(ctx),
         TokenType::ArbitraryArgsCopy => self::build_arbitrary_args_copy(ctx),
@@ -815,6 +822,127 @@ pub fn build_atomic_compare_and_swap<'parser>(
             failure,
             span,
         },
+        kind: Type::Bool { span },
+        span,
+        id: NodeId::new(),
+    })
+}
+
+pub fn build_deallocator_of<'parser>(
+    ctx: &mut ParserContext<'parser>,
+) -> Result<Ast<'parser>, CompilationIssue> {
+    let tk: &Token = ctx.consume(
+        TokenType::DeallocatorOf,
+        CompilationIssueCode::E0001,
+        "Expected 'deallocatorOf' keyword.".into(),
+    )?;
+
+    let span: Span = tk.get_code_location();
+
+    ctx.consume(
+        TokenType::LParen,
+        CompilationIssueCode::E0001,
+        "Expected '('.".into(),
+    )?;
+
+    let ty: Type = typegeneration::build_type(ctx, true)?;
+
+    ctx.consume(
+        TokenType::RParen,
+        CompilationIssueCode::E0001,
+        "Expected ')'.".into(),
+    )?;
+
+    let hook_parameter: Type = Type::Ptr {
+        subtype: None,
+        address_space: None,
+        span,
+    };
+
+    let modificator: FunctionReferenceTypeModificator = FunctionReferenceTypeModificator::new(
+        LLVMFunctionReferenceTypeModificator::new(false),
+        GCCFunctionReferenceTypeModificator::default(),
+    );
+
+    let kind: Type = Type::Fn {
+        return_type: std::boxed::Box::new(Type::S32 { span }),
+        parameter_types: vec![hook_parameter],
+        modificator,
+        span,
+    };
+
+    ctx.mark_has_deferred_builtin();
+
+    Ok(Ast::Builtin {
+        builtin: AstBuiltin::DeallocatorOf { ty, span },
+        kind,
+        span,
+        id: NodeId::new(),
+    })
+}
+
+pub fn build_atomic_fence<'parser>(
+    ctx: &mut ParserContext<'parser>,
+) -> Result<Ast<'parser>, CompilationIssue> {
+    let tk: &Token = ctx.consume(
+        TokenType::AtomicFence,
+        CompilationIssueCode::E0001,
+        "Expected 'atomicFence' keyword.".into(),
+    )?;
+
+    let span: Span = tk.get_code_location();
+
+    ctx.consume(
+        TokenType::LParen,
+        CompilationIssueCode::E0001,
+        "Expected '('.".into(),
+    )?;
+
+    let ordering: ThrustAtomicOrdering = self::build_atomic_ordering(ctx)?;
+
+    ctx.consume(
+        TokenType::RParen,
+        CompilationIssueCode::E0001,
+        "Expected ')'.".into(),
+    )?;
+
+    Ok(Ast::Builtin {
+        builtin: AstBuiltin::AtomicFence { ordering, span },
+        kind: Type::Void { span },
+        span,
+        id: NodeId::new(),
+    })
+}
+
+pub fn build_has_deallocator<'parser>(
+    ctx: &mut ParserContext<'parser>,
+) -> Result<Ast<'parser>, CompilationIssue> {
+    let tk: &Token = ctx.consume(
+        TokenType::HasDeallocator,
+        CompilationIssueCode::E0001,
+        "Expected 'hasDeallocator' keyword.".into(),
+    )?;
+
+    let span: Span = tk.get_code_location();
+
+    ctx.consume(
+        TokenType::LParen,
+        CompilationIssueCode::E0001,
+        "Expected '('.".into(),
+    )?;
+
+    let ty: Type = typegeneration::build_type(ctx, true)?;
+
+    ctx.consume(
+        TokenType::RParen,
+        CompilationIssueCode::E0001,
+        "Expected ')'.".into(),
+    )?;
+
+    ctx.mark_has_deferred_builtin();
+
+    Ok(Ast::Builtin {
+        builtin: AstBuiltin::HasDeallocator { ty, span },
         kind: Type::Bool { span },
         span,
         id: NodeId::new(),

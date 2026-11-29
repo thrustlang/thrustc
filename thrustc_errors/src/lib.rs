@@ -31,6 +31,7 @@ use thrustc_logging::{self, LoggingType};
 pub enum CompilationIssue {
     Error(CompilationIssueCode, String, String, Option<String>, Span),
     Warning(CompilationIssueCode, String, Span),
+    WarningWithHelp(CompilationIssueCode, String, String, Span),
 
     FrontendBug(
         String,
@@ -1875,6 +1876,53 @@ fn print(fmt: CString) s32 @public @arbitraryArgs @noArgCount {
 }
 """##);
 
+        explanations.insert(CompilationIssueCode::W0034, r##"Copying a runtime handle does not retain it. Both copies release the same box, so the second release operates on freed memory. Use rc::clone or arc::clone to share the handle, or avoid copying it.
+
+Incorrect:
+"""
+var owned: rc::Rc[Vector[s32]] = handle;   // here the warning
+"""
+
+Correct:
+"""
+var owned: rc::Rc[Vector[s32]] = rc::clone[Vector[s32]](ref handle);
+"""##);
+
+        explanations.insert(CompilationIssueCode::W0035, r##"Returning a runtime handle local does not move it: the release pass runs before the return and frees the box, leaving the returned handle dangling. Returning a borrowed runtime parameter creates a second owner with the caller. Clone the handle before returning it.
+
+Incorrect:
+"""
+fn make() rc::Rc[Vector[s32]] {
+    var handle: rc::Rc[Vector[s32]] = rc::newRc[Vector[s32]](...);
+
+    return handle;   // here the warning
+}
+"""
+
+Correct:
+"""
+fn make() rc::Rc[Vector[s32]] {
+    var handle: rc::Rc[Vector[s32]] = rc::newRc[Vector[s32]](...);
+
+    return rc::clone[Vector[s32]](ref handle);
+}
+"""##);
+
+        explanations.insert(CompilationIssueCode::W0036, r##"Assigning a runtime handle does not retain it. The destination slot and the source slot release the same box, so one of the releases operates on freed memory. Use rc::clone or arc::clone when both slots must own the handle.
+
+Incorrect:
+"""
+var first: rc::Rc[Vector[s32]] = ...;
+var second: rc::Rc[Vector[s32]] = ...;
+
+second = first;   // here the warning
+"""
+
+Correct:
+"""
+second = rc::clone[Vector[s32]](ref first);
+"""##);
+
         explanations.insert(
             CompilationIssueCode::E0100,
             r##"The compiler could not import C declarations through `importC`. Clang probably reported an error or fatal error while parsing the header.
@@ -2040,6 +2088,9 @@ pub enum CompilationIssueCode {
     W0031,
     W0032,
     W0033,
+    W0034,
+    W0035,
+    W0036,
 
     // importC / cbindgen
     W0100,
@@ -2053,7 +2104,8 @@ pub enum CompilationIssueCode {
 #[inline]
 pub fn filter_warnings(to: &[CompilationIssueCode], from: &mut Vec<CompilationIssue>) {
     from.retain(|issue| match issue {
-        CompilationIssue::Warning(code, _, _) => !to.contains(code),
+        CompilationIssue::Warning(code, ..)
+        | CompilationIssue::WarningWithHelp(code, ..) => !to.contains(code),
         _ => true,
     });
 }
@@ -2337,6 +2389,15 @@ impl CompilationIssueCode {
             CompilationIssueCode::W0033 => {
                 format!("VARIADIC ARGUMENT COUNT - {}", "W0033".bright_yellow())
             }
+            CompilationIssueCode::W0034 => {
+                format!("RUNTIME HANDLE COPY - {}", "W0034".bright_yellow())
+            }
+            CompilationIssueCode::W0035 => {
+                format!("RUNTIME HANDLE RETURN - {}", "W0035".bright_yellow())
+            }
+            CompilationIssueCode::W0036 => {
+                format!("RUNTIME HANDLE ASSIGNMENT - {}", "W0036".bright_yellow())
+            }
 
             CompilationIssueCode::W0100 => {
                 format!("C IMPORT CLANG DIAGNOSTIC - {}", "W0100".bright_yellow())
@@ -2480,6 +2541,9 @@ impl CompilationIssueCode {
             "W0031" => Ok(CompilationIssueCode::W0031),
             "W0032" => Ok(CompilationIssueCode::W0032),
             "W0033" => Ok(CompilationIssueCode::W0033),
+            "W0034" => Ok(CompilationIssueCode::W0034),
+            "W0035" => Ok(CompilationIssueCode::W0035),
+            "W0036" => Ok(CompilationIssueCode::W0036),
 
             "W0100" => Ok(CompilationIssueCode::W0100),
             "W0101" => Ok(CompilationIssueCode::W0101),

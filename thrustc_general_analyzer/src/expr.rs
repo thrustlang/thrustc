@@ -304,6 +304,14 @@ pub fn validate_node<'analyzer>(
                 Ok(())
             }
 
+            AstBuiltin::HasDeallocator { .. } | AstBuiltin::DeallocatorOf { .. } => Ok(()),
+
+            AstBuiltin::AtomicFence { ordering, span } => {
+                self::validate_fence_ordering(analyzer, *ordering, *span)?;
+
+                Ok(())
+            }
+
             AstBuiltin::ArbitraryArgsStart { .. } => Ok(()),
 
             AstBuiltin::ArbitraryArgsCopy { source, .. } => {
@@ -355,59 +363,6 @@ pub fn validate_node<'analyzer>(
             Ok(())
         }
     }
-}
-
-pub fn validate_atomic_operation(
-    analyzer: &mut GeneralAnalyzer<'_>,
-    destination: &Ast<'_>,
-    span: Span,
-) -> Result<(), CompilationIssue> {
-    let reference: &Ast<'_> = match destination.get_base_reference() {
-        Some(reference) => reference,
-
-        None => {
-            analyzer.add_error(CompilationIssue::Error(
-                CompilationIssueCode::E0008,
-                "An value with memory address was expected.".into(),
-                "The atomic operation destination must be a memory location backed by an atomic variable.".into(),
-                None,
-                span,
-            ));
-
-            return Ok(());
-        }
-    };
-
-    let Ast::Reference { metadata, .. } = reference else {
-        return Ok(());
-    };
-
-    let Some(atomic_ord) = metadata.get_atomic_ord() else {
-        analyzer.add_error(CompilationIssue::Error(
-            CompilationIssueCode::E0056,
-            "The atomic operation target has no atomic ordering.".into(),
-            "Declare the target with an atomic ordering modificator such as atomicRelax, atomicGrab, atomicDrop, atomicSync or atomicStrict.".into(),
-            None,
-            span,
-        ));
-
-        return Ok(());
-    };
-
-    if matches!(
-        atomic_ord,
-        ThrustAtomicOrdering::AtomicNone | ThrustAtomicOrdering::AtomicFree
-    ) {
-        analyzer.add_error(CompilationIssue::Error(
-            CompilationIssueCode::E0056,
-            "The atomic operation requires an ordering of at least atomicRelax.".into(),
-            "Use an atomic ordering modificator stronger than atomicNone or atomicFree.".into(),
-            None,
-            span,
-        ));
-    }
-
-    Ok(())
 }
 
 // Enforces the ordering rules of the LLVM cmpxchg instruction.
@@ -496,6 +451,59 @@ pub fn validate_cmpxchg_orderings(
     Ok(())
 }
 
+pub fn validate_atomic_operation(
+    analyzer: &mut GeneralAnalyzer<'_>,
+    destination: &Ast<'_>,
+    span: Span,
+) -> Result<(), CompilationIssue> {
+    let reference: &Ast<'_> = match destination.get_base_reference() {
+        Some(reference) => reference,
+
+        None => {
+            analyzer.add_error(CompilationIssue::Error(
+                CompilationIssueCode::E0008,
+                "An value with memory address was expected.".into(),
+                "The atomic operation destination must be a memory location backed by an atomic variable.".into(),
+                None,
+                span,
+            ));
+
+            return Ok(());
+        }
+    };
+
+    let Ast::Reference { metadata, .. } = reference else {
+        return Ok(());
+    };
+
+    let Some(atomic_ord) = metadata.get_atomic_ord() else {
+        analyzer.add_error(CompilationIssue::Error(
+            CompilationIssueCode::E0056,
+            "The atomic operation target has no atomic ordering.".into(),
+            "Declare the target with an atomic ordering modificator such as atomicRelax, atomicGrab, atomicDrop, atomicSync or atomicStrict.".into(),
+            None,
+            span,
+        ));
+
+        return Ok(());
+    };
+
+    if matches!(
+        atomic_ord,
+        ThrustAtomicOrdering::AtomicNone | ThrustAtomicOrdering::AtomicFree
+    ) {
+        analyzer.add_error(CompilationIssue::Error(
+            CompilationIssueCode::E0056,
+            "The atomic operation requires an ordering of at least atomicRelax.".into(),
+            "Use an atomic ordering modificator stronger than atomicNone or atomicFree.".into(),
+            None,
+            span,
+        ));
+    }
+
+    Ok(())
+}
+
 pub fn validate_atomic_integer_operands(
     analyzer: &mut GeneralAnalyzer<'_>,
     destination: &Ast<'_>,
@@ -534,6 +542,33 @@ pub fn validate_atomic_integer_operands(
     Ok(())
 }
 
+// Enforces the ordering rules of the LLVM fence instruction.
+pub fn validate_fence_ordering(
+    analyzer: &mut GeneralAnalyzer<'_>,
+    ordering: ThrustAtomicOrdering,
+    span: Span,
+) -> Result<(), CompilationIssue> {
+    // LLVM LangRef (fence): fences only support acquire, release, acquire-release
+    // and sequentially-consistent orderings.
+    if matches!(
+        ordering,
+        ThrustAtomicOrdering::AtomicNone
+            | ThrustAtomicOrdering::AtomicFree
+            | ThrustAtomicOrdering::AtomicRelax
+    ) {
+        analyzer.add_error(CompilationIssue::Error(
+            CompilationIssueCode::E0056,
+            "The fence ordering must be atomicGrab, atomicDrop, atomicSync or atomicStrict."
+                .into(),
+            "Use a fence ordering such as atomicGrab, atomicDrop, atomicSync or atomicStrict.".into(),
+            None,
+            span,
+        ));
+    }
+
+    Ok(())
+}
+
 pub fn validate_variadic_argument_type(
     analyzer: &mut GeneralAnalyzer<'_>,
     ty: &Type,
@@ -553,3 +588,4 @@ pub fn validate_variadic_argument_type(
 
     Ok(())
 }
+

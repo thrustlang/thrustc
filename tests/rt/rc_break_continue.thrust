@@ -1,0 +1,65 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+/*
+ * Handles created inside a loop body must be released per iteration,
+ * on continue and on break.
+ */
+
+directive "--sanitizer=address";
+
+import std::rt::rc;
+import std::collections::vector as vec;
+
+fn looping() s32 {
+    var index: s32 = 0;
+    var total: s32 = 0;
+
+    while index < 6 {
+        index += 1;
+
+        var data: vec::Vector[s32] = vec::newVector[s32]();
+
+        vec::push[s32](ref data, index);
+
+        var handle: rc::Rc[vec::Vector[s32]] = rc::newRc[vec::Vector[s32]](data);
+
+        total += rc::get[vec::Vector[s32]](ref handle)->data->[0];
+
+        if index == 2 {
+            continue;
+        }
+
+        if index == 5 {
+            break;
+        }
+    }
+
+    if total != 15 { return 1; }
+
+    return 0;
+}
+
+fn main() s32 @public {
+    var result: s32 = looping();
+
+    if result != 0 { return result; }
+
+    return 0;
+}

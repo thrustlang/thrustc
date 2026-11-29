@@ -74,6 +74,14 @@ impl CImportDiagnostic {
                 span: Some(span),
             },
 
+            CompilationIssue::WarningWithHelp(_, message, help, span) => Self {
+                kind,
+                message,
+                help: Some(help),
+                note: None,
+                span: Some(span),
+            },
+
             CompilationIssue::FrontendBug(message, help, span, ..)
             | CompilationIssue::BackendBug(message, help, span, ..) => Self {
                 kind,

@@ -52,6 +52,7 @@ const UNSTABLE_COMPILER_FEATURES_LEXEMES: &[&str] = &[
     "atomicUnsignedMaximum",
     "atomicUnsignedMinimum",
     "atomicCompareAndSwap",
+    "atomicFence",
 ];
 
 lazy_static! {
@@ -114,6 +115,7 @@ lazy_static! {
         attributes.insert("@destructor", TokenType::Destructor);
         attributes.insert("@dealloc", TokenType::Dealloc);
         attributes.insert("@deallocator", TokenType::Deallocator);
+        attributes.insert("@runtimeDealloc", TokenType::RuntimeDealloc);
         attributes.insert("@simd", TokenType::Simd);
 
         attributes.insert("@if", TokenType::IfAttribute);
@@ -137,6 +139,8 @@ lazy_static! {
             HashMap::with_capacity(u8::MAX as usize);
 
         builtins.insert("halloc", TokenType::Halloc);
+        builtins.insert("hasDeallocator", TokenType::HasDeallocator);
+        builtins.insert("deallocatorOf", TokenType::DeallocatorOf);
         builtins.insert("memset", TokenType::MemSet);
         builtins.insert("memmove", TokenType::MemMove);
         builtins.insert("memcpy", TokenType::MemCpy);
@@ -161,6 +165,7 @@ lazy_static! {
             builtins.insert("atomicUnsignedMaximum", TokenType::AtomicUnsignedMaximum);
             builtins.insert("atomicUnsignedMinimum", TokenType::AtomicUnsignedMinimum);
             builtins.insert("atomicCompareAndSwap", TokenType::AtomicCompareAndSwap);
+            builtins.insert("atomicFence", TokenType::AtomicFence);
         }
 
         builtins.insert("arbitraryArgsStart", TokenType::ArbitraryArgsStart);

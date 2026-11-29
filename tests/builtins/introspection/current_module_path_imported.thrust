@@ -1,0 +1,43 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+/*
+ * Defining file semantics.
+ *
+ * Both identities coexist in one compilation: the root file has to report
+ * its own base name while the imported module, whose check lives inside
+ * the imported file itself, keeps reporting the imported file base name.
+ */
+
+import "../../modules/current_module_path_provider.thrust";
+
+fn main() s32 @public {
+    var ok: bool = false;
+
+    @if(currentModulePath() == "current_module_path_imported") {
+        ok = true;
+    } @else {
+        ok = false;
+    }
+
+    if !ok { return 1; }
+    if !current_module_path_provider::providerModulePathOk() { return 2; }
+
+    return 0;
+}

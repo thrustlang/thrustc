@@ -125,6 +125,45 @@ impl Diagnostician {
                 thrustc_logging::write(OutputIn::Stderr, &generated_diagnostic);
             }
 
+            CompilationIssue::WarningWithHelp(title, message, help, span) => {
+                let diagnostic: Diagnostic = diagnostic::build(
+                    &self.code,
+                    *span,
+                    message,
+                    help,
+                    DiagnosticType::Warning,
+                    Notificator::Warning,
+                    logging_type,
+                );
+
+                let generated_diagnostic: String = printers::print_to_string(
+                    &diagnostic,
+                    (&title.to_title(), &self.path, None, logging_type),
+                );
+
+                if self.get_config().export_warnings() {
+                    let base_path: PathBuf = self.get_config().export_path().join("warnings");
+
+                    std::fs::create_dir_all(&base_path).unwrap_or_else(|_| {
+                        thrustc_logging::print_warning(
+                            LoggingType::Warning,
+                            "Unable to create warnings diagnostics path for export purposes!",
+                        );
+                    });
+
+                    let full_path: PathBuf =
+                        base_path.join(format!("{}.txt", self.get_base_name()));
+
+                    if let Ok(mut file_diag) =
+                        OpenOptions::new().create(true).append(true).open(full_path)
+                    {
+                        let _ = file_diag.write(generated_diagnostic.as_bytes());
+                    }
+                }
+
+                thrustc_logging::write(OutputIn::Stderr, &generated_diagnostic);
+            }
+
             CompilationIssue::Warning(title, message, span) => {
                 let diagnostic: Diagnostic = diagnostic::build(
                     &self.code,

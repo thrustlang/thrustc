@@ -255,6 +255,38 @@ fn compilation_issue_to_editor_diagnostic(issue: &CompilationIssue) -> Value {
                 "message": diagnostic_message
             })
         }
+        CompilationIssue::WarningWithHelp(code, message, help, span) => {
+            let line: u32 = span.get_line().saturating_sub(1);
+            let start: u32 = span.get_span_start();
+            let end: u32 = span.get_span_end().max(start.saturating_add(1));
+
+            let mut diagnostic_message: String =
+                String::with_capacity(message.len() + help.len() + 32);
+
+            diagnostic_message.push_str(message);
+
+            if !help.is_empty() {
+                diagnostic_message.push('\n');
+                diagnostic_message.push_str(help);
+            }
+
+            serde_json::json!({
+                "range": {
+                    "start": {
+                        "line": line,
+                        "character": start
+                    },
+                    "end": {
+                        "line": line,
+                        "character": end
+                    }
+                },
+                "severity": 2,
+                "code": format!("{:?}", code),
+                "source": "thrustc",
+                "message": diagnostic_message
+            })
+        }
         CompilationIssue::Warning(code, message, span) => {
             let line: u32 = span.get_line().saturating_sub(1);
             let start: u32 = span.get_span_start();

@@ -338,7 +338,7 @@ fn parse_builtin_call(parser: &mut PreprocessorContext) -> Result<Ast<'static>, 
     let builtins: &thrustc_builtins::BuiltinRegistry = parser.get_builtins();
 
     let value: BuiltinValue = builtins
-        .evaluate_function(
+        .evaluate_function_to_builtin_value(
             &name,
             &args,
             span,

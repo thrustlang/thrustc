@@ -339,7 +339,7 @@ fn parse_builtin_call(
 
     let value: BuiltinValue = ctx
         .get_builtins()
-        .evaluate_function(name, &args, span, None, ctx.get_options(), ctx.get_file())
+        .evaluate_function_to_builtin_value(name, &args, span, None, ctx.get_options(), ctx.get_file())
         .map_err(|_| ())?;
 
     Ok(value.to_ast(signature.get_return_type().clone(), span))

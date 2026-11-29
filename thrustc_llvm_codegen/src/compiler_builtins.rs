@@ -98,6 +98,10 @@ pub enum LLVMBuiltin<'ctx> {
         failure: ThrustAtomicOrdering,
         span: Span,
     },
+    AtomicFence {
+        ordering: ThrustAtomicOrdering,
+        span: Span,
+    },
     ArbitraryArgsStart {
         span: Span,
     },
@@ -186,6 +190,13 @@ pub fn into_llvm_builtin<'ctx>(ast_builtin: &'ctx AstBuiltin) -> LLVMBuiltin<'ct
             failure: *failure,
             span: *span,
         },
+        AstBuiltin::AtomicFence { ordering, span } => LLVMBuiltin::AtomicFence {
+            ordering: *ordering,
+            span: *span,
+        },
+        AstBuiltin::HasDeallocator { span, .. } | AstBuiltin::DeallocatorOf { span, .. } => {
+            LLVMBuiltin::DeferredCompileTime { span: *span }
+        }
         AstBuiltin::ArbitraryArgsStart { span } => LLVMBuiltin::ArbitraryArgsStart { span: *span },
         AstBuiltin::ArbitraryArgsCopy { source, span } => LLVMBuiltin::ArbitraryArgsCopy {
             source,
@@ -526,6 +537,22 @@ pub fn compile<'ctx>(
             let bool_type: Type = Type::Bool { span };
 
             type_cast::try_smart_cast(context, cast_type, &bool_type, flag.into(), span)
+        }
+        LLVMBuiltin::AtomicFence { ordering, span } => {
+            let atomic_context: &mut thrustc_llvm_codegen_atomic::context::LLVMAtomicCodeGenContext<'_> =
+                context.get_mut_atomic_context();
+
+            thrustc_llvm_codegen_atomic::generator::generate_fence(
+                atomic_context,
+                ordering.to_llvm(),
+                span,
+            );
+
+            context
+                .get_llvm_context()
+                .ptr_type(inkwell::AddressSpace::default())
+                .const_null()
+                .into()
         }
         LLVMBuiltin::ArbitraryArgsStart { span } => context
             .get_mut_variatic_context()

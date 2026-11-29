@@ -17,7 +17,6 @@
 
 */
 
-use inkwell::AddressSpace;
 use inkwell::types::BasicTypeEnum;
 use inkwell::values::{BasicValueEnum, PointerValue};
 use thrustc_ast::ast_logic_data::ConstructorData;
@@ -106,11 +105,7 @@ fn compile_with_anchor<'ctx>(
         memory::store(context, field_ptr_value, *value, span);
     }
 
-    context
-        .get_llvm_context()
-        .ptr_type(AddressSpace::default())
-        .const_null()
-        .into()
+    memory::load(context, ptr_value, struct_type, span)
 }
 
 fn compile_without_anchor<'ctx>(

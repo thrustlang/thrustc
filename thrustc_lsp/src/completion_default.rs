@@ -232,6 +232,14 @@ pub fn push_builtins(items: &mut Vec<Value>, seen: &mut HashSet<String>) {
         "builtin",
         Some("atomicCompareAndSwap($0)"),
     );
+    self::push_item(
+        items,
+        seen,
+        "atomicFence",
+        CompletionKind::Function,
+        "builtin",
+        Some("atomicFence($0)"),
+    );
 
     for builtin in [
         "sizeOf",
@@ -239,6 +247,7 @@ pub fn push_builtins(items: &mut Vec<Value>, seen: &mut HashSet<String>) {
         "file",
         "fileLine",
         "currentFuncName",
+        "currentModulePath",
         "staticAssert",
         "compileError",
         "compileWarning",

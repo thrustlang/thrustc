@@ -1,0 +1,52 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+/*
+ * hasDeallocator answers for user types, standard platform types and
+ * plain data, and it works inside staticAssert.
+ */
+
+import std::collections::vector as vec;
+
+struct Widget {
+    data: ptr,
+    size: usize
+}
+
+struct Plain {
+    value: s32
+}
+
+fn dropWidget (p: ptr[Widget]) void @deallocator {
+    return;
+}
+
+fn main() s32 @public {
+    staticAssert(hasDeallocator(Widget), "builtins::hasDeallocator requires a marked deallocator");
+    staticAssert(hasDeallocator(vec::Vector[s32]), "builtins::hasDeallocator requires a std deallocator");
+    staticAssert(hasDeallocator(s32) == false, "builtins::hasDeallocator requires plain data to be false");
+    staticAssert(hasDeallocator(Plain) == false, "builtins::hasDeallocator requires unmarked structs to be false");
+
+    if hasDeallocator(Widget) == false { return 1; }
+    if hasDeallocator(vec::Vector[s32]) == false { return 2; }
+    if hasDeallocator(s32) == true { return 3; }
+    if hasDeallocator(Plain) == true { return 4; }
+
+    return 0;
+}

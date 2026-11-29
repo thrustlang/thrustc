@@ -12,6 +12,8 @@ repository.workspace = true
 [dependencies]
 
 thrustc_generics = { path = "../thrustc_generics" }
+thrustc_import = { path = "../thrustc_import" }
+thrustc_preprocessor = { path = "../thrustc_preprocessor" }
 thrustc_ast = { path = "../thrustc_ast" }
 thrustc_attributes = { path = "../thrustc_attributes" }
 thrustc_builtins = { path = "../thrustc_builtins" }

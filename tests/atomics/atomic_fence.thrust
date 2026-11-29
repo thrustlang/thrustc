@@ -1,0 +1,29 @@
+/*
+ * atomicFence synchronizes with the valid fence orderings and composes
+ * with the other atomic builtins.
+ */
+
+fn main() s32 @public {
+    var atomicRelax counter: u32 = 1;
+
+    atomicFence(atomicGrab);
+    atomicFence(atomicDrop);
+    atomicFence(atomicSync);
+    atomicFence(atomicStrict);
+
+    var previous: u32 = atomicStore(counter, 42);
+
+    atomicFence(atomicSync);
+
+    if previous != 1 { return 1; }
+    if counter != 42 { return 2; }
+
+    var updated: u32 = atomicAdd(counter, 8);
+
+    atomicFence(atomicGrab);
+
+    if updated != 42 { return 3; }
+    if counter != 50 { return 4; }
+
+    return 0;
+}

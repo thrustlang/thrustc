@@ -1,0 +1,45 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+/*
+ * Middle hop of a three level import chain:
+ *
+ *     main -> current_module_path_wrapper -> current_module_path_provider
+ *
+ * The wrapper must keep its own identity while the provider keeps its own,
+ * so both checks have to succeed at the same time inside one compilation.
+ */
+
+import "current_module_path_provider.thrust";
+
+fn wrapperModulePathOk() bool @public {
+    var ok: bool = false;
+
+    @if(currentModulePath() == "current_module_path_wrapper") {
+        ok = true;
+    } @else {
+        ok = false;
+    }
+
+    return ok;
+}
+
+fn wrapperSeesProviderIdentity() bool @public {
+    return current_module_path_provider::providerModulePathOk();
+}

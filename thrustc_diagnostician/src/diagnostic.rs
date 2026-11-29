@@ -246,7 +246,10 @@ pub(crate) fn generate(
 
     signaler.push_str(&format!(" {}{}\n", notificator, message.bright_yellow()));
 
-    if let DiagnosticType::Error = r#type {
+    let renders_help: bool = matches!(r#type, DiagnosticType::Error)
+        || (matches!(r#type, DiagnosticType::Warning) && !help.is_empty());
+
+    if renders_help {
         let down_depth: u8 = fastrand::u8(2..4);
 
         for _ in 0..down_depth {

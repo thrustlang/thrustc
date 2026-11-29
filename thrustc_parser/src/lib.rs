@@ -942,7 +942,7 @@ impl<'parser> ParserContext<'parser> {
         span: Span,
     ) -> Result<Ast<'parser>, CompilationIssue> {
         let result: Result<(Ast<'parser>, Vec<CompilationIssue>), CompilationIssue> =
-            self.builtins.evaluate(
+            self.builtins.evaluate_function_to_ast_node(
                 name,
                 args,
                 span,
@@ -1002,6 +1002,7 @@ impl<'parser> ParserContext<'parser> {
             &mut self.ast,
             &mut *self.builtins,
             &mut self.table,
+            self.modules,
             self.file,
             self.options,
             self.current_function_name,

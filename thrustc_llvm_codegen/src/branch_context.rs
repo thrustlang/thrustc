@@ -25,6 +25,8 @@ pub struct LLVMLoopContext<'ctx> {
     continue_branches: Vec<BasicBlock<'ctx>>,
     continueall_branch: Option<BasicBlock<'ctx>>,
     breakerall_branch: Option<BasicBlock<'ctx>>,
+
+    rt_depths: Vec<usize>,
 }
 
 impl<'ctx> LLVMLoopContext<'ctx> {
@@ -35,6 +37,8 @@ impl<'ctx> LLVMLoopContext<'ctx> {
             continue_branches: Vec::with_capacity(u8::MAX as usize),
             continueall_branch: None,
             breakerall_branch: None,
+
+            rt_depths: Vec::with_capacity(u8::MAX as usize),
         }
     }
 }
@@ -49,7 +53,9 @@ impl<'ctx> LLVMLoopContext<'ctx> {
     pub fn add_continue_branch(&mut self, branch: BasicBlock<'ctx>) {
         self.continue_branches.push(branch);
     }
+}
 
+impl<'ctx> LLVMLoopContext<'ctx> {
     #[inline]
     pub fn set_continueall_branch(&mut self, branch: BasicBlock<'ctx>) {
         self.continueall_branch = Some(branch);
@@ -58,6 +64,13 @@ impl<'ctx> LLVMLoopContext<'ctx> {
     #[inline]
     pub fn set_breakall_branch(&mut self, branch: BasicBlock<'ctx>) {
         self.breakerall_branch = Some(branch);
+    }
+}
+
+impl<'ctx> LLVMLoopContext<'ctx> {
+    #[inline]
+    pub fn add_rt_depth(&mut self, depth: usize) {
+        self.rt_depths.push(depth);
     }
 }
 
@@ -93,6 +106,18 @@ impl<'ctx> LLVMLoopContext<'ctx> {
 
 impl<'ctx> LLVMLoopContext<'ctx> {
     #[inline]
+    pub fn get_last_rt_depth(&self) -> usize {
+        *self.rt_depths.last().unwrap_or(&0)
+    }
+
+    #[inline]
+    pub fn get_first_rt_depth(&self) -> usize {
+        *self.rt_depths.first().unwrap_or(&0)
+    }
+}
+
+impl<'ctx> LLVMLoopContext<'ctx> {
+    #[inline]
     pub fn get_all_branch_depth(&self) -> usize {
         self.continue_branches.len()
             + self.break_branches.len()
@@ -111,6 +136,8 @@ impl LLVMLoopContext<'_> {
     pub fn pop(&mut self) {
         self.break_branches.pop();
         self.continue_branches.pop();
+
+        self.rt_depths.pop();
     }
 
     #[inline]

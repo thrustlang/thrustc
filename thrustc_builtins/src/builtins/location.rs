@@ -19,6 +19,7 @@ use thrustc_code_location::Span;
 use thrustc_errors::CompilationIssue;
 use thrustc_typesystem::Type;
 use thrustc_typesystem::type_metadata::ArrayTypeMetadata;
+use thrustc_typesystem::type_metadata::StructTypeOrigin;
 
 use crate::context::BuiltinContext;
 use crate::traits::BuiltinFunctionSignature;
@@ -144,6 +145,54 @@ impl CompileTimeBuiltinFunction for CurrentFuncName {
         let name: &str = context.get_current_function().unwrap_or("");
 
         Ok(BuiltinValue::CString(name.as_bytes().to_vec()))
+    }
+}
+
+#[derive(Debug)]
+pub struct CurrentModulePath {
+    kind: BuiltinKind,
+}
+
+impl CurrentModulePath {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
+
+impl CompileTimeBuiltinFunction for CurrentModulePath {
+    #[inline]
+    fn name(&self) -> &'static str {
+        "currentModulePath"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
+    fn signature(&self) -> BuiltinFunctionSignature {
+        BuiltinFunctionSignature::new(self::cstring_type(), Vec::new())
+    }
+
+    fn evaluate(
+        &self,
+        _args: &[BuiltinArgument],
+        context: &mut BuiltinContext<'_>,
+    ) -> Result<BuiltinValue, CompilationIssue> {
+        let path: std::path::PathBuf = context.get_file().get_path().to_path_buf();
+
+        let origin: StructTypeOrigin = StructTypeOrigin::from_source_path(&path.to_string_lossy());
+
+        let module_path: &str = origin.get_module_path();
+
+        if module_path.is_empty() {
+            return Ok(BuiltinValue::CString(
+                context.get_file().get_base_name().as_bytes().to_vec(),
+            ));
+        }
+
+        Ok(BuiltinValue::CString(module_path.as_bytes().to_vec()))
     }
 }
 

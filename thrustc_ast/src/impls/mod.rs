@@ -197,11 +197,16 @@ impl AstStandardExtensions for Ast<'_> {
             | Ast::Embedded { .. }
             | Ast::ImportC { .. }
             | Ast::NativeVector { .. } => true,
+
             Ast::Builtin { builtin, .. } => matches!(
                 builtin,
-                AstBuiltin::AtomicRMW { .. } | AstBuiltin::AtomicCompareAndSwap { .. }
+                AstBuiltin::AtomicRMW { .. }
+                    | AstBuiltin::AtomicCompareAndSwap { .. }
+                    | AstBuiltin::AtomicFence { .. }
             ),
+
             Ast::Call { name, .. } => Self::is_unstable_builtin(name),
+
             node => node
                 .get_attributes()
                 .is_some_and(|attrs| attrs.iter().any(Self::is_unstable_attribute)),
@@ -224,6 +229,7 @@ impl AstStandardExtensions for Ast<'_> {
                 | "atomicUnsignedMaximum"
                 | "atomicUnsignedMinimum"
                 | "atomicCompareAndSwap"
+                | "atomicFence"
         )
     }
 
@@ -644,6 +650,10 @@ impl AstBuiltinExtensions for Ast<'_> {
         match self {
             Ast::Builtin {
                 builtin: AstBuiltin::DeferredCompileTime { .. },
+                ..
+            } => true,
+            Ast::Builtin {
+                builtin: AstBuiltin::HasDeallocator { .. } | AstBuiltin::DeallocatorOf { .. },
                 ..
             } => true,
             Ast::Group { node, .. } => node.contains_deferred_builtin(),

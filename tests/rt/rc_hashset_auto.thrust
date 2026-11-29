@@ -1,0 +1,46 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+/*
+ * HashSet values are released automatically through the generic
+ * dropHashSet deallocator of the imported collections module.
+ */
+
+directive "--sanitizer=address";
+
+import std::rt::rc;
+import std::collections::hashset;
+
+fn main() s32 @public {
+    var set: hashset::HashSet[u64] = hashset::newHashSet[u64]();
+
+    var key: u64 = 11;
+
+    hashset::insert[u64](ref set, (ref key) as ptr);
+
+    var handle: rc::Rc[hashset::HashSet[u64]] = rc::newRc[hashset::HashSet[u64]](set);
+
+    var stored: ptr[hashset::HashSet[u64]] = rc::get[hashset::HashSet[u64]](ref handle);
+
+    if stored->length != 1 { return 1; }
+
+    if hashset::contains[u64](stored, (ref key) as ptr) == false { return 2; }
+
+    return 0;
+}

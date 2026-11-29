@@ -32,12 +32,16 @@ use thrustc_token_type::{TokenType, traits::TokenTypeExtensions};
 use ahash::AHashMap as HashMap;
 
 use crate::table::LinterSymbolsTable;
+use crate::ub::{UndefinedBehaviorAnalyzer, warning::UBFound};
 
 mod expr;
 mod table;
+mod ub;
 
 #[derive(Debug)]
 pub struct Linter<'linter> {
+    undefined_behavior: UndefinedBehaviorAnalyzer,
+
     ast: &'linter [Ast<'linter>],
 
     warnings: Vec<CompilationIssue>,
@@ -65,6 +69,8 @@ impl<'linter> Linter<'linter> {
         file_options: &'linter FileOptions<'linter, 'linter>,
     ) -> Self {
         Self {
+            undefined_behavior: UndefinedBehaviorAnalyzer::new(),
+
             ast,
             warnings: Vec::with_capacity(u8::MAX as usize),
             bugs: Vec::with_capacity(u8::MAX as usize),
@@ -201,6 +207,8 @@ impl<'linter> Linter<'linter> {
 
     fn analyze_stmt_inner(&mut self, node: &'linter Ast) {
         self.analyze_attributes(node);
+
+        self.analyze_possible_undefined_behavior(node);
 
         match node {
             Ast::Var {
@@ -485,6 +493,21 @@ impl<'linter> Linter<'linter> {
         expr::analyze(self, expr);
 
         self.leave_node();
+    }
+}
+
+impl<'linter> Linter<'linter> {
+    fn analyze_possible_undefined_behavior(&mut self, node: &'linter Ast) {
+        let found: Vec<(CompilationIssueCode, UBFound)> = self.undefined_behavior.analyze(node);
+
+        for (code, result) in found {
+            self.add_warning(CompilationIssue::WarningWithHelp(
+                code,
+                result.get_message().to_string(),
+                result.get_help().to_string(),
+                result.get_span(),
+            ));
+        }
     }
 }
 

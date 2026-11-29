@@ -103,6 +103,18 @@ pub enum AstBuiltin<'compiler_builtin> {
         failure: ThrustAtomicOrdering,
         span: Span,
     },
+    AtomicFence {
+        ordering: ThrustAtomicOrdering,
+        span: Span,
+    },
+    HasDeallocator {
+        ty: Type,
+        span: Span,
+    },
+    DeallocatorOf {
+        ty: Type,
+        span: Span,
+    },
     ArbitraryArgsStart {
         span: Span,
     },

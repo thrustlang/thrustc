@@ -81,6 +81,10 @@ pub fn validate_node<'type_checker>(
             Ok(())
         }
 
+        AstBuiltin::AtomicFence { .. } => Ok(()),
+
+        AstBuiltin::HasDeallocator { .. } | AstBuiltin::DeallocatorOf { .. } => Ok(()),
+
         AstBuiltin::ArbitraryArgsStart { span }
             if !typechecker
                 .get_type_context()

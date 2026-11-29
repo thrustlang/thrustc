@@ -1,0 +1,65 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+/*
+ * Arc handle released automatically at scope exit, with the atomic
+ * counter decremented through the release hook.
+ */
+
+directive "--sanitizer=address";
+
+import std::rt::arc;
+import std::collections::vector as vec;
+
+fn touch() s32 {
+    var data: vec::Vector[s32] = vec::newVector[s32]();
+
+    vec::push[s32](ref data, 7);
+    vec::push[s32](ref data, 8);
+
+    var handle: arc::Arc[vec::Vector[s32]] = arc::newArc[vec::Vector[s32]](data);
+
+    if arc::strongCount[vec::Vector[s32]](ref handle) != 1 { return 1; }
+
+    if arc::get[vec::Vector[s32]](ref handle)->data->[1] != 8 { return 2; }
+
+    return 0;
+}
+
+fn early(flag: bool) s32 {
+    var counter: arc::Arc[u64] = arc::newArc[u64](3);
+
+    if flag {
+        return 1;
+    }
+
+    return 0;
+}
+
+fn main() s32 @public {
+    var result: s32 = touch();
+
+    if result != 0 { return result; }
+
+    var a: s32 = early(true);
+
+    if a != 1 { return 10 + a; }
+
+    return 0;
+}

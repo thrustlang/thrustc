@@ -268,6 +268,9 @@ impl TokenTypeBuiltinExtensions for TokenType {
                 | TokenType::AtomicUnsignedMaximum
                 | TokenType::AtomicUnsignedMinimum
                 | TokenType::AtomicCompareAndSwap
+                | TokenType::AtomicFence
+                | TokenType::HasDeallocator
+                | TokenType::DeallocatorOf
                 | TokenType::ArbitraryArgsStart
                 | TokenType::ArbitraryArgsCopy
                 | TokenType::ArbitraryArgsEnd
@@ -398,6 +401,7 @@ impl std::fmt::Display for TokenType {
             TokenType::Constructor => write!(f, "@constructor"),
             TokenType::Dealloc => write!(f, "@dealloc"),
             TokenType::Deallocator => write!(f, "@deallocator"),
+            TokenType::RuntimeDealloc => write!(f, "@runtimeDealloc"),
             TokenType::Promote => write!(f, "@promote"),
 
             // Operators, Punctuation, and Special Constructs
@@ -486,6 +490,9 @@ impl std::fmt::Display for TokenType {
             TokenType::AtomicUnsignedMaximum => write!(f, "atomicUnsignedMaximum"),
             TokenType::AtomicUnsignedMinimum => write!(f, "atomicUnsignedMinimum"),
             TokenType::AtomicCompareAndSwap => write!(f, "atomicCompareAndSwap"),
+            TokenType::AtomicFence => write!(f, "atomicFence"),
+            TokenType::HasDeallocator => write!(f, "hasDeallocator"),
+            TokenType::DeallocatorOf => write!(f, "deallocatorOf"),
 
             // Variadic Builtins
             TokenType::ArbitraryArgsStart => write!(f, "arbitraryArgsStart"),

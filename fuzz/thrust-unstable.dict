@@ -111,6 +111,7 @@
 "file"
 "fileLine"
 "currentFuncName"
+"currentModulePath"
 "typeWidth"
 "fieldCount"
 "fixedArraySize"
@@ -188,6 +189,7 @@
 "atomicUnsignedMaximum"
 "atomicUnsignedMinimum"
 "atomicCompareAndSwap"
+"atomicFence"
 
 "volatile"
 "lazyThread"

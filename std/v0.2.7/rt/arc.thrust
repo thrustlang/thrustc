@@ -1,0 +1,173 @@
+/*
+
+    Copyright (C) 2026  Stevens Benavides
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0021";
+directive "--disable-warnings=W0030";
+
+import std::mem;
+import std::collections::vector;
+import std::collections::tarray;
+import std::collections::vecdeque;
+import std::collections::stack;
+import std::collections::queue;
+import std::collections::hashmap;
+import std::collections::hashset;
+import std::tstring;
+
+/*
+ * Atomic reference counting runtime (multi threaded).
+ *
+ * Same box layout as the single threaded runtime, but the counter is
+ * manipulated with atomic operations: the release decrements with
+ * release ordering, and only the final releasurer runs the acquire
+ * fence before dropping the value buffers and freeing the box.
+ */
+
+struct ArcBoxHeader @public {
+    strong: usize,
+    dropValue: Fn[ptr] -> s32
+}
+
+struct ArcBox [T] @public {
+    header: ArcBoxHeader,
+    value: T
+}
+
+struct Arc [T] @public {
+    box: ptr[ArcBox[T]]
+}
+
+struct ArcSlotView {
+    box: ptr
+}
+
+struct ArcValueView {
+    header: ArcBoxHeader,
+    value: ptr
+}
+
+fn newArc [T] (value: T) Arc[T] @public {
+    var dropValue: Fn[ptr] -> s32 = nullDrop;
+
+    @if(hasDeallocator(T)) {
+        dropValue = deallocatorOf(T);
+    } @else {
+    }
+
+    var box: ptr[ArcBox[T]] = (mem::allocateMemory(sizeOf(ArcBox[T]))) as ptr[ArcBox[T]];
+
+    box->header = new ArcBoxHeader { strong: 1, dropValue: dropValue };
+    box->value = value;
+
+    return new Arc[T] { box: box };
+}
+
+fn newArcWithDrop [T] (value: T, dropValue: Fn[ptr] -> s32) Arc[T] @public {
+    var box: ptr[ArcBox[T]] = (mem::allocateMemory(sizeOf(ArcBox[T]))) as ptr[ArcBox[T]];
+
+    box->header = new ArcBoxHeader { strong: 1, dropValue: dropValue };
+    box->value = value;
+
+    return new Arc[T] { box: box };
+}
+
+fn rtArcRelease (handle: ptr) void @public {
+    var slot: ptr[ArcSlotView] = handle as ptr[ArcSlotView];
+
+    var box: ptr = slot->box;
+
+    if box == nullptr { return; }
+
+    slot->box = nullptr;
+
+    var atomicDrop header: ptr[ArcBoxHeader] = box as ptr[ArcBoxHeader];
+
+    var previous: usize = atomicSubtract(header->strong, 1);
+
+    if previous != 1 { return; }
+
+    atomicFence(atomicGrab);
+
+    var dropFn: Fn[ptr] -> s32 = header->dropValue;
+    var valueView: ptr[ArcValueView] = box as ptr[ArcValueView];
+    var valuePtr: ptr = valueView.value;
+
+    dropFn(valuePtr);
+
+    mem::freeMemory(box);
+}
+
+fn clone [T] (handle: ptr[Arc[T]]) Arc[T] @public {
+    var box: ptr[ArcBox[T]] = handle->box;
+
+    if box == nullptr { return new Arc[T] { box: nullptr }; }
+
+    var atomicRelax header: ptr[ArcBoxHeader] = box as ptr[ArcBoxHeader];
+
+    atomicAdd(header->strong, 1);
+
+    return new Arc[T] { box: box };
+}
+
+fn retain [T] (handle: ptr[Arc[T]]) void @public {
+    var box: ptr[ArcBox[T]] = handle->box;
+
+    if box == nullptr { return; }
+
+    var atomicRelax header: ptr[ArcBoxHeader] = box as ptr[ArcBoxHeader];
+
+    atomicAdd(header->strong, 1);
+}
+
+fn strongCount [T] (handle: ptr[Arc[T]]) usize @public {
+    var box: ptr[ArcBox[T]] = handle->box;
+
+    if box == nullptr { return 0; }
+
+    var header: ptr[ArcBoxHeader] = box as ptr[ArcBoxHeader];
+
+    return header->strong;
+}
+
+fn get [T] (handle: ptr[Arc[T]]) ptr[T] @public {
+    var box: ptr[ArcBox[T]] = handle->box;
+
+    if box == nullptr { return nullptr; }
+
+    return box.value;
+}
+
+fn release [T] (handle: ptr[Arc[T]]) void @public {
+    rtArcRelease(handle as ptr);
+}
+
+fn isNull [T] (handle: ptr[Arc[T]]) bool @public {
+    return handle->box == nullptr;
+}
+
+fn dropArc [T] (handle: ptr[Arc[T]]) void @public @deallocator {
+    release[T](handle);
+}
+
+fn nullDrop (value: ptr) s32 {
+    return 0;
+}

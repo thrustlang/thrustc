@@ -41,6 +41,9 @@ use crate::expressions::unary_expr;
 use crate::memory::SymbolAllocated;
 use crate::metadata::LLVMMetadata;
 use crate::pointer_anchor::PointerAnchor;
+use crate::rt;
+use crate::rt_dealloc;
+use crate::rt_dealloc::RTPendingRelease;
 use crate::statements::{conditional, forloop, infloop, whileloop};
 use crate::toplevel::{asm_function, function, intrinsic};
 use crate::traits::{AstLLVMGetType, LLVMFunctionExtensions};
@@ -423,6 +426,8 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
 
                 self.context.push_pending_defer_scope(post);
 
+                self.context.push_rt_scope();
+
                 {
                     let nodes_size: usize = nodes.len();
 
@@ -463,6 +468,10 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                     self.context.pop_pending_defer_scope();
                 }
 
+                while self.context.rt_scope_depth() > stack_depth {
+                    self.context.pop_rt_scope();
+                }
+
                 self.context.end_scope();
 
                 block::move_terminator_to_end(self.get_mut_context(), *span);
@@ -501,6 +510,8 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
 
             self.context.pop_pending_defer_scope();
         }
+
+        rt_dealloc::release_from(self.get_mut_context(), stack_depth);
     }
 
     fn codegen_post_executation(&mut self, node: &'ctx Ast) {
@@ -531,6 +542,10 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
             Ast::Break { span, .. } => {
                 self.get_mut_context().mark_dbg_location(*span);
 
+                let loop_rt_depth: usize = self.context.get_loop_ctx().get_last_rt_depth();
+
+                rt_dealloc::release_expand_from(self.get_mut_context(), loop_rt_depth);
+
                 let llvm_builder: &Builder = self.context.get_llvm_builder();
                 let break_block: BasicBlock = self.context.get_loop_ctx().get_last_break_branch();
 
@@ -548,6 +563,10 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
             }
             Ast::BreakAll { span, .. } => {
                 self.get_mut_context().mark_dbg_location(*span);
+
+                let outer_rt_depth: usize = self.context.get_loop_ctx().get_first_rt_depth();
+
+                rt_dealloc::release_expand_from(self.get_mut_context(), outer_rt_depth);
 
                 let llvm_builder: &Builder = self.context.get_llvm_builder();
                 let breakall_block: BasicBlock = self.context.get_loop_ctx().get_breakall_branch();
@@ -567,6 +586,10 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
             Ast::Continue { span, .. } => {
                 self.get_mut_context().mark_dbg_location(*span);
 
+                let loop_rt_depth: usize = self.context.get_loop_ctx().get_last_rt_depth();
+
+                rt_dealloc::release_expand_from(self.get_mut_context(), loop_rt_depth);
+
                 let llvm_builder: &Builder = self.context.get_llvm_builder();
                 let continue_block: BasicBlock =
                     self.context.get_loop_ctx().get_last_continue_branch();
@@ -585,6 +608,10 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
             }
             Ast::ContinueAll { span, .. } => {
                 self.get_mut_context().mark_dbg_location(*span);
+
+                let outer_rt_depth: usize = self.context.get_loop_ctx().get_first_rt_depth();
+
+                rt_dealloc::release_expand_from(self.get_mut_context(), outer_rt_depth);
 
                 let llvm_builder: &Builder = self.context.get_llvm_builder();
                 let continueall_block: BasicBlock =
@@ -655,6 +682,11 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
 
                     self.get_mut_context()
                         .emit_local_debug_declare(name, kind, llvm_type, ptr, span);
+
+                    if let Some(runtime) = rt::is_runtime_dealloction_type(kind) {
+                        self.context
+                            .push_rt_release(RTPendingRelease::new(runtime, ptr, span));
+                    }
                 } else {
                     let var: LocalVariable = thrustc_entities::local_variable_from_ast(node);
 
@@ -698,38 +730,52 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                     self.get_mut_context()
                         .emit_local_debug_declare(name, kind, llvm_type, ptr, span);
 
+                    if let Some(runtime) = rt::is_runtime_dealloction_type(kind) {
+                        self.context
+                            .push_rt_release(RTPendingRelease::new(runtime, ptr, span));
+                    }
+
                     let Some(expr) = value else {
                         return;
                     };
 
                     let symbol: SymbolAllocated = self.context.get_table().get_symbol(name);
 
-                    self.context
-                        .set_pointer_anchor(PointerAnchor::new(symbol.get_ptr_value(), false));
+                    let mut root_expression: &Ast = expr;
+
+                    while let Ast::Group { node, .. } = root_expression {
+                        root_expression = node;
+                    }
+
+                    let direct_constructor: bool =
+                        matches!(root_expression, Ast::Constructor { .. });
+
+                    if direct_constructor {
+                        self.context
+                            .set_pointer_anchor(PointerAnchor::new(symbol.get_ptr_value(), false));
+                    }
 
                     let value: BasicValueEnum =
                         codegen::compile_as_value(self.get_mut_context(), expr, Some(kind));
 
-                    if self
-                        .context
-                        .get_pointer_anchor()
-                        .is_some_and(|anchor| !anchor.is_triggered())
-                    {
-                        if let Some(anchor) = self.context.get_mut_pointer_anchor() {
-                            anchor.trigger();
+                    let anchor_consumed: bool = direct_constructor
+                        && self
+                            .context
+                            .get_pointer_anchor()
+                            .is_some_and(|anchor| anchor.is_triggered());
 
-                            let atomic_config: Option<LLVMAtomicModificators> =
-                                symbol.determinate_atomic_configuration();
+                    if !anchor_consumed {
+                        let atomic_config: Option<LLVMAtomicModificators> =
+                            symbol.determinate_atomic_configuration();
 
-                            if let Some(config) = atomic_config {
-                                self.context.push_atomic_modificators(config);
-                            }
+                        if let Some(config) = atomic_config {
+                            self.context.push_atomic_modificators(config);
+                        }
 
-                            symbol.store(self.context, value);
+                        symbol.store(self.context, value);
 
-                            if atomic_config.is_some() {
-                                self.context.pop_atomic_modificators();
-                            }
+                        if atomic_config.is_some() {
+                            self.context.pop_atomic_modificators();
                         }
                     }
 
@@ -1041,6 +1087,8 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                 self.codegen_post_executation(postnode);
             }
         }
+
+        rt_dealloc::release_expand_from(self.get_mut_context(), 0);
     }
 
     fn expressions(&mut self, node: &'ctx Ast) {

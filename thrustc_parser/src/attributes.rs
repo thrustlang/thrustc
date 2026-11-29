@@ -156,6 +156,19 @@ pub fn build_compiler_attributes<'parser>(
                 ));
             }
 
+            TokenType::RuntimeDealloc => {
+                ctx.consume(
+                    TokenType::RuntimeDealloc,
+                    CompilationIssueCode::E0001,
+                    "Expected '@runtimeDealloc' prologue for an attribute.".into(),
+                )?;
+
+                attributes.push(ThrustAttribute::RuntimeDealloc(
+                    self::build_runtime_dealloc_attribute(ctx)?,
+                    span,
+                ));
+            }
+
             tk_type if tk_type.is_attribute() => {
                 if let Some(compiler_attribute) = thrustc_attributes::as_attribute(tk_type, span) {
                     attributes.push(compiler_attribute);
@@ -312,6 +325,42 @@ fn build_promotion_type_attribute<'parser>(
     )?;
 
     Ok(promote_types)
+}
+
+fn build_runtime_dealloc_attribute<'parser>(
+    ctx: &mut ParserContext<'parser>,
+) -> Result<Vec<String>, CompilationIssue> {
+    ctx.consume(
+        TokenType::LParen,
+        CompilationIssueCode::E0001,
+        "Expected '('.".into(),
+    )?;
+
+    let first_tk: &Token = ctx.consume(
+        TokenType::Identifier,
+        CompilationIssueCode::E0001,
+        "Expected a runtime module path.".into(),
+    )?;
+
+    let mut access: Vec<String> = vec![first_tk.get_lexeme().to_string()];
+
+    while ctx.match_token(TokenType::ColonColon)? {
+        let part_tk: &Token = ctx.consume(
+            TokenType::Identifier,
+            CompilationIssueCode::E0001,
+            "Expected identifier after '::'.".into(),
+        )?;
+
+        access.push(part_tk.get_lexeme().to_string());
+    }
+
+    ctx.consume(
+        TokenType::RParen,
+        CompilationIssueCode::E0001,
+        "Expected ')'.".into(),
+    )?;
+
+    Ok(access)
 }
 
 fn build_linkage_attribute<'parser>(

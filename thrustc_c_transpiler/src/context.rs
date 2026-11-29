@@ -212,6 +212,13 @@ impl TranspilerContext {
                     );
                 }
 
+                CompilationIssue::WarningWithHelp(code, message, help, ..) => {
+                    thrustc_logging::print_warning(
+                        LoggingType::Warning,
+                        &format!("{}: {}\nhelp: {}\n", code.to_title(), message, help),
+                    );
+                }
+
                 CompilationIssue::Error(code, message, help, note, ..) => {
                     let mut full: String =
                         format!("{}: {}\nhelp: {}", code.to_title(), message, help);

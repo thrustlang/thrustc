@@ -93,6 +93,8 @@ pub struct LLVMCodeGenContext<'a, 'ctx> {
 
     pending_defer_scopes: Vec<&'ctx [thrustc_ast::Ast<'ctx>]>,
 
+    rt_scopes: Vec<Vec<crate::rt_dealloc::RTPendingRelease<'ctx>>>,
+
     expression_optimizations: LLVMExpressionOptimization,
 
     diagnostician: Diagnostician,
@@ -167,6 +169,8 @@ impl<'a, 'ctx> LLVMCodeGenContext<'a, 'ctx> {
             variatic_context,
 
             pending_defer_scopes: Vec::with_capacity(u8::MAX as usize),
+
+            rt_scopes: Vec::with_capacity(u8::MAX as usize),
 
             expression_optimizations: LLVMExpressionOptimization::new(),
 
@@ -347,6 +351,39 @@ impl<'ctx> LLVMCodeGenContext<'_, 'ctx> {
     #[inline]
     pub fn pending_defer_scope_depth(&self) -> usize {
         self.pending_defer_scopes.len()
+    }
+}
+
+impl<'ctx> LLVMCodeGenContext<'_, 'ctx> {
+    #[inline]
+    pub fn push_rt_scope(&mut self) {
+        self.rt_scopes.push(Vec::new());
+    }
+
+    #[inline]
+    pub fn pop_rt_scope(&mut self) -> Vec<crate::rt_dealloc::RTPendingRelease<'ctx>> {
+        self.rt_scopes.pop().unwrap_or_default()
+    }
+
+    #[inline]
+    pub fn rt_scope_depth(&self) -> usize {
+        self.rt_scopes.len()
+    }
+}
+
+impl<'ctx> LLVMCodeGenContext<'_, 'ctx> {
+    #[inline]
+    pub fn push_rt_release(&mut self, release: crate::rt_dealloc::RTPendingRelease<'ctx>) {
+        if let Some(scope) = self.rt_scopes.last_mut() {
+            scope.push(release);
+        }
+    }
+}
+
+impl<'ctx> LLVMCodeGenContext<'_, 'ctx> {
+    #[inline]
+    pub fn get_rt_scopes(&self) -> &[Vec<crate::rt_dealloc::RTPendingRelease<'ctx>>] {
+        &self.rt_scopes
     }
 }
 

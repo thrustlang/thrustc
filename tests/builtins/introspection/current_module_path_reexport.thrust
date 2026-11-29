@@ -1,0 +1,46 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+/*
+ * Identity through a three level import chain.
+ *
+ *     root -> current_module_path_wrapper -> current_module_path_provider
+ *
+ * The root only imports the wrapper, yet all three identities have to hold
+ * at once: the root reports the root, the wrapper reports the wrapper, and
+ * the deepest provider still reports its own file.
+ */
+
+import "../../modules/current_module_path_wrapper.thrust";
+
+fn main() s32 @public {
+    var ok: bool = false;
+
+    @if(currentModulePath() == "current_module_path_reexport") {
+        ok = true;
+    } @else {
+        ok = false;
+    }
+
+    if !ok { return 1; }
+    if !current_module_path_wrapper::wrapperModulePathOk() { return 2; }
+    if !current_module_path_wrapper::wrapperSeesProviderIdentity() { return 3; }
+
+    return 0;
+}

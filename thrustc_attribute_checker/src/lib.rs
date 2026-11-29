@@ -28,7 +28,8 @@ use thrustc_directive::FileOptions;
 use thrustc_errors::simd::SimdAst;
 use thrustc_errors::{CompilationIssue, CompilationIssueCode};
 use thrustc_options::{CompilationUnit, CompilerOptions};
-use thrustc_typesystem::traits::TypeIsExtensions;
+use thrustc_typesystem::Type;
+use thrustc_typesystem::traits::{ConstantTypeExtensions, TypeIsExtensions};
 
 use crate::applicant::AttributeCheckerAttributeApplicant;
 
@@ -190,8 +191,89 @@ impl<'attr_checker> AttributeChecker<'attr_checker> {
                 );
             }
             Ast::Struct {
-                attributes, span, ..
+                name,
+                attributes,
+                data,
+                span,
+                ..
             } => {
+                // runtime dealloc attribute
+                {
+                    if let Some(ThrustAttribute::RuntimeDealloc(_, attribute_span)) =
+                        attributes.get_attr(ThrustAttributeComparator::RuntimeDealloc)
+                    {
+                        let can_derive: bool = data.1.iter().any(|(_, field_type, ..)| {
+                            matches!(
+                                field_type.remove_all_constant_type(),
+                                Type::Struct { .. } | Type::Unresolved { .. }
+                            )
+                        });
+
+                        if !can_derive {
+                            self.add_warning(CompilationIssue::Warning(
+                            CompilationIssueCode::W0001,
+                            "This attribute does not derive any deallocator because no field can own one.".into(),
+                            attribute_span,
+                        ));
+                        }
+
+                        for node in self.ast.iter() {
+                            let Ast::Function {
+                                name: function_name,
+                                attributes: function_attributes,
+                                parameter_types,
+                                ..
+                            } = node
+                            else {
+                                continue;
+                            };
+
+                            if function_name.starts_with("__derived_drop_") {
+                                continue;
+                            }
+
+                            if !function_attributes.has_deallocator_attribute() {
+                                continue;
+                            }
+
+                            if parameter_types.len() != 1 {
+                                continue;
+                            }
+
+                            let Type::Ptr {
+                                subtype: Some(subtype),
+                                ..
+                            } = &parameter_types[0]
+                            else {
+                                continue;
+                            };
+
+                            let points_to_struct: bool =
+                                match subtype.as_ref().remove_all_constant_type() {
+                                    Type::Struct {
+                                        name: inner_name, ..
+                                    } => inner_name == *name,
+                                    _ => false,
+                                };
+
+                            if points_to_struct {
+                                self.add_error(CompilationIssue::Error(
+                                CompilationIssueCode::E0013,
+                                "Duplicate deallocator".into(),
+                                format!(
+                                    "The structure '{}' already has an explicit '@deallocator' function; remove the '@runtimeDealloc' attribute or the function.",
+                                    name
+                                ),
+                                None,
+                                attribute_span,
+                            ));
+
+                                break;
+                            }
+                        }
+                    }
+                }
+
                 self.analyze_attrs(
                     attributes,
                     AttributeCheckerAttributeApplicant::Struct,
@@ -538,7 +620,7 @@ impl<'attr_checker> AttributeChecker<'attr_checker> {
                 if let Some(ThrustAttribute::Convention(conv, span)) =
                     attributes.get_attr(ThrustAttributeComparator::Convention)
                 {
-                    if !thrustc_attributes::callconventions::CALL_CONVENTIONS_AVAILABLE
+                    if !thrustc_attributes::call_conventions::CALL_CONVENTIONS_AVAILABLE
                         .contains(&conv.as_str())
                     {
                         self.add_warning(CompilationIssue::Warning(
@@ -768,6 +850,7 @@ impl<'attr_checker> AttributeChecker<'attr_checker> {
             ThrustAttributeComparator::Public,
             ThrustAttributeComparator::Packed,
             ThrustAttributeComparator::Align,
+            ThrustAttributeComparator::RuntimeDealloc,
         ];
 
         const VALID_LOCAL_ATTRIBUTES: &[ThrustAttributeComparator] = &[
@@ -899,7 +982,7 @@ impl<'attr_checker> AttributeChecker<'attr_checker> {
             if let Some(ThrustAttribute::Convention(conv, span)) =
                 attributes.get_attr(ThrustAttributeComparator::Convention)
             {
-                if !thrustc_attributes::callconventions::CALL_CONVENTIONS_AVAILABLE
+                if !thrustc_attributes::call_conventions::CALL_CONVENTIONS_AVAILABLE
                     .contains(&conv.as_str())
                 {
                     self.add_warning(CompilationIssue::Warning(

@@ -1,0 +1,71 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+/*
+ * Atomic handles with user structs and an early return: the deep
+ * cleanup runs on every exit path.
+ */
+
+directive "--sanitizer=address";
+
+import std::rt::arc;
+import std::tstring;
+
+struct Document {
+    title: tstring::TString
+}
+
+fn dropDocument (p: ptr[Document]) void @deallocator {
+    tstring::dropTString(p.title);
+}
+
+fn touch(flag: bool) s32 {
+    var title: tstring::TString = tstring::newTString();
+
+    tstring::appendCString(ref title, "arc document");
+
+    var document_value: Document = new Document { title: title };
+
+    var handle: arc::Arc[Document] = arc::newArcWithDrop[Document](
+        document_value,
+        deallocatorOf(Document),
+    );
+
+    var document: ptr[Document] = arc::get[Document](ref handle);
+
+    if tstring::len(document.title) != 12 { return 1; }
+
+    if flag {
+        return 2;
+    }
+
+    return 0;
+}
+
+fn main() s32 @public {
+    var a: s32 = touch(true);
+
+    if a != 2 { return 10 + a; }
+
+    var b: s32 = touch(false);
+
+    if b != 0 { return 20 + b; }
+
+    return 0;
+}

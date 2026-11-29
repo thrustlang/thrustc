@@ -1,0 +1,78 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+/*
+ * Root file identity and nesting stress.
+ *
+ * The compilation root must report its own base name, and the report has
+ * to stay identical when the call is buried inside a nested block, a
+ * while loop or a helper function. The length check ties the value to a
+ * compile time stringLength() composition.
+ */
+
+fn nestedBlockCheck() bool @public {
+    var ok: bool = false;
+
+    if true {
+        @if(currentModulePath() == "current_module_path_main") {
+            ok = true;
+        } @else {
+            ok = false;
+        }
+    }
+
+    return ok;
+}
+
+fn loopCheck() bool @public {
+    var index: s32 = 0;
+    var hits: s32 = 0;
+
+    while index < 3 {
+        index += 1;
+
+        @if(currentModulePath() == "current_module_path_main") {
+            hits += 1;
+        } @else {
+            hits += 100;
+        }
+    }
+
+    return hits == 3;
+}
+
+fn main() s32 @public {
+    var ok: bool = false;
+
+    @if(currentModulePath() == "current_module_path_main") {
+        ok = true;
+    } @else {
+        ok = false;
+    }
+
+    if !ok { return 1; }
+    if !nestedBlockCheck() { return 2; }
+    if !loopCheck() { return 3; }
+
+    var path_length: usize = stringLength(currentModulePath());
+
+    if path_length != 24 { return 4; }
+
+    return 0;
+}

@@ -18,23 +18,25 @@
 */
 
 use thrustc_ast::{
-    ast_logic_data::StructureData, traits::AstStructFieldsDataExtensions, Ast, NodeId,
+    Ast, NodeId, ast_logic_data::StructureData, traits::AstStructFieldsDataExtensions,
 };
-use thrustc_attributes::ThrustAttributes;
+use thrustc_attributes::traits::ThrustAttributesExtensions;
+use thrustc_attributes::{ThrustAttribute, ThrustAttributeComparator, ThrustAttributes};
 use thrustc_code_location::Span;
 use thrustc_entities::parser_entities::Struct;
 use thrustc_errors::{CompilationIssue, CompilationIssueCode};
-use thrustc_token::{traits::TokenExtensions, Token};
+use thrustc_token::{Token, traits::TokenExtensions};
 use thrustc_token_type::TokenType;
 use thrustc_typesystem::{
-    type_metadata::StructTypeMetadata, type_metadata::StructTypeOrigin,
-    type_modificators::StructureTypeModificator, Type,
+    Type, type_metadata::StructTypeMetadata, type_metadata::StructTypeOrigin,
+    type_modificators::StructureTypeModificator,
 };
 
 use thrustc_ast::traits::AstStructureDataExtensions;
 use thrustc_parser_table::GenericStruct;
 
-use crate::{attributes, modificators, typegeneration, ParserContext};
+use crate::toplevel::r#derive::deallocator;
+use crate::{ParserContext, attributes, modificators, typegeneration};
 
 pub fn build_structure<'parser>(
     ctx: &mut ParserContext<'parser>,
@@ -77,11 +79,7 @@ pub fn build_structure<'parser>(
         "Expected '{'.".into(),
     )?;
 
-    let source_path: String = ctx
-        .get_file()
-        .get_path()
-        .to_string_lossy()
-        .into_owned();
+    let source_path: String = ctx.get_file().get_path().to_string_lossy().into_owned();
     let origin: StructTypeOrigin = StructTypeOrigin::from_source_path(&source_path);
     let metadata: StructTypeMetadata = StructTypeMetadata::new(modificator, origin);
 
@@ -188,7 +186,7 @@ pub fn build_structure<'parser>(
             ctx.get_mut_symbols().new_generic_struct(
                 name.to_string(),
                 GenericStruct::new(
-                    type_params,
+                    type_params.clone(),
                     data.1
                         .iter()
                         .map(|(field_name, ..)| field_name.clone())
@@ -201,6 +199,22 @@ pub fn build_structure<'parser>(
         }
 
         let structure_type: Type = data.get_struct_type();
+
+        if let Some(ThrustAttribute::RuntimeDealloc(module_access, attribute_span)) =
+            attributes.get_attr(ThrustAttributeComparator::RuntimeDealloc)
+        {
+            let derived: Ast<'parser> = deallocator::build_function_deallocator(
+                ctx,
+                name,
+                &type_params,
+                &structure_type,
+                &data.1,
+                &module_access,
+                attribute_span,
+            )?;
+
+            ctx.add_ast_node(derived);
+        }
 
         let struct_: Ast<'_> = Ast::Struct {
             name: name.to_string(),

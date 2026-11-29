@@ -17,10 +17,10 @@
 
 */
 
-use thrustc_ast::{ast_builtins::AstBuiltin, traits::AstCodeLocation, Ast};
+use thrustc_ast::{Ast, ast_builtins::AstBuiltin, traits::AstCodeLocation};
 use thrustc_code_location::Span;
 use thrustc_errors::{CompilationIssue, CompilationIssueCode, CompilationPosition};
-use thrustc_token_type::{traits::TokenTypeExtensions, TokenType};
+use thrustc_token_type::{TokenType, traits::TokenTypeExtensions};
 use thrustc_typesystem::Type;
 
 use crate::Linter;
@@ -241,9 +241,7 @@ pub fn analyze<'linter>(linter: &mut Linter<'linter>, expr: &'linter Ast) {
                 linter.analyze_expr(size);
             }
             AstBuiltin::AtomicRMW {
-                destination,
-                value,
-                ..
+                destination, value, ..
             } => {
                 linter.analyze_expr(destination);
                 linter.analyze_expr(value);
@@ -258,6 +256,8 @@ pub fn analyze<'linter>(linter: &mut Linter<'linter>, expr: &'linter Ast) {
                 linter.analyze_expr(expected);
                 linter.analyze_expr(new_value);
             }
+            AstBuiltin::AtomicFence { .. } => (),
+            AstBuiltin::HasDeallocator { .. } | AstBuiltin::DeallocatorOf { .. } => (),
             AstBuiltin::ArbitraryArgsCopy { source, .. } => {
                 linter.analyze_expr(source);
             }

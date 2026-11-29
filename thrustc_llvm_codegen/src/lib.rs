@@ -40,6 +40,8 @@ mod metadata;
 pub mod optimizer;
 mod pointer_anchor;
 mod predicates;
+mod rt;
+mod rt_dealloc;
 mod stack_memory;
 mod statements;
 mod static_memory;

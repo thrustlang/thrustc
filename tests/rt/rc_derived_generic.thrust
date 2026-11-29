@@ -1,0 +1,59 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+/*
+ * Generic structures derive a generic deallocator template that re-folds
+ * the field branches per instantiation; two instantiations in one unit
+ * do not collide.
+ */
+
+directive "--sanitizer=address";
+
+import std::rt::rc;
+import std::collections::vector as vec;
+
+struct Registry [T] @runtimeDealloc(rc) {
+    items: vec::Vector[T]
+}
+
+fn main() s32 @public {
+    var numbers: vec::Vector[s32] = vec::newVector[s32]();
+    var counters: vec::Vector[u64] = vec::newVector[u64]();
+
+    vec::push[s32](ref numbers, 3);
+    vec::push[u64](ref counters, 4);
+
+    var first_value: Registry[s32] = new Registry[s32] { items: numbers };
+    var second_value: Registry[u64] = new Registry[u64] { items: counters };
+
+    var first: rc::Rc[Registry[s32]] = rc::newRcWithDrop[Registry[s32]](
+        first_value,
+        deallocatorOf(Registry[s32]),
+    );
+
+    var second: rc::Rc[Registry[u64]] = rc::newRcWithDrop[Registry[u64]](
+        second_value,
+        deallocatorOf(Registry[u64]),
+    );
+
+    if rc::get[Registry[s32]](ref first)->items->length != 1 { return 1; }
+    if rc::get[Registry[u64]](ref second)->items->length != 1 { return 2; }
+
+    return 0;
+}

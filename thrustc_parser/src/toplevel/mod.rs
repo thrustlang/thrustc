@@ -27,6 +27,7 @@ use crate::ParserContext;
 
 pub mod compiler_intrinsic;
 pub mod compiletime_conditional;
+pub mod derive;
 pub mod directive;
 pub mod embedded_value;
 pub mod global_assembler;

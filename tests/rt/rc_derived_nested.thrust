@@ -1,0 +1,60 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+/*
+ * Derived deallocators chain across nested marked structures: the outer
+ * derived body asks for the inner deallocator value, which is the inner
+ * derived function.
+ */
+
+directive "--sanitizer=address";
+
+import std::rt::rc;
+import std::collections::vector as vec;
+
+struct Inner @runtimeDealloc(rc) {
+    data: vec::Vector[s32]
+}
+
+struct Outer @runtimeDealloc(rc) {
+    inner: Inner,
+    extra: vec::Vector[s64]
+}
+
+fn main() s32 @public {
+    var inner_data: vec::Vector[s32] = vec::newVector[s32]();
+    var extra: vec::Vector[s64] = vec::newVector[s64]();
+
+    vec::push[s32](ref inner_data, 5);
+    vec::push[s64](ref extra, 50);
+
+    var value: Outer = new Outer {
+        inner: new Inner { data: inner_data },
+        extra: extra,
+    };
+
+    var handle: rc::Rc[Outer] = rc::newRcWithDrop[Outer](value, deallocatorOf(Outer));
+
+    var stored: ptr[Outer] = rc::get[Outer](ref handle);
+
+    if stored->inner.data->length != 1 { return 1; }
+    if stored->extra->length != 1 { return 2; }
+
+    return 0;
+}

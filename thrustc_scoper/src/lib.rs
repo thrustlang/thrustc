@@ -538,6 +538,8 @@ impl<'scoper> Scoper<'scoper> {
 
                 AstBuiltin::ArbitraryArgsStart { .. } => (),
                 AstBuiltin::ArbitraryArgsCount { .. } => (),
+                AstBuiltin::AtomicFence { .. } => (),
+                AstBuiltin::HasDeallocator { .. } | AstBuiltin::DeallocatorOf { .. } => (),
 
                 // No envuelven ninguna subexpresión: operan sobre
                 // tipos, no sobre valores.

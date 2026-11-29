@@ -110,6 +110,8 @@ pub fn resolve_generics<'parser>(ctx: &mut GenericsContext<'parser, '_>, force_d
     let existing: Vec<Ast<'parser>> = std::mem::take(ctx.get_mut_ast());
     let mut output: Vec<Ast<'parser>> = Vec::with_capacity(existing.len() + 8);
 
+    ctx.set_local_functions(existing.clone());
+
     for node in existing {
         let is_generic_template: bool = match &node {
             Ast::Function { name, .. } => ctx

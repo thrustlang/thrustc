@@ -41,6 +41,7 @@ pub fn register_default_builtins(registry: &mut BuiltinRegistry) {
     registry.register_function(location::File::new(BuiltinKind::Normal));
     registry.register_function(location::FileLine::new(BuiltinKind::Normal));
     registry.register_function(location::CurrentFuncName::new(BuiltinKind::Normal));
+    registry.register_function(location::CurrentModulePath::new(BuiltinKind::Normal));
     registry.register_function(compile_time::StaticAssert::new(BuiltinKind::Deferred));
     registry.register_function(compile_time::CompileError::new(BuiltinKind::Deferred));
     registry.register_function(compile_time::CompileWarning::new(BuiltinKind::Deferred));

@@ -1073,6 +1073,15 @@ fn substitute_builtin<'ast>(builtin: AstBuiltin<'ast>, env: &TypeEnv) -> AstBuil
             failure,
             span,
         },
+        AstBuiltin::AtomicFence { ordering, span } => AstBuiltin::AtomicFence { ordering, span },
+        AstBuiltin::HasDeallocator { ty, span } => AstBuiltin::HasDeallocator {
+            ty: self::substitute(&ty, env),
+            span,
+        },
+        AstBuiltin::DeallocatorOf { ty, span } => AstBuiltin::DeallocatorOf {
+            ty: self::substitute(&ty, env),
+            span,
+        },
         AstBuiltin::ArbitraryArgsStart { span } => AstBuiltin::ArbitraryArgsStart { span },
         AstBuiltin::ArbitraryArgsCopy { source, span } => AstBuiltin::ArbitraryArgsCopy {
             source: std::boxed::Box::new(self::substitute_ast(*source, env)),
@@ -1479,6 +1488,10 @@ fn collect_unresolved_builtin_hints(
             self::collect_unresolved_ast_hints(destination, out);
             self::collect_unresolved_ast_hints(expected, out);
             self::collect_unresolved_ast_hints(new_value, out);
+        }
+        AstBuiltin::AtomicFence { .. } => (),
+        AstBuiltin::HasDeallocator { ty, .. } | AstBuiltin::DeallocatorOf { ty, .. } => {
+            self::collect_unresolved_type_hints(ty, out);
         }
         AstBuiltin::ArbitraryArgFrom { list, ty, .. } => {
             self::collect_unresolved_type_hints(ty, out);

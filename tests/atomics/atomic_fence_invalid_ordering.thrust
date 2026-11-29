@@ -1,0 +1,12 @@
+/*
+ * Fences reject orderings weaker than acquire: monotonic is not a valid
+ * fence ordering.
+ */
+
+// test-expect-error: E0056
+
+fn main() s32 @public {
+    atomicFence(atomicRelax);
+
+    return 0;
+}

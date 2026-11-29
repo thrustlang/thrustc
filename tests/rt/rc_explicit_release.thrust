@@ -1,0 +1,66 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+/*
+ * Explicit retain/release protocol: cloning increments the counter,
+ * releasing consumes the handle and neutralizes it, and a second
+ * release of the same handle is a no-op.
+ */
+
+directive "--sanitizer=address";
+
+import std::rt::rc;
+import std::collections::vector as vec;
+
+fn main() s32 @public {
+    var data: vec::Vector[s32] = vec::newVector[s32]();
+
+    vec::push[s32](ref data, 10);
+
+    var handle: rc::Rc[vec::Vector[s32]] = rc::newRc[vec::Vector[s32]](data);
+
+    var clone: rc::Rc[vec::Vector[s32]] = rc::clone[vec::Vector[s32]](ref handle);
+
+    if rc::strongCount[vec::Vector[s32]](ref handle) != 2 { return 1; }
+
+    rc::release[vec::Vector[s32]](ref clone);
+
+    if rc::strongCount[vec::Vector[s32]](ref handle) != 1 { return 2; }
+    if rc::isNull[vec::Vector[s32]](ref clone) == false { return 3; }
+
+    rc::release[vec::Vector[s32]](ref clone);
+
+    if rc::strongCount[vec::Vector[s32]](ref handle) != 1 { return 4; }
+
+    rc::retain[vec::Vector[s32]](ref handle);
+
+    if rc::strongCount[vec::Vector[s32]](ref handle) != 2 { return 5; }
+
+    var manual: rc::Rc[vec::Vector[s32]] = new rc::Rc[vec::Vector[s32]] { box: handle->box };
+
+    rc::release[vec::Vector[s32]](ref manual);
+
+    if rc::strongCount[vec::Vector[s32]](ref handle) != 1 { return 6; }
+
+    rc::release[vec::Vector[s32]](ref handle);
+
+    if rc::isNull[vec::Vector[s32]](ref handle) == false { return 7; }
+
+    return 0;
+}
