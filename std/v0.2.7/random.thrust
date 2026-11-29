@@ -98,6 +98,7 @@ fn splitMix64(value: u64) u64 {
 
     return result ^ (result >> 31);
 }
+
 fn seedRandom(seed: u64) void @public {
     randomState = splitMix64(seed);
     randomCounter = 0x9E3779B97F4A7C15;

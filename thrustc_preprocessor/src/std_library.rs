@@ -41,11 +41,8 @@ use crate::registry::{ModuleRegistry, SharedModuleRegistry};
 
 // SIMD std modules use NativeVector, native[...] and @simd, so they need unstable mode.
 // The ARC runtime uses atomic builtins, so it needs unstable mode too.
-const UNSTABLE_STD_MODULES: &[&[&str]] = &[
-    &["simd"],
-    &["intrinsics", "x86_64", "simd"],
-    &["rt", "arc"],
-];
+const UNSTABLE_STD_MODULES: &[&[&str]] =
+    &[&["simd"], &["intrinsics", "x86_64", "simd"], &["rt", "arc"]];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StdModuleError {
@@ -104,7 +101,7 @@ pub fn find_std_module(
         let root: Rc<Module> = library
             .registry
             .borrow()
-            .find("std")
+            .find_module("std")
             .ok_or(StdModuleError::NotFound)?;
 
         let module: Module = if relative.is_empty() {

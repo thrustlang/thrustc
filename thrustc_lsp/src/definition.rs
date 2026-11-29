@@ -217,17 +217,17 @@ pub fn definition(documents: &Documents, analysis: &Analysis, payload: &Value) -
                 let direct_hit: Option<(std::path::PathBuf, Span)> = module
                     .get_symbols()
                     .iter()
-                    .find(|symbol| symbol.name == target_name && symbol.public)
+                    .find(|symbol| symbol.get_name() == target_name && symbol.is_public())
                     .or_else(|| {
                         module
                             .get_symbols()
                             .iter()
-                            .find(|symbol| symbol.name == target_name)
+                            .find(|symbol| symbol.get_name() == target_name)
                     })
                     .map(|symbol| {
                         (
                             module.get_path().to_path_buf(),
-                            symbol.signature.get_code_location(),
+                            symbol.get_signature().get_code_location(),
                         )
                     });
 
@@ -239,17 +239,17 @@ pub fn definition(documents: &Documents, analysis: &Analysis, payload: &Value) -
                     submodule
                         .get_symbols()
                         .iter()
-                        .find(|symbol| symbol.name == target_name && symbol.public)
+                        .find(|symbol| symbol.get_name() == target_name && symbol.is_public())
                         .or_else(|| {
                             submodule
                                 .get_symbols()
                                 .iter()
-                                .find(|symbol| symbol.name == target_name)
+                                .find(|symbol| symbol.get_name() == target_name)
                         })
                         .map(|symbol| {
                             (
                                 submodule.get_path().to_path_buf(),
-                                symbol.signature.get_code_location(),
+                                symbol.get_signature().get_code_location(),
                             )
                         })
                 })
@@ -284,17 +284,17 @@ pub fn definition(documents: &Documents, analysis: &Analysis, payload: &Value) -
                 resolved_module
                     .get_symbols()
                     .iter()
-                    .find(|symbol| symbol.name == target_name && symbol.public)
+                    .find(|symbol| symbol.get_name() == target_name && symbol.is_public())
                     .or_else(|| {
                         resolved_module
                             .get_symbols()
                             .iter()
-                            .find(|symbol| symbol.name == target_name)
+                            .find(|symbol| symbol.get_name() == target_name)
                     })
                     .map(|symbol| {
                         (
                             resolved_module.get_path().to_path_buf(),
-                            symbol.signature.get_code_location(),
+                            symbol.get_signature().get_code_location(),
                         )
                     })
             })

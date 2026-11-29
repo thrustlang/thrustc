@@ -334,13 +334,13 @@ fn build_imported_call<'parser>(
     symbol: &'parser Symbol,
     arguments: ParsedCallArguments<'parser>,
 ) -> Result<Ast<'parser>, CompilationIssue> {
-    match symbol.variant {
+    match symbol.get_variant() {
         Variant::CompilerIntrinsic => {
             let qualified_symbol: String =
                 thrustc_import::synthesis::build_qualified_compiler_intrinsic(
                     &mut ctx.import_context(),
                     access,
-                    &symbol.name,
+                    symbol.get_name(),
                     span,
                 )?;
 
@@ -349,14 +349,14 @@ fn build_imported_call<'parser>(
             }) = thrustc_import::synthesis::resolve_signature(
                 &ctx.import_context(),
                 access,
-                &symbol.name,
+                symbol.get_name(),
                 Variant::CompilerIntrinsic,
             )
             .cloned()
             else {
                 return Err(CompilationIssue::Error(
                     CompilationIssueCode::E0028,
-                    format!("'{}::{}' not found.", access.join("::"), symbol.name),
+                    format!("'{}::{}' not found.", access.join("::"), symbol.get_name()),
                     "The module does not export that compiler intrinsic.".into(),
                     None,
                     span,
@@ -390,7 +390,7 @@ fn build_imported_call<'parser>(
             let qualified_symbol: String = thrustc_import::synthesis::build_qualified_function(
                 &mut ctx.import_context(),
                 access,
-                &symbol.name,
+                symbol.get_name(),
                 span,
             )?;
 
@@ -403,14 +403,14 @@ fn build_imported_call<'parser>(
             }) = thrustc_import::synthesis::resolve_signature(
                 &ctx.import_context(),
                 access,
-                &symbol.name,
+                symbol.get_name(),
                 Variant::Function,
             )
             .cloned()
             else {
                 return Err(CompilationIssue::Error(
                     CompilationIssueCode::E0028,
-                    format!("'{}::{}' not found.", access.join("::"), symbol.name),
+                    format!("'{}::{}' not found.", access.join("::"), symbol.get_name()),
                     "The module does not export that function.".into(),
                     None,
                     span,
@@ -423,7 +423,7 @@ fn build_imported_call<'parser>(
                     format!(
                         "'{}::{}' is a generic function and cannot be resolved from a C macro.",
                         access.join("::"),
-                        symbol.name
+                        symbol.get_name()
                     ),
                     "Use the qualified generic function call explicitly.".into(),
                     None,
@@ -463,7 +463,7 @@ fn build_imported_call<'parser>(
 
         _ => Err(CompilationIssue::Error(
             CompilationIssueCode::E0028,
-            format!("'{}::{}' is not callable.", access.join("::"), symbol.name),
+            format!("'{}::{}' is not callable.", access.join("::"), symbol.get_name()),
             "The imported symbol is not a function.".into(),
             None,
             span,

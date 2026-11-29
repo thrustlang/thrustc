@@ -87,7 +87,7 @@ pub fn declare_release_function<'a, 'ctx>(
         .add_function(release_symbol, function_type, Some(Linkage::External))
 }
 
-pub fn emit_release_call<'a, 'ctx>(
+pub fn emit_release_function_call<'a, 'ctx>(
     context: &mut LLVMCodeGenContext<'a, 'ctx>,
     runtime: RtRuntime,
     handle: PointerValue<'ctx>,

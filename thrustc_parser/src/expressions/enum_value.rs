@@ -95,13 +95,13 @@ pub fn build_enum_value<'parser>(
         Err(error) => {
             if let Some((access, imported_symbol)) =
                 crate::macro_imports::find_symbol(ctx, name, span)?
-                && imported_symbol.variant == Variant::Enum
+                && *imported_symbol.get_variant() == Variant::Enum
             {
                 let _qualified_enum: String =
                     thrustc_import::synthesis::build_qualified_enum(
                         &mut ctx.import_context(),
                         &access,
-                        &imported_symbol.name,
+                        imported_symbol.get_name(),
                         span,
                     )?;
 
@@ -109,7 +109,7 @@ pub fn build_enum_value<'parser>(
                     thrustc_import::synthesis::resolve_signature(
                         &ctx.import_context(),
                         &access,
-                        &imported_symbol.name,
+                        imported_symbol.get_name(),
                         Variant::Enum,
                     )
                     .cloned()
@@ -119,7 +119,7 @@ pub fn build_enum_value<'parser>(
                         format!(
                             "'{}::{}' was not resolved.",
                             access.join("::"),
-                            imported_symbol.name
+                            imported_symbol.get_name()
                         ),
                         "The imported enum is unavailable.".into(),
                         None,
@@ -137,7 +137,7 @@ pub fn build_enum_value<'parser>(
                         name: format!(
                             "{}::{}::{}",
                             access.join("::"),
-                            imported_symbol.name,
+                            imported_symbol.get_name(),
                             field_name
                         ),
                         value: Box::new(value.to_ast(field_type.clone(), field_span)),

@@ -178,7 +178,7 @@ fn resolve_qualified_type(
 
     if let Some(Signature::CustomType {
         kind, type_params, ..
-    }) = symbol.as_ref().map(|symbol| &symbol.signature)
+    }) = symbol.as_ref().map(|symbol| symbol.get_signature())
     {
         return self::finish_resolved_type(ctx, type_params.as_deref(), kind.clone(), span);
     }
@@ -187,7 +187,7 @@ fn resolve_qualified_type(
 
     if let Some(Signature::Struct {
         kind, type_params, ..
-    }) = symbol.as_ref().map(|symbol| &symbol.signature)
+    }) = symbol.as_ref().map(|symbol| symbol.get_signature())
     {
         return self::finish_resolved_type(ctx, type_params.as_deref(), kind.clone(), span);
     }

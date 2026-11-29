@@ -77,15 +77,15 @@ pub fn parse_enum<'module_parser>(ctx: &mut ModuleParser<'module_parser>) -> Res
 
     ctx.consume(TokenType::RBrace)?;
 
-    Ok(Symbol {
+    Ok(Symbol::new(
         name,
-        signature: Signature::Enum {
+        Signature::Enum {
             invalid_kind: Type::Void { span },
             fields,
             attributes,
             span,
         },
-        variant: Variant::Enum,
+        Variant::Enum,
         public,
-    })
+    ))
 }

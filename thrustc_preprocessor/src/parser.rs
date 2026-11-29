@@ -626,7 +626,7 @@ impl TypeParseContext for ModuleParser<'_> {
             .get_module()
             .search_symbol(name.to_string(), Variant::CustomType)
         {
-            if let Signature::CustomType { kind, .. } = &symbol.signature {
+            if let Signature::CustomType { kind, .. } = symbol.get_signature() {
                 return Some(kind.clone());
             }
         }
@@ -635,7 +635,7 @@ impl TypeParseContext for ModuleParser<'_> {
             .get_module()
             .search_symbol(name.to_string(), Variant::Struct)
         {
-            if let Signature::Struct { kind, .. } = &symbol.signature {
+            if let Signature::Struct { kind, .. } = symbol.get_signature() {
                 return Some(kind.clone());
             }
         }
@@ -652,7 +652,7 @@ impl TypeParseContext for ModuleParser<'_> {
                 kind,
                 type_params: Some(type_params),
                 ..
-            } = &symbol.signature
+            } = symbol.get_signature()
             {
                 return Some((type_params.clone(), kind.clone()));
             }
@@ -666,7 +666,7 @@ impl TypeParseContext for ModuleParser<'_> {
                 kind,
                 type_params: Some(type_params),
                 ..
-            } = &symbol.signature
+            } = symbol.get_signature()
             {
                 return Some((type_params.clone(), kind.clone()));
             }

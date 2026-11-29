@@ -260,9 +260,9 @@ fn add_imported_symbols_to_module(
             attributes.push(ThrustAttribute::NoArgCount(span));
         }
 
-        let symbol: Symbol = Symbol {
+        let symbol: Symbol = Symbol::new(
             name,
-            signature: Signature::Function {
+            Signature::Function {
                 kind: function.return_type().clone(),
                 invalid_kind: Type::Void { span },
                 demangling_name: function.external_name().to_string(),
@@ -271,9 +271,9 @@ fn add_imported_symbols_to_module(
                 attributes,
                 span,
             },
-            variant: Variant::Function,
-            public: true,
-        };
+            Variant::Function,
+            true,
+        );
 
         module.add_symbol(symbol);
     }
@@ -304,18 +304,18 @@ fn add_imported_symbols_to_module(
             span,
         };
 
-        let symbol: Symbol = Symbol {
+        let symbol: Symbol = Symbol::new(
             name,
-            signature: Signature::Struct {
+            Signature::Struct {
                 kind,
                 invalid_kind: Type::Void { span },
                 type_params: None,
                 fields,
                 span,
             },
-            variant: Variant::Struct,
-            public: true,
-        };
+            Variant::Struct,
+            true,
+        );
 
         module.add_symbol(symbol);
     }
@@ -340,17 +340,17 @@ fn add_imported_symbols_to_module(
             ));
         }
 
-        let symbol: Symbol = Symbol {
+        let symbol: Symbol = Symbol::new(
             name,
-            signature: Signature::Enum {
+            Signature::Enum {
                 invalid_kind: Type::Void { span },
                 fields,
                 attributes: Vec::new(),
                 span,
             },
-            variant: Variant::Enum,
-            public: true,
-        };
+            Variant::Enum,
+            true,
+        );
 
         module.add_symbol(symbol);
 
@@ -358,14 +358,14 @@ fn add_imported_symbols_to_module(
             if module
                 .get_symbols()
                 .iter()
-                .any(|symbol| symbol.name == *field_name)
+                .any(|symbol| symbol.get_name() == *field_name)
             {
                 continue;
             }
 
-            module.add_symbol(Symbol {
-                name: field_name.clone(),
-                signature: Signature::Constant {
+            module.add_symbol(Symbol::new(
+                field_name.clone(),
+                Signature::Constant {
                     kind: underlying_type.clone(),
                     invalid_kind: Type::Void { span },
                     value: Some(thrustc_compile_time::BuiltinValue::Integer(*value)),
@@ -373,9 +373,9 @@ fn add_imported_symbols_to_module(
                     modificators: Modificators::new(),
                     span,
                 },
-                variant: Variant::Constant,
-                public: true,
-            });
+                Variant::Constant,
+                true,
+            ));
         }
     }
 
@@ -383,18 +383,18 @@ fn add_imported_symbols_to_module(
         let name: String = imported_type.name().to_string();
         let ty: Type = imported_type.ty().clone();
 
-        let symbol: Symbol = Symbol {
+        let symbol: Symbol = Symbol::new(
             name,
-            signature: Signature::CustomType {
+            Signature::CustomType {
                 kind: ty,
                 invalid_kind: Type::Void { span },
                 type_params: None,
                 attributes: Vec::new(),
                 span,
             },
-            variant: Variant::CustomType,
-            public: true,
-        };
+            Variant::CustomType,
+            true,
+        );
 
         module.add_symbol(symbol);
     }
@@ -414,9 +414,9 @@ fn add_imported_symbols_to_module(
             modificators.push(Modificator::Volatile);
         }
 
-        let symbol: Symbol = Symbol {
+        let symbol: Symbol = Symbol::new(
             name,
-            signature: Signature::Static {
+            Signature::Static {
                 kind,
                 invalid_kind: Type::Void { span },
                 is_mutable: imported_static.is_mutable(),
@@ -424,9 +424,9 @@ fn add_imported_symbols_to_module(
                 modificators,
                 span,
             },
-            variant: Variant::Static,
-            public: true,
-        };
+            Variant::Static,
+            true,
+        );
 
         module.add_symbol(symbol);
     }
@@ -436,9 +436,9 @@ fn add_imported_symbols_to_module(
         let kind: Type = constant.kind().clone();
         let value: thrustc_compile_time::BuiltinValue = constant.value().clone();
 
-        let symbol: Symbol = Symbol {
+        let symbol: Symbol = Symbol::new(
             name,
-            signature: Signature::Constant {
+            Signature::Constant {
                 kind,
                 invalid_kind: Type::Void { span },
                 value: Some(value),
@@ -446,9 +446,9 @@ fn add_imported_symbols_to_module(
                 modificators: Modificators::new(),
                 span,
             },
-            variant: Variant::Constant,
-            public: true,
-        };
+            Variant::Constant,
+            true,
+        );
 
         module.add_symbol(symbol);
     }
@@ -475,6 +475,7 @@ fn parse_import_c_request(parser: &mut PreprocessorContext) -> Result<ImportC, (
     let span: Span = header_path_tk.get_code_location();
 
     let import_path: PathBuf = PathBuf::from(&import_str);
+
     let mut header_path: PathBuf = import_path.clone();
     let mut outside_header: bool = false;
     let mut resolved_from_import_search: bool = false;

@@ -447,7 +447,7 @@ fn build_qualified_macro<'parser>(
     if module
         .get_symbols()
         .iter()
-        .any(|module_symbol| module_symbol.public && module_symbol.name == symbol)
+        .any(|module_symbol| module_symbol.is_public() && module_symbol.get_name() == symbol)
     {
         return Ok(None);
     }

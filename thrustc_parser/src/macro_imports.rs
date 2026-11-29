@@ -59,7 +59,7 @@ pub fn find_symbol<'parser>(
     if let Some(symbol) = module
         .get_symbols()
         .iter()
-        .find(|symbol| symbol.public && symbol.name == name)
+        .find(|symbol| symbol.is_public() && symbol.get_name() == name)
     {
         return Ok(Some((access, symbol)));
     }
@@ -77,13 +77,13 @@ pub fn find_symbol<'parser>(
         );
 
         for symbol in candidate_module.get_symbols().iter() {
-            if !symbol.public || symbol.name != name {
+            if !symbol.is_public() || symbol.get_name() != name {
                 continue;
             }
 
             if candidates.iter().any(|(existing_access, existing)| {
                 existing_access.as_slice() == candidate_access.as_slice()
-                    && existing.name == symbol.name
+                    && existing.get_name() == symbol.get_name()
             }) {
                 continue;
             }
@@ -181,8 +181,8 @@ pub fn synthesize_reference<'parser>(
     symbol: &'parser Symbol,
     span: Span,
 ) -> Result<Ast<'parser>, CompilationIssue> {
-    let name: &'parser str = symbol.name.as_str();
-    let variant: Variant = symbol.variant.clone();
+    let name: &'parser str = symbol.get_name();
+    let variant: Variant = symbol.get_variant().clone();
 
     match variant {
         Variant::Function | Variant::CompilerIntrinsic => {
@@ -380,9 +380,9 @@ pub fn synthesize_type<'parser>(
     symbol: &'parser Symbol,
     span: Span,
 ) -> Result<Type, CompilationIssue> {
-    let name: &'parser str = symbol.name.as_str();
+    let name: &'parser str = symbol.get_name();
 
-    let _qualified_symbol: String = match symbol.variant {
+    let _qualified_symbol: String = match symbol.get_variant() {
         Variant::Struct => thrustc_import::synthesis::build_qualified_struct(
             &mut ctx.import_context(),
             access,
@@ -412,7 +412,7 @@ pub fn synthesize_type<'parser>(
         }
     };
 
-    match symbol.variant {
+    match symbol.get_variant() {
         Variant::Struct => {
             let Some(Signature::Struct { kind, .. }) =
                 thrustc_import::synthesis::resolve_signature(

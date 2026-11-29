@@ -172,7 +172,7 @@ fn build_type_inner<'parser>(
                     if !module
                         .get_symbols()
                         .iter()
-                        .any(|module_symbol| module_symbol.public && module_symbol.name == symbol)
+                        .any(|module_symbol| module_symbol.is_public() && module_symbol.get_name() == symbol)
                     {
                         if let Some(type_macro) = module.find_macro(symbol) {
                             if type_macro.get_kind()

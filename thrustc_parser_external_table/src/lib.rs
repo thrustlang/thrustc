@@ -90,6 +90,6 @@ impl<'parser> ExternalParserSymbolTable<'parser> {
         variant: Variant,
     ) -> Option<&'parser Signature> {
         self.find_symbol(access, name, variant)
-            .map(|symbol| &symbol.signature)
+            .map(|symbol| symbol.get_signature())
     }
 }

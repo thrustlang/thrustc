@@ -359,7 +359,7 @@ fn parse_constant_reference(
         kind,
         value: Some(value),
         ..
-    } = &symbol.signature
+    } = symbol.get_signature()
     else {
         return Err(());
     };
@@ -387,7 +387,7 @@ fn parse_qualified_constant_reference(
         kind,
         value: Some(value),
         ..
-    } = &symbol.signature
+    } = symbol.get_signature()
     else {
         return Err(());
     };

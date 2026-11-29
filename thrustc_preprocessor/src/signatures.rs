@@ -25,10 +25,43 @@ use thrustc_typesystem::Type;
 
 #[derive(Debug, Clone)]
 pub struct Symbol {
-    pub name: String,
-    pub signature: Signature,
-    pub variant: Variant,
-    pub public: bool,
+    name: String,
+    signature: Signature,
+    variant: Variant,
+    public: bool,
+}
+
+impl Symbol {
+    pub fn new(name: String, signature: Signature, variant: Variant, public: bool) -> Self {
+        Self {
+            name,
+            signature,
+            variant,
+            public,
+        }
+    }
+}
+
+impl Symbol {
+    #[inline]
+    pub fn get_name(&self) -> &str {
+        &self.name
+    }
+
+    #[inline]
+    pub fn get_signature(&self) -> &Signature {
+        &self.signature
+    }
+
+    #[inline]
+    pub fn get_variant(&self) -> &Variant {
+        &self.variant
+    }
+
+    #[inline]
+    pub fn is_public(&self) -> bool {
+        self.public
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Clone)]

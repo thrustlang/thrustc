@@ -57,7 +57,7 @@ impl ModuleRegistry {
 
 impl ModuleRegistry {
     #[inline]
-    pub fn find(&self, name: &str) -> Option<Rc<Module>> {
+    pub fn find_module(&self, name: &str) -> Option<Rc<Module>> {
         self.modules.get(name).and_then(|modules| {
             modules
                 .iter()
@@ -87,7 +87,7 @@ impl ModuleRegistry {
 
         let first: &String = access.first()?;
 
-        let module: Rc<Module> = self.find(first)?;
+        let module: Rc<Module> = self.find_module(first)?;
 
         if access.len() == 1 {
             return Some(module);

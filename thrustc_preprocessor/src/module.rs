@@ -183,7 +183,8 @@ impl Module {
 
         {
             for symbol in self.symbols.iter() {
-                let Symbol { name, variant, .. } = symbol;
+                let name: &str = symbol.get_name();
+                let variant: &Variant = symbol.get_variant();
 
                 if hint == *name && *variant == target_variant {
                     return Some(symbol);
@@ -197,7 +198,7 @@ impl Module {
     #[inline]
     pub fn search_exported_symbol(&self, hint: String, target_variant: Variant) -> Option<&Symbol> {
         self.search_symbol(hint, target_variant)
-            .filter(|symbol| symbol.public)
+            .filter(|symbol| symbol.is_public())
     }
 
     pub fn find_submodule(&self, access: Vec<String>) -> Option<&Module> {

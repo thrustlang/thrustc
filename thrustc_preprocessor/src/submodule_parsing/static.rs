@@ -68,9 +68,9 @@ pub fn parse_static<'module_parser>(ctx: &mut ModuleParser<'module_parser>) -> R
         ctx.consume(TokenType::SemiColon)?;
     }
 
-    let symbol: Symbol = Symbol {
+    let symbol: Symbol = Symbol::new(
         name,
-        signature: Signature::Static {
+        Signature::Static {
             kind: r#type.clone(),
             invalid_kind: Type::Void { span },
             is_mutable,
@@ -78,9 +78,9 @@ pub fn parse_static<'module_parser>(ctx: &mut ModuleParser<'module_parser>) -> R
             modificators,
             span,
         },
-        variant: Variant::Static,
+        Variant::Static,
         public,
-    };
+    );
 
     Ok(symbol)
 }

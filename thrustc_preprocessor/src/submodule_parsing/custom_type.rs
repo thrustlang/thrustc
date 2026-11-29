@@ -57,18 +57,18 @@ pub fn parse_type<'module_parser>(ctx: &mut ModuleParser<'module_parser>) -> Res
 
     ctx.consume(TokenType::SemiColon)?;
 
-    let symbol: Symbol = Symbol {
+    let symbol: Symbol = Symbol::new(
         name,
-        signature: Signature::CustomType {
+        Signature::CustomType {
             kind: r#type,
             invalid_kind: Type::Void { span },
             type_params,
             attributes,
             span,
         },
-        variant: Variant::CustomType,
+        Variant::CustomType,
         public,
-    };
+    );
 
     Ok(symbol)
 }

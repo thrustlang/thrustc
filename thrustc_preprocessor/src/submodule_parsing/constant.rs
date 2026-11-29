@@ -73,9 +73,9 @@ pub fn parse_constant<'module_parser>(
         }
     };
 
-    let symbol: Symbol = Symbol {
+    let symbol: Symbol = Symbol::new(
         name,
-        signature: Signature::Constant {
+        Signature::Constant {
             kind: r#type,
             invalid_kind: Type::Void { span },
             value,
@@ -83,9 +83,9 @@ pub fn parse_constant<'module_parser>(
             attributes,
             modificators,
         },
-        variant: Variant::Constant,
+        Variant::Constant,
         public,
-    };
+    );
 
     Ok(symbol)
 }

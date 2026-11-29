@@ -91,9 +91,9 @@ pub fn parse_intrinsic<'module_parser>(
 
     ctx.consume(TokenType::SemiColon)?;
 
-    Ok(Symbol {
+    Ok(Symbol::new(
         name,
-        signature: Signature::CompilerIntrinsic {
+        Signature::CompilerIntrinsic {
             kind: return_type.clone(),
             invalid_kind: Type::Void { span },
             external_name,
@@ -101,7 +101,7 @@ pub fn parse_intrinsic<'module_parser>(
             attributes,
             span,
         },
-        variant: Variant::CompilerIntrinsic,
+        Variant::CompilerIntrinsic,
         public,
-    })
+    ))
 }

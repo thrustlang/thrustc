@@ -105,9 +105,9 @@ pub fn parse_function<'module_parser>(
         ctx.consume(TokenType::SemiColon)?;
     }
 
-    let symbol: Symbol = Symbol {
+    let symbol: Symbol = Symbol::new(
         name,
-        signature: Signature::Function {
+        Signature::Function {
             kind: return_type.clone(),
             invalid_kind: Type::Void { span },
             demangling_name,
@@ -116,9 +116,9 @@ pub fn parse_function<'module_parser>(
             attributes,
             span,
         },
-        variant: Variant::Function,
+        Variant::Function,
         public,
-    };
+    );
 
     Ok(symbol)
 }

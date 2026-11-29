@@ -60,11 +60,11 @@ pub fn synthesize_only_import<'parser>(
     let origin_path: std::path::PathBuf = module.get_path().to_path_buf();
 
     for symbol in module.get_symbols() {
-        if !names.contains(&symbol.name) || !symbol.public {
+        if !names.contains(&symbol.get_name().to_string()) || !symbol.is_public() {
             continue;
         }
 
-        match &symbol.signature {
+        match symbol.get_signature() {
             Signature::Function {
                 kind,
                 demangling_name,
@@ -73,10 +73,10 @@ pub fn synthesize_only_import<'parser>(
                 type_params,
                 ..
             } => {
-                if ctx.get_symbols().has_generic_function(&symbol.name)
-                    || ctx.get_symbols().has_function(&symbol.name)
+                if ctx.get_symbols().has_generic_function(symbol.get_name())
+                    || ctx.get_symbols().has_function(symbol.get_name())
                 {
-                    self::check_only_collision(ctx, &symbol.name, access, &origin_path, span)?;
+                    self::check_only_collision(ctx, symbol.get_name(), access, &origin_path, span)?;
                     continue;
                 }
 
@@ -89,9 +89,9 @@ pub fn synthesize_only_import<'parser>(
                     let has_ignore: bool = attributes.has_ignore_attribute();
 
                     ctx.get_mut_symbols().new_generic_function(
-                        symbol.name.clone(),
+                        symbol.get_name().to_string(),
                         GenericFunction::new(
-                            symbol.name.clone(),
+                            symbol.get_name().to_string(),
                             type_params.clone(),
                             (parameter_types, parameter_names, return_type),
                             attributes.clone(),
@@ -102,7 +102,7 @@ pub fn synthesize_only_import<'parser>(
                     );
 
                     ctx.get_mut_symbols()
-                        .record_import_origin(symbol.name.clone(), origin_path.clone());
+                        .record_import_origin(symbol.get_name().to_string(), origin_path.clone());
 
                     continue;
                 }
@@ -115,7 +115,7 @@ pub fn synthesize_only_import<'parser>(
                 let has_ignore: bool = attributes.has_ignore_attribute();
 
                 let _ = ctx.get_mut_symbols().new_function(
-                    symbol.name.clone(),
+                    symbol.get_name().to_string(),
                     (
                         return_type.clone(),
                         FunctionParametersTypes(parameter_types.clone()),
@@ -125,12 +125,12 @@ pub fn synthesize_only_import<'parser>(
                 );
 
                 ctx.get_mut_symbols()
-                    .record_import_origin(symbol.name.clone(), origin_path.clone());
+                    .record_import_origin(symbol.get_name().to_string(), origin_path.clone());
 
                 self::add_function(
                     ctx,
-                    &symbol.name,
-                    &symbol.name,
+                    symbol.get_name(),
+                    symbol.get_name(),
                     return_type,
                     parameter_types,
                     parameter_names,
@@ -147,10 +147,10 @@ pub fn synthesize_only_import<'parser>(
                 attributes,
                 ..
             } => {
-                if ctx.get_symbols().has_compiler_intrinsic(&symbol.name)
-                    || ctx.get_symbols().has_function(&symbol.name)
+                if ctx.get_symbols().has_compiler_intrinsic(symbol.get_name())
+                    || ctx.get_symbols().has_function(symbol.get_name())
                 {
-                    self::check_only_collision(ctx, &symbol.name, access, &origin_path, span)?;
+                    self::check_only_collision(ctx, symbol.get_name(), access, &origin_path, span)?;
                     continue;
                 }
 
@@ -158,7 +158,7 @@ pub fn synthesize_only_import<'parser>(
                     parameters.iter().map(|(_, ty, _)| ty.clone()).collect();
 
                 let _ = ctx.get_mut_symbols().new_compiler_intrinsic(
-                    symbol.name.clone(),
+                    symbol.get_name().to_string(),
                     (
                         kind.clone(),
                         thrustc_entities::parser_entities::IntrinsicParametersTypes(
@@ -169,11 +169,11 @@ pub fn synthesize_only_import<'parser>(
                 );
 
                 ctx.get_mut_symbols()
-                    .record_import_origin(symbol.name.clone(), origin_path.clone());
+                    .record_import_origin(symbol.get_name().to_string(), origin_path.clone());
 
                 self::add_compiler_intrinsic(
                     ctx,
-                    &symbol.name,
+                    symbol.get_name(),
                     external_name,
                     kind.clone(),
                     parameter_types,
@@ -189,8 +189,8 @@ pub fn synthesize_only_import<'parser>(
                 value,
                 ..
             } => {
-                if ctx.get_symbols().has_global_constant(&symbol.name) {
-                    self::check_only_collision(ctx, &symbol.name, access, &origin_path, span)?;
+                if ctx.get_symbols().has_global_constant(symbol.get_name()) {
+                    self::check_only_collision(ctx, symbol.get_name(), access, &origin_path, span)?;
                     continue;
                 }
 
@@ -198,12 +198,12 @@ pub fn synthesize_only_import<'parser>(
                     value.as_ref().map(|v| v.to_ast(kind.clone(), span));
 
                 let _ = ctx.get_mut_symbols().new_global_constant(
-                    symbol.name.clone(),
+                    symbol.get_name().to_string(),
                     (kind.clone(), attributes.clone(), folded_value.clone()),
                 );
 
                 ctx.get_mut_symbols()
-                    .record_import_origin(symbol.name.clone(), origin_path.clone());
+                    .record_import_origin(symbol.get_name().to_string(), origin_path.clone());
 
                 let Some(value_ast) = folded_value else {
                     return Err(CompilationIssue::Error(
@@ -211,7 +211,7 @@ pub fn synthesize_only_import<'parser>(
                         format!(
                             "'{}::{}' cannot be resolved to a compile-time value.",
                             access.join("::"),
-                            symbol.name
+                            symbol.get_name()
                         ),
                         "The referenced constant cannot be resolved to a compile-time value; it must be resolvable to a literal."
                             .into(),
@@ -222,7 +222,7 @@ pub fn synthesize_only_import<'parser>(
 
                 self::add_constant(
                     ctx,
-                    &symbol.name,
+                    symbol.get_name(),
                     kind.clone(),
                     &value_ast,
                     attributes,
@@ -238,8 +238,8 @@ pub fn synthesize_only_import<'parser>(
                 modificators,
                 ..
             } => {
-                if ctx.get_symbols().has_global_static(&symbol.name) {
-                    self::check_only_collision(ctx, &symbol.name, access, &origin_path, span)?;
+                if ctx.get_symbols().has_global_static(symbol.get_name()) {
+                    self::check_only_collision(ctx, symbol.get_name(), access, &origin_path, span)?;
                     continue;
                 }
 
@@ -247,16 +247,16 @@ pub fn synthesize_only_import<'parser>(
                     self::build_static_metadata(*is_mutable, attributes, modificators);
 
                 let _ = ctx.get_mut_symbols().new_global_static(
-                    symbol.name.clone(),
+                    symbol.get_name().to_string(),
                     (kind.clone(), metadata, attributes.clone()),
                 );
 
                 ctx.get_mut_symbols()
-                    .record_import_origin(symbol.name.clone(), origin_path.clone());
+                    .record_import_origin(symbol.get_name().to_string(), origin_path.clone());
 
                 self::add_global(
                     ctx,
-                    &symbol.name,
+                    symbol.get_name(),
                     kind.clone(),
                     attributes,
                     *is_mutable,
@@ -271,35 +271,35 @@ pub fn synthesize_only_import<'parser>(
                 type_params,
                 ..
             } => {
-                if ctx.get_symbols().has_generic_custom_type(&symbol.name)
-                    || ctx.get_symbols().has_global_custom_type(&symbol.name)
+                if ctx.get_symbols().has_generic_custom_type(symbol.get_name())
+                    || ctx.get_symbols().has_global_custom_type(symbol.get_name())
                 {
-                    self::check_only_collision(ctx, &symbol.name, access, &origin_path, span)?;
+                    self::check_only_collision(ctx, symbol.get_name(), access, &origin_path, span)?;
                     continue;
                 }
 
                 if let Some(type_params) = type_params {
                     ctx.get_mut_symbols().new_generic_custom_type(
-                        symbol.name.clone(),
+                        symbol.get_name().to_string(),
                         GenericCustomType::new(type_params.clone(), kind.clone()),
                     );
 
                     ctx.get_mut_symbols()
-                        .record_import_origin(symbol.name.clone(), origin_path.clone());
+                        .record_import_origin(symbol.get_name().to_string(), origin_path.clone());
 
                     continue;
                 }
 
                 let _ = ctx.get_mut_symbols().new_global_custom_type(
-                    symbol.name.clone(),
+                    symbol.get_name().to_string(),
                     (kind.clone(), attributes.clone()),
                 );
 
                 ctx.get_mut_symbols()
-                    .record_import_origin(symbol.name.clone(), origin_path.clone());
+                    .record_import_origin(symbol.get_name().to_string(), origin_path.clone());
 
                 ctx.add_ast_node(Ast::CustomType {
-                    name: symbol.name.clone(),
+                    name: symbol.get_name().to_string(),
                     kind: kind.clone(),
                     span,
                     id: NodeId::new(),
@@ -312,10 +312,10 @@ pub fn synthesize_only_import<'parser>(
                 type_params,
                 ..
             } => {
-                if ctx.get_symbols().has_generic_struct(&symbol.name)
-                    || ctx.get_symbols().has_global_struct(&symbol.name)
+                if ctx.get_symbols().has_generic_struct(symbol.get_name())
+                    || ctx.get_symbols().has_global_struct(symbol.get_name())
                 {
-                    self::check_only_collision(ctx, &symbol.name, access, &origin_path, span)?;
+                    self::check_only_collision(ctx, symbol.get_name(), access, &origin_path, span)?;
                     continue;
                 }
 
@@ -331,7 +331,7 @@ pub fn synthesize_only_import<'parser>(
                         fields.iter().map(|(_, ty, ..)| ty.clone()).collect();
 
                     ctx.get_mut_symbols().new_generic_struct(
-                        symbol.name.clone(),
+                        symbol.get_name().to_string(),
                         GenericStruct::new(
                             type_params.clone(),
                             field_names,
@@ -342,7 +342,7 @@ pub fn synthesize_only_import<'parser>(
                     );
 
                     ctx.get_mut_symbols()
-                        .record_import_origin(symbol.name.clone(), origin_path.clone());
+                        .record_import_origin(symbol.get_name().to_string(), origin_path.clone());
 
                     continue;
                 }
@@ -357,9 +357,9 @@ pub fn synthesize_only_import<'parser>(
                 }
 
                 let _ = ctx.get_mut_symbols().new_global_struct(
-                    symbol.name.clone(),
+                    symbol.get_name().to_string(),
                     (
-                        symbol.name.clone(),
+                        symbol.get_name().to_string(),
                         data.clone(),
                         ThrustAttributes::new(),
                         metadata.clone(),
@@ -368,11 +368,11 @@ pub fn synthesize_only_import<'parser>(
                 );
 
                 ctx.get_mut_symbols()
-                    .record_import_origin(symbol.name.clone(), origin_path.clone());
+                    .record_import_origin(symbol.get_name().to_string(), origin_path.clone());
 
                 ctx.add_ast_node(Ast::Struct {
-                    name: symbol.name.clone(),
-                    data: (symbol.name.clone(), data, metadata, span),
+                    name: symbol.get_name().to_string(),
+                    data: (symbol.get_name().to_string(), data, metadata, span),
                     kind: kind.clone(),
                     attributes: ThrustAttributes::new(),
                     span,
@@ -383,12 +383,12 @@ pub fn synthesize_only_import<'parser>(
             Signature::Enum {
                 fields, attributes, ..
             } => {
-                if ctx.get_symbols().has_global_enum(&symbol.name) {
-                    self::check_only_collision(ctx, &symbol.name, access, &origin_path, span)?;
+                if ctx.get_symbols().has_global_enum(symbol.get_name()) {
+                    self::check_only_collision(ctx, symbol.get_name(), access, &origin_path, span)?;
                     continue;
                 }
 
-                let enum_name: String = symbol.name.clone();
+                let enum_name: String = symbol.get_name().to_string();
 
                 let mut data: thrustc_ast::ast_logic_data::EnumData<'parser> =
                     Vec::with_capacity(fields.len());
@@ -1139,7 +1139,7 @@ fn find_deallocator_in_module<'parser>(
     }
 
     for symbol in module.get_symbols() {
-        if symbol.variant != Variant::Function {
+        if *symbol.get_variant() != Variant::Function {
             continue;
         }
 
@@ -1148,7 +1148,7 @@ fn find_deallocator_in_module<'parser>(
             attributes,
             type_params,
             ..
-        } = &symbol.signature
+        } = symbol.get_signature()
         else {
             continue;
         };
@@ -1201,7 +1201,7 @@ fn find_deallocator_in_module<'parser>(
                     .collect();
 
                 if generic_args.len() == type_params.len() {
-                    return Some((access, symbol.name.as_str(), generic_args));
+                    return Some((access, symbol.get_name(), generic_args));
                 }
             }
 
@@ -1217,7 +1217,7 @@ fn find_deallocator_in_module<'parser>(
         };
 
         if subtype.as_ref() == kind {
-            return Some((access, symbol.name.as_str(), Vec::new()));
+            return Some((access, symbol.get_name(), Vec::new()));
         }
     }
 

@@ -86,10 +86,10 @@ pub fn build_constructor<'parser>(
         && ctx.get_symbols().get_symbols_id(symbol, span).is_err()
         && let Some((imported_access, imported_symbol)) =
             crate::macro_imports::find_symbol(ctx, symbol, span)?
-        && imported_symbol.variant == Variant::Struct
+        && *imported_symbol.get_variant() == Variant::Struct
     {
         access = imported_access;
-        symbol = imported_symbol.name.as_str();
+        symbol = imported_symbol.get_name();
         qualified = true;
     }
 

@@ -117,18 +117,18 @@ pub fn parse_structure<'module_parser>(
         span,
     };
 
-    let symbol: Symbol = Symbol {
+    let symbol: Symbol = Symbol::new(
         name,
-        signature: Signature::Struct {
+        Signature::Struct {
             kind: structure_type,
             invalid_kind: Type::Void { span },
             type_params,
             fields,
             span,
         },
-        variant: Variant::Struct,
+        Variant::Struct,
         public,
-    };
+    );
 
     Ok(symbol)
 }

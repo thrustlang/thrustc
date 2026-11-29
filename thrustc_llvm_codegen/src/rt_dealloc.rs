@@ -63,7 +63,7 @@ pub fn release_expand_from<'a, 'ctx>(context: &mut LLVMCodeGenContext<'a, 'ctx>,
 
     for scope in scopes.iter().rev().take(scopes.len().saturating_sub(depth)) {
         for release in scope.iter().rev() {
-            rt::emit_release_call(
+            rt::emit_release_function_call(
                 context,
                 release.get_runtime(),
                 release.get_handle(),
@@ -78,7 +78,7 @@ pub fn release_from<'a, 'ctx>(context: &mut LLVMCodeGenContext<'a, 'ctx>, depth:
         let scope: Vec<RTPendingRelease<'ctx>> = context.pop_rt_scope();
 
         for release in scope.iter().rev() {
-            rt::emit_release_call(
+            rt::emit_release_function_call(
                 context,
                 release.get_runtime(),
                 release.get_handle(),

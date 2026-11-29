@@ -116,11 +116,11 @@ fn try_import_completion(
         }
 
         for symbol in module.get_symbols() {
-            if used.contains(&symbol.name) {
+            if used.contains(symbol.get_name()) {
                 continue;
             }
 
-            if !partial.is_empty() && !symbol.name.starts_with(partial) {
+            if !partial.is_empty() && !symbol.get_name().starts_with(partial) {
                 continue;
             }
 
@@ -595,7 +595,7 @@ pub fn complete(documents: &Documents, analysis: &Analysis, payload: &Value) -> 
 }
 
 fn convert_import_to_symbol(symbol: &thrustc_preprocessor::signatures::Symbol) -> Option<Symbol> {
-    let kind: CompletionKind = match symbol.variant {
+    let kind: CompletionKind = match symbol.get_variant() {
         Variant::Function | Variant::CompilerIntrinsic => CompletionKind::Function,
         Variant::Constant => CompletionKind::Constant,
         Variant::Static => CompletionKind::Variable,
@@ -607,7 +607,7 @@ fn convert_import_to_symbol(symbol: &thrustc_preprocessor::signatures::Symbol) -
     let mut detail: String = String::with_capacity(64);
     let mut insert_text: Option<String> = None;
 
-    match &symbol.signature {
+    match symbol.get_signature() {
         Signature::Function {
             kind,
             parameters,
@@ -619,7 +619,7 @@ fn convert_import_to_symbol(symbol: &thrustc_preprocessor::signatures::Symbol) -
             }
 
             detail.push_str("fn ");
-            detail.push_str(&symbol.name);
+            detail.push_str(symbol.get_name());
             detail.push('(');
 
             for (index, (name, ty, _)) in parameters.iter().enumerate() {
@@ -639,7 +639,7 @@ fn convert_import_to_symbol(symbol: &thrustc_preprocessor::signatures::Symbol) -
                 detail.push_str(&kind.to_string());
             }
 
-            insert_text = Some(format!("{}($0)", symbol.name));
+            insert_text = Some(format!("{}($0)", symbol.get_name()));
         }
         Signature::CompilerIntrinsic {
             kind,
@@ -652,7 +652,7 @@ fn convert_import_to_symbol(symbol: &thrustc_preprocessor::signatures::Symbol) -
             }
 
             detail.push_str("intrinsic ");
-            detail.push_str(&symbol.name);
+            detail.push_str(symbol.get_name());
             detail.push('(');
 
             for (index, (name, ty, _)) in parameters.iter().enumerate() {
@@ -672,7 +672,7 @@ fn convert_import_to_symbol(symbol: &thrustc_preprocessor::signatures::Symbol) -
                 detail.push_str(&kind.to_string());
             }
 
-            insert_text = Some(format!("{}($0)", symbol.name));
+            insert_text = Some(format!("{}($0)", symbol.get_name()));
         }
         Signature::Constant {
             kind, attributes, ..
@@ -700,7 +700,7 @@ fn convert_import_to_symbol(symbol: &thrustc_preprocessor::signatures::Symbol) -
         }
         Signature::Enum { fields, .. } => {
             detail.push_str("enum ");
-            detail.push_str(&symbol.name);
+            detail.push_str(symbol.get_name());
             detail.push_str(" fields: ");
             detail.push_str(&fields.len().to_string());
         }
@@ -717,7 +717,7 @@ fn convert_import_to_symbol(symbol: &thrustc_preprocessor::signatures::Symbol) -
     }
 
     Some(Symbol::new(
-        symbol.name.clone(),
+        symbol.get_name().to_string(),
         kind,
         detail,
         insert_text,

@@ -616,7 +616,7 @@ fn analyze_text(uri: &str, text: &str, options: &CompilerOptions) -> DocumentAna
     let mut enumerations: Vec<Enumeration> = Vec::with_capacity(u8::MAX as usize);
     let mut functions: Vec<Function> = Vec::with_capacity(u8::MAX as usize);
 
-    let modules: Vec<ImportedModule> = self::analyze_imported_modules(uri, text, options);
+    let modules: Vec<ImportedModule> = self::analyze_and_transform_imported_modules(uri, text, options);
 
     let mut line_index: usize = 0;
     let mut block_comment: bool = false;
@@ -913,8 +913,10 @@ fn analyze_text(uri: &str, text: &str, options: &CompilerOptions) -> DocumentAna
     )
 }
 
-fn convert_module_symbol(symbol: &thrustc_preprocessor::signatures::Symbol) -> Option<Symbol> {
-    let kind: CompletionKind = match symbol.variant {
+fn convert_preprocessor_module_symbol_to_lsp_symbol(
+    symbol: &thrustc_preprocessor::signatures::Symbol,
+) -> Option<Symbol> {
+    let kind: CompletionKind = match symbol.get_variant() {
         Variant::Function => CompletionKind::Function,
         Variant::CompilerIntrinsic => CompletionKind::Function,
         Variant::Constant => CompletionKind::Constant,
@@ -923,10 +925,11 @@ fn convert_module_symbol(symbol: &thrustc_preprocessor::signatures::Symbol) -> O
         Variant::Enum => CompletionKind::Enum,
         Variant::CustomType => CompletionKind::TypeParameter,
     };
+
     let mut detail: String = String::with_capacity(64);
     let mut insert_text: Option<String> = None;
 
-    match &symbol.signature {
+    match symbol.get_signature() {
         Signature::Function {
             kind,
             parameters,
@@ -938,7 +941,7 @@ fn convert_module_symbol(symbol: &thrustc_preprocessor::signatures::Symbol) -> O
             }
 
             detail.push_str("fn ");
-            detail.push_str(&symbol.name);
+            detail.push_str(symbol.get_name());
             detail.push('(');
 
             for (index, (name, ty, _)) in parameters.iter().enumerate() {
@@ -958,7 +961,7 @@ fn convert_module_symbol(symbol: &thrustc_preprocessor::signatures::Symbol) -> O
                 detail.push_str(&kind.to_string());
             }
 
-            insert_text = Some(format!("{}($0)", symbol.name));
+            insert_text = Some(format!("{}($0)", symbol.get_name()));
         }
         Signature::CompilerIntrinsic {
             kind,
@@ -971,7 +974,7 @@ fn convert_module_symbol(symbol: &thrustc_preprocessor::signatures::Symbol) -> O
             }
 
             detail.push_str("intrinsic ");
-            detail.push_str(&symbol.name);
+            detail.push_str(symbol.get_name());
             detail.push('(');
 
             for (index, (name, ty, _)) in parameters.iter().enumerate() {
@@ -991,7 +994,7 @@ fn convert_module_symbol(symbol: &thrustc_preprocessor::signatures::Symbol) -> O
                 detail.push_str(&kind.to_string());
             }
 
-            insert_text = Some(format!("{}($0)", symbol.name));
+            insert_text = Some(format!("{}($0)", symbol.get_name()));
         }
         Signature::Constant {
             kind, attributes, ..
@@ -1019,7 +1022,7 @@ fn convert_module_symbol(symbol: &thrustc_preprocessor::signatures::Symbol) -> O
         }
         Signature::Enum { fields, .. } => {
             detail.push_str("enum ");
-            detail.push_str(&symbol.name);
+            detail.push_str(symbol.get_name());
             detail.push_str(" fields: ");
             detail.push_str(&fields.len().to_string());
         }
@@ -1036,7 +1039,7 @@ fn convert_module_symbol(symbol: &thrustc_preprocessor::signatures::Symbol) -> O
     }
 
     Some(Symbol::new(
-        symbol.name.clone(),
+        symbol.get_name().to_string(),
         kind,
         detail,
         insert_text,
@@ -1047,12 +1050,13 @@ fn convert_module_symbol(symbol: &thrustc_preprocessor::signatures::Symbol) -> O
     ))
 }
 
-fn analyze_imported_modules(
+fn analyze_and_transform_imported_modules(
     uri: &str,
     text: &str,
     options: &CompilerOptions,
 ) -> Vec<ImportedModule> {
     let mut modules: Vec<ImportedModule> = Vec::with_capacity(u8::MAX as usize);
+
     let path: PathBuf = url::Url::parse(uri)
         .ok()
         .and_then(|uri| uri.to_file_path().ok())
@@ -1074,6 +1078,7 @@ fn analyze_imported_modules(
             .get_normalized_target_triple()
             .clone(),
     );
+
     let builtins: BuiltinRegistry = thrustc_builtins::default_registry(target_info);
     let file: CompilationUnit = CompilationUnit::new(name, path, text.to_string(), base_name);
 
@@ -1086,8 +1091,10 @@ fn analyze_imported_modules(
     else {
         return modules;
     };
+
     let file_options: thrustc_directive::FileOptions =
         thrustc_directive::FileOptions::new(options, &directives);
+
     let mut preprocessor: Preprocessor = Preprocessor::new();
 
     let Ok(imported) = preprocessor.generate_modules(&tokens, &file_options, &file, &builtins)
@@ -1096,29 +1103,33 @@ fn analyze_imported_modules(
     };
 
     for module in imported {
-        modules.push(self::convert_imported_module(module));
+        modules.push(self::convert_preprocessor_module_to_lsp_module(module));
     }
 
     modules
 }
 
-fn convert_imported_module(module: &thrustc_preprocessor::module::Module) -> ImportedModule {
+fn convert_preprocessor_module_to_lsp_module(
+    module: &thrustc_preprocessor::module::Module,
+) -> ImportedModule {
     let mut symbols: Vec<Symbol> = Vec::with_capacity(u8::MAX as usize);
     let mut functions: Vec<Function> = Vec::with_capacity(u8::MAX as usize);
     let mut submodules: Vec<ImportedModule> = Vec::with_capacity(module.get_submodules().len());
 
     for symbol in module.get_symbols() {
         if let Some(only) = module.get_only() {
-            if !only.contains(&symbol.name) {
+            if !only.contains(&symbol.get_name().to_string()) {
                 continue;
             }
         }
 
-        if let Some(function) = self::convert_module_function(symbol) {
+        if let Some(function) =
+            self::convert_preprocessor_function_symbol_to_lsp_function_symbol(symbol)
+        {
             functions.push(function);
         }
 
-        let Some(converted) = self::convert_module_symbol(symbol) else {
+        let Some(converted) = self::convert_preprocessor_module_symbol_to_lsp_symbol(symbol) else {
             continue;
         };
 
@@ -1127,7 +1138,7 @@ fn convert_imported_module(module: &thrustc_preprocessor::module::Module) -> Imp
 
     if module.get_only().is_none() {
         for submodule in module.get_submodules() {
-            submodules.push(self::convert_imported_module(submodule));
+            submodules.push(self::convert_preprocessor_module_to_lsp_module(submodule));
         }
     }
 
@@ -1150,7 +1161,9 @@ fn convert_imported_module(module: &thrustc_preprocessor::module::Module) -> Imp
     )
 }
 
-fn convert_module_function(symbol: &thrustc_preprocessor::signatures::Symbol) -> Option<Function> {
+fn convert_preprocessor_function_symbol_to_lsp_function_symbol(
+    symbol: &thrustc_preprocessor::signatures::Symbol,
+) -> Option<Function> {
     let (Signature::Function {
         parameters,
         attributes,
@@ -1160,7 +1173,7 @@ fn convert_module_function(symbol: &thrustc_preprocessor::signatures::Symbol) ->
         parameters,
         attributes,
         ..
-    }) = &symbol.signature
+    }) = symbol.get_signature()
     else {
         return None;
     };
@@ -1185,7 +1198,7 @@ fn convert_module_function(symbol: &thrustc_preprocessor::signatures::Symbol) ->
     }
 
     Some(Function::new(
-        symbol.name.clone(),
+        symbol.get_name().to_string(),
         converted_parameters,
         attributes.has_ignore_attribute(),
     ))
