@@ -1,0 +1,44 @@
+import std::error;
+import std::result;
+
+struct State {
+    observed: s32,
+    matched: s32
+}
+
+fn perform(args: ptr, count: usize) result::Result[s32, error::Error] {
+    var state: ptr[State] = arbitraryArgFrom(args, ptr[State]);
+    var factor: s32 = arbitraryArgFrom(args, s32);
+    var value: s32 = arbitraryArgFrom(args, s32);
+
+    state->observed = factor * value;
+
+    return error::ok[s32](state->observed);
+}
+
+fn recover(args: ptr, count: usize, problem: ptr[error::Error]) result::Result[s32, error::Error] {
+    return error::err[s32](0, error::withCode(problem->kind, problem->code));
+}
+
+fn finalize(args: ptr, count: usize) void {
+    var state: ptr[State] = arbitraryArgFrom(args, ptr[State]);
+    var factor: s32 = arbitraryArgFrom(args, s32);
+    var value: s32 = arbitraryArgFrom(args, s32);
+
+    if state->observed == factor * value {
+        state->matched = 1;
+    }
+}
+
+fn main() s32 @public {
+    var state: State = new State { observed: 0, matched: 0 };
+    var outcome: result::Result[s32, error::Error] =
+        error::tryCatchFinally(perform, recover, finalize, ref state, 6 as s32, 7 as s32);
+
+    if !(outcome->ok) { return 1; }
+    if outcome->value != 42 { return 2; }
+    if state->observed != 42 { return 3; }
+    if state->matched != 1 { return 4; }
+
+    return 0;
+}

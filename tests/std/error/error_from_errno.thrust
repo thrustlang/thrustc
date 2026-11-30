@@ -1,0 +1,39 @@
+import std::error;
+import std::ffi::c::fs as cfs;
+
+fn main() s32 @public {
+    var none: error::Error = error::fromErrno(0);
+
+    if none->hasError { return 1; }
+
+    var missingCode: s32 = cfs::LINUX_ENOENT;
+    var invalidCode: s32 = cfs::LINUX_EINVAL;
+    var deniedCode: s32 = cfs::LINUX_EACCES;
+
+    @if(isDarwin()) {
+        missingCode = cfs::DARWIN_ENOENT;
+        invalidCode = cfs::DARWIN_EINVAL;
+        deniedCode = cfs::DARWIN_EACCES;
+    } @else if(isWindows()) {
+        missingCode = 2;
+        invalidCode = 22;
+        deniedCode = 13;
+    } @else {
+    }
+
+    var missing: error::Error = error::fromErrno(missingCode);
+
+    if missing->kind != error::ErrorKind=>NotFound { return 2; }
+    if missing->code != missingCode { return 3; }
+
+    var invalid: error::Error = error::fromErrno(invalidCode);
+
+    if invalid->kind != error::ErrorKind=>InvalidArgument { return 4; }
+    if invalid->code != invalidCode { return 5; }
+
+    var denied: error::Error = error::fromErrno(deniedCode);
+
+    if denied->kind != error::ErrorKind=>PermissionDenied { return 6; }
+
+    return 0;
+}

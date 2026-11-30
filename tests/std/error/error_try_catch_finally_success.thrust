@@ -1,0 +1,44 @@
+import std::error;
+import std::result;
+
+struct State {
+    attempts: s32,
+    handled: s32,
+    finalized: s32
+}
+
+fn perform(args: ptr, count: usize) result::Result[s32, error::Error] {
+    var state: ptr[State] = arbitraryArgFrom(args, ptr[State]);
+
+    state->attempts = state->attempts + 1;
+
+    return error::ok[s32](11);
+}
+
+fn recover(args: ptr, count: usize, problem: ptr[error::Error]) result::Result[s32, error::Error] {
+    var state: ptr[State] = arbitraryArgFrom(args, ptr[State]);
+
+    state->handled = state->handled + 1;
+
+    return error::ok[s32](0);
+}
+
+fn finalize(args: ptr, count: usize) void {
+    var state: ptr[State] = arbitraryArgFrom(args, ptr[State]);
+
+    state->finalized = state->finalized + 1;
+}
+
+fn main() s32 @public {
+    var state: State = new State { attempts: 0, handled: 0, finalized: 0 };
+    var outcome: result::Result[s32, error::Error] =
+        error::tryCatchFinally(perform, recover, finalize, ref state);
+
+    if !(outcome->ok) { return 1; }
+    if outcome->value != 11 { return 2; }
+    if state->attempts != 1 { return 3; }
+    if state->handled != 0 { return 4; }
+    if state->finalized != 1 { return 5; }
+
+    return 0;
+}

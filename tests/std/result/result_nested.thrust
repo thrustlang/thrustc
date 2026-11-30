@@ -1,0 +1,17 @@
+import std::optional;
+import std::result;
+
+fn main() s32 @public {
+    var nested: result::Result[optional::Optional[s32], s32] =
+        result::newResult[optional::Optional[s32], s32](
+            optional::some[s32](5),
+            0,
+            true
+        );
+    var present: optional::Optional[s32] = nested->value;
+
+    if !(optional::isSome(ref present)) { return 1; }
+    if optional::unwrap(ref present) != 5 { return 2; }
+
+    return 0;
+}

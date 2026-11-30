@@ -1,0 +1,64 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+struct Result [T, E] @public {
+    value: T,
+    error: E,
+    ok: bool
+}
+
+fn newResult [T, E] (value: T, error: E, ok: bool) Result[T, E] @public {
+    return new Result[T, E] {
+        value: value,
+        error: error,
+        ok: ok
+    };
+}
+
+fn dropResult [T, E] (result: ptr[Result[T, E]]) void @public @deallocator {
+    result->ok = false;
+}
+
+fn unwrapOr [T, E] (result: ptr[Result[T, E]], fallback: T) T @public {
+    if result->ok {
+        return result->value;
+    }
+
+    return fallback;
+}
+
+fn valueOr [T, E] (result: ptr[Result[T, E]], fallback: T) T @public {
+    if result->ok {
+        return result->value;
+    }
+
+    return fallback;
+}
+
+fn isOk [T, E] (result: ptr[Result[T, E]]) bool @public {
+    return result->ok;
+}
+
+fn isError [T, E] (result: ptr[Result[T, E]]) bool @public {
+    return !(result->ok);
+}
+
+fn getError [T, E] (result: ptr[Result[T, E]]) E @public {
+    return result->error;
+}

@@ -1,0 +1,20 @@
+import std::result;
+
+struct AppError {
+    code: s32
+}
+
+fn main() s32 @public {
+    var failure: result::Result[s32, AppError] =
+        result::newResult[s32, AppError](0, new AppError { code: 500 }, false);
+    var problem: AppError = result::getError[s32, AppError](ref failure);
+
+    if problem->code != 500 { return 1; }
+
+    var success: result::Result[s32, AppError] =
+        result::newResult[s32, AppError](3, new AppError { code: 0 }, true);
+
+    if !(result::isOk(ref success)) { return 2; }
+
+    return 0;
+}

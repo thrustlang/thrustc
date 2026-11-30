@@ -1,0 +1,18 @@
+import std::result;
+
+struct Pair {
+    left: s32,
+    right: s32
+}
+
+fn main() s32 @public {
+    var outcome: result::Result[Pair, s32] =
+        result::newResult[Pair, s32](new Pair { left: 4, right: 6 }, 0, true);
+    var pair: Pair = outcome->value;
+
+    if pair->left != 4 { return 1; }
+    if pair->right != 6 { return 2; }
+    if !(result::isOk(ref outcome)) { return 3; }
+
+    return 0;
+}

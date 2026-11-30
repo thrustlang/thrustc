@@ -1,0 +1,26 @@
+import std::error;
+import std::file;
+
+enum AppError {
+    SessionExpired: u32 = 1000;
+}
+
+fn main() s32 @public {
+    if error::ErrorKind=>None != 0 { return 1; }
+    if error::ErrorKind=>NotFound != 1 { return 2; }
+    if error::ErrorKind=>InvalidArgument != 7 { return 3; }
+    if error::ErrorKind=>UnexpectedEof != 16 { return 4; }
+    if error::ErrorKind=>Other != 17 { return 5; }
+    if error::ErrorKind=>Io != 23 { return 6; }
+    if error::ErrorKind=>NotFound != file::FileErrorKind=>NotFound { return 7; }
+    if error::ErrorKind=>InvalidArgument != file::FileErrorKind=>InvalidInput { return 8; }
+    if error::ErrorKind=>UnexpectedEof != file::FileErrorKind=>UnexpectedEOF { return 9; }
+
+    var problem: error::Error = error::newError();
+
+    error::setError(ref problem, AppError=>SessionExpired, -1);
+
+    if problem->kind != 1000 { return 10; }
+
+    return 0;
+}

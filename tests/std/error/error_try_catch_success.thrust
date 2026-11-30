@@ -1,0 +1,19 @@
+import std::error;
+import std::result;
+
+fn perform(args: ptr, count: usize) result::Result[s32, error::Error] {
+    return error::ok[s32](7);
+}
+
+fn recover(args: ptr, count: usize, problem: ptr[error::Error]) result::Result[s32, error::Error] {
+    return error::err[s32](0, error::withCode(error::ErrorKind=>Unsupported, -1));
+}
+
+fn main() s32 @public {
+    var outcome: result::Result[s32, error::Error] = error::tryCatch(perform, recover);
+
+    if !(outcome->ok) { return 1; }
+    if outcome->value != 7 { return 2; }
+
+    return 0;
+}

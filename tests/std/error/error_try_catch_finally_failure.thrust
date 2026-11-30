@@ -1,0 +1,36 @@
+import std::error;
+import std::result;
+
+struct State {
+    finalized: s32
+}
+
+fn perform(args: ptr, count: usize) result::Result[s32, error::Error] {
+    return error::err[s32](0, error::withCode(error::ErrorKind=>NotFound, 2));
+}
+
+fn recover(args: ptr, count: usize, problem: ptr[error::Error]) result::Result[s32, error::Error] {
+    return error::err[s32](0, error::withCode(error::ErrorKind=>Unsupported, -9));
+}
+
+fn finalize(args: ptr, count: usize) void {
+    var state: ptr[State] = arbitraryArgFrom(args, ptr[State]);
+
+    state->finalized = state->finalized + 1;
+}
+
+fn main() s32 @public {
+    var state: State = new State { finalized: 0 };
+    var outcome: result::Result[s32, error::Error] =
+        error::tryCatchFinally(perform, recover, finalize, ref state);
+
+    if outcome->ok { return 1; }
+
+    var problem: error::Error = outcome->error;
+
+    if problem->kind != error::ErrorKind=>Unsupported { return 2; }
+    if problem->code != -9 { return 3; }
+    if state->finalized != 1 { return 4; }
+
+    return 0;
+}

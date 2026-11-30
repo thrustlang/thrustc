@@ -1,0 +1,13 @@
+import std::result;
+
+fn main() s32 @public {
+    var success: result::Result[s32, s32] = result::newResult[s32, s32](8, 0, true);
+
+    if result::valueOr(ref success, 4) != 8 { return 1; }
+
+    var failure: result::Result[s32, s32] = result::newResult[s32, s32](0, 1, false);
+
+    if result::valueOr(ref failure, 4) != 4 { return 2; }
+
+    return 0;
+}

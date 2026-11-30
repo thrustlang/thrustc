@@ -1,0 +1,12 @@
+import std::error;
+
+fn main() s32 @public {
+    var problem: error::Error = error::newError();
+
+    if problem->hasError { return 1; }
+    if error::isSet(ref problem) { return 2; }
+    if problem->kind != error::ErrorKind=>None { return 3; }
+    if problem->code != 0 { return 4; }
+
+    return 0;
+}

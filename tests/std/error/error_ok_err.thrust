@@ -1,0 +1,25 @@
+import std::error;
+import std::result;
+
+fn main() s32 @public {
+    var success: result::Result[s32, error::Error] = error::ok[s32](10);
+
+    if !(success->ok) { return 1; }
+    if success->value != 10 { return 2; }
+
+    var successError: error::Error = success->error;
+
+    if successError->hasError { return 3; }
+
+    var failure: result::Result[s32, error::Error] =
+        error::err[s32](0, error::withCode(error::ErrorKind=>NotFound, 2));
+
+    if failure->ok { return 4; }
+
+    var failureError: error::Error = failure->error;
+
+    if failureError->kind != error::ErrorKind=>NotFound { return 5; }
+    if failureError->code != 2 { return 6; }
+
+    return 0;
+}

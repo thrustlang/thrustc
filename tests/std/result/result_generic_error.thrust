@@ -1,0 +1,17 @@
+import std::result;
+
+enum AppError {
+    QuotaExceeded: u32 = 1000;
+    SessionExpired: u32 = 1001;
+}
+
+fn main() s32 @public {
+    var failure: result::Result[s32, u32] =
+        result::newResult[s32, u32](0, AppError=>QuotaExceeded, false);
+
+    if result::isOk(ref failure) { return 1; }
+    if failure->error != 1000 { return 2; }
+    if result::unwrapOr(ref failure, 12) != 12 { return 3; }
+
+    return 0;
+}

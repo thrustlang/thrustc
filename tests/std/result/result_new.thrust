@@ -1,0 +1,17 @@
+import std::result;
+
+fn main() s32 @public {
+    var success: result::Result[s32, s32] = result::newResult[s32, s32](9, 0, true);
+
+    if !(success->ok) { return 1; }
+    if success->value != 9 { return 2; }
+    if success->error != 0 { return 3; }
+
+    var failure: result::Result[s32, s32] = result::newResult[s32, s32](0, 4, false);
+
+    if failure->ok { return 4; }
+    if failure->value != 0 { return 5; }
+    if failure->error != 4 { return 6; }
+
+    return 0;
+}

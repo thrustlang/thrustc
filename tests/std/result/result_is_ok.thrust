@@ -1,0 +1,15 @@
+import std::result;
+
+fn main() s32 @public {
+    var success: result::Result[s32, s32] = result::newResult[s32, s32](1, 0, true);
+
+    if !(result::isOk(ref success)) { return 1; }
+    if result::isError(ref success) { return 2; }
+
+    var failure: result::Result[s32, s32] = result::newResult[s32, s32](0, 9, false);
+
+    if result::isOk(ref failure) { return 3; }
+    if !(result::isError(ref failure)) { return 4; }
+
+    return 0;
+}

@@ -1,0 +1,21 @@
+import std::error;
+import std::result;
+
+fn main() s32 @public {
+    var outcome: result::Result[s32, error::Error] = error::ok[s32](3);
+
+    if !(result::isOk(ref outcome)) { return 1; }
+
+    var outcomeError: error::Error = outcome->error;
+
+    if error::isSet(ref outcomeError) { return 2; }
+    if result::unwrapOr(ref outcome, 0) != 3 { return 3; }
+
+    var failure: result::Result[s32, error::Error] =
+        error::err[s32](0, error::withCode(error::ErrorKind=>NotFound, 2));
+
+    if !(result::isError(ref failure)) { return 4; }
+    if result::unwrapOr(ref failure, 99) != 99 { return 5; }
+
+    return 0;
+}

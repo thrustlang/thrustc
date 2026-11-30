@@ -1,0 +1,43 @@
+import std::error;
+import std::result;
+
+struct Job {
+    value: s32,
+    recovered: bool
+}
+
+fn perform(args: ptr, count: usize) result::Result[s32, error::Error] {
+    var job: ptr[Job] = arbitraryArgFrom(args, ptr[Job]);
+
+    if job->value < 0 {
+        return error::err[s32](
+            0,
+            error::withCode(error::ErrorKind=>InvalidArgument, job->value)
+        );
+    }
+
+    return error::ok[s32](job->value);
+}
+
+fn recover(args: ptr, count: usize, problem: ptr[error::Error]) result::Result[s32, error::Error] {
+    var job: ptr[Job] = arbitraryArgFrom(args, ptr[Job]);
+
+    if problem->kind != error::ErrorKind=>InvalidArgument {
+        return error::err[s32](0, error::withCode(problem->kind, problem->code));
+    }
+
+    job->recovered = true;
+
+    return error::ok[s32](0);
+}
+
+fn main() s32 @public {
+    var job: Job = new Job { value: -3, recovered: false };
+    var outcome: result::Result[s32, error::Error] = error::tryCatch(perform, recover, ref job);
+
+    if !(outcome->ok) { return 1; }
+    if outcome->value != 0 { return 2; }
+    if !(job->recovered) { return 3; }
+
+    return 0;
+}

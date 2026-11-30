@@ -1,0 +1,27 @@
+import std::error;
+import std::ffi::c::fs as cfs;
+
+fn main() s32 @public {
+    var code: s32 = cfs::LINUX_ENOENT;
+    var location: ptr[s32] = nullptr;
+
+    @if(isLinux()) {
+        location = cfs::linuxErrnoLocation();
+    } @else if(isDarwin()) {
+        code = cfs::DARWIN_ENOENT;
+        location = cfs::darwinErrnoLocation();
+    } @else {
+        code = 2;
+        location = cfs::windowsErrnoLocation();
+    }
+
+    location->[0] = code;
+
+    var problem: error::Error = error::lastOsError();
+
+    if !(problem->hasError) { return 1; }
+    if problem->kind != error::ErrorKind=>NotFound { return 2; }
+    if problem->code != code { return 3; }
+
+    return 0;
+}
