@@ -1,0 +1,16 @@
+struct Box [T] @public {
+    value: T
+}
+
+fn read [T] (box: ptr[Box[T]]) T {
+    return box->value;
+}
+
+fn main() s32 @public {
+    var box: Box[s32] = new Box[s32] { value: 55 };
+    var f: Fn[ptr[Box[s32]]] -> s32 = read[s32];
+
+    if f(ref box) != 55 { return 1; }
+
+    return 0;
+}

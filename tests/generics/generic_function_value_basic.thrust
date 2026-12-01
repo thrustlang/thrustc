@@ -1,0 +1,13 @@
+fn identity [T] (value: T) T {
+    return value;
+}
+
+fn main() s32 @public {
+    var f: Fn[s32] -> s32 = identity[s32];
+
+    if f(41) != 41 { return 1; }
+    if (identity[s32])(7) != 7 { return 2; }
+    if identity(5) != 5 { return 3; }
+
+    return 0;
+}

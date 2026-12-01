@@ -1,0 +1,11 @@
+@if(true) struct Choice @public {
+    value: s32
+}
+
+@else struct Choice @public {
+    value: s64
+}
+
+@if(true) type Selected @public = Choice;
+
+@else type Selected @public = s64;

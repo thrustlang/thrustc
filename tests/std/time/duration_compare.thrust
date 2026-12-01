@@ -1,0 +1,15 @@
+import std::time;
+
+fn main() s32 @public {
+    var shortValue: time::Duration = time::fromMillis(500);
+    var longValue: time::Duration = time::fromSecs(2);
+    var equalValue: time::Duration = time::fromMillis(2000);
+
+    if time::durationCompare(shortValue, longValue) >= 0 { return 1; }
+    if time::durationCompare(longValue, shortValue) <= 0 { return 2; }
+    if !(time::durationEquals(longValue, equalValue)) { return 3; }
+    if !(time::durationEquals(time::durationMin(shortValue, longValue), shortValue)) { return 4; }
+    if !(time::durationEquals(time::durationMax(shortValue, longValue), longValue)) { return 5; }
+
+    return 0;
+}

@@ -1,0 +1,19 @@
+import std::time;
+
+fn main() s32 @public {
+    var secs: time::Duration = time::fromSecs(3);
+    var millis: time::Duration = time::fromMillis(2500);
+    var micros: time::Duration = time::fromMicros(1500000);
+    var nanos: time::Duration = time::fromNanos(2000000001);
+
+    if time::durationAsSecs(secs) != 3 { return 1; }
+    if time::durationSubsecNanos(secs) != 0 { return 2; }
+    if time::durationAsSecs(millis) != 2 { return 3; }
+    if time::durationSubsecNanos(millis) != 500000000 { return 4; }
+    if time::durationAsSecs(micros) != 1 { return 5; }
+    if time::durationSubsecNanos(micros) != 500000000 { return 6; }
+    if time::durationAsSecs(nanos) != 2 { return 7; }
+    if time::durationSubsecNanos(nanos) != 1 { return 8; }
+
+    return 0;
+}

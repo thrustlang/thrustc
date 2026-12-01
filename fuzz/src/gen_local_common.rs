@@ -982,6 +982,7 @@ fn gen_mutation<'ast>(
     Ok(Ast::Mutation {
         source: Box::new(Ast::Reference {
             name: picked.name.to_string(),
+            generic_args: Vec::with_capacity(0),
             kind: kind.clone(),
             metadata: self::reference_metadata_for(&picked),
             span: u.arbitrary()?,
@@ -1458,6 +1459,7 @@ fn gen_deref_of_type<'ast>(
     Ok(Some(Ast::Deref {
         value: Box::new(Ast::Reference {
             name: ptr_var.name.to_string(),
+            generic_args: Vec::with_capacity(0),
             kind: ptr_var.kind.clone(),
             metadata: self::reference_metadata_for(&ptr_var),
             span: u.arbitrary()?,
@@ -1493,6 +1495,7 @@ fn gen_reference_of_type<'ast>(
 
     Ok(Ast::Reference {
         name: picked.name.to_string(),
+        generic_args: Vec::with_capacity(0),
         kind: picked.kind.clone(),
         metadata: self::reference_metadata_for(&picked),
         span: u.arbitrary()?,
@@ -1776,6 +1779,7 @@ fn cast_source_type<'ast>(u: &mut Unstructured<'ast>, target: &Type) -> arbitrar
 fn reference<'ast>(name: &'ast str, kind: Type) -> Ast<'ast> {
     Ast::Reference {
         name: name.to_string(),
+        generic_args: Vec::with_capacity(0),
         kind: kind.clone(),
         metadata: crate::parser_decisions::reference_metadata(&kind, ReferenceType::Local, false),
         span: thrustc_code_location::Span::nothing(),

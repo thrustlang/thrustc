@@ -1,0 +1,29 @@
+import std::optional;
+import std::time;
+
+fn main() s32 @public {
+    var difference: optional::Optional[time::Duration] =
+        time::durationCheckedSub(time::fromSecs(2), time::fromMillis(500));
+
+    if !(optional::isSome(ref difference)) { return 1; }
+
+    var value: time::Duration = optional::unwrap(ref difference);
+
+    if !(time::durationEquals(value, time::fromMillis(1500))) { return 2; }
+
+    var borrow: optional::Optional[time::Duration] =
+        time::durationCheckedSub(time::fromSecs(1), time::fromNanos(1));
+
+    if !(optional::isSome(ref borrow)) { return 3; }
+
+    var borrowed: time::Duration = optional::unwrap(ref borrow);
+
+    if !(time::durationEquals(borrowed, time::newDuration(0, 999999999))) { return 4; }
+
+    var underflow: optional::Optional[time::Duration] =
+        time::durationCheckedSub(time::fromNanos(1), time::fromSecs(1));
+
+    if optional::isSome(ref underflow) { return 5; }
+
+    return 0;
+}

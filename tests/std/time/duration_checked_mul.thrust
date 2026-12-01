@@ -1,0 +1,26 @@
+import std::optional;
+import std::time;
+
+fn main() s32 @public {
+    var product: optional::Optional[time::Duration] =
+        time::durationCheckedMul(time::fromMillis(1500), 3);
+
+    if !(optional::isSome(ref product)) { return 1; }
+
+    var value: time::Duration = optional::unwrap(ref product);
+
+    if !(time::durationEquals(value, time::fromMillis(4500))) { return 2; }
+
+    var zero: optional::Optional[time::Duration] =
+        time::durationCheckedMul(time::fromSecs(9), 0);
+
+    if !(optional::isSome(ref zero)) { return 3; }
+    if !(time::isDurationZero(optional::unwrap(ref zero))) { return 4; }
+
+    var overflow: optional::Optional[time::Duration] =
+        time::durationCheckedMul(time::maxDuration(), 2);
+
+    if optional::isSome(ref overflow) { return 5; }
+
+    return 0;
+}

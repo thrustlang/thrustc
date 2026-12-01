@@ -1,0 +1,37 @@
+import std::optional;
+import std::result;
+import std::time;
+
+fn main() s32 @public {
+    var epoch: time::SystemTime = time::unixEpoch();
+    var addedCandidate: optional::Optional[time::SystemTime] =
+        time::systemTimeCheckedAdd(epoch, time::fromSecs(1));
+
+    if !(optional::isSome(ref addedCandidate)) { return 1; }
+
+    var added: time::SystemTime = optional::unwrap(ref addedCandidate);
+    var restoredCandidate: optional::Optional[time::SystemTime] =
+        time::systemTimeCheckedSub(added, time::fromSecs(1));
+
+    if !(optional::isSome(ref restoredCandidate)) { return 2; }
+    if !(time::systemTimeEquals(optional::unwrap(ref restoredCandidate), epoch)) { return 3; }
+
+    var beforeCandidate: optional::Optional[time::SystemTime] =
+        time::systemTimeCheckedSub(epoch, time::fromSecs(1));
+
+    if !(optional::isSome(ref beforeCandidate)) { return 4; }
+
+    var before: time::SystemTime = optional::unwrap(ref beforeCandidate);
+    var difference: result::Result[time::Duration, time::SystemTimeError] =
+        time::systemTimeDurationSince(epoch, before);
+
+    if !(difference->ok) { return 5; }
+    if !(time::durationEquals(difference->value, time::fromSecs(1))) { return 6; }
+
+    var overflow: optional::Optional[time::SystemTime] =
+        time::systemTimeCheckedAdd(epoch, time::maxDuration());
+
+    if optional::isSome(ref overflow) { return 7; }
+
+    return 0;
+}

@@ -26,14 +26,14 @@ use thrustc_attributes::ThrustAttributes;
 use thrustc_builtins::BuiltinRegistry;
 use thrustc_code_location::Span;
 use thrustc_diagnostician::Diagnostician;
-use thrustc_errors::{CompilationIssue, CompilationPosition};
+use thrustc_errors::{CompilationIssue, CompilationIssueCode, CompilationPosition};
 use thrustc_options::{CompilationUnit, CompilerOptions};
 use thrustc_token::{Token, traits::TokenExtensions};
 use thrustc_token_type::TokenType;
 use thrustc_typesystem::Type;
 
 use crate::{
-    abort,
+    abort, highmodule_parsing,
     module::Module,
     registry::SharedModuleRegistry,
     shared::type_context::TypeParseContext,
@@ -181,6 +181,14 @@ impl<'module_parser> ModuleParser<'module_parser> {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub enum DeclarationPassMode {
+    // Only registers the symbol; used by the forward-declaration pass.
+    Forward,
+    // Fully parses the active branch.
+    Start,
+}
+
 impl<'module_parser> ModuleParser<'module_parser> {
     pub fn start(&mut self) -> Result<(), ()> {
         match self.peek().get_type() {
@@ -200,7 +208,10 @@ impl<'module_parser> ModuleParser<'module_parser> {
                 self.advance_until(TokenType::SemiColon)?;
             }
             TokenType::Enum => {
-                self.skip_signature_or_body()?;
+                self.skip_top_level_entity_signature_or_body()?;
+            }
+            TokenType::IfAttribute => {
+                self.parse_conditional_top_level_declaration(DeclarationPassMode::Start)?;
             }
             _ => {
                 let _ = self.advance();
@@ -217,28 +228,35 @@ impl<'module_parser> ModuleParser<'module_parser> {
             }
             TokenType::Type => {
                 let symbol: Symbol = submodule_parsing::custom_type::parse_type(self)?;
+
                 self.module.add_symbol(symbol);
             }
             TokenType::Struct => {
                 let symbol: Symbol = submodule_parsing::structure::parse_structure(self)?;
+
                 self.module.add_symbol(symbol);
             }
             TokenType::Enum => {
                 let symbol: Symbol = submodule_parsing::r#enum::parse_enum(self)?;
+
                 self.module.add_symbol(symbol);
             }
             TokenType::Fn => {
-                self.skip_signature_or_body()?;
+                self.skip_top_level_entity_signature_or_body()?;
             }
             TokenType::Intrinsic => {
-                self.skip_signature_or_body()?;
+                self.skip_top_level_entity_signature_or_body()?;
             }
             TokenType::Const => {
                 let symbol: Symbol = submodule_parsing::constant::parse_constant(self)?;
+
                 self.module.add_symbol(symbol);
             }
             TokenType::Static => {
                 self.advance_until(TokenType::SemiColon)?;
+            }
+            TokenType::IfAttribute => {
+                self.parse_conditional_top_level_declaration(DeclarationPassMode::Forward)?;
             }
             _ => {
                 let _ = self.advance();
@@ -247,8 +265,54 @@ impl<'module_parser> ModuleParser<'module_parser> {
 
         Ok(())
     }
+}
 
-    fn skip_signature_or_body(&mut self) -> Result<(), ()> {
+impl<'module_parser> ModuleParser<'module_parser> {
+    fn parse_conditional_top_level_declaration(&mut self, pass: DeclarationPassMode) -> Result<(), ()> {
+        let mut active: bool = false;
+
+        if self.evaluate_declaration_condition()? {
+            self.process_conditional_declaration(pass)?;
+            active = true;
+        } else {
+            self.skip_declaration()?;
+        }
+
+        loop {
+            if self.check(TokenType::ElseAttribute) && self.check_to(TokenType::If, 1) {
+                self.consume(TokenType::ElseAttribute)?;
+
+                let condition: bool = self.evaluate_declaration_condition()?;
+
+                if !active && condition {
+                    self.process_conditional_declaration(pass)?;
+                    active = true;
+                } else {
+                    self.skip_declaration()?;
+                }
+
+                continue;
+            }
+
+            if self.check(TokenType::ElseAttribute) {
+                self.consume(TokenType::ElseAttribute)?;
+
+                if !active {
+                    self.process_conditional_declaration(pass)?;
+                } else {
+                    self.skip_declaration()?;
+                }
+
+                break;
+            }
+
+            break;
+        }
+
+        Ok(())
+    }
+
+    fn skip_top_level_entity_signature_or_body(&mut self) -> Result<(), ()> {
         while !self.check(TokenType::LBrace) && !self.check(TokenType::SemiColon) {
             self.only_advance()?;
         }
@@ -272,6 +336,81 @@ impl<'module_parser> ModuleParser<'module_parser> {
         }
 
         Ok(())
+    }
+
+    fn skip_conditional_declaration(&mut self) -> Result<(), ()> {
+        let _: bool = self.evaluate_declaration_condition()?;
+
+        self.skip_declaration()?;
+
+        loop {
+            if self.check(TokenType::ElseAttribute) && self.check_to(TokenType::If, 1) {
+                self.consume(TokenType::ElseAttribute)?;
+                let _: bool = self.evaluate_declaration_condition()?;
+
+                self.skip_declaration()?;
+
+                continue;
+            }
+
+            if self.check(TokenType::ElseAttribute) {
+                self.consume(TokenType::ElseAttribute)?;
+
+                self.skip_declaration()?;
+
+                break;
+            }
+
+            break;
+        }
+
+        Ok(())
+    }
+
+    fn evaluate_declaration_condition(&mut self) -> Result<bool, ()> {
+        let span: Span = self.peek().get_code_location();
+
+        match highmodule_parsing::compiletime_conditional::evaluate_condition(self) {
+            Ok(condition) => Ok(condition),
+            Err(_) => {
+                self.add_error(CompilationIssue::Error(
+                    CompilationIssueCode::E0019,
+                    "The '@if' condition could not be evaluated while building module signatures."
+                        .into(),
+                    "Use a condition that can be resolved at compile time without generic parameters."
+                        .into(),
+                    None,
+                    span,
+                ));
+
+                Err(())
+            }
+        }
+    }
+
+    fn process_conditional_declaration(&mut self, pass: DeclarationPassMode) -> Result<(), ()> {
+        match pass {
+            DeclarationPassMode::Forward => self.forward_declare(),
+            DeclarationPassMode::Start => match self.peek().get_type() {
+                TokenType::Fn
+                | TokenType::Intrinsic
+                | TokenType::Static
+                | TokenType::Const
+                | TokenType::Enum => self.start(),
+                TokenType::IfAttribute => {
+                    self.parse_conditional_top_level_declaration(DeclarationPassMode::Start)
+                }
+                _ => self.skip_declaration(),
+            },
+        }
+    }
+
+    fn skip_declaration(&mut self) -> Result<(), ()> {
+        if self.check(TokenType::IfAttribute) {
+            return self.skip_conditional_declaration();
+        }
+
+        self.skip_top_level_entity_signature_or_body()
     }
 }
 

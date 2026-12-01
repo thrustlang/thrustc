@@ -1,0 +1,51 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+
+struct UnixTimespec @public {
+    tvSec: s64,
+    tvNsec: s64
+}
+
+struct WinFileTime @public {
+    low: u32,
+    high: u32
+}
+
+@if(isUnix()) fn clockGetTime(clockId: s32, value: ptr[UnixTimespec]) s32 @public @extern("clock_gettime") @convention("C");
+@else const hasClockGetTime: bool @public = false;
+
+@if(isUnix()) fn nanosleep(request: ptr[UnixTimespec], remaining: ptr[UnixTimespec]) s32 @public @extern("nanosleep") @convention("C");
+@else const hasNanosleep: bool @public = false;
+
+@if(isWindows()) fn getSystemTimeAsFileTime(value: ptr[WinFileTime]) void @public @extern("GetSystemTimeAsFileTime") @convention("C");
+@else const hasGetSystemTimeAsFileTime: bool @public = false;
+
+@if(isWindows()) fn queryPerformanceCounter(value: ptr[s64]) s32 @public @extern("QueryPerformanceCounter") @convention("C");
+@else const hasQueryPerformanceCounter: bool @public = false;
+
+@if(isWindows()) fn queryPerformanceFrequency(value: ptr[s64]) s32 @public @extern("QueryPerformanceFrequency") @convention("C");
+@else const hasQueryPerformanceFrequency: bool @public = false;
+
+@if(isWindows()) fn sleep(milliseconds: u32) void @public @extern("Sleep") @convention("C");
+@else const hasWindowsSleep: bool @public = false;
+
+fn time(timer: ptr[s64]) s64 @public @extern("time") @convention("C");

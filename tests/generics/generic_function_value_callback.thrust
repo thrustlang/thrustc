@@ -1,0 +1,17 @@
+fn identity [T] (value: T) T {
+    return value;
+}
+
+fn apply(value: s32, callback: Fn[s32] -> s32) s32 {
+    return callback(value);
+}
+
+fn main() s32 @public {
+    if apply(41, identity[s32]) != 41 { return 1; }
+
+    var f: Fn[s32] -> s32 = identity[s32];
+
+    if apply(42, f) != 42 { return 2; }
+
+    return 0;
+}

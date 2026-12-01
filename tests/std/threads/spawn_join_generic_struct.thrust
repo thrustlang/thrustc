@@ -1,0 +1,24 @@
+import std::threads;
+
+struct Box [T] @public {
+    value: T
+}
+
+fn worker(argument: ptr) Box[s32] {
+    return new Box[s32] { value: 55 };
+}
+
+fn main() s32 @public {
+    var outcome: threads::ThreadResult[threads::JoinHandle[Box[s32]]] =
+        threads::spawn(worker, nullptr);
+
+    if !(outcome->ok) { return 1; }
+
+    var handle: threads::JoinHandle[Box[s32]] = outcome->value;
+    var joined: threads::ThreadResult[Box[s32]] = threads::join(ref handle);
+
+    if !(joined->ok) { return 2; }
+    if joined->value->value != 55 { return 3; }
+
+    return 0;
+}

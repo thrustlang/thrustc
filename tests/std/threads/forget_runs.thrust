@@ -1,0 +1,34 @@
+import std::threads;
+
+static mut atomicRelax flag: u32 = 0;
+
+fn worker(argument: ptr) s32 {
+    atomicStore(flag, 1);
+
+    return 0;
+}
+
+fn main() s32 @public {
+    var outcome: threads::ThreadResult[threads::JoinHandle[s32]] =
+        threads::spawn(worker, nullptr);
+
+    if !(outcome->ok) { return 1; }
+
+    var handle: threads::JoinHandle[s32] = outcome->value;
+    var forgotten := threads::forget(ref handle);
+
+    if !(forgotten->ok) { return 2; }
+    if !(threads::isForgotten(ref handle)) { return 3; }
+    if threads::isActive(ref handle) { return 4; }
+
+    var index: s32 = 0;
+
+    while flag == 0 && index < 100000 {
+        threads::yieldThread();
+        index = index + 1;
+    }
+
+    if flag != 1 { return 5; }
+
+    return 0;
+}

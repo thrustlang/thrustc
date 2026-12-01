@@ -89,6 +89,7 @@ pub fn build_function_deallocator<'parser>(
 
     let parameter_reference: Ast<'parser> = Ast::Reference {
         name: "value".to_string(),
+        generic_args: Vec::with_capacity(0),
         kind: parameter_type.clone(),
         metadata: ReferenceMetadata::new(true, false, ReferenceType::Parameter, false, None),
         span,
@@ -141,6 +142,7 @@ pub fn build_function_deallocator<'parser>(
         let call: Ast<'parser> = Ast::IndirectCall {
             function: std::boxed::Box::new(Ast::Reference {
                 name: "fieldDrop".to_string(),
+                generic_args: Vec::with_capacity(0),
                 kind: hook_type.clone(),
                 metadata: ReferenceMetadata::new(true, false, ReferenceType::Local, false, None),
                 span: *field_span,

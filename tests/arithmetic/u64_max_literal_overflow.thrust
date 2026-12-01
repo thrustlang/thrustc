@@ -1,0 +1,7 @@
+// test-expect-error: E0001
+
+fn main() s32 @public {
+    var value: u64 = 0x10000000000000000;
+
+    return 0;
+}

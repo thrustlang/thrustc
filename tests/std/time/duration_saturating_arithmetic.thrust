@@ -1,0 +1,15 @@
+import std::time;
+
+fn main() s32 @public {
+    var added: time::Duration = time::durationSaturatingAdd(time::maxDuration(), time::fromSecs(1));
+    var subtracted: time::Duration = time::durationSaturatingSub(time::zeroDuration(), time::fromSecs(1));
+    var multiplied: time::Duration = time::durationSaturatingMul(time::maxDuration(), 2);
+    var divided: time::Duration = time::durationSaturatingDiv(time::maxDuration(), 0);
+
+    if !(time::durationEquals(added, time::maxDuration())) { return 1; }
+    if !(time::isDurationZero(subtracted)) { return 2; }
+    if !(time::durationEquals(multiplied, time::maxDuration())) { return 3; }
+    if !(time::durationEquals(divided, time::maxDuration())) { return 4; }
+
+    return 0;
+}

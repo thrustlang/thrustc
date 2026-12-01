@@ -27,6 +27,11 @@ directive "--disable-warnings=W0030";
 import std::ffi::c::float as c;
 import std::tstring;
 
+const F32_MIN: f32 @public = (-3.4028234663852886e38) as f32;
+const F32_MAX: f32 @public = 3.4028234663852886e38 as f32;
+const F64_MIN: f64 @public = -1.7976931348623157e308;
+const F64_MAX: f64 @public = 1.7976931348623157e308;
+
 struct ParseF32Result @public {
     value: f32,
     end: ptr[char],

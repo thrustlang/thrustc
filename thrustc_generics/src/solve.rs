@@ -93,7 +93,7 @@ impl SolveResult {
     }
 }
 
-pub fn solve(
+pub fn solve_generic_call(
     type_params: &[String],
     explicit_args: &[Type],
     parameter_types: &[Type],
@@ -150,6 +150,45 @@ pub fn solve(
     let return_type: Type = substitute(return_type, &env);
 
     Ok(SolveResult::new(env, return_type))
+}
+
+pub fn solve_explicit_generic_arguments_only(
+    type_params: &[String],
+    explicit_args: &[Type],
+    span: Span,
+) -> Result<TypeEnv, CompilationIssue> {
+    if explicit_args.len() > type_params.len() {
+        return Err(CompilationIssue::Error(
+            CompilationIssueCode::E0049,
+            "Too many generic type arguments.".into(),
+            "You should provide at most one type per generic parameter.".into(),
+            None,
+            span,
+        ));
+    }
+
+    let mut env: TypeEnv = TypeEnv::with_capacity(type_params.len());
+
+    for (index, explicit) in explicit_args.iter().enumerate() {
+        env.insert(type_params[index].clone(), explicit.clone());
+    }
+
+    for parameter in type_params.iter() {
+        if !env.contains_key(parameter) {
+            return Err(CompilationIssue::Error(
+                CompilationIssueCode::E0051,
+                format!(
+                    "Could not infer the generic type parameter '{}'.",
+                    parameter
+                ),
+                "Provide it explicitly between brackets or make it appear in the arguments.".into(),
+                None,
+                span,
+            ));
+        }
+    }
+
+    Ok(env)
 }
 
 fn unify(declared: &Type, provided: &Type, env: &mut TypeEnv) {

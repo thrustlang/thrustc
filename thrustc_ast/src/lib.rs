@@ -397,6 +397,7 @@ pub enum Ast<'ast> {
     // Reference
     Reference {
         name: String,
+        generic_args: std::vec::Vec<Type>,
         kind: Type,
         metadata: ReferenceMetadata,
         span: Span,

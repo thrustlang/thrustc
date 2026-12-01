@@ -1,0 +1,43 @@
+import std::threads;
+
+fn workerOne(argument: ptr) s32 {
+    return 1;
+}
+
+fn workerTwo(argument: ptr) s32 {
+    return 2;
+}
+
+fn workerThree(argument: ptr) s32 {
+    return 3;
+}
+
+fn main() s32 @public {
+    var first: threads::ThreadResult[threads::JoinHandle[s32]] =
+        threads::spawn(workerOne, nullptr);
+    var second: threads::ThreadResult[threads::JoinHandle[s32]] =
+        threads::spawn(workerTwo, nullptr);
+    var third: threads::ThreadResult[threads::JoinHandle[s32]] =
+        threads::spawn(workerThree, nullptr);
+
+    if !(first->ok) { return 1; }
+    if !(second->ok) { return 2; }
+    if !(third->ok) { return 3; }
+
+    var firstHandle: threads::JoinHandle[s32] = first->value;
+    var secondHandle: threads::JoinHandle[s32] = second->value;
+    var thirdHandle: threads::JoinHandle[s32] = third->value;
+
+    var firstJoin: threads::ThreadResult[s32] = threads::join(ref firstHandle);
+    var secondJoin: threads::ThreadResult[s32] = threads::join(ref secondHandle);
+    var thirdJoin: threads::ThreadResult[s32] = threads::join(ref thirdHandle);
+
+    if !(firstJoin->ok) { return 4; }
+    if !(secondJoin->ok) { return 5; }
+    if !(thirdJoin->ok) { return 6; }
+    if firstJoin->value != 1 { return 7; }
+    if secondJoin->value != 2 { return 8; }
+    if thirdJoin->value != 3 { return 9; }
+
+    return 0;
+}

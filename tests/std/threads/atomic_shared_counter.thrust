@@ -1,0 +1,72 @@
+import std::threads;
+
+static mut atomicRelax counter: u32 = 0;
+
+fn worker(argument: ptr) s32 {
+    var index: u32 = 0;
+
+    while index < 500 {
+        atomicAdd(counter, 1);
+        index = index + 1;
+    }
+
+    return 0;
+}
+
+fn main() s32 @public {
+    var first: threads::ThreadResult[threads::JoinHandle[s32]] =
+        threads::spawn(worker, nullptr);
+    var second: threads::ThreadResult[threads::JoinHandle[s32]] =
+        threads::spawn(worker, nullptr);
+    var third: threads::ThreadResult[threads::JoinHandle[s32]] =
+        threads::spawn(worker, nullptr);
+    var fourth: threads::ThreadResult[threads::JoinHandle[s32]] =
+        threads::spawn(worker, nullptr);
+    var fifth: threads::ThreadResult[threads::JoinHandle[s32]] =
+        threads::spawn(worker, nullptr);
+    var sixth: threads::ThreadResult[threads::JoinHandle[s32]] =
+        threads::spawn(worker, nullptr);
+    var seventh: threads::ThreadResult[threads::JoinHandle[s32]] =
+        threads::spawn(worker, nullptr);
+    var eighth: threads::ThreadResult[threads::JoinHandle[s32]] =
+        threads::spawn(worker, nullptr);
+
+    if !(first->ok) { return 1; }
+    if !(second->ok) { return 2; }
+    if !(third->ok) { return 3; }
+    if !(fourth->ok) { return 4; }
+    if !(fifth->ok) { return 5; }
+    if !(sixth->ok) { return 6; }
+    if !(seventh->ok) { return 7; }
+    if !(eighth->ok) { return 8; }
+
+    var firstHandle: threads::JoinHandle[s32] = first->value;
+    var secondHandle: threads::JoinHandle[s32] = second->value;
+    var thirdHandle: threads::JoinHandle[s32] = third->value;
+    var fourthHandle: threads::JoinHandle[s32] = fourth->value;
+    var fifthHandle: threads::JoinHandle[s32] = fifth->value;
+    var sixthHandle: threads::JoinHandle[s32] = sixth->value;
+    var seventhHandle: threads::JoinHandle[s32] = seventh->value;
+    var eighthHandle: threads::JoinHandle[s32] = eighth->value;
+
+    var firstJoin: threads::ThreadResult[s32] = threads::join(ref firstHandle);
+    var secondJoin: threads::ThreadResult[s32] = threads::join(ref secondHandle);
+    var thirdJoin: threads::ThreadResult[s32] = threads::join(ref thirdHandle);
+    var fourthJoin: threads::ThreadResult[s32] = threads::join(ref fourthHandle);
+    var fifthJoin: threads::ThreadResult[s32] = threads::join(ref fifthHandle);
+    var sixthJoin: threads::ThreadResult[s32] = threads::join(ref sixthHandle);
+    var seventhJoin: threads::ThreadResult[s32] = threads::join(ref seventhHandle);
+    var eighthJoin: threads::ThreadResult[s32] = threads::join(ref eighthHandle);
+
+    if !(firstJoin->ok) { return 9; }
+    if !(secondJoin->ok) { return 10; }
+    if !(thirdJoin->ok) { return 11; }
+    if !(fourthJoin->ok) { return 12; }
+    if !(fifthJoin->ok) { return 13; }
+    if !(sixthJoin->ok) { return 14; }
+    if !(seventhJoin->ok) { return 15; }
+    if !(eighthJoin->ok) { return 16; }
+    if counter != 4000 { return 17; }
+
+    return 0;
+}

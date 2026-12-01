@@ -1,0 +1,24 @@
+import std::threads;
+
+struct Payload @public {
+    value: s32
+}
+
+fn worker(argument: ptr) Payload {
+    return new Payload { value: 41 };
+}
+
+fn main() s32 @public {
+    var outcome: threads::ThreadResult[threads::JoinHandle[Payload]] =
+        threads::spawn(worker, nullptr);
+
+    if !(outcome->ok) { return 1; }
+
+    var handle: threads::JoinHandle[Payload] = outcome->value;
+    var joined: threads::ThreadResult[Payload] = threads::join(ref handle);
+
+    if !(joined->ok) { return 2; }
+    if joined->value->value != 41 { return 3; }
+
+    return 0;
+}

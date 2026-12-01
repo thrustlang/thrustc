@@ -700,6 +700,7 @@ pub(crate) fn resolve_children<'parser>(
         },
         Ast::Reference {
             name,
+            generic_args,
             kind,
             metadata,
             span,
@@ -722,6 +723,7 @@ pub(crate) fn resolve_children<'parser>(
 
             Ast::Reference {
                 name,
+                generic_args,
                 kind,
                 metadata,
                 span,
@@ -1100,7 +1102,7 @@ pub(crate) fn resolve_ast<'parser>(
                 .collect();
 
             let result: Result<thrustc_generics::SolveResult, CompilationIssue> =
-                thrustc_generics::solve(
+                thrustc_generics::solve_generic_call(
                     entry.get_type_params(),
                     &generic_args,
                     entry.get_parameter_types(),
@@ -1143,6 +1145,60 @@ pub(crate) fn resolve_ast<'parser>(
                     span,
                     id,
                 },
+            }
+        }
+
+        Ast::Reference {
+            name,
+            generic_args,
+            kind,
+            metadata,
+            span,
+            id,
+        } if !generic_args.is_empty() => {
+            let Some(entry) = ctx.get_symbols().get_generic_function(&name).cloned() else {
+                ctx.add_error_report(CompilationIssue::Error(
+                    CompilationIssueCode::E0028,
+                    format!("'{}' not found.", name),
+                    "You should make sure that it exists at this scope.".into(),
+                    None,
+                    span,
+                ));
+
+                return Ast::invalid_ast(span);
+            };
+
+            let env: thrustc_generics::TypeEnv = match thrustc_generics::solve_explicit_generic_arguments_only(
+                entry.get_type_params(),
+                &generic_args,
+                span,
+            ) {
+                Ok(env) => env,
+                Err(error) => {
+                    ctx.add_error_report(error);
+
+                    return Ast::invalid_ast(span);
+                }
+            };
+
+            let origin: Option<String> = ctx
+                .get_symbols()
+                .get_import_origin(&name)
+                .map(|path| path.to_string_lossy().to_string());
+
+            let key: String = thrustc_generics::get_key(origin.as_deref(), entry.get_name(), &env);
+
+            generics::ensure_instantiation(
+                ctx, &name, &entry, &env, &key, templates, memo, output,
+            );
+
+            Ast::Reference {
+                name: key,
+                generic_args: Vec::with_capacity(0),
+                kind: thrustc_generics::substitute(&kind, &env),
+                metadata,
+                span,
+                id,
             }
         }
 

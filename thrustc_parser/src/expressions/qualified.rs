@@ -331,6 +331,7 @@ pub fn build_qualified_expression<'parser>(
 
         return Ok(Ast::Reference {
             name: qualified_symbol,
+            generic_args: Vec::with_capacity(0),
             kind: kind.clone(),
             span,
             metadata,
@@ -387,6 +388,7 @@ pub fn build_qualified_expression<'parser>(
 
         return Ok(Ast::Reference {
             name: qualified_symbol,
+            generic_args: Vec::with_capacity(0),
             kind: kind.clone(),
             span,
             metadata,
@@ -681,6 +683,62 @@ fn build_qualified_generic_call<'parser>(
         )?;
     }
 
+    if !ctx.check(TokenType::LParen) {
+        let generic_function: GenericFunction =
+            if let Some(existing) = ctx.get_symbols().get_generic_function(&qualified_symbol).cloned() {
+                existing
+            } else {
+                let function: GenericFunction = GenericFunction::new(
+                    symbol.to_string(),
+                    type_params.to_vec(),
+                    (
+                        parameter_types.clone(),
+                        parameter_names.clone(),
+                        kind.clone(),
+                    ),
+                    attributes.clone(),
+                    false,
+                    has_ignore,
+                    span,
+                );
+
+                ctx.get_mut_symbols()
+                    .new_generic_function(qualified_symbol.clone(), function.clone());
+
+                if let Some(origin) = origin.as_ref() {
+                    ctx.get_mut_symbols()
+                        .record_import_origin(qualified_symbol.clone(), origin.clone());
+                }
+
+                function
+            };
+
+        let env: thrustc_generics::TypeEnv = match thrustc_generics::solve_explicit_generic_arguments_only(
+            type_params,
+            &generic_args,
+            span,
+        ) {
+            Ok(env) => env,
+            Err(error) => {
+                ctx.add_error_report(error);
+
+                return Ok(Ast::invalid_ast(span));
+            }
+        };
+
+        let reference_type: Type = generic_function.get_reference_type(span);
+        let kind: Type = thrustc_generics::substitute(&reference_type, &env);
+
+        return Ok(Ast::Reference {
+            name: qualified_symbol,
+            generic_args,
+            kind,
+            metadata: ReferenceMetadata::new(true, false, ReferenceType::default(), false, None),
+            span,
+            id: NodeId::new(),
+        });
+    }
+
     ctx.consume(
         TokenType::LParen,
         CompilationIssueCode::E0001,
@@ -754,7 +812,7 @@ fn build_qualified_generic_call<'parser>(
         });
     }
 
-    let result: thrustc_generics::SolveResult = match thrustc_generics::solve(
+    let result: thrustc_generics::SolveResult = match thrustc_generics::solve_generic_call(
         type_params,
         &generic_args,
         &parameter_types,

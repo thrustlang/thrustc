@@ -1,0 +1,7 @@
+import "providers/false_else.thrust" only { elseValue };
+
+fn main() s32 @public {
+    if elseValue() != 22 { return 1; }
+
+    return 0;
+}

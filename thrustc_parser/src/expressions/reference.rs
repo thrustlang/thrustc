@@ -93,6 +93,7 @@ pub fn build_reference<'parser>(
 
                         return Ok(Ast::Reference {
                             name: name.to_string(),
+                            generic_args: Vec::with_capacity(0),
                             kind: function_ty,
                             span,
                             metadata,
@@ -126,6 +127,7 @@ pub fn build_reference<'parser>(
 
                         return Ok(Ast::Reference {
                             name: name.to_string(),
+                            generic_args: Vec::with_capacity(0),
                             kind: static_type,
                             span,
                             metadata: ReferenceMetadata::new(
@@ -169,6 +171,7 @@ pub fn build_reference<'parser>(
 
                         return Ok(Ast::Reference {
                             name: name.to_string(),
+                            generic_args: Vec::with_capacity(0),
                             kind: constant_type,
                             span,
                             metadata,
@@ -207,6 +210,7 @@ pub fn build_reference<'parser>(
 
                         return Ok(Ast::Reference {
                             name: name.to_string(),
+                            generic_args: Vec::with_capacity(0),
                             kind: parameter_type,
                             span,
                             metadata,
@@ -243,6 +247,7 @@ pub fn build_reference<'parser>(
 
                 return Ok(Ast::Reference {
                     name: name.to_string(),
+                    generic_args: Vec::with_capacity(0),
                     kind: lli_type,
                     span,
                     metadata,
@@ -276,6 +281,7 @@ pub fn build_reference<'parser>(
 
                         let reference: Ast = Ast::Reference {
                             name: name.to_string(),
+                            generic_args: Vec::with_capacity(0),
                             kind: local_type.clone(),
                             span,
                             metadata,

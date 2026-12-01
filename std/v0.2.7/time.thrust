@@ -1,0 +1,800 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0010";
+directive "--disable-warnings=W0011";
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0024";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::int;
+import std::optional;
+import std::result;
+import std::ffi::c::time as ct;
+
+const NANOS_PER_SEC: u64 @public = 1000000000;
+const NANOS_PER_MILLI: u64 @public = 1000000;
+const NANOS_PER_MICRO: u64 @public = 1000;
+const MICROS_PER_SEC: u64 @public = 1000000;
+const MILLIS_PER_SEC: u64 @public = 1000;
+const SECS_PER_MINUTE: u64 @public = 60;
+const SECS_PER_HOUR: u64 @public = 3600;
+const SECS_PER_DAY: u64 @public = 86400;
+
+const SIGN_BIT: u64 = 0x8000000000000000;
+const WINDOWS_EPOCH_OFFSET: u64 = 116444736000000000;
+const WINDOWS_TICKS_PER_SECOND: u64 = 10000000;
+const WINDOWS_TICKS_PER_NANO: u32 = 100;
+
+struct Duration @public {
+    secs: u64,
+    nanos: u32
+}
+
+struct SystemTime @public {
+    secs: s64,
+    nanos: u32
+}
+
+struct Instant @public {
+    secs: s64,
+    nanos: u32
+}
+
+struct SystemTimeError @public {
+    duration: Duration
+}
+
+fn TryDurationFromSecsF64(seconds: f64) optional::Optional[Duration] @public {
+    var maximum: Duration = maxDuration();
+
+    if !(seconds >= 0.0) {
+        return optional::none[Duration]();
+    }
+
+    if seconds > (maximum->secs as f64) {
+        return optional::none[Duration]();
+    }
+
+    var secs: u64 = seconds as u64;
+    var fraction: f64 = seconds - (secs as f64);
+    var nanos: u64 = (fraction * (NANOS_PER_SEC as f64)) as u64;
+
+    if nanos >= NANOS_PER_SEC {
+        secs = secs + 1;
+        nanos = nanos - NANOS_PER_SEC;
+    }
+
+    return optional::some[Duration](newDuration(secs, nanos as u32));
+}
+
+fn newSystemTime(secs: s64, nanos: u32) SystemTime {
+    var adjustedSecs: s64 = secs;
+    var extraSecs: s64 = (nanos / (NANOS_PER_SEC as u32)) as s64;
+    var remainingNanos: u32 = nanos % (NANOS_PER_SEC as u32);
+
+    if extraSecs > 0 {
+        if adjustedSecs > int::S64_MAX - extraSecs {
+            return new SystemTime {
+                secs: int::S64_MAX,
+                nanos: 999999999
+            };
+        }
+
+        adjustedSecs = adjustedSecs + extraSecs;
+    }
+
+    return new SystemTime {
+        secs: adjustedSecs,
+        nanos: remainingNanos
+    };
+}
+
+fn newInstant(secs: s64, nanos: u32) Instant {
+    var adjustedSecs: s64 = secs;
+    var extraSecs: s64 = (nanos / (NANOS_PER_SEC as u32)) as s64;
+    var remainingNanos: u32 = nanos % (NANOS_PER_SEC as u32);
+
+    if extraSecs > 0 {
+        if adjustedSecs > int::S64_MAX - extraSecs {
+            return new Instant {
+                secs: int::S64_MAX,
+                nanos: 999999999
+            };
+        }
+
+        adjustedSecs = adjustedSecs + extraSecs;
+    }
+
+    return new Instant {
+        secs: adjustedSecs,
+        nanos: remainingNanos
+    };
+}
+
+fn newDuration(secs: u64, nanos: u32) Duration @public {
+    var extraSecs: u64 = (nanos as u64) / NANOS_PER_SEC;
+    var remainingNanos: u32 = ((nanos as u64) % NANOS_PER_SEC) as u32;
+
+    if secs > int::U64_MAX - extraSecs {
+        return maxDuration();
+    }
+
+    return new Duration {
+        secs: secs + extraSecs,
+        nanos: remainingNanos
+    };
+}
+
+fn zeroDuration() Duration @public {
+    return new Duration {
+        secs: 0,
+        nanos: 0
+    };
+}
+
+fn maxDuration() Duration @public {
+    return new Duration {
+        secs: int::U64_MAX,
+        nanos: 999999999
+    };
+}
+
+fn newSystemTimeError(duration: Duration) SystemTimeError @public {
+    return new SystemTimeError {
+        duration: duration
+    };
+}
+
+fn fromSecs(secs: u64) Duration @public {
+    return newDuration(secs, 0);
+}
+
+fn fromMillis(millis: u64) Duration @public {
+    return newDuration(millis / MILLIS_PER_SEC, ((millis % MILLIS_PER_SEC) * NANOS_PER_MILLI) as u32);
+}
+
+fn fromMicros(micros: u64) Duration @public {
+    return newDuration(micros / MICROS_PER_SEC, ((micros % MICROS_PER_SEC) * NANOS_PER_MICRO) as u32);
+}
+
+fn fromNanos(nanos: u64) Duration @public {
+    return newDuration(nanos / NANOS_PER_SEC, (nanos % NANOS_PER_SEC) as u32);
+}
+
+fn unixEpoch() SystemTime @public {
+    return newSystemTime(0, 0);
+}
+
+fn sleep(duration: Duration) void @public {
+    if isDurationZero(duration) {
+        return;
+    }
+
+    var deadline: optional::Optional[Instant] = instantCheckedAdd(instantNow(), duration);
+
+    if optional::isNone(ref deadline) {
+        return;
+    }
+
+    var target: Instant = optional::unwrap(ref deadline);
+
+    loop {
+        var remaining: result::Result[Duration, SystemTimeError] = instantDurationSince(target, instantNow());
+
+        if !(remaining->ok) {
+            return;
+        }
+
+        var value: Duration = remaining->value;
+
+        if isDurationZero(value) {
+            return;
+        }
+
+        @if(isUnix()) {
+            var request: ct::UnixTimespec = new ct::UnixTimespec {
+                tvSec: value->secs as s64,
+                tvNsec: value->nanos as s64
+            };
+            var interrupted: ct::UnixTimespec;
+
+            ct::nanosleep(ref request, ref interrupted);
+        } @else if(isWindows()) {
+            var milliseconds: u64 = durationAsMillis(value);
+            var chunk: u32 = 1;
+
+            if milliseconds > 1 {
+                chunk = milliseconds as u32;
+            }
+
+            ct::sleep(chunk);
+        } @else {
+            compileError("time::sleep requires a Unix-like system or Windows");
+        }
+    }
+}
+
+fn instantNow() Instant @public {
+    @if(isUnix()) {
+        var value: ct::UnixTimespec;
+
+        if ct::clockGetTime(monotonicClockId(), ref value) != 0 {
+            return newInstant(0, 0);
+        }
+
+        return newInstant(value->tvSec, value->tvNsec as u32);
+    } @else if(isWindows()) {
+        var counter: s64 = 0;
+        var frequency: s64 = 0;
+
+        if ct::queryPerformanceCounter(ref counter) == 0 || ct::queryPerformanceFrequency(ref frequency) == 0 {
+            return newInstant(0, 0);
+        }
+
+        if frequency <= 0 {
+            return newInstant(0, 0);
+        }
+
+        var frequencyValue: u64 = frequency as u64;
+        var secs: s64 = counter / frequency;
+        var remainder: s64 = counter % frequency;
+        var nanos: u64 = ((remainder as u64) * NANOS_PER_SEC) / frequencyValue;
+
+        return newInstant(secs, nanos as u32);
+    } @else {
+        compileError("time::instantNow requires a Unix-like system or Windows");
+    }
+}
+
+fn systemTimeCheckedAdd(time: SystemTime, duration: Duration) optional::Optional[SystemTime] @public {
+    var nanosWide: u64 = (time->nanos as u64) + (duration->nanos as u64);
+    var carry: u64 = 0;
+
+    if nanosWide >= NANOS_PER_SEC {
+        nanosWide = nanosWide - NANOS_PER_SEC;
+        carry = 1;
+    }
+
+    var ordered: u64 = orderedSeconds(time->secs);
+
+    if duration->secs > int::U64_MAX - ordered {
+        return optional::none[SystemTime]();
+    }
+
+    ordered = ordered + duration->secs;
+
+    if carry > 0 {
+        if ordered == int::U64_MAX {
+            return optional::none[SystemTime]();
+        }
+
+        ordered = ordered + 1;
+    }
+
+    return optional::some[SystemTime](newSystemTime(((ordered ^ SIGN_BIT) as s64), nanosWide as u32));
+}
+
+fn instantCheckedAdd(time: Instant, duration: Duration) optional::Optional[Instant] @public {
+    var nanosWide: u64 = (time->nanos as u64) + (duration->nanos as u64);
+    var carry: u64 = 0;
+
+    if nanosWide >= NANOS_PER_SEC {
+        nanosWide = nanosWide - NANOS_PER_SEC;
+        carry = 1;
+    }
+
+    var ordered: u64 = orderedSeconds(time->secs);
+
+    if duration->secs > int::U64_MAX - ordered {
+        return optional::none[Instant]();
+    }
+
+    ordered = ordered + duration->secs;
+
+    if carry > 0 {
+        if ordered == int::U64_MAX {
+            return optional::none[Instant]();
+        }
+
+        ordered = ordered + 1;
+    }
+
+    return optional::some[Instant](newInstant(((ordered ^ SIGN_BIT) as s64), nanosWide as u32));
+}
+
+fn systemTimeCheckedSub(time: SystemTime, duration: Duration) optional::Optional[SystemTime] @public {
+    var nanos: u32 = 0;
+    var borrow: u64 = 0;
+
+    if time->nanos >= duration->nanos {
+        nanos = time->nanos - duration->nanos;
+    } else {
+        nanos = (NANOS_PER_SEC as u32) + time->nanos - duration->nanos;
+        borrow = 1;
+    }
+
+    if duration->secs > int::U64_MAX - borrow {
+        return optional::none[SystemTime]();
+    }
+
+    var amount: u64 = duration->secs + borrow;
+    var ordered: u64 = orderedSeconds(time->secs);
+
+    if amount > ordered {
+        return optional::none[SystemTime]();
+    }
+
+    return optional::some[SystemTime](newSystemTime(((ordered - amount) ^ SIGN_BIT) as s64, nanos));
+}
+
+fn instantCheckedSub(time: Instant, duration: Duration) optional::Optional[Instant] @public {
+    var nanos: u32 = 0;
+    var borrow: u64 = 0;
+
+    if time->nanos >= duration->nanos {
+        nanos = time->nanos - duration->nanos;
+    } else {
+        nanos = (NANOS_PER_SEC as u32) + time->nanos - duration->nanos;
+        borrow = 1;
+    }
+
+    if duration->secs > int::U64_MAX - borrow {
+        return optional::none[Instant]();
+    }
+
+    var amount: u64 = duration->secs + borrow;
+    var ordered: u64 = orderedSeconds(time->secs);
+
+    if amount > ordered {
+        return optional::none[Instant]();
+    }
+
+    return optional::some[Instant](newInstant(((ordered - amount) ^ SIGN_BIT) as s64, nanos));
+}
+
+fn systemTimeNow() SystemTime @public {
+    @if(isUnix()) {
+        var value: ct::UnixTimespec;
+
+        if ct::clockGetTime(realtimeClockId(), ref value) != 0 {
+            var fallback: s64 = 0;
+
+            ct::time(ref fallback);
+
+            return newSystemTime(fallback, 0);
+        }
+
+        return newSystemTime(value->tvSec, value->tvNsec as u32);
+    } @else if(isWindows()) {
+        var value: ct::WinFileTime;
+
+        ct::getSystemTimeAsFileTime(ref value);
+
+        return windowsFileTimeToSystemTime(value);
+    } @else {
+        compileError("time::systemTimeNow requires a Unix-like system or Windows");
+    }
+}
+
+fn durationCheckedMul(value: Duration, factor: u32) optional::Optional[Duration] @public {
+    if factor == 0 {
+        return optional::some[Duration](zeroDuration());
+    }
+
+    var factorValue: u64 = factor as u64;
+
+    if value->secs > int::U64_MAX / factorValue {
+        return optional::none[Duration]();
+    }
+
+    var secs: u64 = value->secs * factorValue;
+    var nanosWide: u64 = (value->nanos as u64) * factorValue;
+    var carry: u64 = nanosWide / NANOS_PER_SEC;
+    var nanos: u32 = (nanosWide % NANOS_PER_SEC) as u32;
+
+    if secs > int::U64_MAX - carry {
+        return optional::none[Duration]();
+    }
+
+    return optional::some[Duration](newDuration(secs + carry, nanos));
+}
+
+fn compareTimeParts(leftSecs: s64, leftNanos: u32, rightSecs: s64, rightNanos: u32) s32 {
+    var leftOrdered: u64 = orderedSeconds(leftSecs);
+    var rightOrdered: u64 = orderedSeconds(rightSecs);
+
+    if leftOrdered < rightOrdered {
+        return -1;
+    }
+
+    if leftOrdered > rightOrdered {
+        return 1;
+    }
+
+    if leftNanos < rightNanos {
+        return -1;
+    }
+
+    if leftNanos > rightNanos {
+        return 1;
+    }
+
+    return 0;
+}
+
+fn durationCheckedSub(left: Duration, right: Duration) optional::Optional[Duration] @public {
+    if left->secs < right->secs {
+        return optional::none[Duration]();
+    }
+
+    var secs: u64 = left->secs - right->secs;
+    var nanos: u32 = 0;
+
+    if left->nanos >= right->nanos {
+        nanos = left->nanos - right->nanos;
+    } else {
+        if secs == 0 {
+            return optional::none[Duration]();
+        }
+
+        secs = secs - 1;
+        nanos = (NANOS_PER_SEC as u32) + left->nanos - right->nanos;
+    }
+
+    return optional::some[Duration](newDuration(secs, nanos));
+}
+
+fn durationCheckedAdd(left: Duration, right: Duration) optional::Optional[Duration] @public {
+    if left->secs > int::U64_MAX - right->secs {
+        return optional::none[Duration]();
+    }
+
+    var secs: u64 = left->secs + right->secs;
+    var nanos: u64 = (left->nanos as u64) + (right->nanos as u64);
+
+    if nanos >= NANOS_PER_SEC {
+        nanos = nanos - NANOS_PER_SEC;
+
+        if secs == int::U64_MAX {
+            return optional::none[Duration]();
+        }
+
+        secs = secs + 1;
+    }
+
+    return optional::some[Duration](newDuration(secs, nanos as u32));
+}
+
+fn windowsFileTimeToSystemTime(value: ct::WinFileTime) SystemTime {
+    var ticks: u64 = ((value->high as u64) << 32) | (value->low as u64);
+    var unixTicks: s64 = 0;
+
+    if ticks >= WINDOWS_EPOCH_OFFSET {
+        unixTicks = (ticks - WINDOWS_EPOCH_OFFSET) as s64;
+    } else {
+        unixTicks = -(((WINDOWS_EPOCH_OFFSET - ticks) as s64));
+    }
+
+    var secs: s64 = unixTicks / (WINDOWS_TICKS_PER_SECOND as s64);
+    var remainder: s64 = unixTicks % (WINDOWS_TICKS_PER_SECOND as s64);
+
+    if remainder < 0 {
+        secs = secs - 1;
+        remainder = remainder + (WINDOWS_TICKS_PER_SECOND as s64);
+    }
+
+    return newSystemTime(secs, (remainder as u32) * WINDOWS_TICKS_PER_NANO);
+}
+
+fn durationCompare(left: Duration, right: Duration) s32 @public {
+    if left->secs < right->secs {
+        return -1;
+    }
+
+    if left->secs > right->secs {
+        return 1;
+    }
+
+    if left->nanos < right->nanos {
+        return -1;
+    }
+
+    if left->nanos > right->nanos {
+        return 1;
+    }
+
+    return 0;
+}
+
+fn realtimeClockId() s32 {
+    @if(isLinux() || isAndroid()) {
+        return 0;
+    } @else if(isDarwin() || isIOS()) {
+        return 0;
+    } @else if(isFreeBSD()) {
+        return 0;
+    } @else if(isNetBSD() || isOpenBSD()) {
+        return 0;
+    } @else if(isSolaris()) {
+        return 3;
+    } @else if(isAix()) {
+        return 9;
+    } @else if(isHaiku()) {
+        return -1;
+    } @else {
+        compileError("time::realtimeClockId requires a supported Unix-like system");
+    }
+}
+
+fn monotonicClockId() s32 {
+    @if(isLinux() || isAndroid()) {
+        return 1;
+    } @else if(isDarwin() || isIOS()) {
+        return 6;
+    } @else if(isFreeBSD()) {
+        return 4;
+    } @else if(isNetBSD() || isOpenBSD()) {
+        return 3;
+    } @else if(isSolaris()) {
+        return 4;
+    } @else if(isAix()) {
+        return 10;
+    } @else if(isHaiku()) {
+        return 0;
+    } @else {
+        compileError("time::monotonicClockId requires a supported Unix-like system");
+    }
+}
+
+fn systemTimeDurationSince(time: SystemTime, earlier: SystemTime) result::Result[Duration, SystemTimeError] @public {
+    if compareTimeParts(time->secs, time->nanos, earlier->secs, earlier->nanos) >= 0 {
+        return result::newResult[Duration, SystemTimeError](
+            durationBetweenTimeParts(time->secs, time->nanos, earlier->secs, earlier->nanos),
+            newSystemTimeError(zeroDuration()),
+            true
+        );
+    }
+
+    return result::newResult[Duration, SystemTimeError](
+        zeroDuration(),
+        newSystemTimeError(durationBetweenTimeParts(earlier->secs, earlier->nanos, time->secs, time->nanos)),
+        false
+    );
+}
+
+fn instantDurationSince(time: Instant, earlier: Instant) result::Result[Duration, SystemTimeError] @public {
+    if compareTimeParts(time->secs, time->nanos, earlier->secs, earlier->nanos) >= 0 {
+        return result::newResult[Duration, SystemTimeError](
+            durationBetweenTimeParts(time->secs, time->nanos, earlier->secs, earlier->nanos),
+            newSystemTimeError(zeroDuration()),
+            true
+        );
+    }
+
+    return result::newResult[Duration, SystemTimeError](
+        zeroDuration(),
+        newSystemTimeError(durationBetweenTimeParts(earlier->secs, earlier->nanos, time->secs, time->nanos)),
+        false
+    );
+}
+
+fn durationCheckedDiv(value: Duration, divisor: u32) optional::Optional[Duration] @public {
+    if divisor == 0 {
+        return optional::none[Duration]();
+    }
+
+    var divisorValue: u64 = divisor as u64;
+    var secs: u64 = value->secs / divisorValue;
+    var remainder: u64 = value->secs % divisorValue;
+    var nanosWide: u64 = remainder * NANOS_PER_SEC + (value->nanos as u64);
+    var nanos: u32 = (nanosWide / divisorValue) as u32;
+
+    return optional::some[Duration](newDuration(secs, nanos));
+}
+
+fn durationSaturatingDiv(value: Duration, divisor: u32) Duration @public {
+    if divisor == 0 {
+        return maxDuration();
+    }
+
+    var result: optional::Optional[Duration] = durationCheckedDiv(value, divisor);
+
+    if optional::isSome(ref result) {
+        return optional::unwrap(ref result);
+    }
+
+    return maxDuration();
+}
+
+fn durationAsMillis(value: Duration) u64 @public {
+    if value->secs > int::U64_MAX / MILLIS_PER_SEC {
+        return int::U64_MAX;
+    }
+
+    var millis: u64 = value->secs * MILLIS_PER_SEC;
+
+    if millis > int::U64_MAX - (value->nanos as u64) / NANOS_PER_MILLI {
+        return int::U64_MAX;
+    }
+
+    return millis + (value->nanos as u64) / NANOS_PER_MILLI;
+}
+
+fn durationAsMicros(value: Duration) u64 @public {
+    if value->secs > int::U64_MAX / MICROS_PER_SEC {
+        return int::U64_MAX;
+    }
+
+    var micros: u64 = value->secs * MICROS_PER_SEC;
+
+    if micros > int::U64_MAX - (value->nanos as u64) / NANOS_PER_MICRO {
+        return int::U64_MAX;
+    }
+
+    return micros + (value->nanos as u64) / NANOS_PER_MICRO;
+}
+
+fn durationAsNanos(value: Duration) u64 @public {
+    if value->secs > int::U64_MAX / NANOS_PER_SEC {
+        return int::U64_MAX;
+    }
+
+    var nanos: u64 = value->secs * NANOS_PER_SEC;
+
+    if nanos > int::U64_MAX - (value->nanos as u64) {
+        return int::U64_MAX;
+    }
+
+    return nanos + (value->nanos as u64);
+}
+
+fn durationBetweenTimeParts(laterSecs: s64, laterNanos: u32, earlierSecs: s64, earlierNanos: u32) Duration {
+    var secs: u64 = orderedSeconds(laterSecs) - orderedSeconds(earlierSecs);
+    var nanos: u32 = 0;
+
+    if laterNanos >= earlierNanos {
+        nanos = laterNanos - earlierNanos;
+    } else {
+        secs = secs - 1;
+        nanos = (NANOS_PER_SEC as u32) + laterNanos - earlierNanos;
+    }
+
+    return newDuration(secs, nanos);
+}
+
+fn durationSaturatingAdd(left: Duration, right: Duration) Duration @public {
+    var result: optional::Optional[Duration] = durationCheckedAdd(left, right);
+
+    if optional::isSome(ref result) {
+        return optional::unwrap(ref result);
+    }
+
+    return maxDuration();
+}
+
+fn durationSaturatingSub(left: Duration, right: Duration) Duration @public {
+    var result: optional::Optional[Duration] = durationCheckedSub(left, right);
+
+    if optional::isSome(ref result) {
+        return optional::unwrap(ref result);
+    }
+
+    return zeroDuration();
+}
+
+fn durationSaturatingMul(value: Duration, factor: u32) Duration @public {
+    var result: optional::Optional[Duration] = durationCheckedMul(value, factor);
+
+    if optional::isSome(ref result) {
+        return optional::unwrap(ref result);
+    }
+
+    return maxDuration();
+}
+
+fn instantElapsed(time: Instant) Duration @public {
+    var result: result::Result[Duration, SystemTimeError] = instantDurationSince(instantNow(), time);
+
+    if result->ok {
+        return result->value;
+    }
+
+    return zeroDuration();
+}
+
+fn durationMin(left: Duration, right: Duration) Duration @public {
+    if durationCompare(left, right) <= 0 {
+        return left;
+    }
+
+    return right;
+}
+
+fn durationMax(left: Duration, right: Duration) Duration @public {
+    if durationCompare(left, right) >= 0 {
+        return left;
+    }
+
+    return right;
+}
+
+fn durationEquals(left: Duration, right: Duration) bool @public {
+    return durationCompare(left, right) == 0;
+}
+
+fn durationAsSecs(value: Duration) u64 @public {
+    return value->secs;
+}
+
+fn durationSubsecNanos(value: Duration) u32 @public {
+    return value->nanos;
+}
+
+fn durationSubsecMillis(value: Duration) u32 @public {
+    return value->nanos / (NANOS_PER_MILLI as u32);
+}
+
+fn durationSubsecMicros(value: Duration) u32 @public {
+    return value->nanos / (NANOS_PER_MICRO as u32);
+}
+
+fn durationAsSecsF64(value: Duration) f64 @public {
+    return (value->secs as f64) + ((value->nanos as f64) / (NANOS_PER_SEC as f64));
+}
+
+fn isDurationZero(value: Duration) bool @public {
+    return value->secs == 0 && value->nanos == 0;
+}
+
+fn systemTimeElapsed(time: SystemTime) result::Result[Duration, SystemTimeError] @public {
+    return systemTimeDurationSince(systemTimeNow(), time);
+}
+
+fn systemTimeCompare(left: SystemTime, right: SystemTime) s32 @public {
+    return compareTimeParts(left->secs, left->nanos, right->secs, right->nanos);
+}
+
+fn systemTimeEquals(left: SystemTime, right: SystemTime) bool @public {
+    return systemTimeCompare(left, right) == 0;
+}
+
+fn systemTimeErrorDuration(error: SystemTimeError) Duration @public {
+    return error->duration;
+}
+
+fn instantCompare(left: Instant, right: Instant) s32 @public {
+    return compareTimeParts(left->secs, left->nanos, right->secs, right->nanos);
+}
+
+fn instantEquals(left: Instant, right: Instant) bool @public {
+    return instantCompare(left, right) == 0;
+}
+
+fn sleepMillis(milliseconds: u64) void @public {
+    sleep(fromMillis(milliseconds));
+}
+
+fn orderedSeconds(secs: s64) u64 {
+    return (secs as u64) ^ SIGN_BIT;
+}

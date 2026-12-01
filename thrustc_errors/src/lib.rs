@@ -1246,6 +1246,25 @@ fn forwardPointer(values: ptr[NativeVector[f32; 8]]) void @public @arbitraryArgs
 """##,
         );
 
+        explanations.insert(
+            CompilationIssueCode::E0062,
+            r##"Two declarations use the same external symbol but describe different C signatures. The compiler can only emit one LLVM declaration for that symbol, so the declarations must agree.
+
+Use the same return type, parameter types, variadic modifier and calling convention everywhere the external symbol is declared.
+
+Incorrect:
+"""
+fn abs32(value: s32) s32 @public @extern("abs") @convention("C");
+fn abs64(value: s64) s64 @public @extern("abs") @convention("C");
+"""
+
+Correct:
+"""
+fn abs32(value: s32) s32 @public @extern("abs") @convention("C");
+fn abs32Alias(value: s32) s32 @public @extern("abs") @convention("C");
+"""##,
+        );
+
         explanations.insert(CompilationIssueCode::W0001, r##"An attribute does not apply to this kind of declaration. Each declaration kind accepts a fixed set of attributes. The compiler reports an attribute outside that set as irrelevant. Remove it.
 
 Incorrect:
@@ -2047,6 +2066,7 @@ pub enum CompilationIssueCode {
     E0057,
     E0060,
     E0061,
+    E0062,
 
     // importC / cbindgen
     E0100,
@@ -2284,6 +2304,12 @@ impl CompilationIssueCode {
             CompilationIssueCode::E0061 => {
                 format!("UNSUPPORTED SIMD VARIADIC - {}", "E0061".bright_red())
             }
+            CompilationIssueCode::E0062 => {
+                format!(
+                    "CONFLICTING EXTERN DECLARATION - {}",
+                    "E0062".bright_red()
+                )
+            }
 
             CompilationIssueCode::E0100 => {
                 format!("C IMPORT FAILED - {}", "E0100".bright_red())
@@ -2502,6 +2528,7 @@ impl CompilationIssueCode {
             "E0057" => Ok(CompilationIssueCode::E0057),
             "E0060" => Ok(CompilationIssueCode::E0060),
             "E0061" => Ok(CompilationIssueCode::E0061),
+            "E0062" => Ok(CompilationIssueCode::E0062),
 
             "E0100" => Ok(CompilationIssueCode::E0100),
 

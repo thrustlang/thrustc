@@ -1,0 +1,37 @@
+import std::optional;
+import std::result;
+import std::time;
+
+fn main() s32 @public {
+    var now: time::Instant = time::instantNow();
+    var laterCandidate: optional::Optional[time::Instant] =
+        time::instantCheckedAdd(now, time::fromSecs(1));
+
+    if !(optional::isSome(ref laterCandidate)) { return 1; }
+
+    var later: time::Instant = optional::unwrap(ref laterCandidate);
+    var difference: result::Result[time::Duration, time::SystemTimeError] =
+        time::instantDurationSince(later, now);
+
+    if !(difference->ok) { return 2; }
+    if !(time::durationEquals(difference->value, time::fromSecs(1))) { return 3; }
+
+    var earlierCandidate: optional::Optional[time::Instant] =
+        time::instantCheckedSub(now, time::fromSecs(1));
+
+    if !(optional::isSome(ref earlierCandidate)) { return 4; }
+
+    var earlier: time::Instant = optional::unwrap(ref earlierCandidate);
+    var reverse: result::Result[time::Duration, time::SystemTimeError] =
+        time::instantDurationSince(now, earlier);
+
+    if !(reverse->ok) { return 5; }
+    if !(time::durationEquals(reverse->value, time::fromSecs(1))) { return 6; }
+
+    var overflow: optional::Optional[time::Instant] =
+        time::instantCheckedAdd(now, time::maxDuration());
+
+    if optional::isSome(ref overflow) { return 7; }
+
+    return 0;
+}

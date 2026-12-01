@@ -1,0 +1,19 @@
+import std::int;
+
+fn main() s32 @public {
+    if int::USIZE_MIN != 0 { return 1; }
+    if int::USIZE_MIN > int::USIZE_MAX { return 2; }
+    if int::SSIZE_MIN >= int::SSIZE_MAX { return 3; }
+
+    @if(is64Bit()) {
+        if int::USIZE_MAX != 0xFFFFFFFFFFFFFFFF { return 4; }
+        if int::SSIZE_MIN != (-9223372036854775807 - 1) { return 5; }
+        if int::SSIZE_MAX != 9223372036854775807 { return 6; }
+    } @else {
+        if int::USIZE_MAX != 0xFFFFFFFF { return 7; }
+        if int::SSIZE_MIN != -2147483648 { return 8; }
+        if int::SSIZE_MAX != 2147483647 { return 9; }
+    }
+
+    return 0;
+}

@@ -1,0 +1,7 @@
+fn first(value: s32) s32 @public @extern("conditional_duplicate_symbol") @convention("C") {
+    return value;
+}
+
+fn second(value: s64) s64 @public @extern("conditional_duplicate_symbol") @convention("C") {
+    return value + 1;
+}

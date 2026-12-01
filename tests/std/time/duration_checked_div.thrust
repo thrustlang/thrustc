@@ -1,0 +1,26 @@
+import std::optional;
+import std::time;
+
+fn main() s32 @public {
+    var quotient: optional::Optional[time::Duration] =
+        time::durationCheckedDiv(time::fromSecs(3), 2);
+
+    if !(optional::isSome(ref quotient)) { return 1; }
+
+    var value: time::Duration = optional::unwrap(ref quotient);
+
+    if !(time::durationEquals(value, time::fromMillis(1500))) { return 2; }
+
+    var truncated: optional::Optional[time::Duration] =
+        time::durationCheckedDiv(time::fromNanos(1), 2);
+
+    if !(optional::isSome(ref truncated)) { return 3; }
+    if !(time::isDurationZero(optional::unwrap(ref truncated))) { return 4; }
+
+    var invalid: optional::Optional[time::Duration] =
+        time::durationCheckedDiv(time::fromSecs(1), 0);
+
+    if optional::isSome(ref invalid) { return 5; }
+
+    return 0;
+}

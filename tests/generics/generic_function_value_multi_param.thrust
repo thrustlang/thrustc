@@ -1,0 +1,18 @@
+struct Pair [A, B] @public {
+    left: A,
+    right: B
+}
+
+fn makePair [A, B] (left: A, right: B) Pair[A, B] {
+    return new Pair[A, B] { left: left, right: right };
+}
+
+fn main() s32 @public {
+    var maker: Fn[s32, u64] -> Pair[s32, u64] = makePair[s32, u64];
+    var pair: Pair[s32, u64] = maker(3, 4);
+
+    if pair->left != 3 { return 1; }
+    if pair->right != 4 { return 2; }
+
+    return 0;
+}

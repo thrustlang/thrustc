@@ -77,6 +77,7 @@ pub fn build_deallocator_value<'parser>(
 
     let value_reference: Ast<'parser> = Ast::Reference {
         name: "value".to_string(),
+        generic_args: Vec::with_capacity(0),
         kind: hook_parameter.clone(),
         metadata: ReferenceMetadata::new(true, true, ReferenceType::Parameter, false, None),
         span,
@@ -154,6 +155,7 @@ pub fn build_deallocator_value<'parser>(
 
     let reference: Ast<'parser> = Ast::Reference {
         name: wrapper_name,
+        generic_args: Vec::with_capacity(0),
         kind: Type::Fn {
             return_type: std::boxed::Box::new(Type::S32 { span }),
             parameter_types: vec![hook_parameter],
@@ -215,7 +217,7 @@ pub fn find_local_deallocator_candidate<'parser>(
             span,
         };
 
-        if let Ok(result) = thrustc_generics::solve(
+        if let Ok(result) = thrustc_generics::solve_generic_call(
             entry.get_type_params(),
             &[],
             entry.get_parameter_types(),

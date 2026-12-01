@@ -1,0 +1,14 @@
+import std::time;
+
+fn main() s32 @public {
+    var value: time::Duration = time::newDuration(1, 234567890);
+
+    if time::durationAsMillis(value) != 1234 { return 1; }
+    if time::durationAsMicros(value) != 1234567 { return 2; }
+    if time::durationAsNanos(value) != 1234567890 { return 3; }
+    if time::durationAsMillis(time::maxDuration()) != (9223372036854775807 as u64) * 2 + 1 { return 4; }
+    if time::durationAsMicros(time::maxDuration()) != (9223372036854775807 as u64) * 2 + 1 { return 5; }
+    if time::durationAsNanos(time::maxDuration()) != (9223372036854775807 as u64) * 2 + 1 { return 6; }
+
+    return 0;
+}

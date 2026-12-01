@@ -1,0 +1,3 @@
+@if(true) fn probe(value: s32) s32 @public @extern("abs") @convention("C");
+
+@else fn probe(value: s64) s64 @public @extern("abs") @convention("C");

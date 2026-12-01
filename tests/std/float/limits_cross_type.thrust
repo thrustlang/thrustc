@@ -1,0 +1,12 @@
+import std::float;
+
+fn main() s32 @public {
+    if float::F64_MAX <= (float::F32_MAX as f64) { return 1; }
+    if float::F64_MIN >= (float::F32_MIN as f64) { return 2; }
+    if float::F32_MAX <= 0.0 { return 3; }
+    if float::F32_MIN >= 0.0 { return 4; }
+    if float::F64_MAX <= 0.0 { return 5; }
+    if float::F64_MIN >= 0.0 { return 6; }
+
+    return 0;
+}

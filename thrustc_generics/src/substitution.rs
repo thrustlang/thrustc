@@ -672,12 +672,14 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
         },
         Ast::Reference {
             name,
+            generic_args,
             kind,
             metadata,
             span,
             id,
         } => Ast::Reference {
             name,
+            generic_args: self::substitute_type_list(generic_args, env),
             kind: self::substitute(&kind, env),
             metadata,
             span,
@@ -1145,7 +1147,7 @@ pub fn collect_unresolved_hints(node: &Ast<'_>, out: &mut std::collections::Hash
 
     match node {
         Ast::Builtin { builtin, .. } => self::collect_unresolved_builtin_hints(builtin, out),
-        Ast::Call { generic_args, .. } => {
+        Ast::Call { generic_args, .. } | Ast::Reference { generic_args, .. } => {
             for ty in generic_args.iter() {
                 self::collect_unresolved_type_hints(ty, out);
             }
@@ -1359,7 +1361,11 @@ fn collect_unresolved_ast_hints(node: &Ast<'_>, out: &mut std::collections::Hash
                 self::collect_unresolved_ast_hints(value, out);
             }
         }
-        Ast::Reference { .. } => (),
+        Ast::Reference { generic_args, .. } => {
+            for ty in generic_args.iter() {
+                self::collect_unresolved_type_hints(ty, out);
+            }
+        }
         Ast::Mutation { source, value, .. } => {
             self::collect_unresolved_ast_hints(source, out);
 

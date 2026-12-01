@@ -1,0 +1,13 @@
+import std::int;
+
+fn main() s32 @public {
+    if int::U8_MIN != 0 { return 1; }
+    if int::U8_MAX != 255 { return 2; }
+    if int::U16_MIN != 0 { return 3; }
+    if int::U16_MAX != 65535 { return 4; }
+    if int::U8_MIN > int::U8_MAX { return 5; }
+    if int::U16_MIN > int::U16_MAX { return 6; }
+    if int::U16_MAX <= int::U8_MAX { return 7; }
+
+    return 0;
+}

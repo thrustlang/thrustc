@@ -1,0 +1,28 @@
+import std::threads;
+
+fn worker(argument: ptr) s32 {
+    return 5;
+}
+
+fn main() s32 @public {
+    var outcome: threads::ThreadResult[threads::JoinHandle[s32]] =
+        threads::spawn(worker, nullptr);
+
+    if !(outcome->ok) { return 1; }
+
+    var handle: threads::JoinHandle[s32] = outcome->value;
+    var first: threads::ThreadResult[s32] = threads::join(ref handle);
+
+    if !(first->ok) { return 2; }
+    if !(threads::isJoined(ref handle)) { return 3; }
+
+    var second: threads::ThreadResult[s32] = threads::join(ref handle);
+
+    if second->ok { return 4; }
+
+    var problem: threads::ThreadError = second->error;
+
+    if problem->kind != threads::ThreadErrorKind=>AlreadyJoined { return 5; }
+
+    return 0;
+}

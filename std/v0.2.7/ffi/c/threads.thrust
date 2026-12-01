@@ -1,0 +1,87 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0020";
+
+struct PthreadAttr @public {
+    words: array[u64; 8]
+}
+
+@if(isSolaris() || isAix()) fn pthreadCreate32(thread: ptr[u32], attr: ptr[PthreadAttr], start: Fn[ptr] -> ptr, arg: ptr) s32 @public @extern("pthread_create") @convention("C");
+@else if(isUnix()) fn pthreadCreatePtr(thread: ptr[ptr], attr: ptr[PthreadAttr], start: Fn[ptr] -> ptr, arg: ptr) s32 @public @extern("pthread_create") @convention("C");
+@else const hasPthreadCreate: bool @public = false;
+
+@if(isSolaris() || isAix()) fn pthreadJoin32(thread: u32, result: ptr[ptr]) s32 @public @extern("pthread_join") @convention("C");
+@else if(isUnix()) fn pthreadJoinPtr(thread: ptr, result: ptr[ptr]) s32 @public @extern("pthread_join") @convention("C");
+@else const hasPthreadJoin: bool @public = false;
+
+@if(isSolaris() || isAix()) fn pthreadForget32(thread: u32) s32 @public @extern("pthread_detach") @convention("C");
+@else if(isUnix()) fn pthreadForgetPtr(thread: ptr) s32 @public @extern("pthread_detach") @convention("C");
+@else const hasPthreadForget: bool @public = false;
+
+@if(isSolaris() || isAix()) fn pthreadSelf32() u32 @public @extern("pthread_self") @convention("C");
+@else if(isUnix()) fn pthreadSelfPtr() ptr @public @extern("pthread_self") @convention("C");
+@else const hasPthreadSelf: bool @public = false;
+
+@if(isSolaris() || isAix()) fn pthreadEqual32(left: u32, right: u32) s32 @public @extern("pthread_equal") @convention("C");
+@else if(isUnix()) fn pthreadEqualPtr(left: ptr, right: ptr) s32 @public @extern("pthread_equal") @convention("C");
+@else const hasPthreadEqual: bool @public = false;
+
+@if(isUnix()) fn pthreadAttrInit(attr: ptr[PthreadAttr]) s32 @public @extern("pthread_attr_init") @convention("C");
+@else const hasPthreadAttrInit: bool @public = false;
+
+@if(isUnix()) fn pthreadAttrDestroy(attr: ptr[PthreadAttr]) s32 @public @extern("pthread_attr_destroy") @convention("C");
+@else const hasPthreadAttrDestroy: bool @public = false;
+
+@if(isUnix()) fn pthreadAttrSetStackSize(attr: ptr[PthreadAttr], size: usize) s32 @public @extern("pthread_attr_setstacksize") @convention("C");
+@else const hasPthreadAttrSetStackSize: bool @public = false;
+
+@if(isNetBSD()) fn schedYieldNetBSD() s32 @public @extern("__libc_thr_yield") @convention("C");
+@else if(isUnix()) fn schedYield() s32 @public @extern("sched_yield") @convention("C");
+@else const hasSchedYield: bool @public = false;
+
+@if(isLinux() || isAndroid()) fn pthreadSetNameThread(thread: ptr, name: CString) s32 @public @extern("pthread_setname_np") @convention("C");
+@else if(isDarwin() || isIOS()) fn pthreadSetNameCurrent(name: CString) s32 @public @extern("pthread_setname_np") @convention("C");
+@else const hasPthreadSetName: bool @public = false;
+
+@if(isWindows()) fn winCreateThread(attributes: ptr, stackSize: usize, start: Fn[ptr] -> u32, parameter: ptr, flags: u32, threadId: ptr[u32]) ptr @public @extern("CreateThread") @convention("C");
+@else const hasWinCreateThread: bool @public = false;
+
+@if(isWindows()) fn winWaitForSingleObject(handle: ptr, milliseconds: u32) u32 @public @extern("WaitForSingleObject") @convention("C");
+@else const hasWinWaitForSingleObject: bool @public = false;
+
+@if(isWindows()) fn winCloseHandle(handle: ptr) s32 @public @extern("CloseHandle") @convention("C");
+@else const hasWinCloseHandle: bool @public = false;
+
+@if(isWindows()) fn winGetExitCodeThread(handle: ptr, exitCode: ptr[u32]) s32 @public @extern("GetExitCodeThread") @convention("C");
+@else const hasWinGetExitCodeThread: bool @public = false;
+
+@if(isWindows()) fn winGetCurrentThreadId() u32 @public @extern("GetCurrentThreadId") @convention("C");
+@else const hasWinGetCurrentThreadId: bool @public = false;
+
+@if(isWindows()) fn winSwitchToThread() s32 @public @extern("SwitchToThread") @convention("C");
+@else const hasWinSwitchToThread: bool @public = false;
+
+@if(isWindows()) fn winSleep(milliseconds: u32) void @public @extern("Sleep") @convention("C");
+@else const hasWinSleep: bool @public = false;
+
+@if(isWindows()) fn winGetLastError() u32 @public @extern("GetLastError") @convention("C");
+@else const hasWinGetLastError: bool @public = false;

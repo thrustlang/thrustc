@@ -1,0 +1,21 @@
+import std::threads;
+
+fn worker(argument: ptr) s32 {
+    return 12;
+}
+
+fn main() s32 @public {
+    var builder: threads::ThreadBuilder = threads::newThreadBuilder();
+    var outcome: threads::ThreadResult[threads::JoinHandle[s32]] =
+        threads::build(ref builder, worker, nullptr);
+
+    if !(outcome->ok) { return 1; }
+
+    var handle: threads::JoinHandle[s32] = outcome->value;
+    var joined: threads::ThreadResult[s32] = threads::join(ref handle);
+
+    if !(joined->ok) { return 2; }
+    if joined->value != 12 { return 3; }
+
+    return 0;
+}

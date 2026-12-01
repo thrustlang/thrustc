@@ -1,0 +1,7 @@
+import "providers/same_function_name.thrust" only { select };
+
+fn main() s32 @public {
+    if select(41) != 42 { return 1; }
+
+    return 0;
+}

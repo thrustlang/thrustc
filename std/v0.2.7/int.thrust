@@ -27,6 +27,35 @@ directive "--disable-warnings=W0030";
 import std::ffi::c::int as c;
 import std::tstring;
 
+const S8_MIN: s8 @public = -128;
+const S8_MAX: s8 @public = 127;
+const S16_MIN: s16 @public = -32768;
+const S16_MAX: s16 @public = 32767;
+const S32_MIN: s32 @public = -2147483648;
+const S32_MAX: s32 @public = 2147483647;
+const S64_MIN: s64 @public = (-9223372036854775807 - 1) as s64;
+const S64_MAX: s64 @public = 9223372036854775807 as s64;
+
+@if(is64Bit()) const SSIZE_MIN: ssize @public = (-9223372036854775807 - 1) as ssize;
+@else const SSIZE_MIN: ssize @public = (-2147483647 - 1) as ssize;
+
+@if(is64Bit()) const SSIZE_MAX: ssize @public = 9223372036854775807 as ssize;
+@else const SSIZE_MAX: ssize @public = 2147483647 as ssize;
+
+const U8_MIN: u8 @public = 0;
+const U8_MAX: u8 @public = 255;
+const U16_MIN: u16 @public = 0;
+const U16_MAX: u16 @public = 65535;
+const U32_MIN: u32 @public = 0;
+const U32_MAX: u32 @public = 4294967295;
+const U64_MIN: u64 @public = 0;
+const U64_MAX: u64 @public = 0xFFFFFFFFFFFFFFFF;
+
+@if(is64Bit()) const USIZE_MAX: usize @public = 0xFFFFFFFFFFFFFFFF as usize;
+@else const USIZE_MAX: usize @public = 0xFFFFFFFF as usize;
+
+const USIZE_MIN: usize @public = 0;
+
 struct ParseSignedResult @public {
     value: s64,
     end: ptr[char],

@@ -1,0 +1,11 @@
+// test-expect-error: E0051
+
+fn pair [A, B] (left: A, right: B) A {
+    return left;
+}
+
+fn main() s32 @public {
+    var f: Fn[s32, u64] -> s32 = pair[s32];
+
+    return 0;
+}

@@ -1,0 +1,16 @@
+import std::time;
+
+fn main() s32 @public {
+    var plain: time::Duration = time::newDuration(2, 500000000);
+    var carry: time::Duration = time::newDuration(1, 1500000000);
+    var edge: time::Duration = time::newDuration(0, 999999999);
+
+    if time::durationAsSecs(plain) != 2 { return 1; }
+    if time::durationSubsecNanos(plain) != 500000000 { return 2; }
+    if time::durationAsSecs(carry) != 2 { return 3; }
+    if time::durationSubsecNanos(carry) != 500000000 { return 4; }
+    if time::durationAsSecs(edge) != 0 { return 5; }
+    if time::durationSubsecNanos(edge) != 999999999 { return 6; }
+
+    return 0;
+}

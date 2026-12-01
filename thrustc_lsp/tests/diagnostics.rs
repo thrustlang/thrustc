@@ -156,6 +156,27 @@ fn lexer_error_publishes_compiler_diagnostic() {
 }
 
 #[test]
+fn lexer_accepts_u64_max_literal() {
+    let diagnostics: Vec<Value> = self::diagnostics(
+        "fn main() s32 @public {\n    var value: u64 = 0xFFFFFFFFFFFFFFFF;\n    return 0;\n}\n",
+    );
+
+    assert!(diagnostics.is_empty());
+}
+
+#[test]
+fn lexer_reports_u64_literal_overflow() {
+    let diagnostics: Vec<Value> = self::diagnostics(
+        "fn main() s32 @public {\n    var value: u64 = 0x10000000000000000;\n    return 0;\n}\n",
+    );
+
+    assert!(diagnostics.iter().any(|diagnostic| {
+        diagnostic.get("source").and_then(Value::as_str) == Some("thrustc")
+            && diagnostic.get("code").and_then(Value::as_str) == Some("E0001")
+    }));
+}
+
+#[test]
 fn lexer_reports_unterminated_block_comment() {
     let diagnostics: Vec<Value> = self::diagnostics("fn main() s32 {\n    /*\n    return 0;\n}\n");
 

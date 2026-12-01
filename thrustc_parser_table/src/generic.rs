@@ -19,7 +19,10 @@
 
 use thrustc_attributes::ThrustAttributes;
 use thrustc_code_location::Span;
-use thrustc_typesystem::{Type, type_metadata::StructTypeMetadata};
+use thrustc_typesystem::{
+    Type, type_metadata::StructTypeMetadata,
+    type_modificators::{FunctionReferenceTypeModificator, GCCFunctionReferenceTypeModificator, LLVMFunctionReferenceTypeModificator},
+};
 
 #[derive(Debug, Clone)]
 pub struct GenericFunction {
@@ -112,6 +115,24 @@ impl GenericFunction {
     #[inline]
     pub fn get_code_location(&self) -> Span {
         self.span
+    }
+}
+
+impl GenericFunction {
+    #[inline]
+    pub fn get_reference_type(&self, span: Span) -> Type {
+        let modificator: FunctionReferenceTypeModificator =
+            FunctionReferenceTypeModificator::new(
+                LLVMFunctionReferenceTypeModificator::new(self.has_varargs),
+                GCCFunctionReferenceTypeModificator::default(),
+            );
+
+        Type::Fn {
+            return_type: self.return_type.clone().into(),
+            parameter_types: self.parameter_types.clone(),
+            modificator,
+            span,
+        }
     }
 }
 

@@ -29,7 +29,7 @@ pub use self::pending::{
     record_pending, reset_pending_instantiations, take_pending,
 };
 pub use self::scope::GenericScope;
-pub use self::solve::{SolveResult, TypeEnv, solve};
+pub use self::solve::{SolveResult, TypeEnv, solve_generic_call, solve_explicit_generic_arguments_only};
 pub use self::substitution::{
     collect_unresolved_hints, collect_unresolved_type_hints, substitute, substitute_ast,
 };

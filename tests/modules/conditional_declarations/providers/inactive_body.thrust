@@ -1,0 +1,11 @@
+@if(false) fn inactiveValue(value: s32) s32 @public {
+    if value > 0 {
+        return value;
+    } else {
+        return -value;
+    }
+}
+
+@else fn activeBody() s32 @public {
+    return 33;
+}

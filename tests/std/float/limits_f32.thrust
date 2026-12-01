@@ -1,0 +1,10 @@
+import std::float;
+
+fn main() s32 @public {
+    if float::F32_MAX != (3.4028234663852886e38 as f32) { return 1; }
+    if float::F32_MIN != (-3.4028234663852886e38 as f32) { return 2; }
+    if float::F32_MIN != -float::F32_MAX { return 3; }
+    if float::F32_MIN >= float::F32_MAX { return 4; }
+
+    return 0;
+}

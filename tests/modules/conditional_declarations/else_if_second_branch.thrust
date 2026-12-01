@@ -1,0 +1,7 @@
+import "providers/else_if_chain.thrust" only { secondValue };
+
+fn main() s32 @public {
+    if secondValue() != 2 { return 1; }
+
+    return 0;
+}

@@ -1,0 +1,29 @@
+import std::cstring;
+import std::threads;
+
+fn worker(argument: ptr) s32 {
+    return 31;
+}
+
+fn main() s32 @public {
+    var builder: threads::ThreadBuilder = threads::newThreadBuilder();
+
+    threads::withName(ref builder, "worker-name");
+
+    var outcome: threads::ThreadResult[threads::JoinHandle[s32]] =
+        threads::build(ref builder, worker, nullptr);
+
+    if !(outcome->ok) { return 1; }
+
+    var handle: threads::JoinHandle[s32] = outcome->value;
+    var name: CString = threads::handleName(ref handle);
+
+    if !(cstring::equals(name, "worker-name")) { return 2; }
+
+    var joined: threads::ThreadResult[s32] = threads::join(ref handle);
+
+    if !(joined->ok) { return 3; }
+    if joined->value != 31 { return 4; }
+
+    return 0;
+}

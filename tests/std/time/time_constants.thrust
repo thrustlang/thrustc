@@ -1,0 +1,22 @@
+import std::result;
+import std::time;
+
+fn main() s32 @public {
+    if time::NANOS_PER_SEC != 1000000000 { return 1; }
+    if time::NANOS_PER_MILLI != 1000000 { return 2; }
+    if time::NANOS_PER_MICRO != 1000 { return 3; }
+    if time::MICROS_PER_SEC != 1000000 { return 4; }
+    if time::MILLIS_PER_SEC != 1000 { return 5; }
+    if time::SECS_PER_MINUTE != 60 { return 6; }
+    if time::SECS_PER_HOUR != 3600 { return 7; }
+    if time::SECS_PER_DAY != 86400 { return 8; }
+
+    var epoch: time::SystemTime = time::unixEpoch();
+    var zero: result::Result[time::Duration, time::SystemTimeError] =
+        time::systemTimeDurationSince(epoch, epoch);
+
+    if !(zero->ok) { return 9; }
+    if !(time::isDurationZero(zero->value)) { return 10; }
+
+    return 0;
+}

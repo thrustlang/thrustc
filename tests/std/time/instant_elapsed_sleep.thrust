@@ -1,0 +1,23 @@
+import std::time;
+
+fn main() s32 @public {
+    var start: time::Instant = time::instantNow();
+
+    time::sleep(time::fromMillis(30));
+
+    var elapsed: time::Duration = time::instantElapsed(start);
+
+    if time::durationCompare(elapsed, time::fromMillis(10)) < 0 { return 1; }
+    if time::durationCompare(elapsed, time::fromSecs(5)) > 0 { return 2; }
+
+    var secondStart: time::Instant = time::instantNow();
+
+    time::sleepMillis(5);
+
+    var secondElapsed: time::Duration = time::instantElapsed(secondStart);
+
+    if time::durationCompare(secondElapsed, time::fromMillis(1)) < 0 { return 3; }
+    if time::durationCompare(secondElapsed, time::fromSecs(5)) > 0 { return 4; }
+
+    return 0;
+}

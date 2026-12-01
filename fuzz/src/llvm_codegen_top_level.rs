@@ -209,6 +209,7 @@ fn gen_for<'ast>(
     let condition = Box::new(Ast::BinaryOp {
         left: Box::new(Ast::Reference {
             name: loop_var_name.to_string(),
+            generic_args: Vec::with_capacity(0),
             kind: loop_var_kind.clone(),
             metadata: self::reference_metadata_for(&loop_var, false),
             span: u.arbitrary()?,
@@ -402,6 +403,7 @@ fn gen_increment<'ast>(
 
     let current = Ast::Reference {
         name: name.to_string(),
+        generic_args: Vec::with_capacity(0),
         kind: kind.clone(),
         metadata: self::reference_metadata_for(var, true),
         span: u.arbitrary()?,
@@ -423,6 +425,7 @@ fn gen_increment<'ast>(
     };
     let target = Ast::Reference {
         name: name.to_string(),
+        generic_args: Vec::with_capacity(0),
         kind: kind.clone(),
         metadata: self::reference_metadata_for(var, true),
         span: u.arbitrary()?,
@@ -493,6 +496,7 @@ fn gen_condition<'ast>(
 
         let left = Ast::Reference {
             name: picked.name.to_string(),
+            generic_args: Vec::with_capacity(0),
             kind: picked.kind.clone(),
             metadata: self::reference_metadata_for(&picked, false),
             span: u.arbitrary()?,
@@ -706,6 +710,7 @@ fn gen_mutation<'ast>(
     Ok(Ast::Mutation {
         source: Box::new(Ast::Reference {
             name: picked.name.to_string(),
+            generic_args: Vec::with_capacity(0),
             kind: kind.clone(),
             metadata: self::reference_metadata_for(&picked, true),
             span: u.arbitrary()?,
@@ -843,6 +848,7 @@ fn gen_reference<'ast>(
 
     Ok(Ast::Reference {
         name: picked.name.to_string(),
+        generic_args: Vec::with_capacity(0),
         kind: picked.kind.clone(),
         metadata: self::reference_metadata_for(&picked, false),
         span: u.arbitrary()?,

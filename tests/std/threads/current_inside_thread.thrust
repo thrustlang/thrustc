@@ -1,0 +1,30 @@
+import std::threads;
+
+struct ParentId @public {
+    id: threads::ThreadId
+}
+
+fn worker(argument: ptr) s32 {
+    var parent: ptr[ParentId] = argument as ptr[ParentId];
+    var current: threads::ThreadId = threads::currentId();
+
+    if threads::threadIdEqual(current, parent->id) { return 1; }
+
+    return 0;
+}
+
+fn main() s32 @public {
+    var state: ParentId = new ParentId { id: threads::currentId() };
+    var outcome: threads::ThreadResult[threads::JoinHandle[s32]] =
+        threads::spawn(worker, (ref state) as ptr);
+
+    if !(outcome->ok) { return 1; }
+
+    var handle: threads::JoinHandle[s32] = outcome->value;
+    var joined: threads::ThreadResult[s32] = threads::join(ref handle);
+
+    if !(joined->ok) { return 2; }
+    if joined->value != 0 { return 3; }
+
+    return 0;
+}

@@ -255,6 +255,7 @@ pub fn synthesize_reference<'parser>(
 
             Ok(Ast::Reference {
                 name: qualified_symbol,
+                generic_args: Vec::with_capacity(0),
                 kind: Type::Fn {
                     return_type: return_type.into(),
                     parameter_types,
@@ -301,6 +302,7 @@ pub fn synthesize_reference<'parser>(
 
             Ok(Ast::Reference {
                 name: qualified_symbol,
+                generic_args: Vec::with_capacity(0),
                 kind,
                 span,
                 metadata: ReferenceMetadata::new(true, false, ReferenceType::Constant, false, None),
@@ -347,6 +349,7 @@ pub fn synthesize_reference<'parser>(
 
             Ok(Ast::Reference {
                 name: qualified_symbol,
+                generic_args: Vec::with_capacity(0),
                 kind,
                 span,
                 metadata: ReferenceMetadata::new(

@@ -1,0 +1,32 @@
+import std::threads;
+
+fn firstWorker(argument: ptr) s32 {
+    return 11;
+}
+
+fn secondWorker(argument: ptr) s32 {
+    return 22;
+}
+
+fn main() s32 @public {
+    var first: threads::ThreadResult[threads::JoinHandle[s32]] =
+        threads::spawn(firstWorker, nullptr);
+    var second: threads::ThreadResult[threads::JoinHandle[s32]] =
+        threads::spawn(secondWorker, nullptr);
+
+    if !(first->ok) { return 1; }
+    if !(second->ok) { return 2; }
+
+    var firstHandle: threads::JoinHandle[s32] = first->value;
+    var secondHandle: threads::JoinHandle[s32] = second->value;
+
+    var secondJoin: threads::ThreadResult[s32] = threads::join(ref secondHandle);
+    var firstJoin: threads::ThreadResult[s32] = threads::join(ref firstHandle);
+
+    if !(secondJoin->ok) { return 3; }
+    if !(firstJoin->ok) { return 4; }
+    if secondJoin->value != 22 { return 5; }
+    if firstJoin->value != 11 { return 6; }
+
+    return 0;
+}

@@ -1,0 +1,15 @@
+import std::time;
+
+fn main() s32 @public {
+    var zero: time::Duration = time::zeroDuration();
+    var maximum: time::Duration = time::maxDuration();
+
+    if !(time::isDurationZero(zero)) { return 1; }
+    if time::durationAsSecs(zero) != 0 { return 2; }
+    if time::durationSubsecNanos(zero) != 0 { return 3; }
+    if time::isDurationZero(maximum) { return 4; }
+    if time::durationAsSecs(maximum) != (9223372036854775807 as u64) * 2 + 1 { return 5; }
+    if time::durationSubsecNanos(maximum) != 999999999 { return 6; }
+
+    return 0;
+}

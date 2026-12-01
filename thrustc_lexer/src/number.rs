@@ -24,17 +24,6 @@ use thrustc_token_type::TokenType;
 
 use crate::Lexer;
 
-const I8_MIN: isize = -128;
-const I8_MAX: isize = 127;
-const I16_MIN: isize = -32768;
-const I16_MAX: isize = 32767;
-const I32_MIN: isize = -2147483648;
-const I32_MAX: isize = 2147483647;
-
-const U8_MAX: usize = 255;
-const U16_MAX: usize = 65535;
-const U32_MAX: usize = 4294967295;
-
 #[inline]
 pub fn check_integer_format(lexer: &Lexer, lexeme: &str) -> Result<(), CompilationIssue> {
     let span: Span = Span::new(lexer.span());
@@ -54,38 +43,14 @@ pub fn check_integer_format(lexer: &Lexer, lexeme: &str) -> Result<(), Compilati
     let cleaned: String = lexeme.replace('_', "");
 
     match cleaned.parse::<usize>() {
-        Ok(num) if num <= U8_MAX || num <= U16_MAX || num <= U32_MAX || num < usize::MAX => Ok(()),
-        Ok(_) => Err(CompilationIssue::Error(
+        Ok(_) => Ok(()),
+        Err(_) => Err(CompilationIssue::Error(
             CompilationIssueCode::E0001,
             "Literal is too large to be represented in a integer type.".into(),
             "You can shorten it.".into(),
             None,
             span,
         )),
-        Err(_) => match cleaned.parse::<isize>() {
-            Ok(num)
-                if (I8_MIN..=I8_MAX).contains(&num)
-                    || (I16_MIN..=I16_MAX).contains(&num)
-                    || (I32_MIN..=I32_MAX).contains(&num)
-                    || (isize::MIN..=isize::MAX).contains(&num) =>
-            {
-                Ok(())
-            }
-            Ok(_) => Err(CompilationIssue::Error(
-                CompilationIssueCode::E0001,
-                "Literal is too large to be represented in a integer type.".into(),
-                "You can shorten it.".into(),
-                None,
-                span,
-            )),
-            Err(_) => Err(CompilationIssue::Error(
-                CompilationIssueCode::E0001,
-                "Literal is too large to be represented in a integer type.".into(),
-                "You can shorten it.".into(),
-                None,
-                span,
-            )),
-        },
     }
 }
 
@@ -104,34 +69,17 @@ fn check_integer_radix_format(
         "binary"
     };
 
-    match isize::from_str_radix(&cleaned, radix) {
-        Ok(num)
-            if (I8_MIN..=I8_MAX).contains(&num)
-                || (I16_MIN..=I16_MAX).contains(&num)
-                || (I32_MIN..=I32_MAX).contains(&num)
-                || (isize::MIN..=isize::MAX).contains(&num) =>
-        {
-            Ok(())
-        }
-        Ok(_) => Err(CompilationIssue::Error(
-            CompilationIssueCode::E0001,
-            format!("Integer out of bounds signed {} format.", prefix_name),
-            "You can shorten it.".into(),
-            None,
-            span,
-        )),
-        Err(_) => match usize::from_str_radix(&cleaned, radix) {
-            Ok(num) if num <= U8_MAX || num <= U16_MAX || num <= U32_MAX || num < usize::MAX => {
-                Ok(())
-            }
-            Ok(_) => Err(CompilationIssue::Error(
+    match usize::from_str_radix(&cleaned, radix) {
+        Ok(_) => Ok(()),
+        Err(_) => match u128::from_str_radix(&cleaned, radix) {
+            Ok(num) if num > usize::MAX as u128 => Err(CompilationIssue::Error(
                 CompilationIssueCode::E0001,
                 format!("Integer out of bounds unsigned {} format.", prefix_name),
                 "You can shorten it.".into(),
                 None,
                 span,
             )),
-            Err(_) => Err(CompilationIssue::Error(
+            _ => Err(CompilationIssue::Error(
                 CompilationIssueCode::E0001,
                 format!("Integer invalid {} format.", prefix_name),
                 format!("It is not in {} format.", prefix_name),
@@ -220,7 +168,12 @@ pub fn lex(lexer: &mut Lexer) -> Result<(), CompilationIssue> {
 
     let lexeme: String = lexer.lexeme();
 
-    if lexeme.contains(".") {
+    let decimal_exponent: bool = !is_hexadecimal
+        && !is_binary
+        && !is_octal
+        && (lexeme.contains('e') || lexeme.contains('E'));
+
+    if lexeme.contains(".") || decimal_exponent {
         lexer.tokens.push(Token {
             lexeme,
             ascii: String::default(),

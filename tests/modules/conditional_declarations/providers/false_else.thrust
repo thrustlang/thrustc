@@ -1,0 +1,7 @@
+@if(false) fn firstValue() s32 @public {
+    return 99;
+}
+
+@else fn elseValue() s32 @public {
+    return 22;
+}

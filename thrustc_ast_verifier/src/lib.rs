@@ -20,18 +20,23 @@
 #![allow(clippy::collapsible_match)]
 
 use thrustc_ast::{
+    Ast,
     ast_builtins::AstBuiltin,
     ast_metadata::ReferenceType,
     traits::{
         AstCodeLocation, AstConstantExtensions, AstExpressionExtensions, AstGetType,
         AstStandardExtensions, AstStatementExtensions,
     },
-    Ast,
 };
+use thrustc_attributes::{ThrustAttribute, traits::ThrustAttributesExtensions};
+use thrustc_code_location::Span;
 use thrustc_diagnostician::Diagnostician;
 use thrustc_errors::CompilationIssue;
 use thrustc_options::{CompilationUnit, CompilerOptions};
-use thrustc_typesystem::traits::{ConstantTypeExtensions, TypeIsExtensions, TypePointerExtensions};
+use thrustc_typesystem::{
+    Type,
+    traits::{ConstantTypeExtensions, TypeIsExtensions, TypePointerExtensions},
+};
 
 #[derive(Debug)]
 pub struct AstVerifier<'ast_verifier> {
@@ -59,7 +64,7 @@ impl<'ast_verifier> AstVerifier<'ast_verifier> {
     pub fn analyze(&mut self) -> bool {
         self.analyze_top_ast();
 
-        let it_failed: bool = self.failed();
+        let it_failed: bool = self.it_failed();
 
         it_failed
     }
@@ -67,6 +72,8 @@ impl<'ast_verifier> AstVerifier<'ast_verifier> {
 
 impl<'ast_verifier> AstVerifier<'ast_verifier> {
     pub fn analyze_top_ast(&mut self) {
+        self.check_top_level_ast();
+
         for node in self.ast.iter() {
             match node {
                 Ast::Function {
@@ -724,7 +731,22 @@ impl<'ast_verifier> AstVerifier<'ast_verifier> {
                 _ => (),
             },
 
-            Ast::Reference { kind, metadata, .. } => {
+            Ast::Reference {
+                generic_args,
+                kind,
+                metadata,
+                ..
+            } => {
+                if !generic_args.is_empty() {
+                    self.add_error(CompilationIssue::Error(
+                        thrustc_errors::CompilationIssueCode::E0001,
+                        "Generic function reference was not resolved.".into(),
+                        "This is an internal generic monomorphization compiler error.".into(),
+                        None,
+                        node.get_code_location(),
+                    ));
+                }
+
                 let is_allocated: bool = metadata.is_allocated();
 
                 match metadata.get_type() {
@@ -821,7 +843,90 @@ impl<'ast_verifier> AstVerifier<'ast_verifier> {
 }
 
 impl<'ast_verifier> AstVerifier<'ast_verifier> {
-    fn failed(&mut self) -> bool {
+    fn check_top_level_ast(&mut self) {
+        // check top level function collitions with the same name, diferrent signature.
+        {
+            type ExternalFunctionDeclaration =
+                (String, Type, Vec<Type>, bool, Option<String>, Span);
+
+            let mut previous_declarations: Vec<ExternalFunctionDeclaration> =
+                Vec::with_capacity(self.ast.len());
+
+            for node in self.ast.iter() {
+                let Ast::Function {
+                    attributes,
+                    parameter_types,
+                    return_type,
+                    span,
+                    ..
+                } = node
+                else {
+                    continue;
+                };
+
+                let Some(external_name) = attributes.iter().find_map(|attribute| match attribute {
+                    ThrustAttribute::Extern(name, ..) => Some(name.clone()),
+                    _ => None,
+                }) else {
+                    continue;
+                };
+
+                let convention: Option<String> =
+                    attributes.iter().find_map(|attribute| match attribute {
+                        ThrustAttribute::Convention(name, ..) => Some(name.clone()),
+                        _ => None,
+                    });
+
+                let has_varargs: bool = attributes.has_ignore_attribute();
+
+                if let Some(previous) = previous_declarations
+                    .iter()
+                    .find(|declaration| declaration.0 == external_name)
+                {
+                    if previous.1 != *return_type
+                        || previous.2 != *parameter_types
+                        || previous.3 != has_varargs
+                        || previous.4 != convention
+                    {
+                        let first_span: Span = previous.5;
+
+                        self.add_error(CompilationIssue::Error(
+                            thrustc_errors::CompilationIssueCode::E0062,
+                            format!(
+                                "External symbol '{}' has incompatible declarations.",
+                                external_name
+                            ),
+                            format!(
+                                "Declare '{}' with the same return type, parameters, varargs marker and convention in both places.",
+                                external_name
+                            ),
+                            Some(format!(
+                                "The first declaration is at line {}, column {}.",
+                                first_span.get_line(),
+                                first_span.get_span_start()
+                            )),
+                            *span,
+                        ));
+                    }
+
+                    continue;
+                }
+
+                previous_declarations.push((
+                    external_name,
+                    return_type.clone(),
+                    parameter_types.clone(),
+                    has_varargs,
+                    convention,
+                    *span,
+                ));
+            }
+        }
+    }
+}
+
+impl<'ast_verifier> AstVerifier<'ast_verifier> {
+    fn it_failed(&mut self) -> bool {
         if !self.errors.is_empty() {
             self.errors.iter().for_each(|error| {
                 self.diagnostician

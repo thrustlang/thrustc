@@ -1,0 +1,17 @@
+fn identity [T] (value: T) T {
+    return value;
+}
+
+fn forward [T] (value: T) Fn[T] -> T {
+    return identity[T];
+}
+
+fn main() s32 @public {
+    var f: Fn[s32] -> s32 = forward[s32](1);
+    var g: Fn[u64] -> u64 = forward[u64](2);
+
+    if f(7) != 7 { return 1; }
+    if g(8) != 8 { return 2; }
+
+    return 0;
+}

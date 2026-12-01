@@ -1,0 +1,7 @@
+@if(true) fn leafValue() s32 @public {
+    return 11;
+}
+
+@else fn leafFallback() s32 @public {
+    return 99;
+}

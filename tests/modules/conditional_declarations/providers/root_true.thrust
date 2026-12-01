@@ -1,0 +1,5 @@
+import "leaf_true.thrust" only { leafValue };
+
+fn rootValue() s32 @public {
+    return leafValue() + 1;
+}

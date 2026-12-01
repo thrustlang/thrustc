@@ -1,0 +1,27 @@
+import std::optional;
+import std::result;
+import std::time;
+
+fn main() s32 @public {
+    var epoch: time::SystemTime = time::unixEpoch();
+    var earlierCandidate: optional::Optional[time::SystemTime] =
+        time::systemTimeCheckedAdd(epoch, time::fromSecs(2));
+
+    if !(optional::isSome(ref earlierCandidate)) { return 1; }
+
+    var earlier: time::SystemTime = optional::unwrap(ref earlierCandidate);
+    var laterCandidate: optional::Optional[time::SystemTime] =
+        time::systemTimeCheckedAdd(epoch, time::fromSecs(5));
+
+    if !(optional::isSome(ref laterCandidate)) { return 2; }
+
+    var later: time::SystemTime = optional::unwrap(ref laterCandidate);
+    var difference: result::Result[time::Duration, time::SystemTimeError] =
+        time::systemTimeDurationSince(earlier, later);
+
+    if difference->ok { return 3; }
+    if !(result::isError(ref difference)) { return 4; }
+    if !(time::durationEquals(time::systemTimeErrorDuration(difference->error), time::fromSecs(3))) { return 5; }
+
+    return 0;
+}

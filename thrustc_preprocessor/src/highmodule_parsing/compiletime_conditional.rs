@@ -27,12 +27,10 @@ use thrustc_token_type::TokenType;
 use thrustc_typesystem::Type;
 use thrustc_typesystem::type_metadata::ArrayTypeMetadata;
 
-use crate::context::PreprocessorContext;
+use crate::shared::type_context::TypeParseContext;
 use crate::submodule_parsing::typegeneration;
 
-pub fn evaluate_condition<'preprocessor>(
-    parser: &mut PreprocessorContext<'preprocessor>,
-) -> Result<bool, ()> {
+pub fn evaluate_condition(parser: &mut dyn TypeParseContext) -> Result<bool, ()> {
     parser.advance()?;
 
     parser.consume(TokenType::LParen)?;
@@ -46,11 +44,11 @@ pub fn evaluate_condition<'preprocessor>(
     }
 }
 
-pub fn parse_expression(parser: &mut PreprocessorContext) -> Result<Ast<'static>, ()> {
+pub fn parse_expression(parser: &mut dyn TypeParseContext) -> Result<Ast<'static>, ()> {
     self::parse_or(parser)
 }
 
-fn parse_or(parser: &mut PreprocessorContext) -> Result<Ast<'static>, ()> {
+fn parse_or(parser: &mut dyn TypeParseContext) -> Result<Ast<'static>, ()> {
     let mut left: Ast<'static> = self::parse_and(parser)?;
 
     while parser.check(TokenType::Or) {
@@ -73,7 +71,7 @@ fn parse_or(parser: &mut PreprocessorContext) -> Result<Ast<'static>, ()> {
     Ok(left)
 }
 
-fn parse_and(parser: &mut PreprocessorContext) -> Result<Ast<'static>, ()> {
+fn parse_and(parser: &mut dyn TypeParseContext) -> Result<Ast<'static>, ()> {
     let mut left: Ast<'static> = self::parse_equality(parser)?;
 
     while parser.check(TokenType::And) {
@@ -96,7 +94,7 @@ fn parse_and(parser: &mut PreprocessorContext) -> Result<Ast<'static>, ()> {
     Ok(left)
 }
 
-fn parse_equality(parser: &mut PreprocessorContext) -> Result<Ast<'static>, ()> {
+fn parse_equality(parser: &mut dyn TypeParseContext) -> Result<Ast<'static>, ()> {
     let mut left: Ast<'static> = self::parse_relational(parser)?;
 
     while parser.check(TokenType::EqEq) || parser.check(TokenType::BangEq) {
@@ -120,7 +118,7 @@ fn parse_equality(parser: &mut PreprocessorContext) -> Result<Ast<'static>, ()> 
     Ok(left)
 }
 
-fn parse_relational(parser: &mut PreprocessorContext) -> Result<Ast<'static>, ()> {
+fn parse_relational(parser: &mut dyn TypeParseContext) -> Result<Ast<'static>, ()> {
     let mut left: Ast<'static> = self::parse_additive(parser)?;
 
     while parser.check(TokenType::Less)
@@ -148,7 +146,7 @@ fn parse_relational(parser: &mut PreprocessorContext) -> Result<Ast<'static>, ()
     Ok(left)
 }
 
-fn parse_additive(parser: &mut PreprocessorContext) -> Result<Ast<'static>, ()> {
+fn parse_additive(parser: &mut dyn TypeParseContext) -> Result<Ast<'static>, ()> {
     let mut left: Ast<'static> = self::parse_multiplicative(parser)?;
 
     while parser.check(TokenType::Plus) || parser.check(TokenType::Minus) {
@@ -172,7 +170,7 @@ fn parse_additive(parser: &mut PreprocessorContext) -> Result<Ast<'static>, ()> 
     Ok(left)
 }
 
-fn parse_multiplicative(parser: &mut PreprocessorContext) -> Result<Ast<'static>, ()> {
+fn parse_multiplicative(parser: &mut dyn TypeParseContext) -> Result<Ast<'static>, ()> {
     let mut left: Ast<'static> = self::parse_unary(parser)?;
 
     while parser.check(TokenType::Star)
@@ -199,7 +197,7 @@ fn parse_multiplicative(parser: &mut PreprocessorContext) -> Result<Ast<'static>
     Ok(left)
 }
 
-fn parse_unary(parser: &mut PreprocessorContext) -> Result<Ast<'static>, ()> {
+fn parse_unary(parser: &mut dyn TypeParseContext) -> Result<Ast<'static>, ()> {
     if parser.check(TokenType::Bang)
         || parser.check(TokenType::Not)
         || parser.check(TokenType::Minus)
@@ -225,7 +223,7 @@ fn parse_unary(parser: &mut PreprocessorContext) -> Result<Ast<'static>, ()> {
     self::parse_primary(parser)
 }
 
-fn parse_primary(parser: &mut PreprocessorContext) -> Result<Ast<'static>, ()> {
+fn parse_primary(parser: &mut dyn TypeParseContext) -> Result<Ast<'static>, ()> {
     match parser.peek().get_type() {
         TokenType::True => {
             let span: Span = parser.advance()?.get_code_location();
@@ -279,7 +277,7 @@ fn parse_primary(parser: &mut PreprocessorContext) -> Result<Ast<'static>, ()> {
     }
 }
 
-fn parse_builtin_call(parser: &mut PreprocessorContext) -> Result<Ast<'static>, ()> {
+fn parse_builtin_call(parser: &mut dyn TypeParseContext) -> Result<Ast<'static>, ()> {
     let name_tk: &thrustc_token::Token = parser.advance()?;
     let name: String = name_tk.get_lexeme().to_string();
     let span: Span = name_tk.get_code_location();
@@ -344,14 +342,9 @@ fn parse_builtin_call(parser: &mut PreprocessorContext) -> Result<Ast<'static>, 
             span,
             None,
             parser.get_options(),
-            parser.get_compilation_unit(),
+            parser.get_file(),
         )
         .map_err(|_| ())?;
 
     Ok(value.to_ast(signature.get_return_type().clone(), span))
-}
-
-pub fn skip_import(parser: &mut PreprocessorContext) -> Result<(), ()> {
-    parser.advance_until(TokenType::SemiColon)?;
-    Ok(())
 }

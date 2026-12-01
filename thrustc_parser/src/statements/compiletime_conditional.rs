@@ -39,7 +39,7 @@ pub fn build_compiletime_conditional<'parser>(
 
     match first_condition {
         CompileTimeCondition::Known(true) => active = Some(self::parse_branch(ctx)?),
-        CompileTimeCondition::Known(false) => self::parse_branch_discarded(ctx)?,
+        CompileTimeCondition::Known(false) => self::parse_discarded_branch(ctx)?,
         CompileTimeCondition::Deferred(condition) => {
             return self::parse_deferred_compiletime_conditional(ctx, *condition, span);
         }
@@ -59,11 +59,11 @@ pub fn build_compiletime_conditional<'parser>(
                 CompileTimeCondition::Known(true) if active.is_none() => {
                     active = Some(self::parse_branch(ctx)?)
                 }
-                CompileTimeCondition::Known(_) => self::parse_branch_discarded(ctx)?,
+                CompileTimeCondition::Known(_) => self::parse_discarded_branch(ctx)?,
                 CompileTimeCondition::Deferred(condition) if active.is_none() => {
                     return self::parse_deferred_compiletime_conditional(ctx, *condition, span);
                 }
-                CompileTimeCondition::Deferred(_) => self::parse_branch_discarded(ctx)?,
+                CompileTimeCondition::Deferred(_) => self::parse_discarded_branch(ctx)?,
             }
 
             continue;
@@ -79,7 +79,7 @@ pub fn build_compiletime_conditional<'parser>(
             if active.is_none() {
                 active = Some(self::parse_branch(ctx)?);
             } else {
-                self::parse_branch_discarded(ctx)?;
+                self::parse_discarded_branch(ctx)?;
             }
 
             break;
@@ -174,7 +174,7 @@ fn parse_deferred_compiletime_conditional<'parser>(
     Ok(compile_time_if)
 }
 
-pub(crate) fn evaluate_condition<'parser>(
+pub fn evaluate_condition<'parser>(
     ctx: &mut ParserContext<'parser>,
 ) -> Result<CompileTimeCondition<'parser>, CompilationIssue> {
     let if_tk: &Token = ctx.advance()?;
@@ -208,6 +208,112 @@ pub(crate) fn evaluate_condition<'parser>(
     }
 }
 
+fn skip_branch_tokens<'parser>(ctx: &mut ParserContext<'parser>) -> Result<(), CompilationIssue> {
+    let mut depth: usize = 0;
+
+    loop {
+        if ctx.is_eof() {
+            break;
+        }
+
+        let token: TokenType = ctx.peek().get_type();
+
+        match token {
+            TokenType::LBrace => {
+                depth = depth.saturating_add(1);
+                ctx.only_advance()?;
+            }
+            TokenType::RBrace => {
+                if depth == 0 {
+                    break;
+                }
+
+                depth = depth.saturating_sub(1);
+                ctx.only_advance()?;
+
+                if depth == 0 {
+                    if ctx.check(TokenType::Else) {
+                        ctx.only_advance()?;
+                        continue;
+                    }
+
+                    break;
+                }
+            }
+            TokenType::SemiColon if depth == 0 => {
+                ctx.only_advance()?;
+
+                if ctx.check(TokenType::Else) {
+                    ctx.only_advance()?;
+                    continue;
+                }
+
+                break;
+            }
+            _ => {
+                ctx.only_advance()?;
+            }
+        }
+    }
+
+    Ok(())
+}
+
+fn skip_condition_expression<'parser>(
+    ctx: &mut ParserContext<'parser>,
+) -> Result<(), CompilationIssue> {
+    ctx.only_advance()?;
+    ctx.consume(
+        TokenType::LParen,
+        CompilationIssueCode::E0001,
+        "Expected '('.".into(),
+    )?;
+
+    let mut depth: usize = 1;
+
+    while depth > 0 {
+        if ctx.is_eof() {
+            break;
+        }
+
+        match ctx.peek().get_type() {
+            TokenType::LParen => depth = depth.saturating_add(1),
+            TokenType::RParen => depth = depth.saturating_sub(1),
+            _ => (),
+        }
+
+        ctx.only_advance()?;
+    }
+
+    Ok(())
+}
+
+fn skip_conditional_branch<'parser>(
+    ctx: &mut ParserContext<'parser>,
+) -> Result<(), CompilationIssue> {
+    self::skip_condition_expression(ctx)?;
+    self::skip_branch_tokens(ctx)?;
+
+    loop {
+        if ctx.check(TokenType::ElseAttribute) && ctx.check_to(TokenType::If, 1) {
+            ctx.only_advance()?;
+            self::skip_condition_expression(ctx)?;
+            self::skip_branch_tokens(ctx)?;
+
+            continue;
+        }
+
+        if ctx.check(TokenType::ElseAttribute) {
+            ctx.only_advance()?;
+            self::skip_branch_tokens(ctx)?;
+        }
+
+        break;
+    }
+
+    Ok(())
+}
+
 fn parse_branch<'parser>(
     ctx: &mut ParserContext<'parser>,
 ) -> Result<Ast<'parser>, CompilationIssue> {
@@ -218,18 +324,14 @@ fn parse_branch<'parser>(
     }
 }
 
-fn parse_branch_discarded<'parser>(
+fn parse_discarded_branch<'parser>(
     ctx: &mut ParserContext<'parser>,
 ) -> Result<(), CompilationIssue> {
-    ctx.begin_scope();
-    ctx.get_mut_symbols().begin_scope();
+    if ctx.check(TokenType::IfAttribute) {
+        return self::skip_conditional_branch(ctx);
+    }
 
-    let result: Result<(), CompilationIssue> = self::parse_branch(ctx).map(|_| ());
-
-    ctx.get_mut_symbols().end_scope();
-    ctx.end_scope();
-
-    result
+    self::skip_branch_tokens(ctx)
 }
 
 #[derive(Debug)]

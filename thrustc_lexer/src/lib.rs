@@ -320,6 +320,17 @@ impl Lexer {
         is_binary: bool,
         is_octal: bool,
     ) -> bool {
+        let is_decimal_exponent: bool = !is_hexadecimal
+            && !is_binary
+            && !is_octal
+            && (self.peek() == 'e' || self.peek() == 'E');
+
+        let is_signed_exponent: bool = !is_hexadecimal
+            && !is_binary
+            && !is_octal
+            && (self.peek() == '+' || self.peek() == '-')
+            && (self.previous() == 'e' || self.previous() == 'E');
+
         self.peek().is_ascii_digit()
             || self.peek() == '_'
             || self.peek() == '.'
@@ -329,6 +340,8 @@ impl Lexer {
             || is_hexadecimal
             || is_binary
             || is_octal
+            || is_decimal_exponent
+            || is_signed_exponent
     }
 
     #[must_use]

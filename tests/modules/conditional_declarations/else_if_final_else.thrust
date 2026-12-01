@@ -1,0 +1,7 @@
+import "providers/final_else.thrust" only { thirdValue };
+
+fn main() s32 @public {
+    if thirdValue() != 3 { return 1; }
+
+    return 0;
+}

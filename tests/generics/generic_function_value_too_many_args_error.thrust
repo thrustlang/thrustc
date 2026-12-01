@@ -1,0 +1,11 @@
+// test-expect-error: E0049
+
+fn identity [T] (value: T) T {
+    return value;
+}
+
+fn main() s32 @public {
+    var f: Fn[s32] -> s32 = identity[s32, u64];
+
+    return 0;
+}

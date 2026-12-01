@@ -1,0 +1,11 @@
+import std::threads;
+
+fn main() s32 @public {
+    var first: threads::ThreadId = threads::currentId();
+    var second: threads::ThreadId = threads::currentId();
+
+    if !(threads::threadIdEqual(first, second)) { return 1; }
+    if !(threads::threadIdEqual(first, first)) { return 2; }
+
+    return 0;
+}

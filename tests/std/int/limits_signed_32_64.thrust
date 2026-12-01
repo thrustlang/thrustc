@@ -1,0 +1,12 @@
+import std::int;
+
+fn main() s32 @public {
+    if int::S32_MIN != -2147483648 { return 1; }
+    if int::S32_MAX != 2147483647 { return 2; }
+    if int::S64_MIN != (-9223372036854775807 - 1) { return 3; }
+    if int::S64_MAX != 9223372036854775807 { return 4; }
+    if int::S32_MIN >= int::S32_MAX { return 5; }
+    if int::S64_MIN >= int::S64_MAX { return 6; }
+
+    return 0;
+}

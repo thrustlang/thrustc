@@ -1,0 +1,29 @@
+import std::optional;
+import std::time;
+
+fn main() s32 @public {
+    var sum: optional::Optional[time::Duration] =
+        time::durationCheckedAdd(time::fromSecs(1), time::fromMillis(500));
+
+    if !(optional::isSome(ref sum)) { return 1; }
+
+    var value: time::Duration = optional::unwrap(ref sum);
+
+    if !(time::durationEquals(value, time::fromMillis(1500))) { return 2; }
+
+    var carry: optional::Optional[time::Duration] =
+        time::durationCheckedAdd(time::newDuration(1, 700000000), time::fromNanos(600000000));
+
+    if !(optional::isSome(ref carry)) { return 3; }
+
+    var carried: time::Duration = optional::unwrap(ref carry);
+
+    if !(time::durationEquals(carried, time::newDuration(2, 300000000))) { return 4; }
+
+    var overflow: optional::Optional[time::Duration] =
+        time::durationCheckedAdd(time::maxDuration(), time::fromNanos(1));
+
+    if optional::isSome(ref overflow) { return 5; }
+
+    return 0;
+}

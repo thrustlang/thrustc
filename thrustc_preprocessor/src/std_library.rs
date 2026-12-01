@@ -42,7 +42,7 @@ use crate::registry::{ModuleRegistry, SharedModuleRegistry};
 // SIMD std modules use NativeVector, native[...] and @simd, so they need unstable mode.
 // The ARC runtime uses atomic builtins, so it needs unstable mode too.
 const UNSTABLE_STD_MODULES: &[&[&str]] =
-    &[&["simd"], &["intrinsics", "x86_64", "simd"], &["rt", "arc"]];
+    &[&["simd"], &["intrinsics", "x86_64", "simd"], &["rt", "arc"], &["threads"]];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StdModuleError {

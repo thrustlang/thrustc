@@ -1,0 +1,9 @@
+import "generic_function_value_provider.thrust" only { identity };
+
+fn main() s32 @public {
+    var f: Fn[s32] -> s32 = identity[s32];
+
+    if f(11) != 11 { return 1; }
+
+    return 0;
+}

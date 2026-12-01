@@ -1,0 +1,11 @@
+@if(true) fn nestedValue() s32 @public {
+    @if(true) {
+        return 9;
+    } @else {
+        return 10;
+    }
+}
+
+@else fn inactiveValue() s32 @public {
+    return 99;
+}

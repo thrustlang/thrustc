@@ -217,7 +217,7 @@ impl Preprocessor {
             self.merge_active_import(context, merged)?;
             active = true;
         } else {
-            highmodule_parsing::compiletime_conditional::skip_import(context)?;
+            context.advance_until(TokenType::SemiColon)?;
         }
 
         loop {
@@ -231,7 +231,7 @@ impl Preprocessor {
                     self.merge_active_import(context, merged)?;
                     active = true;
                 } else {
-                    highmodule_parsing::compiletime_conditional::skip_import(context)?;
+                    context.advance_until(TokenType::SemiColon)?;
                 }
 
                 continue;
@@ -241,7 +241,7 @@ impl Preprocessor {
                 context.consume(TokenType::ElseAttribute)?;
 
                 if active {
-                    highmodule_parsing::compiletime_conditional::skip_import(context)?;
+                    context.advance_until(TokenType::SemiColon)?;
                 } else {
                     self.merge_active_import(context, merged)?;
                 }

@@ -444,7 +444,7 @@ pub fn build_constructor<'parser>(
             .collect();
 
         let result: Result<thrustc_generics::SolveResult, CompilationIssue> =
-            thrustc_generics::solve(
+            thrustc_generics::solve_generic_call(
                 &type_params,
                 &explicit_args,
                 &raw_field_types,

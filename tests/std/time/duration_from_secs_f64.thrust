@@ -1,0 +1,20 @@
+import std::optional;
+import std::time;
+
+fn main() s32 @public {
+    var valid: optional::Optional[time::Duration] = time::TryDurationFromSecsF64(1.5);
+
+    if !(optional::isSome(ref valid)) { return 1; }
+
+    var value: time::Duration = optional::unwrap(ref valid);
+
+    if time::durationAsSecs(value) != 1 { return 2; }
+    if time::durationSubsecNanos(value) != 500000000 { return 3; }
+    if time::durationAsSecsF64(value) != 1.5 { return 4; }
+
+    var negative: optional::Optional[time::Duration] = time::TryDurationFromSecsF64(-1.0);
+
+    if optional::isSome(ref negative) { return 5; }
+
+    return 0;
+}

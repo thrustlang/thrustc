@@ -1,0 +1,7 @@
+@if(true) fn select(value: s32) s32 @public {
+    return value + 1;
+}
+
+@else fn select(value: s64) s64 @public {
+    return value + 2;
+}

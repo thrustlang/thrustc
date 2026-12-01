@@ -1,0 +1,7 @@
+import "providers/same_extern_branch.thrust" only { probe };
+
+fn main() s32 @public {
+    if probe(-41) != 41 { return 1; }
+
+    return 0;
+}

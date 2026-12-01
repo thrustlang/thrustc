@@ -1,0 +1,28 @@
+import std::threads;
+
+static mut sharedValue: s32 = 0;
+static mut atomicRelax ready: u32 = 0;
+
+fn worker(argument: ptr) s32 {
+    sharedValue = 42;
+    atomicFence(atomicDrop);
+    atomicStore(ready, 1);
+
+    return 0;
+}
+
+fn main() s32 @public {
+    var outcome: threads::ThreadResult[threads::JoinHandle[s32]] =
+        threads::spawn(worker, nullptr);
+
+    if !(outcome->ok) { return 1; }
+
+    var handle: threads::JoinHandle[s32] = outcome->value;
+    var joined: threads::ThreadResult[s32] = threads::join(ref handle);
+
+    if !(joined->ok) { return 2; }
+    if sharedValue != 42 { return 3; }
+    if ready != 1 { return 4; }
+
+    return 0;
+}

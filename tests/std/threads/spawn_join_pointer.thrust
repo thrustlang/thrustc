@@ -1,0 +1,24 @@
+import std::threads;
+
+fn worker(argument: ptr) ptr {
+    return argument;
+}
+
+fn main() s32 @public {
+    var value: s32 = 7;
+    var outcome: threads::ThreadResult[threads::JoinHandle[ptr]] =
+        threads::spawn(worker, (ref value) as ptr);
+
+    if !(outcome->ok) { return 1; }
+
+    var handle: threads::JoinHandle[ptr] = outcome->value;
+    var joined: threads::ThreadResult[ptr] = threads::join(ref handle);
+
+    if !(joined->ok) { return 2; }
+
+    var result: ptr[s32] = joined->value as ptr[s32];
+
+    if result->[0] != 7 { return 3; }
+
+    return 0;
+}

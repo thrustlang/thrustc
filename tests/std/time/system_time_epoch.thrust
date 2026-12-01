@@ -1,0 +1,30 @@
+import std::result;
+import std::time;
+import std::ffi::c::time as ctime;
+
+fn main() s32 @public {
+    var epoch: time::SystemTime = time::unixEpoch();
+    var now: time::SystemTime = time::systemTimeNow();
+    var elapsed: result::Result[time::Duration, time::SystemTimeError] =
+        time::systemTimeDurationSince(now, epoch);
+
+    if !(elapsed->ok) { return 1; }
+
+    var actual: u64 = time::durationAsSecs(elapsed->value);
+    var unixSeconds: s64 = 0;
+
+    ctime::time(ref unixSeconds);
+
+    var expected: u64 = unixSeconds as u64;
+
+    if actual + 5 < expected { return 2; }
+    if actual > expected + 5 { return 3; }
+
+    var same: result::Result[time::Duration, time::SystemTimeError] =
+        time::systemTimeDurationSince(epoch, epoch);
+
+    if !(same->ok) { return 4; }
+    if !(time::isDurationZero(same->value)) { return 5; }
+
+    return 0;
+}

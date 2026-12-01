@@ -1,0 +1,7 @@
+import "providers/nested_body.thrust" only { nestedValue };
+
+fn main() s32 @public {
+    if nestedValue() != 9 { return 1; }
+
+    return 0;
+}

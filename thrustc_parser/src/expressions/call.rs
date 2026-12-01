@@ -19,6 +19,7 @@
 
 use thrustc_ast::{
     Ast, NodeId,
+    ast_metadata::{ReferenceMetadata, ReferenceType},
     traits::{AstCodeLocation, AstGetType},
 };
 use thrustc_attributes::traits::ThrustAttributesExtensions;
@@ -516,6 +517,32 @@ pub fn build_generic_call<'parser>(
         )?;
     }
 
+    if !ctx.check(TokenType::LParen) {
+        let env: thrustc_generics::TypeEnv = match thrustc_generics::solve_explicit_generic_arguments_only(
+            generic.get_type_params(),
+            &generic_args,
+            span,
+        ) {
+            Ok(env) => env,
+            Err(error) => {
+                ctx.add_error_report(error);
+
+                return Ok(Ast::invalid_ast(span));
+            }
+        };
+
+        let kind: Type = thrustc_generics::substitute(&generic.get_reference_type(span), &env);
+
+        return Ok(Ast::Reference {
+            name: name.to_string(),
+            generic_args,
+            kind,
+            metadata: ReferenceMetadata::new(true, false, ReferenceType::default(), false, None),
+            span,
+            id: NodeId::new(),
+        });
+    }
+
     ctx.consume(
         TokenType::LParen,
         CompilationIssueCode::E0001,
@@ -546,7 +573,7 @@ pub fn build_generic_call<'parser>(
         })
         .collect();
 
-    let kind: Type = match thrustc_generics::solve(
+    let kind: Type = match thrustc_generics::solve_generic_call(
         generic.get_type_params(),
         &generic_args,
         generic.get_parameter_types(),

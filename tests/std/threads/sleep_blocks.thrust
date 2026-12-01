@@ -1,0 +1,15 @@
+import std::threads;
+import std::time;
+
+fn main() s32 @public {
+    var start: time::Instant = time::instantNow();
+
+    threads::sleep(time::fromMillis(30));
+
+    var elapsed: time::Duration = time::instantElapsed(start);
+
+    if time::durationCompare(elapsed, time::fromMillis(10)) < 0 { return 1; }
+    if time::durationCompare(elapsed, time::fromSecs(5)) > 0 { return 2; }
+
+    return 0;
+}

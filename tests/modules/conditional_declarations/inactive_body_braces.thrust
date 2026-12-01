@@ -1,0 +1,7 @@
+import "providers/inactive_body.thrust" only { activeBody };
+
+fn main() s32 @public {
+    if activeBody() != 33 { return 1; }
+
+    return 0;
+}

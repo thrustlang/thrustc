@@ -1,0 +1,12 @@
+import std::time;
+
+fn main() s32 @public {
+    var value: time::Duration = time::newDuration(7, 123456789);
+
+    if time::durationAsSecs(value) != 7 { return 1; }
+    if time::durationSubsecNanos(value) != 123456789 { return 2; }
+    if time::durationSubsecMillis(value) != 123 { return 3; }
+    if time::durationSubsecMicros(value) != 123456 { return 4; }
+
+    return 0;
+}

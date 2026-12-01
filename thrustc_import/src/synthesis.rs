@@ -1184,7 +1184,7 @@ fn find_deallocator_in_module<'parser>(
                 parameters.iter().map(|(_, ty, _)| ty.clone()).collect();
             let argument_types: Vec<Type> = vec![expected_arg];
 
-            if let Ok(result) = thrustc_generics::solve(
+            if let Ok(result) = thrustc_generics::solve_generic_call(
                 type_params,
                 &[],
                 &parameter_types,

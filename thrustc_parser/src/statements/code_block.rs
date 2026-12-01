@@ -202,7 +202,7 @@ fn build_dealloc_defer<'parser>(
 
             let argument_types: Vec<Type> = vec![expected_arg];
 
-            if let Ok(result) = thrustc_generics::solve(
+            if let Ok(result) = thrustc_generics::solve_generic_call(
                 entry.get_type_params(),
                 &[],
                 entry.get_parameter_types(),
@@ -225,6 +225,7 @@ fn build_dealloc_defer<'parser>(
 
     let reference: Ast = Ast::Reference {
         name: name.to_string(),
+        generic_args: Vec::with_capacity(0),
         kind: kind.clone(),
         metadata,
         span: *span,
@@ -305,7 +306,7 @@ fn find_local_deallocator<'parser>(
             span,
         };
 
-        if let Ok(result) = thrustc_generics::solve(
+        if let Ok(result) = thrustc_generics::solve_generic_call(
             entry.get_type_params(),
             &[],
             entry.get_parameter_types(),

@@ -1,0 +1,11 @@
+fn identity [T] (value: T) T {
+    return value;
+}
+
+fn main() s32 @public {
+    var f := identity[u64];
+
+    if f(9) != 9 { return 1; }
+
+    return 0;
+}

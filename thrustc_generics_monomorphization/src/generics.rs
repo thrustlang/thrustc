@@ -106,8 +106,16 @@ pub fn resolve_generics<'parser>(ctx: &mut GenericsContext<'parser, '_>, force_d
     }
 
     let templates: HashMap<String, Ast<'parser>> = self::collect_local_templates(ctx);
-    let mut memo: HashSet<String> = HashSet::new();
     let existing: Vec<Ast<'parser>> = std::mem::take(ctx.get_mut_ast());
+
+    let mut memo: HashSet<String> = existing
+        .iter()
+        .filter_map(|node| match node {
+            Ast::Function { name, .. } => Some(name.clone()),
+            _ => None,
+        })
+        .collect();
+
     let mut output: Vec<Ast<'parser>> = Vec::with_capacity(existing.len() + 8);
 
     ctx.set_local_functions(existing.clone());
@@ -162,11 +170,8 @@ pub fn resolve_generics<'parser>(ctx: &mut GenericsContext<'parser, '_>, force_d
 
             let module_str: String = pending.get_module().to_string_lossy().to_string();
 
-            let key: String = thrustc_generics::get_key(
-                Some(&module_str),
-                entry.get_name(),
-                pending.get_env(),
-            );
+            let key: String =
+                thrustc_generics::get_key(Some(&module_str), entry.get_name(), pending.get_env());
 
             if !memo.insert(key.clone()) {
                 continue;
