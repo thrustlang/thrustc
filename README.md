@@ -8,7 +8,7 @@ A general-purpose, statically typed systems programming language. It is designed
 
 ## What problem does it solve?
 
-Thrust simplifies C and C++ APIs in a way that is easier to explain, and it integrates compiler control and common conveniences directly into the language.
+Thrust simplifies C APIs in a way that is easier to explain, and it integrates compiler control and common conveniences directly into the language. A growing part of the standard library is implemented in a way that is easy to use with computer knowledge from the start by renaming, wrapping, and reimplementing a big part of the old C APIs in a better way.
 
 ## Getting started
 
