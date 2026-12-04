@@ -1,0 +1,25 @@
+/*
+ * WebSocket: decode an extended 126-length frame.
+ */
+
+import std::collections::tarray;
+import std::mem;
+import std::net::websocket;
+
+fn main() s32 @public {
+    var payload: ptr[u8] = mem::allocateMemory(126) as ptr[u8];
+    var index: usize = 0;
+
+    while index < 126 { payload[index] = 'x' as u8; index = index + 1; }
+
+    var frame: tarray::TArray[u8] = websocket::encodeFrame(websocket::OPCODE_BINARY, true, payload, 126, false, 0);
+    var decoded: websocket::FrameDecodeResult = websocket::decodeFrame(frame->data, frame->length);
+
+    if !(decoded->ok) { return 1; }
+    if decoded->consumed != frame->length { return 2; }
+
+    websocket::dropDecodedPayload(ref decoded);
+    tarray::dropTArray[u8](ref frame);
+    mem::freeMemory(payload as ptr);
+    return 0;
+}

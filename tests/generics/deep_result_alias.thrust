@@ -1,0 +1,41 @@
+/*
+ * Generic alias chain over imported Result and local generic types.
+ * Verifies that alias expansion keeps nested template arguments alive.
+ */
+
+import std::error;
+import std::result;
+
+struct Box [T] {
+    value: T
+}
+
+struct Pair [A, B] {
+    left: A,
+    right: B
+}
+
+type Wrapped [T] = result::Result[Box[T], error::Error];
+type Deep [T] = Wrapped[Pair[T, T]];
+
+fn make [T] (value: T) Deep[T] {
+    var pair: Pair[T, T] = new Pair[T, T] {
+        left: value,
+        right: value
+    };
+    var boxed: Box[Pair[T, T]] = new Box[Pair[T, T]] {
+        value: pair
+    };
+
+    return result::newResult[Box[Pair[T, T]], error::Error](boxed, error::newError(), true);
+}
+
+fn main() s32 @public {
+    var outcome: Deep[s32] = make[s32](13);
+
+    if !(outcome->ok) { return 1; }
+    if outcome->value->value->left != 13 { return 2; }
+    if outcome->value->value->right != 13 { return 3; }
+
+    return 0;
+}

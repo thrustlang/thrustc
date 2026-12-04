@@ -1,0 +1,18 @@
+/*
+ * Base64: empty input.
+ */
+
+import std::codec::base64;
+import std::tstring;
+
+fn main() s32 @public {
+    var encoded: tstring::TString = base64::encodeCString("");
+    var expected: tstring::TString = tstring::fromCString("");
+
+    if !(tstring::equals(ref encoded, ref expected)) { return 1; }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref encoded);
+
+    return 0;
+}

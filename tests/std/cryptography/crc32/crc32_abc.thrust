@@ -1,0 +1,13 @@
+/*
+ * CRC32: abc.
+ */
+
+import std::cryptography::crc32;
+import std::mem;
+
+fn main() s32 @public {
+    var actual: u32 = crc32::ieeeCString("abc");
+
+    if actual != 0x352441C2 { return 1; }
+    return 0;
+}

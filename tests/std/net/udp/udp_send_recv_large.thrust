@@ -1,0 +1,47 @@
+/*
+ * UDP: 1024-byte datagram roundtrip.
+ */
+
+import std::error;
+import std::net::udp;
+import std::result;
+
+fn main() s32 @public {
+    var receiverResult: result::Result[udp::UdpSocket, error::Error] = udp::bind("127.0.0.1", 0);
+
+    if !(receiverResult->ok) {{ return 1; }}
+
+    var receiver: udp::UdpSocket = receiverResult->value;
+    var portResult: result::Result[u16, error::Error] = udp::localPort(ref receiver);
+
+    if !(portResult->ok) {{ return 2; }}
+
+    var senderResult: result::Result[udp::UdpSocket, error::Error] = udp::bind("127.0.0.1", 0);
+
+    if !(senderResult->ok) {{ return 3; }}
+
+    var sender: udp::UdpSocket = senderResult->value;
+
+    var payload: array[u8; 1024];
+    var index: usize = 0;
+
+    while index < 1024 {
+        payload[index] = index as u8;
+        index = index + 1;
+    }
+
+    var sent: result::Result[usize, error::Error] = udp::sendTo(ref sender, (ref payload) as ptr[u8], 1024, "127.0.0.1", portResult->value);
+
+    if !(sent->ok) { return 4; }
+    if sent->value != 1024 { return 5; }
+
+    var buffer: array[u8; 1024];
+    var received: result::Result[usize, error::Error] = udp::recvFrom(ref receiver, (ref buffer) as ptr[u8], 1024);
+
+    if !(received->ok) { return 6; }
+    if received->value != 1024 { return 7; }
+
+    udp::close(ref sender);
+    udp::close(ref receiver);
+    return 0;
+}

@@ -1,0 +1,21 @@
+/*
+ * TCP: closing a listener twice is safe.
+ */
+
+import "../helpers/tcp_echo.thrust";
+import std::error;
+import std::net::tcp;
+import std::result;
+import std::threads;
+
+fn main() s32 @public {
+    var bound: result::Result[tcp::TcpListener, error::Error] = tcp::listen("127.0.0.1", 0);
+
+    if !(bound->ok) { return 1; }
+
+    var listener: tcp::TcpListener = bound->value;
+
+    tcp::closeListener(ref listener);
+    tcp::closeListener(ref listener);
+    return 0;
+}

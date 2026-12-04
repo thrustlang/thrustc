@@ -1,0 +1,28 @@
+/*
+ * UDP: two receivers have distinct ports.
+ */
+
+import std::error;
+import std::net::udp;
+import std::result;
+
+fn main() s32 @public {
+    var firstResult: result::Result[udp::UdpSocket, error::Error] = udp::bind("127.0.0.1", 0);
+    var secondResult: result::Result[udp::UdpSocket, error::Error] = udp::bind("127.0.0.1", 0);
+
+    if !(firstResult->ok) { return 1; }
+    if !(secondResult->ok) { return 2; }
+
+    var first: udp::UdpSocket = firstResult->value;
+    var second: udp::UdpSocket = secondResult->value;
+    var firstPort: result::Result[u16, error::Error] = udp::localPort(ref first);
+    var secondPort: result::Result[u16, error::Error] = udp::localPort(ref second);
+
+    if !(firstPort->ok) { return 3; }
+    if !(secondPort->ok) { return 4; }
+    if firstPort->value == secondPort->value { return 5; }
+
+    udp::close(ref first);
+    udp::close(ref second);
+    return 0;
+}

@@ -1,0 +1,24 @@
+/*
+ * MD5: bytes 0x00 through 0x3f.
+ */
+
+import "../support.thrust";
+import std::cryptography::md5;
+import std::mem;
+
+fn main() s32 @public {
+    var data: ptr[u8] = mem::allocateMemory(64) as ptr[u8];
+    var index: usize = 0;
+
+    while index < 64 {
+        data[index] = index as u8;
+        index = index + 1;
+    }
+
+    var actual: array[u8; 16] = md5::digest(data, 64);
+
+    mem::freeMemory(data as ptr);
+
+    if !(support::hexEquals((ref actual) as ptr[u8], 16, "b2d3f56bc197fd985d5965079b5e7148")) { return 1; }
+    return 0;
+}

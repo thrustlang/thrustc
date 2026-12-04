@@ -1,0 +1,21 @@
+/*
+ * Base64: invalid characters and padding are rejected.
+ */
+
+import std::codec::base64;
+
+fn main() s32 @public {
+    var invalidChar: base64::Base64DecodeResult = base64::decodeCString("@@@@");
+
+    if invalidChar->ok { return 1; }
+
+    var missingPadding: base64::Base64DecodeResult = base64::decodeCString("Zg");
+
+    if missingPadding->ok { return 2; }
+
+    var partialPadding: base64::Base64DecodeResult = base64::decodeCString("Zg=");
+
+    if partialPadding->ok { return 3; }
+
+    return 0;
+}

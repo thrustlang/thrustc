@@ -1,0 +1,24 @@
+/*
+ * SHA-1: bytes 0x00 through 0x3f.
+ */
+
+import "../support.thrust";
+import std::cryptography::sha1;
+import std::mem;
+
+fn main() s32 @public {
+    var data: ptr[u8] = mem::allocateMemory(64) as ptr[u8];
+    var index: usize = 0;
+
+    while index < 64 {
+        data[index] = index as u8;
+        index = index + 1;
+    }
+
+    var actual: array[u8; 20] = sha1::digest(data, 64);
+
+    mem::freeMemory(data as ptr);
+
+    if !(support::hexEquals((ref actual) as ptr[u8], 20, "c6138d514ffa2135bfce0ed0b8fac65669917ec7")) { return 1; }
+    return 0;
+}

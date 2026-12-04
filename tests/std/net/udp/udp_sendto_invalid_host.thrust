@@ -1,0 +1,50 @@
+/*
+ * UDP: two senders deliver to one receiver.
+ */
+
+import std::error;
+import std::net::udp;
+import std::result;
+
+fn main() s32 @public {
+    var receiverResult: result::Result[udp::UdpSocket, error::Error] = udp::bind("127.0.0.1", 0);
+
+    if !(receiverResult->ok) { return 1; }
+
+    var receiver: udp::UdpSocket = receiverResult->value;
+    var portResult: result::Result[u16, error::Error] = udp::localPort(ref receiver);
+
+    if !(portResult->ok) { return 2; }
+
+    var firstResult: result::Result[udp::UdpSocket, error::Error] = udp::bind("127.0.0.1", 0);
+    var secondResult: result::Result[udp::UdpSocket, error::Error] = udp::bind("127.0.0.1", 0);
+
+    if !(firstResult->ok) { return 3; }
+    if !(secondResult->ok) { return 4; }
+
+    var first: udp::UdpSocket = firstResult->value;
+    var second: udp::UdpSocket = secondResult->value;
+    var payload: array[u8; 1] = fixed['x' as u8];
+    var sent: result::Result[usize, error::Error] = udp::sendTo(ref first, (ref payload) as ptr[u8], 1, "127.0.0.1", portResult->value);
+
+    if !(sent->ok) { return 5; }
+
+    sent = udp::sendTo(ref second, (ref payload) as ptr[u8], 1, "127.0.0.1", portResult->value);
+
+    if !(sent->ok) { return 6; }
+
+    var buffer: array[u8; 1];
+    var received: result::Result[usize, error::Error] = udp::recvFrom(ref receiver, (ref buffer) as ptr[u8], 1);
+
+    if !(received->ok) { return 7; }
+
+    received = udp::recvFrom(ref receiver, (ref buffer) as ptr[u8], 1);
+
+    if !(received->ok) { return 8; }
+
+    udp::close(ref first);
+    udp::close(ref second);
+    udp::close(ref receiver);
+
+    return 0;
+}

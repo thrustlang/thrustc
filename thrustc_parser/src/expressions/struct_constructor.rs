@@ -173,7 +173,7 @@ pub fn build_constructor<'parser>(
 
                 if let Some(path) = origin.as_ref() {
                     ctx.get_mut_symbols()
-                        .record_import_origin(symbol.to_string(), path.clone());
+                        .add_import_symbol_origin(symbol.to_string(), path.clone());
                 }
             }
         } else if ctx.get_symbols().has_global_struct(symbol) {
@@ -215,7 +215,7 @@ pub fn build_constructor<'parser>(
 
             if let Some(path) = origin.as_ref() {
                 ctx.get_mut_symbols()
-                    .record_import_origin(symbol.to_string(), path.clone());
+                    .add_import_symbol_origin(symbol.to_string(), path.clone());
             }
         }
     } else if let Some(generic) = ctx.get_symbols().get_generic_struct(symbol).cloned() {

@@ -1,0 +1,19 @@
+/*
+ * WebSocket: zero-length payload roundtrip.
+ */
+
+import std::collections::tarray;
+import std::mem;
+import std::net::websocket;
+
+fn main() s32 @public {
+    var frame: tarray::TArray[u8] = websocket::encodeFrame(websocket::OPCODE_TEXT, true, nullptr, 0, false, 0);
+    var decoded: websocket::FrameDecodeResult = websocket::decodeFrame(frame->data, frame->length);
+
+    if !(decoded->ok) { return 1; }
+    if websocket::decodedPayloadLength(ref decoded) != 0 { return 2; }
+
+    websocket::dropDecodedPayload(ref decoded);
+    tarray::dropTArray[u8](ref frame);
+    return 0;
+}

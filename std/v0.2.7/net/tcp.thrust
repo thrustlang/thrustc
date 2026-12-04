@@ -1,0 +1,324 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::error;
+import std::ffi::c::net as c;
+import std::mem;
+import std::net::socket as socket;
+import std::result;
+
+const INVALID_HANDLE: s64 @public = -1;
+const MSG_NOSIGNAL_LINUX: s32 @public = 0x4000;
+
+struct TcpListener @public {
+    handle: s64
+}
+
+struct TcpStream @public {
+    handle: s64
+}
+
+fn newTcpListener(handle: s64) TcpListener @public {
+    return new TcpListener {
+        handle: handle
+    };
+}
+
+fn newTcpStream(handle: s64) TcpStream @public {
+    return new TcpStream {
+        handle: handle
+    };
+}
+
+fn dropTcpListener(listener: ptr[TcpListener]) void @public @deallocator {
+    if listener->handle != INVALID_HANDLE {
+        socket::closeHandle(listener->handle);
+    }
+
+    listener->handle = INVALID_HANDLE;
+}
+
+fn dropTcpStream(stream: ptr[TcpStream]) void @public @deallocator {
+    if stream->handle != INVALID_HANDLE {
+        socket::closeHandle(stream->handle);
+    }
+
+    stream->handle = INVALID_HANDLE;
+}
+
+fn listen(host: CString, port: u16) result::Result[TcpListener, error::Error] @public {
+    socket::initSocket();
+
+    var sockaddr: ptr = socket::createSocketAddress(host, port);
+
+    if sockaddr == nullptr {
+        return failure(newTcpListener(INVALID_HANDLE), -1);
+    }
+
+    var handle: s64 = INVALID_HANDLE;
+    var status: s32 = 0;
+
+    @if(isWindows()) {
+        var raw: usize = c::winSocket(c::AF_INET, c::SOCK_STREAM, c::IPPROTO_TCP);
+
+        if raw == (0xFFFFFFFFFFFFFFFF as usize) {
+            mem::freeMemory(sockaddr);
+            return failure(newTcpListener(INVALID_HANDLE), c::winGetLastError());
+        }
+
+        handle = raw as s64;
+        status = c::winBind(raw, sockaddr, 16);
+
+        if status == 0 {
+            status = c::winListen(raw, 128);
+        }
+    } @else {
+        var raw: s32 = c::unixSocket(c::AF_INET, c::SOCK_STREAM, c::IPPROTO_TCP);
+
+        if raw < 0 {
+            mem::freeMemory(sockaddr);
+            return failure(newTcpListener(INVALID_HANDLE), socket::lastErrorCode());
+        }
+
+        handle = raw as s64;
+        status = c::unixBind(raw, sockaddr, 16);
+
+        if status == 0 {
+            status = c::unixListen(raw, 128);
+        }
+    }
+
+    mem::freeMemory(sockaddr);
+
+    if status != 0 {
+        var code: s32 = socket::lastErrorCode();
+
+        socket::closeHandle(handle);
+
+        return failure(newTcpListener(INVALID_HANDLE), code);
+    }
+
+    return error::ok(newTcpListener(handle));
+}
+
+fn connect(host: CString, port: u16) result::Result[TcpStream, error::Error] @public {
+    socket::initSocket();
+
+    var sockaddr: ptr = socket::createSocketAddress(host, port);
+
+    if sockaddr == nullptr {
+        return failure(newTcpStream(INVALID_HANDLE), -1);
+    }
+
+    var handle: s64 = INVALID_HANDLE;
+    var status: s32 = 0;
+
+    @if(isWindows()) {
+        var raw: usize = c::winSocket(c::AF_INET, c::SOCK_STREAM, c::IPPROTO_TCP);
+
+        if raw == (0xFFFFFFFFFFFFFFFF as usize) {
+            mem::freeMemory(sockaddr);
+            return failure(newTcpStream(INVALID_HANDLE), c::winGetLastError());
+        }
+
+        handle = raw as s64;
+        status = c::winConnect(raw, sockaddr, 16);
+    } @else {
+        var raw: s32 = c::unixSocket(c::AF_INET, c::SOCK_STREAM, c::IPPROTO_TCP);
+
+        if raw < 0 {
+            mem::freeMemory(sockaddr);
+            return failure(newTcpStream(INVALID_HANDLE), socket::lastErrorCode());
+        }
+
+        handle = raw as s64;
+        status = c::unixConnect(raw, sockaddr, 16);
+    }
+
+    mem::freeMemory(sockaddr);
+
+    if status != 0 {
+        var code: s32 = socket::lastErrorCode();
+
+        socket::closeHandle(handle);
+
+        return failure(newTcpStream(INVALID_HANDLE), code);
+    }
+
+    return error::ok(newTcpStream(handle));
+}
+
+fn writeAllBytes(stream: ptr[TcpStream], buffer: ptr[u8], length: usize) result::Result[usize, error::Error] @public {
+    var written: usize = 0;
+
+    while written < length {
+        var result: ssize = 0 as ssize;
+
+        @if(isWindows()) {
+            result = c::winSend(
+                stream->handle as usize,
+                (buffer as ptr),
+                (length - written) as s32,
+                0
+            ) as ssize;
+        } @else {
+            var flags: s32 = 0;
+
+            @if(isLinux()) {
+                flags = MSG_NOSIGNAL_LINUX;
+            } @else {
+                flags = 0;
+            }
+
+            result = c::unixSend(stream->handle as s32, (buffer as ptr), length - written, flags);
+        }
+
+        if result <= 0 {
+            return failure(written, socket::lastErrorCode());
+        }
+
+        written = written + (result as usize);
+    }
+
+    return error::ok(written);
+}
+
+fn localPort(listener: ptr[TcpListener]) result::Result[u16, error::Error] @public {
+    var rawSockaddr: ptr = mem::allocateInitializedMemory(16, sizeOf(u8));
+    var winLength: s32 = 16;
+    var unixLength: u32 = 16;
+    var status: s32 = 0;
+
+    @if(isWindows()) {
+        status = c::winGetSockName(listener->handle as usize, rawSockaddr, ref winLength);
+    } @else {
+        status = c::unixGetSockName(listener->handle as s32, rawSockaddr, ref unixLength);
+    }
+
+    if status != 0 {
+        var code: s32 = socket::lastErrorCode();
+
+        mem::freeMemory(rawSockaddr);
+
+        return failure(0, code);
+    }
+
+    var port: u16 = socket::readPort(rawSockaddr);
+
+    mem::freeMemory(rawSockaddr);
+
+    return error::ok(port);
+}
+
+fn setNoDelay(stream: ptr[TcpStream], enabled: bool) result::Result[bool, error::Error] @public {
+    var value: s32 = 0;
+    var status: s32 = 0;
+
+    if enabled {
+        value = 1;
+    }
+
+    @if(isWindows()) {
+        status = c::winSetSockOpt(stream->handle as usize, c::IPPROTO_TCP, c::TCP_NODELAY, (ref value) as ptr, 4);
+    } @else {
+        status = c::unixSetSockOpt(stream->handle as s32, c::IPPROTO_TCP, c::TCP_NODELAY, (ref value) as ptr, 4);
+    }
+
+    if status != 0 {
+        return failure(false, socket::lastErrorCode());
+    }
+
+    return error::ok(true);
+}
+
+fn accept(listener: ptr[TcpListener]) result::Result[TcpStream, error::Error] @public {
+    var sockaddr: ptr = mem::allocateInitializedMemory(16, sizeOf(u8));
+    var winLength: s32 = 16;
+    var unixLength: u32 = 16;
+    var accepted: ssize = -1;
+
+    @if(isWindows()) {
+        accepted = c::winAccept(listener->handle as usize, sockaddr, ref winLength) as ssize;
+    } @else {
+        accepted = c::unixAccept(listener->handle as s32, sockaddr, ref unixLength) as ssize;
+    }
+
+    mem::freeMemory(sockaddr);
+
+    if accepted < 0 {
+        return failure(newTcpStream(INVALID_HANDLE), socket::lastErrorCode());
+    }
+
+    return error::ok(newTcpStream(accepted as s64));
+}
+
+fn read(stream: ptr[TcpStream], buffer: ptr[u8], length: usize) result::Result[usize, error::Error] @public {
+    if length == 0 {
+        return error::ok(0);
+    }
+
+    var received: ssize = 0 as ssize;
+
+    @if(isWindows()) {
+        received = c::winRecv(stream->handle as usize, buffer as ptr, length as s32, 0) as ssize;
+    } @else {
+        received = c::unixRecv(stream->handle as s32, buffer as ptr, length, 0);
+    }
+
+    if received < 0 {
+        return failure(0, socket::lastErrorCode());
+    }
+
+    return error::ok(received as usize);
+}
+
+fn shutdown(stream: ptr[TcpStream]) result::Result[bool, error::Error] @public {
+    var status: s32 = 0;
+
+    @if(isWindows()) {
+        status = c::winShutdown(stream->handle as usize, c::SHUT_RDWR);
+    } @else {
+        status = c::unixShutdown(stream->handle as s32, c::SHUT_RDWR);
+    }
+
+    if status != 0 {
+        return failure(false, socket::lastErrorCode());
+    }
+
+    return error::ok(true);
+}
+
+fn closeListener(listener: ptr[TcpListener]) void @public {
+    dropTcpListener(listener);
+}
+
+fn closeStream(stream: ptr[TcpStream]) void @public {
+    dropTcpStream(stream);
+}
+
+fn failure [T] (value: T, code: s32) result::Result[T, error::Error] {
+    return error::err[T](value, error::withCode(error::ErrorKind=>Network, code));
+}

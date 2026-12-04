@@ -1,0 +1,23 @@
+/*
+ * TCP: bind and report an ephemeral port.
+ */
+
+import std::error;
+import std::net::tcp;
+import std::result;
+
+fn main() s32 @public {
+    var listener: result::Result[tcp::TcpListener, error::Error] = tcp::listen("127.0.0.1", 0);
+
+    if !(listener->ok) { return 1; }
+
+    var handle: tcp::TcpListener = listener->value;
+    var port: result::Result[u16, error::Error] = tcp::localPort(ref handle);
+
+    if !(port->ok) { return 2; }
+    if port->value == 0 { return 3; }
+
+    tcp::closeListener(ref handle);
+
+    return 0;
+}

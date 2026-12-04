@@ -1,0 +1,36 @@
+/*
+ * SHA-1: streaming chunks equal one-shot.
+ */
+
+import "../support.thrust";
+import std::cryptography::sha1;
+import std::mem;
+
+fn main() s32 @public {
+    var message: CString = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
+    var chunk1: array[u8; 1];
+    var chunk2: array[u8; 7];
+    var chunk3: array[u8; 13];
+    var chunk4: array[u8; 35];
+    var context: sha1::Sha1 = sha1::newSha1();
+    var actual: array[u8; 20];
+    var index: usize = 0;
+
+    while index < 1 { chunk1[index] = message->[index] as u8; index = index + 1; }
+    index = 0;
+    while index < 7 { chunk2[index] = message->[1 + index] as u8; index = index + 1; }
+    index = 0;
+    while index < 13 { chunk3[index] = message->[8 + index] as u8; index = index + 1; }
+    index = 0;
+    while index < 35 { chunk4[index] = message->[21 + index] as u8; index = index + 1; }
+
+    sha1::update(ref context, (ref chunk1) as ptr[u8], 1);
+    sha1::update(ref context, (ref chunk2) as ptr[u8], 7);
+    sha1::update(ref context, (ref chunk3) as ptr[u8], 13);
+    sha1::update(ref context, (ref chunk4) as ptr[u8], 35);
+    sha1::finish(ref context, (ref actual) as ptr[u8]);
+    sha1::dropSha1(ref context);
+
+    if !(support::hexEquals((ref actual) as ptr[u8], 20, "84983e441c3bd26ebaae4aa1f95129e5e54670f1")) { return 1; }
+    return 0;
+}

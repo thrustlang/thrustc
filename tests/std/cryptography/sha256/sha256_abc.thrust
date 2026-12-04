@@ -1,0 +1,14 @@
+/*
+ * SHA-256: abc vector.
+ */
+
+import "../support.thrust";
+import std::cryptography::sha256;
+import std::mem;
+
+fn main() s32 @public {
+    var actual: array[u8; 32] = sha256::digestCString("abc");
+
+    if !(support::hexEquals((ref actual) as ptr[u8], 32, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")) { return 1; }
+    return 0;
+}

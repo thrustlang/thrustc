@@ -178,12 +178,11 @@ fn build_type_inner<'parser>(
                             if type_macro.get_kind()
                                 == thrustc_c_transpiler_macro_api::types::MacroType::Type
                             {
-                                let macros: Vec<thrustc_c_transpiler_macro_api::types::Macro> =
-                                    module.get_macros().to_vec();
 
                                 let expansion: thrustc_c_transpiler_macro_api::types::MacroExpansion =
                                     thrustc_c_transpiler_macro_api::expand::expand_type(
-                                        &macros, symbol,
+                                        module.get_macros(),
+                                        symbol,
                                     )
                                     .map_err(|_| {
                                         CompilationIssue::Error(
@@ -256,32 +255,46 @@ fn build_type_inner<'parser>(
             }
 
             if ctx.check(TokenType::LBracket) {
-                if let Some(generic) = ctx.get_symbols().get_generic_struct(name).cloned() {
+                let type_params: Option<Vec<String>> = ctx
+                    .get_symbols()
+                    .get_generic_struct(name)
+                    .map(|generic| generic.get_type_params().clone());
+
+                if let Some(type_params) = type_params {
                     let env: thrustc_generics::TypeEnv =
-                        self::parse_generic_type_arguments(ctx, generic.get_type_params(), span)?;
+                        self::parse_generic_type_arguments(ctx, &type_params, span)?;
 
-                    let fields: Vec<Type> = generic
-                        .get_field_types()
-                        .iter()
-                        .map(|field| thrustc_generics::substitute(field, &env))
-                        .collect();
+                    if let Some(generic) = ctx.get_symbols().get_generic_struct(name).cloned() {
+                        let fields: Vec<Type> = generic
+                            .get_field_types()
+                            .iter()
+                            .map(|field| thrustc_generics::substitute(field, &env))
+                            .collect();
 
-                    let ty: Type = Type::Struct {
-                        name: name.to_string(),
-                        fields,
-                        field_names: generic.get_field_names().clone(),
-                        metadata: generic.get_metadata(),
-                        span,
-                    };
+                        let ty: Type = Type::Struct {
+                            name: name.to_string(),
+                            fields,
+                            field_names: generic.get_field_names().clone(),
+                            metadata: generic.get_metadata(),
+                            span,
+                        };
 
-                    return Ok(ty);
+                        return Ok(ty);
+                    }
                 }
 
-                if let Some(generic) = ctx.get_symbols().get_generic_custom_type(name).cloned() {
+                if let Some(type_params) = ctx
+                    .get_symbols()
+                    .get_generic_custom_type(name)
+                    .map(|generic| generic.get_type_params().clone())
+                {
                     let env: thrustc_generics::TypeEnv =
-                        self::parse_generic_type_arguments(ctx, generic.get_type_params(), span)?;
+                        self::parse_generic_type_arguments(ctx, &type_params, span)?;
 
-                    return Ok(thrustc_generics::substitute(generic.get_kind(), &env));
+                    if let Some(generic) = ctx.get_symbols().get_generic_custom_type(name).cloned()
+                    {
+                        return Ok(thrustc_generics::substitute(generic.get_kind(), &env));
+                    }
                 }
             }
 
@@ -293,12 +306,10 @@ fn build_type_inner<'parser>(
                     if let Some((access, module, type_macro)) =
                         crate::macro_imports::find_type_macro(ctx, name, span)?
                     {
-                        let macros: Vec<thrustc_c_transpiler_macro_api::types::Macro> =
-                            module.get_macros().to_vec();
 
                         let expansion: thrustc_c_transpiler_macro_api::types::MacroExpansion =
                             thrustc_c_transpiler_macro_api::expand::expand_type(
-                                &macros,
+                                module.get_macros(),
                                 type_macro.get_name(),
                             )
                             .map_err(|_| {

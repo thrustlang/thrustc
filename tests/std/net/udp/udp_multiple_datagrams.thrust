@@ -1,0 +1,45 @@
+/*
+ * UDP: three datagrams in sequence.
+ */
+
+import std::error;
+import std::net::udp;
+import std::result;
+
+fn main() s32 @public {
+    var receiverResult: result::Result[udp::UdpSocket, error::Error] = udp::bind("127.0.0.1", 0);
+
+    if !(receiverResult->ok) {{ return 1; }}
+
+    var receiver: udp::UdpSocket = receiverResult->value;
+    var portResult: result::Result[u16, error::Error] = udp::localPort(ref receiver);
+
+    if !(portResult->ok) {{ return 2; }}
+
+    var senderResult: result::Result[udp::UdpSocket, error::Error] = udp::bind("127.0.0.1", 0);
+
+    if !(senderResult->ok) {{ return 3; }}
+
+    var sender: udp::UdpSocket = senderResult->value;
+
+    var round: u32 = 0;
+    var buffer: array[u8; 1];
+
+    while round < 3 {
+        var payload: array[u8; 1] = fixed[round as u8];
+        var sent: result::Result[usize, error::Error] = udp::sendTo(ref sender, (ref payload) as ptr[u8], 1, "127.0.0.1", portResult->value);
+
+        if !(sent->ok) { return 4; }
+
+        var received: result::Result[usize, error::Error] = udp::recvFrom(ref receiver, (ref buffer) as ptr[u8], 1);
+
+        if !(received->ok) { return 5; }
+        if received->value != 1 { return 6; }
+
+        round = round + 1;
+    }
+
+    udp::close(ref sender);
+    udp::close(ref receiver);
+    return 0;
+}

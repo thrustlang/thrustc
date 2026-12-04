@@ -1,0 +1,35 @@
+/*
+ * Generic function value returning an imported generic Result with a local
+ * generic box inside. Exercises function references and deep return types.
+ */
+
+import std::error;
+import std::result;
+
+struct Box [T] {
+    value: T
+}
+
+fn make [T] (value: T) result::Result[Box[T], error::Error] {
+    return result::newResult[Box[T], error::Error](
+        new Box[T] {
+            value: value
+        },
+        error::newError(),
+        true
+    );
+}
+
+fn forward [T] () Fn[T] -> result::Result[Box[T], error::Error] {
+    return make[T];
+}
+
+fn main() s32 @public {
+    var factory: Fn[s32] -> result::Result[Box[s32], error::Error] = forward[s32]();
+    var outcome: result::Result[Box[s32], error::Error] = factory(23);
+
+    if !(outcome->ok) { return 1; }
+    if outcome->value->value != 23 { return 2; }
+
+    return 0;
+}

@@ -91,7 +91,7 @@ fn allocateMemory(size: usize) ptr @public {
     return c::malloc(size);
 }
 
-fn allocateZeroedMemory(count: usize, size: usize) ptr @public {
+fn allocateInitializedMemory(count: usize, size: usize) ptr @public {
     return c::calloc(count, size);
 }
 

@@ -87,8 +87,9 @@ impl<'preprocessor> Preprocessor {
     ) -> Result<&[Module], ()> {
         let file_path: std::path::PathBuf = file.get_path().to_path_buf();
 
-        let mut visited: HashSet<std::path::PathBuf> = HashSet::with_capacity(u8::MAX as usize);
-        visited.insert(file_path);
+        let mut visited: std::rc::Rc<HashSet<std::path::PathBuf>> =
+            std::rc::Rc::new(HashSet::with_capacity(u8::MAX as usize));
+        std::rc::Rc::make_mut(&mut visited).insert(file_path);
 
         let registry: crate::registry::SharedModuleRegistry = std::rc::Rc::new(
             std::cell::RefCell::new(crate::registry::ModuleRegistry::new()),

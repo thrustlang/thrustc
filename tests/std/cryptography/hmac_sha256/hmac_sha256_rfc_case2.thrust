@@ -1,0 +1,22 @@
+/*
+ * HMAC-SHA256: RFC 4231 case 2.
+ */
+
+import "../support.thrust";
+import std::cryptography::hmac_sha256;
+import std::mem;
+
+fn main() s32 @public {
+    var key: ptr[u8] = mem::allocateMemory(4) as ptr[u8];
+    var data: ptr[u8] = mem::allocateMemory(28) as ptr[u8];
+
+    mem::copyMemory(key as ptr, "Jefe" as ptr, 4);
+    mem::copyMemory(data as ptr, "what do ya want for nothing?" as ptr, 28);
+    var actual: array[u8; 32] = hmac_sha256::sha256(key, 4, data, 28);
+
+    mem::freeMemory(key as ptr);
+    mem::freeMemory(data as ptr);
+
+    if !(support::hexEquals((ref actual) as ptr[u8], 32, "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843")) { return 1; }
+    return 0;
+}

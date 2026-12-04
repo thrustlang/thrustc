@@ -1,7 +1,7 @@
 /*
  * Tests the allocation-related functions of std::mem.
  * Exercises allocateMemory, freeMemory, getUsableSize,
- * allocateZeroedMemory, allocateAlignedMemory and reallocateMemory.
+ * allocateInitializedMemory, allocateAlignedMemory and reallocateMemory.
  * Returns 0 on success, non-zero on failure.
  */
 
@@ -16,7 +16,7 @@ fn main() s32 @public {
 
     mem::freeMemory(block);
 
-    var zeroed := mem::allocateZeroedMemory(4, 4);
+    var zeroed := mem::allocateInitializedMemory(4, 4);
     if zeroed == nullptr { return 3; }
     mem::freeMemory(zeroed);
 

@@ -1,0 +1,13 @@
+/*
+ * CRC32: quick brown fox.
+ */
+
+import std::cryptography::crc32;
+import std::mem;
+
+fn main() s32 @public {
+    var actual: u32 = crc32::ieeeCString("The quick brown fox jumps over the lazy dog");
+
+    if actual != 0x414FA339 { return 1; }
+    return 0;
+}

@@ -1,0 +1,51 @@
+/*
+ * TCP: two messages echo over one connection.
+ */
+
+import "../helpers/tcp_echo.thrust";
+import std::error;
+import std::net::tcp;
+import std::result;
+import std::threads;
+
+fn main() s32 @public {
+    var port: u16 = 0;
+    var server: threads::JoinHandle[s32];
+
+    if !(tcp_echo::startEchoServer(ref port, ref server)) {{ return 1; }}
+
+    var connected: result::Result[tcp::TcpStream, error::Error] = tcp::connect("127.0.0.1", port);
+
+    if !(connected->ok) {{ return 2; }}
+
+    var stream: tcp::TcpStream = connected->value;
+
+    var first: array[u8; 3] = fixed['a' as u8, 'b' as u8, 'c' as u8];
+    var second: array[u8; 3] = fixed['x' as u8, 'y' as u8, 'z' as u8];
+    var buffer: array[u8; 3];
+    var sent: result::Result[usize, error::Error] = tcp::writeAllBytes(ref stream, (ref first) as ptr[u8], 3);
+
+    if !(sent->ok) { return 3; }
+
+    var received: result::Result[usize, error::Error] = tcp::read(ref stream, (ref buffer) as ptr[u8], 3);
+
+    if !(received->ok) { return 4; }
+    if buffer->[0] != 'a' as u8 { return 5; }
+
+    sent = tcp::writeAllBytes(ref stream, (ref second) as ptr[u8], 3);
+
+    if !(sent->ok) { return 6; }
+
+    received = tcp::read(ref stream, (ref buffer) as ptr[u8], 3);
+
+    if !(received->ok) { return 7; }
+    if buffer->[0] != 'x' as u8 { return 8; }
+
+    tcp::closeStream(ref stream);
+
+    var joined: threads::ThreadResult[s32] = threads::join(ref server);
+
+    if !(joined->ok) {{ return 20; }}
+    if joined->value != 0 {{ return 21; }}
+    return 0;
+}

@@ -25,12 +25,12 @@ use thrustc_ast::{Ast, NodeId, ast_metadata::FunctionParameterMetadata};
 use thrustc_attributes::{ThrustAttribute, ThrustAttributes};
 use thrustc_code_location::Span;
 use thrustc_errors::{CompilationIssue, CompilationIssueCode};
-use thrustc_parser_table::GenericFunction;
+use thrustc_parser_table::{GenericFunction, SymbolTable};
 use thrustc_token::{Token, traits::TokenExtensions};
 use thrustc_token_type::TokenType;
 use thrustc_typesystem::{
     Type,
-    traits::{TypeCodeLocation, TypePointerExtensions},
+    traits::{TypeCodeLocation, TypePointerExtensions, VoidTypeExtensions},
 };
 
 use crate::context::GenericsContext;
@@ -105,8 +105,10 @@ pub fn resolve_generics<'parser>(ctx: &mut GenericsContext<'parser, '_>, force_d
         return;
     }
 
-    let templates: HashMap<String, Ast<'parser>> = self::collect_local_templates(ctx);
     let existing: Vec<Ast<'parser>> = std::mem::take(ctx.get_mut_ast());
+
+    let templates: HashMap<String, Ast<'parser>> =
+        self::collect_local_generic_type_templates(ctx.get_symbols(), &existing);
 
     let mut memo: HashSet<String> = existing
         .iter()
@@ -212,7 +214,7 @@ pub fn resolve_generics<'parser>(ctx: &mut GenericsContext<'parser, '_>, force_d
     *ctx.get_mut_ast() = output;
 }
 
-pub(crate) fn ensure_instantiation<'parser>(
+pub fn add_and_check_generic_function_instantiation<'parser>(
     ctx: &mut GenericsContext<'parser, '_>,
     symbol_key: &str,
     entry: &GenericFunction,
@@ -264,6 +266,14 @@ pub(crate) fn ensure_instantiation<'parser>(
         .map(|parameter| thrustc_generics::substitute(parameter, env))
         .collect();
 
+    if return_type.contains_an_unresolved_type()
+        || parameter_types
+            .iter()
+            .any(|parameter| parameter.contains_an_unresolved_type())
+    {
+        return;
+    }
+
     let parameters: Vec<Ast<'parser>> = entry
         .get_parameter_names()
         .iter()
@@ -304,6 +314,7 @@ pub(crate) fn ensure_instantiation<'parser>(
         );
 
     attributes.push(ThrustAttribute::Public(entry.get_code_location()));
+
     attributes.push(ThrustAttribute::Extern(
         demangling_name.clone(),
         entry.get_code_location(),
@@ -404,12 +415,11 @@ fn create_and_emit_unused_type_parameter_warnings<'parser>(
     }
 }
 
-fn collect_local_templates<'parser>(
-    ctx: &mut GenericsContext<'parser, '_>,
+fn collect_local_generic_type_templates<'parser>(
+    symbols: &SymbolTable<'parser>,
+    ast: &[Ast<'parser>],
 ) -> HashMap<String, Ast<'parser>> {
     let mut templates: HashMap<String, Ast<'parser>> = HashMap::new();
-
-    let ast: Vec<Ast<'parser>> = ctx.get_mut_ast().clone();
 
     for node in ast.iter() {
         if let Ast::Function {
@@ -418,8 +428,7 @@ fn collect_local_templates<'parser>(
             ..
         } = node
         {
-            if ctx
-                .get_symbols()
+            if symbols
                 .get_generic_function(name)
                 .is_some_and(GenericFunction::has_local_template)
             {

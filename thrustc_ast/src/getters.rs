@@ -17,7 +17,7 @@
 
 */
 
-use thrustc_ast_external::{ExternalSignature, ExternalSymbol};
+use thrustc_ast_external::ExternalSymbolSignature;
 use thrustc_code_location::Span;
 use thrustc_errors::{CompilationIssue, CompilationIssueCode};
 use thrustc_typesystem::Type;
@@ -75,17 +75,17 @@ impl AstGetType for Ast<'_> {
 
             // Expressions & Operators
             Ast::ModuleExpression { data, .. } => {
-                let ExternalSymbol { signature, .. } = data;
+                let signature: &ExternalSymbolSignature = data.get_signature();
 
                 match signature {
-                    ExternalSignature::Constant { kind, .. } => kind,
-                    ExternalSignature::CustomType { kind, .. } => kind,
-                    ExternalSignature::Function { kind, .. } => kind,
-                    ExternalSignature::CompilerIntrinsic { kind, .. } => kind,
-                    ExternalSignature::Struct { kind, .. } => kind,
-                    ExternalSignature::Enum { kind, .. } => kind,
-                    ExternalSignature::Static { kind, .. } => kind,
-                    ExternalSignature::Unavailable { kind, .. } => kind,
+                    ExternalSymbolSignature::Constant { kind, .. } => kind,
+                    ExternalSymbolSignature::CustomType { kind, .. } => kind,
+                    ExternalSymbolSignature::Function { kind, .. } => kind,
+                    ExternalSymbolSignature::CompilerIntrinsic { kind, .. } => kind,
+                    ExternalSymbolSignature::Struct { kind, .. } => kind,
+                    ExternalSymbolSignature::Enum { kind, .. } => kind,
+                    ExternalSymbolSignature::Static { kind, .. } => kind,
+                    ExternalSymbolSignature::Unavailable { kind, .. } => kind,
                 }
             }
             Ast::Call { kind, .. } => kind,
@@ -143,11 +143,10 @@ impl AstGetType for Ast<'_> {
             Ast::Unreachable { kind, .. } => kind,
             Ast::GlobalAssembler { kind, .. } => kind,
 
-            // Invalid
-            Ast::Invalid { kind, .. } => kind,
-
-            // While doesn't have kind field
             Ast::While { kind, .. } => kind,
+
+            // Invalid Ast
+            Ast::Invalid { kind, .. } => kind,
         }
     }
 
@@ -187,17 +186,17 @@ impl AstGetType for Ast<'_> {
 
             // Expressions
             Ast::ModuleExpression { data, .. } => {
-                let ExternalSymbol { signature, .. } = data;
+                let signature: &ExternalSymbolSignature = data.get_signature();
 
                 match signature {
-                    ExternalSignature::Constant { kind, .. } => Ok(kind),
-                    ExternalSignature::CustomType { kind, .. } => Ok(kind),
-                    ExternalSignature::Function { kind, .. } => Ok(kind),
-                    ExternalSignature::CompilerIntrinsic { kind, .. } => Ok(kind),
-                    ExternalSignature::Struct { kind, .. } => Ok(kind),
-                    ExternalSignature::Enum { kind, .. } => Ok(kind),
-                    ExternalSignature::Static { kind, .. } => Ok(kind),
-                    ExternalSignature::Unavailable { kind, .. } => Ok(kind),
+                    ExternalSymbolSignature::Constant { kind, .. } => Ok(kind),
+                    ExternalSymbolSignature::CustomType { kind, .. } => Ok(kind),
+                    ExternalSymbolSignature::Function { kind, .. } => Ok(kind),
+                    ExternalSymbolSignature::CompilerIntrinsic { kind, .. } => Ok(kind),
+                    ExternalSymbolSignature::Struct { kind, .. } => Ok(kind),
+                    ExternalSymbolSignature::Enum { kind, .. } => Ok(kind),
+                    ExternalSymbolSignature::Static { kind, .. } => Ok(kind),
+                    ExternalSymbolSignature::Unavailable { kind, .. } => Ok(kind),
                 }
             }
             Ast::Call { kind, .. } => Ok(kind),
@@ -344,7 +343,7 @@ impl AstCodeLocation for Ast<'_> {
             // Unreachable marker
             Ast::Unreachable { span, .. } => *span,
 
-            // Invalid
+            // Invalid Ast
             Ast::Invalid { span, .. } => *span,
         }
     }

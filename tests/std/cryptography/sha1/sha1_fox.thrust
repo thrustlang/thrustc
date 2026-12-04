@@ -1,0 +1,22 @@
+/*
+ * SHA-1: digest variants over a text payload.
+ */
+
+import "../support.thrust";
+import std::cryptography::sha1;
+import std::mem;
+
+fn main() s32 @public {
+    var message: CString = "The quick brown fox jumps over the lazy dog";
+    var first: array[u8; 20] = sha1::digestCString(message);
+    var second: array[u8; 20];
+    var third: array[u8; 20];
+
+    sha1::digestCStringInto(message, (ref second) as ptr[u8]);
+    sha1::digestInto(message as ptr[u8], 43, (ref third) as ptr[u8]);
+
+    if !(support::hexEquals((ref first) as ptr[u8], 20, "2fd4e1c67a2d28fced849ee1bb76e7391b93eb12")) { return 1; }
+    if !(support::bytesEqual((ref first) as ptr[u8], (ref second) as ptr[u8], 20)) { return 2; }
+    if !(support::bytesEqual((ref first) as ptr[u8], (ref third) as ptr[u8], 20)) { return 3; }
+    return 0;
+}

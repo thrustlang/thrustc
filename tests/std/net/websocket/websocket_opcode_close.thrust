@@ -1,0 +1,25 @@
+/*
+ * WebSocket: close opcode roundtrip.
+ */
+
+import std::collections::tarray;
+import std::mem;
+import std::net::websocket;
+
+fn main() s32 @public {
+    var payload: array[u8; 2];
+    var index: usize = 0;
+
+    while index < 2 { payload[index] = index as u8; index = index + 1; }
+
+    var frame: tarray::TArray[u8] = websocket::encodeFrame(websocket::OPCODE_CLOSE, true, (ref payload) as ptr[u8], 2, false, 0);
+    var decoded: websocket::FrameDecodeResult = websocket::decodeFrame(frame->data, frame->length);
+
+    if !(decoded->ok) { return 1; }
+    if websocket::decodedOpcode(ref decoded) != websocket::OPCODE_CLOSE { return 2; }
+    if websocket::decodedPayloadLength(ref decoded) != 2 { return 3; }
+
+    websocket::dropDecodedPayload(ref decoded);
+    tarray::dropTArray[u8](ref frame);
+    return 0;
+}

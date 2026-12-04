@@ -1,0 +1,56 @@
+/*
+ * TCP: larger binary echo.
+ */
+
+import "../helpers/tcp_echo.thrust";
+import std::error;
+import std::net::tcp;
+import std::result;
+import std::threads;
+
+fn main() s32 @public {
+    var port: u16 = 0;
+    var server: threads::JoinHandle[s32];
+
+    if !(tcp_echo::startEchoServer(ref port, ref server)) {{ return 1; }}
+
+    var connected: result::Result[tcp::TcpStream, error::Error] = tcp::connect("127.0.0.1", port);
+
+    if !(connected->ok) {{ return 2; }}
+
+    var stream: tcp::TcpStream = connected->value;
+    var payload: array[u8; 256];
+    var index: usize = 0;
+
+    while index < 256 {{
+        payload[index] = index as u8;
+        index = index + 1;
+    }}
+
+    var sent: result::Result[usize, error::Error] = tcp::writeAllBytes(ref stream, (ref payload) as ptr[u8], 256);
+
+    if !(sent->ok) {{ return 3; }}
+    if sent->value != 256 {{ return 4; }}
+
+    var buffer: array[u8; 256];
+    var total: usize = 0;
+
+    while total < 256 {{
+        var received: result::Result[usize, error::Error] = tcp::read(ref stream, ((ref buffer) as ptr[u8]), 256);
+
+        if !(received->ok) {{ return 5; }}
+        if received->value == 0 {{ return 6; }}
+
+        total = total + received->value;
+    }}
+
+    if total != 256 {{ return 7; }}
+
+    tcp::closeStream(ref stream);
+
+    var joined: threads::ThreadResult[s32] = threads::join(ref server);
+
+    if !(joined->ok) {{ return 20; }}
+    if joined->value != 0 {{ return 21; }}
+    return 0;
+}

@@ -1,0 +1,298 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::cstring;
+import std::collections::tarray;
+import std::collections::vector as vec;
+import std::mem;
+import std::tstring;
+
+const ALPHABET: CString = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+const PADDING: char = '=';
+
+struct Base64DecodeResult @public {
+    data: tarray::TArray[u8],
+    ok: bool
+}
+
+fn newBase64DecodeResult() Base64DecodeResult @public {
+    return new Base64DecodeResult {
+        data: tarray::newTArray[u8](),
+        ok: false
+    };
+}
+
+fn decode(text: ptr[char], length: usize) Base64DecodeResult @public {
+    if length == 0 {
+        return new Base64DecodeResult {
+            data: tarray::newTArray[u8](),
+            ok: true
+        };
+    }
+
+    if length % 4 != 0 {
+        return newBase64DecodeResult();
+    }
+
+    var padding: usize = 0;
+
+    if text->[length - 1] == PADDING {
+        padding = padding + 1;
+    }
+
+    if length >= 2 && text->[length - 2] == PADDING {
+        padding = padding + 1;
+    }
+
+    if padding > 2 {
+        return newBase64DecodeResult();
+    }
+
+    var capacity: usize = decodedLength(length);
+    var outputLength: usize = capacity - padding;
+    var output: ptr[u8] = mem::allocateMemory(capacity) as ptr[u8];
+    var inputIndex: usize = 0;
+    var outputIndex: usize = 0;
+
+    while inputIndex < length {
+        var a: s32 = decodeChar(text->[inputIndex]);
+        var b: s32 = decodeChar(text->[inputIndex + 1]);
+        var c: s32 = 0;
+        var d: s32 = 0;
+
+        if text->[inputIndex + 2] == PADDING {
+            if inputIndex + 2 != length - 2 {
+                mem::freeMemory(output as ptr);
+
+                return newBase64DecodeResult();
+            }
+        } else {
+            c = decodeChar(text->[inputIndex + 2]);
+        }
+
+        if text->[inputIndex + 3] == PADDING {
+            if inputIndex + 3 != length - 1 {
+                mem::freeMemory(output as ptr);
+
+                return newBase64DecodeResult();
+            }
+        } else {
+            d = decodeChar(text->[inputIndex + 3]);
+        }
+
+        if a < 0 || b < 0 || c < 0 || d < 0 {
+            mem::freeMemory(output as ptr);
+
+            return newBase64DecodeResult();
+        }
+
+        var combined: u32 = ((a as u32) << 18)
+            | ((b as u32) << 12)
+            | ((c as u32) << 6)
+            | (d as u32);
+
+        if outputIndex < outputLength {
+            output[outputIndex] = ((combined >> 16) & 0xFF) as u8;
+            outputIndex = outputIndex + 1;
+        }
+
+        if outputIndex < outputLength {
+            output[outputIndex] = ((combined >> 8) & 0xFF) as u8;
+            outputIndex = outputIndex + 1;
+        }
+
+        if outputIndex < outputLength {
+            output[outputIndex] = (combined & 0xFF) as u8;
+            outputIndex = outputIndex + 1;
+        }
+
+        inputIndex = inputIndex + 4;
+    }
+
+    return new Base64DecodeResult {
+        data: new tarray::TArray[u8] {
+            data: output,
+            length: outputLength
+        },
+        ok: true
+    };
+}
+
+fn encode(data: ptr[u8], length: usize) tstring::TString @public {
+    var output: vec::Vector[char] = vec::withCapacity[char](encodedLength(length) + 1);
+
+    if length > 0 {
+        var inputIndex: usize = 0;
+
+        while inputIndex + 3 <= length {
+            var a: u32 = data->[inputIndex] as u32;
+            var b: u32 = data->[inputIndex + 1] as u32;
+            var c: u32 = data->[inputIndex + 2] as u32;
+
+            vec::push[char](ref output, ALPHABET->[(a >> 2) as usize]);
+            vec::push[char](ref output, ALPHABET->[(((a & 0x03) << 4) | (b >> 4)) as usize]);
+            vec::push[char](ref output, ALPHABET->[(((b & 0x0F) << 2) | (c >> 6)) as usize]);
+            vec::push[char](ref output, ALPHABET->[(c & 0x3F) as usize]);
+
+            inputIndex = inputIndex + 3;
+        }
+
+        var remaining: usize = length - inputIndex;
+
+        if remaining == 1 {
+            var a: u32 = data->[inputIndex] as u32;
+
+            vec::push[char](ref output, ALPHABET->[(a >> 2) as usize]);
+            vec::push[char](ref output, ALPHABET->[((a & 0x03) << 4) as usize]);
+            vec::push[char](ref output, PADDING);
+            vec::push[char](ref output, PADDING);
+        } else if remaining == 2 {
+            var a: u32 = data->[inputIndex] as u32;
+            var b: u32 = data->[inputIndex + 1] as u32;
+
+            vec::push[char](ref output, ALPHABET->[(a >> 2) as usize]);
+            vec::push[char](ref output, ALPHABET->[(((a & 0x03) << 4) | (b >> 4)) as usize]);
+            vec::push[char](ref output, ALPHABET->[((b & 0x0F) << 2) as usize]);
+            vec::push[char](ref output, PADDING);
+        }
+    }
+
+    var text: tstring::TString = tstring::fromVector[char](ref output);
+
+    vec::dropVector[char](ref output);
+
+    return text;
+}
+
+fn encodeInto(data: ptr[u8], length: usize, output: ptr[char]) usize @public {
+    var inputIndex: usize = 0;
+    var outputIndex: usize = 0;
+
+    while inputIndex + 3 <= length {
+        var a: u32 = data->[inputIndex] as u32;
+        var b: u32 = data->[inputIndex + 1] as u32;
+        var c: u32 = data->[inputIndex + 2] as u32;
+
+        output[outputIndex] = ALPHABET->[(a >> 2) as usize];
+        output[outputIndex + 1] = ALPHABET->[(((a & 0x03) << 4) | (b >> 4)) as usize];
+        output[outputIndex + 2] = ALPHABET->[(((b & 0x0F) << 2) | (c >> 6)) as usize];
+        output[outputIndex + 3] = ALPHABET->[(c & 0x3F) as usize];
+
+        inputIndex = inputIndex + 3;
+        outputIndex = outputIndex + 4;
+    }
+
+    var remaining: usize = length - inputIndex;
+
+    if remaining == 1 {
+        var a: u32 = data->[inputIndex] as u32;
+
+        output[outputIndex] = ALPHABET->[(a >> 2) as usize];
+        output[outputIndex + 1] = ALPHABET->[((a & 0x03) << 4) as usize];
+        output[outputIndex + 2] = PADDING;
+        output[outputIndex + 3] = PADDING;
+        outputIndex = outputIndex + 4;
+    } else if remaining == 2 {
+        var a: u32 = data->[inputIndex] as u32;
+        var b: u32 = data->[inputIndex + 1] as u32;
+
+        output[outputIndex] = ALPHABET->[(a >> 2) as usize];
+        output[outputIndex + 1] = ALPHABET->[(((a & 0x03) << 4) | (b >> 4)) as usize];
+        output[outputIndex + 2] = ALPHABET->[((b & 0x0F) << 2) as usize];
+        output[outputIndex + 3] = PADDING;
+        outputIndex = outputIndex + 4;
+    }
+
+    return outputIndex;
+}
+
+fn decodeChar(value: char) s32 {
+    if value >= 'A' && value <= 'Z' {
+        return (value as s32) - ('A' as s32);
+    }
+
+    if value >= 'a' && value <= 'z' {
+        return (value as s32) - ('a' as s32) + 26;
+    }
+
+    if value >= '0' && value <= '9' {
+        return (value as s32) - ('0' as s32) + 52;
+    }
+
+    if value == '+' {
+        return 62;
+    }
+
+    if value == '/' {
+        return 63;
+    }
+
+    return -1;
+}
+
+fn decodeInto(text: ptr[char], length: usize, output: ptr[u8]) ssize @public {
+    var decoded: Base64DecodeResult = decode(text, length);
+
+    if !(decoded.ok) {
+        return (-1) as ssize;
+    }
+
+    var data: tarray::TArray[u8] = decoded->data;
+
+    if data->length > 0 {
+        mem::copyMemory(output as ptr, data->data as ptr, data->length);
+    }
+
+    var written: ssize = data->length as ssize;
+
+    tarray::dropTArray[u8](ref data);
+
+    return written;
+}
+
+fn encodedLength(length: usize) usize @public {
+    return ((length + 2) / 3) * 4;
+}
+
+fn encodedLen(length: usize) usize @public {
+    return ((length + 2) / 3) * 4;
+}
+
+fn decodeCString(text: CString) Base64DecodeResult @public {
+    return decode(text as ptr[char], cstring::length(text));
+}
+
+fn decodedLength(length: usize) usize @public {
+    return (length / 4) * 3;
+}
+
+fn decodedLen(length: usize) usize @public {
+    return (length / 4) * 3;
+}
+
+fn encodeCString(text: CString) tstring::TString @public {
+    return encode(text as ptr[u8], cstring::length(text));
+}

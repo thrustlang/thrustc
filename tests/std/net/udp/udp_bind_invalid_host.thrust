@@ -1,0 +1,14 @@
+/*
+ * UDP: invalid numeric host fails to bind.
+ */
+
+import std::error;
+import std::net::udp;
+import std::result;
+
+fn main() s32 @public {
+    var bound: result::Result[udp::UdpSocket, error::Error] = udp::bind("not-an-ip", 0);
+
+    if bound->ok { return 1; }
+    return 0;
+}

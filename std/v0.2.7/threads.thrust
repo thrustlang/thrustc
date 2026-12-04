@@ -127,7 +127,7 @@ fn withName(builder: ptr[ThreadBuilder], name: CString) void @public {
 
 fn build [T] (builder: ptr[ThreadBuilder], entry: Fn[ptr] -> T, argument: ptr) ThreadResult[JoinHandle[T]] @public {
     var failedHandle: JoinHandle[T];
-    var context: ptr[ThreadContext[T]] = mem::allocateZeroedMemory(1, sizeOf(ThreadContext[T])) as ptr[ThreadContext[T]];
+    var context: ptr[ThreadContext[T]] = mem::allocateInitializedMemory(1, sizeOf(ThreadContext[T])) as ptr[ThreadContext[T]];
 
     context->entry = entry;
     context->argument = argument;

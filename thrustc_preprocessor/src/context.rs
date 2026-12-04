@@ -33,6 +33,8 @@ use thrustc_typesystem::Type;
 
 use ahash::AHashSet as HashSet;
 
+use std::rc::Rc;
+
 use crate::{abort, highmodule_parsing, shared::type_context::TypeParseContext};
 
 #[derive(Debug)]
@@ -40,7 +42,7 @@ pub struct PreprocessorContext<'preprocessor> {
     tokens: &'preprocessor [Token],
     options: &'preprocessor CompilerOptions,
     file_options: &'preprocessor FileOptions<'preprocessor, 'preprocessor>,
-    visited: HashSet<PathBuf>,
+    visited: Rc<HashSet<PathBuf>>,
     file: &'preprocessor CompilationUnit,
     diagnostician: Diagnostician,
     errors: Vec<CompilationIssue>,
@@ -57,7 +59,7 @@ impl<'preprocessor> PreprocessorContext<'preprocessor> {
         tokens: &'preprocessor [Token],
         file_options: &'preprocessor FileOptions<'preprocessor, 'preprocessor>,
         file: &'preprocessor CompilationUnit,
-        visited: HashSet<PathBuf>,
+        visited: Rc<HashSet<PathBuf>>,
         registry: crate::registry::SharedModuleRegistry,
         builtins: &'preprocessor BuiltinRegistry,
         discovery: bool,
@@ -316,12 +318,12 @@ impl PreprocessorContext<'_> {
 
     #[inline]
     pub fn mark_visited(&mut self, path: PathBuf) {
-        self.visited.insert(path);
+        Rc::make_mut(&mut self.visited).insert(path);
     }
 
     #[inline]
     pub fn unmark_visited(&mut self, path: &PathBuf) {
-        self.visited.remove(path);
+        Rc::make_mut(&mut self.visited).remove(path);
     }
 }
 
@@ -337,8 +339,8 @@ impl<'module_parser> PreprocessorContext<'module_parser> {
     }
 
     #[inline]
-    pub fn get_global_visited_modules(&self) -> HashSet<PathBuf> {
-        self.visited.clone()
+    pub fn get_global_visited_modules(&self) -> Rc<HashSet<PathBuf>> {
+        Rc::clone(&self.visited)
     }
 
     #[inline]

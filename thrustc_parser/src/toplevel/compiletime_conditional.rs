@@ -88,7 +88,7 @@ pub fn build_compiletime_declaration<'parser>(
         Some(ast) => Ok(ast),
         None => {
             ctx.add_error_report(CompilationIssue::Error(
-                CompilationIssueCode::E0019,
+                CompilationIssueCode::E0001,
                 "The '@if' compile-time conditional has no active branch.".into(),
                 "Every '@if'/'@else if' condition was false and there is no '@else' branch. Make a condition true or add an '@else' branch.".into(),
                 None,

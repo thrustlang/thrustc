@@ -1,0 +1,22 @@
+/*
+ * WebSocket: masked binary payload roundtrip.
+ */
+
+import std::collections::tarray;
+import std::mem;
+import std::net::websocket;
+
+fn main() s32 @public {
+    var payload: array[u8; 8] = fixed[0, 1, 2, 3, 4, 5, 6, 7];
+    var frame: tarray::TArray[u8] = websocket::encodeFrame(websocket::OPCODE_BINARY, true, (ref payload) as ptr[u8], 8, true, 0xDEADBEEF);
+    var decoded: websocket::FrameDecodeResult = websocket::decodeFrame(frame->data, frame->length);
+
+    if !(decoded->ok) { return 1; }
+    if !(websocket::decodedMasked(ref decoded)) { return 2; }
+    if websocket::decodedPayloadLength(ref decoded) != 8 { return 3; }
+    if websocket::decodedPayload(ref decoded)->[7] != 7 as u8 { return 4; }
+
+    websocket::dropDecodedPayload(ref decoded);
+    tarray::dropTArray[u8](ref frame);
+    return 0;
+}

@@ -1,0 +1,39 @@
+/*
+ * UDP: recvFrom receives data from another socket.
+ */
+
+import std::error;
+import std::net::udp;
+import std::result;
+
+fn main() s32 @public {
+    var receiverResult: result::Result[udp::UdpSocket, error::Error] = udp::bind("127.0.0.1", 0);
+
+    if !(receiverResult->ok) {{ return 1; }}
+
+    var receiver: udp::UdpSocket = receiverResult->value;
+    var portResult: result::Result[u16, error::Error] = udp::localPort(ref receiver);
+
+    if !(portResult->ok) {{ return 2; }}
+
+    var senderResult: result::Result[udp::UdpSocket, error::Error] = udp::bind("127.0.0.1", 0);
+
+    if !(senderResult->ok) {{ return 3; }}
+
+    var sender: udp::UdpSocket = senderResult->value;
+
+    var payload: array[u8; 2] = fixed['o' as u8, 'k' as u8];
+    var sent: result::Result[usize, error::Error] = udp::sendTo(ref sender, (ref payload) as ptr[u8], 2, "127.0.0.1", portResult->value);
+
+    if !(sent->ok) { return 4; }
+
+    var buffer: array[u8; 2];
+    var received: result::Result[usize, error::Error] = udp::recvFrom(ref receiver, (ref buffer) as ptr[u8], 2);
+
+    if !(received->ok) { return 5; }
+    if buffer->[0] != 'o' as u8 { return 6; }
+
+    udp::close(ref sender);
+    udp::close(ref receiver);
+    return 0;
+}

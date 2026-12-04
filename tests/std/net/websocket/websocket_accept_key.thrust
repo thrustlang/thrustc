@@ -1,0 +1,19 @@
+/*
+ * WebSocket: RFC 6455 accept key.
+ */
+
+import std::mem;
+import std::net::websocket;
+import std::tstring;
+
+fn main() s32 @public {
+    var actual: tstring::TString = websocket::acceptKey("dGhlIHNhbXBsZSBub25jZQ==");
+    var expected: tstring::TString = tstring::fromCString("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
+
+    if !(tstring::equals(ref actual, ref expected)) { return 1; }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref actual);
+
+    return 0;
+}

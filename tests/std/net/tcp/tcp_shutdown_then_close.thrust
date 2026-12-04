@@ -1,0 +1,33 @@
+/*
+ * TCP: shutdown followed by close releases both sides cleanly.
+ */
+
+import "../helpers/tcp_echo.thrust";
+import std::error;
+import std::net::tcp;
+import std::result;
+import std::threads;
+
+fn main() s32 @public {
+    var port: u16 = 0;
+    var server: threads::JoinHandle[s32];
+
+    if !(tcp_echo::startEchoServer(ref port, ref server)) { return 1; }
+
+    var connected: result::Result[tcp::TcpStream, error::Error] = tcp::connect("127.0.0.1", port);
+
+    if !(connected->ok) { return 2; }
+
+    var stream: tcp::TcpStream = connected->value;
+    var stopped: result::Result[bool, error::Error] = tcp::shutdown(ref stream);
+
+    if !(stopped->ok) { return 3; }
+
+    tcp::closeStream(ref stream);
+
+    var joined: threads::ThreadResult[s32] = threads::join(ref server);
+
+    if !(joined->ok) { return 4; }
+
+    return 0;
+}

@@ -1,0 +1,13 @@
+struct Box [T] @public {
+    value: T
+}
+
+fn wrap [T] (value: T) Box[T] @public {
+    return new Box[T] {
+        value: value
+    };
+}
+
+fn unwrap [T] (box: Box[T]) T @public {
+    return box->value;
+}

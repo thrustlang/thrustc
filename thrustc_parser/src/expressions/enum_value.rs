@@ -97,13 +97,12 @@ pub fn build_enum_value<'parser>(
                 crate::macro_imports::find_symbol(ctx, name, span)?
                 && *imported_symbol.get_variant() == Variant::Enum
             {
-                let _qualified_enum: String =
-                    thrustc_import::synthesis::build_qualified_enum(
-                        &mut ctx.import_context(),
-                        &access,
-                        imported_symbol.get_name(),
-                        span,
-                    )?;
+                let _qualified_enum: String = thrustc_import::synthesis::build_qualified_enum(
+                    &mut ctx.import_context(),
+                    &access,
+                    imported_symbol.get_name(),
+                    span,
+                )?;
 
                 let Some(Signature::Enum { fields, .. }) =
                     thrustc_import::synthesis::resolve_signature(
@@ -156,6 +155,7 @@ pub fn build_enum_value<'parser>(
             }
 
             ctx.add_error_report(error);
+
             Ok(Ast::invalid_ast(span))
         }
     }

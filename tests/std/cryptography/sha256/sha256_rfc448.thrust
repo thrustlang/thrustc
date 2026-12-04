@@ -1,0 +1,14 @@
+/*
+ * SHA-256: RFC 448-bit message.
+ */
+
+import "../support.thrust";
+import std::cryptography::sha256;
+import std::mem;
+
+fn main() s32 @public {
+    var actual: array[u8; 32] = sha256::digestCString("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq");
+
+    if !(support::hexEquals((ref actual) as ptr[u8], 32, "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")) { return 1; }
+    return 0;
+}

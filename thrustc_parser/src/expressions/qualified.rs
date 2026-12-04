@@ -45,7 +45,7 @@ pub fn build_qualified_expression<'parser>(
     symbol: &'parser str,
     span: Span,
 ) -> Result<thrustc_ast::Ast<'parser>, CompilationIssue> {
-    let qualified_symbol: String = thrustc_import::synthesis::qualified_symbol_name(access, symbol);
+    let qualified_symbol: String = thrustc_import::synthesis::generate_qualified_symbol_name(access, symbol);
 
     let origin: Option<std::path::PathBuf> = ExternalParserSymbolTable::new(ctx.get_modules())
         .resolve(access)
@@ -152,7 +152,7 @@ pub fn build_qualified_expression<'parser>(
 
                 if let Some(path) = origin.as_ref() {
                     ctx.get_mut_symbols()
-                        .record_import_origin(qualified_symbol.clone(), path.clone());
+                        .add_import_symbol_origin(qualified_symbol.clone(), path.clone());
                 }
 
                 thrustc_import::synthesis::add_compiler_intrinsic(
@@ -285,7 +285,7 @@ pub fn build_qualified_expression<'parser>(
         Variant::Constant,
     ) {
         let qualified_symbol: String =
-            thrustc_import::synthesis::qualified_symbol_name(access, symbol);
+            thrustc_import::synthesis::generate_qualified_symbol_name(access, symbol);
 
         if !ctx.get_symbols().has_global_constant(&qualified_symbol) {
             let folded_value: Option<Ast> = value.as_ref().map(|v| v.to_ast(kind.clone(), span));
@@ -297,7 +297,7 @@ pub fn build_qualified_expression<'parser>(
 
             if let Some(path) = origin.as_ref() {
                 ctx.get_mut_symbols()
-                    .record_import_origin(qualified_symbol.clone(), path.clone());
+                    .add_import_symbol_origin(qualified_symbol.clone(), path.clone());
             }
 
             let Some(value_ast) = folded_value else {
@@ -352,7 +352,7 @@ pub fn build_qualified_expression<'parser>(
         Variant::Static,
     ) {
         let qualified_symbol: String =
-            thrustc_import::synthesis::qualified_symbol_name(access, symbol);
+            thrustc_import::synthesis::generate_qualified_symbol_name(access, symbol);
 
         if !ctx.get_symbols().has_global_static(&qualified_symbol) {
             let metadata: thrustc_ast::ast_metadata::StaticMetadata =
@@ -369,7 +369,7 @@ pub fn build_qualified_expression<'parser>(
 
             if let Some(path) = origin.as_ref() {
                 ctx.get_mut_symbols()
-                    .record_import_origin(qualified_symbol.clone(), path.clone());
+                    .add_import_symbol_origin(qualified_symbol.clone(), path.clone());
             }
 
             thrustc_import::synthesis::add_global(
@@ -401,12 +401,9 @@ pub fn build_qualified_expression<'parser>(
             if macro_definition.get_kind()
                 == thrustc_c_transpiler_macro_api::types::MacroType::Object
             {
-                let macros: Vec<thrustc_c_transpiler_macro_api::types::Macro> =
-                    module.get_macros().to_vec();
-
                 let expansion: thrustc_c_transpiler_macro_api::types::MacroExpansion =
                     thrustc_c_transpiler_macro_api::expand::expand_object(
-                        &macros,
+                        module.get_macros(),
                         symbol,
                         &Options::new(),
                     )
@@ -460,8 +457,6 @@ fn build_qualified_macro<'parser>(
         return Ok(None);
     };
 
-    let macros: Vec<thrustc_c_transpiler_macro_api::types::Macro> = module.get_macros().to_vec();
-
     let name: String = macro_definition.get_name().to_string();
 
     let (arguments, argument_types): (Vec<String>, Vec<Option<String>>) =
@@ -470,7 +465,7 @@ fn build_qualified_macro<'parser>(
     if macro_definition.get_kind() == thrustc_c_transpiler_macro_api::types::MacroType::Statement {
         let expansion: thrustc_c_transpiler_macro_api::types::MacroExpansion =
             thrustc_c_transpiler_macro_api::expand::expand_statement(
-                &macros,
+                module.get_macros(),
                 &name,
                 &arguments,
                 &Options::new(),
@@ -492,7 +487,7 @@ fn build_qualified_macro<'parser>(
 
     let expansion: thrustc_c_transpiler_macro_api::types::MacroExpansion =
         thrustc_c_transpiler_macro_api::expand::expand_expression(
-            &macros,
+            module.get_macros(),
             &name,
             &arguments,
             &argument_types,
@@ -647,7 +642,7 @@ fn build_qualified_generic_call<'parser>(
         .resolve(access)
         .map(|module| module.get_path().to_path_buf());
 
-    let qualified_symbol: String = thrustc_import::synthesis::qualified_symbol_name(access, symbol);
+    let qualified_symbol: String = thrustc_import::synthesis::generate_qualified_symbol_name(access, symbol);
 
     let parameter_types: Vec<Type> = parameters.iter().map(|(_, ty, _)| ty.clone()).collect();
     let parameter_names: Vec<String> = parameters.iter().map(|(name, ..)| name.clone()).collect();
@@ -684,47 +679,51 @@ fn build_qualified_generic_call<'parser>(
     }
 
     if !ctx.check(TokenType::LParen) {
-        let generic_function: GenericFunction =
-            if let Some(existing) = ctx.get_symbols().get_generic_function(&qualified_symbol).cloned() {
-                existing
-            } else {
-                let function: GenericFunction = GenericFunction::new(
-                    symbol.to_string(),
-                    type_params.to_vec(),
-                    (
-                        parameter_types.clone(),
-                        parameter_names.clone(),
-                        kind.clone(),
-                    ),
-                    attributes.clone(),
-                    false,
-                    has_ignore,
-                    span,
-                );
+        let generic_function: GenericFunction = if let Some(existing) = ctx
+            .get_symbols()
+            .get_generic_function(&qualified_symbol)
+            .cloned()
+        {
+            existing
+        } else {
+            let function: GenericFunction = GenericFunction::new(
+                symbol.to_string(),
+                type_params.to_vec(),
+                (
+                    parameter_types.clone(),
+                    parameter_names.clone(),
+                    kind.clone(),
+                ),
+                attributes.clone(),
+                false,
+                has_ignore,
+                span,
+            );
 
+            ctx.get_mut_symbols()
+                .new_generic_function(qualified_symbol.clone(), function.clone());
+
+            if let Some(origin) = origin.as_ref() {
                 ctx.get_mut_symbols()
-                    .new_generic_function(qualified_symbol.clone(), function.clone());
-
-                if let Some(origin) = origin.as_ref() {
-                    ctx.get_mut_symbols()
-                        .record_import_origin(qualified_symbol.clone(), origin.clone());
-                }
-
-                function
-            };
-
-        let env: thrustc_generics::TypeEnv = match thrustc_generics::solve_explicit_generic_arguments_only(
-            type_params,
-            &generic_args,
-            span,
-        ) {
-            Ok(env) => env,
-            Err(error) => {
-                ctx.add_error_report(error);
-
-                return Ok(Ast::invalid_ast(span));
+                    .add_import_symbol_origin(qualified_symbol.clone(), origin.clone());
             }
+
+            function
         };
+
+        let env: thrustc_generics::TypeEnv =
+            match thrustc_generics::solve_explicit_generic_arguments_only(
+                type_params,
+                &generic_args,
+                span,
+            ) {
+                Ok(env) => env,
+                Err(error) => {
+                    ctx.add_error_report(error);
+
+                    return Ok(Ast::invalid_ast(span));
+                }
+            };
 
         let reference_type: Type = generic_function.get_reference_type(span);
         let kind: Type = thrustc_generics::substitute(&reference_type, &env);
@@ -760,6 +759,7 @@ fn build_qualified_generic_call<'parser>(
         Ok(args) => args,
         Err(error) => {
             ctx.add_error_report(error);
+
             return Ok(Ast::invalid_ast(span));
         }
     };
@@ -798,7 +798,7 @@ fn build_qualified_generic_call<'parser>(
 
             if let Some(origin) = origin.as_ref() {
                 ctx.get_mut_symbols()
-                    .record_import_origin(qualified_symbol.clone(), origin.clone());
+                    .add_import_symbol_origin(qualified_symbol.clone(), origin.clone());
             }
         }
 

@@ -52,7 +52,7 @@ pub fn build_deallocator_value<'parser>(
     span: Span,
 ) -> Result<Option<(Ast<'parser>, Ast<'parser>)>, CompilationIssue> {
     let mut candidate: Option<(String, Vec<Type>)> =
-        synthesis::ensure_deallocator_for_type(ctx, ty, span)?;
+        synthesis::search_and_build_deallocator_for_type(ctx, ty, span)?;
 
     if candidate.is_none() {
         candidate = self::find_local_deallocator_candidate(ctx, local_functions, ty, span);

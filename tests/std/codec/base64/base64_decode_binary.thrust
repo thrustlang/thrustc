@@ -1,0 +1,25 @@
+/*
+ * Base64: decode a binary vector.
+ */
+
+import std::codec::base64;
+import std::collections::tarray;
+import std::mem;
+
+fn main() s32 @public {
+    var decoded: base64::Base64DecodeResult = base64::decodeCString("AP8BAg==");
+
+    if !(decoded.ok) { return 1; }
+
+    var data: tarray::TArray[u8] = decoded->data;
+
+    if data->length != 4 { return 2; }
+
+    var expected: array[u8; 4] = fixed[0x00, 0xFF, 0x01, 0x02];
+
+    if mem::compareMemory(data->data as ptr, (ref expected) as ptr, 4) != 0 { return 3; }
+
+    tarray::dropTArray[u8](ref data);
+
+    return 0;
+}

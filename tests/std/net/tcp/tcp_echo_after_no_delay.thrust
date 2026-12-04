@@ -1,0 +1,42 @@
+/*
+ * TCP: echo still works after enabling TCP_NODELAY.
+ */
+
+import "../helpers/tcp_echo.thrust";
+import std::error;
+import std::net::tcp;
+import std::result;
+import std::threads;
+
+fn main() s32 @public {
+    var port: u16 = 0;
+    var server: threads::JoinHandle[s32];
+
+    if !(tcp_echo::startEchoServer(ref port, ref server)) { return 1; }
+
+    var connected: result::Result[tcp::TcpStream, error::Error] = tcp::connect("127.0.0.1", port);
+
+    if !(connected->ok) { return 2; }
+
+    var stream: tcp::TcpStream = connected->value;
+    var noDelay: result::Result[bool, error::Error] = tcp::setNoDelay(ref stream, true);
+    var payload: array[u8; 4] = fixed['p' as u8, 'i' as u8, 'n' as u8, 'g' as u8];
+    var buffer: array[u8; 4];
+    var sent: result::Result[usize, error::Error] = tcp::writeAllBytes(ref stream, (ref payload) as ptr[u8], 4);
+
+    if !(noDelay->ok) { return 3; }
+    if !(sent->ok) { return 4; }
+
+    var received: result::Result[usize, error::Error] = tcp::read(ref stream, (ref buffer) as ptr[u8], 4);
+
+    if !(received->ok) { return 5; }
+    if buffer->[0] != 'p' as u8 { return 6; }
+
+    tcp::closeStream(ref stream);
+
+    var joined: threads::ThreadResult[s32] = threads::join(ref server);
+
+    if !(joined->ok) { return 7; }
+
+    return 0;
+}

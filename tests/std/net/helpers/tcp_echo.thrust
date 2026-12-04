@@ -1,0 +1,179 @@
+import std::error;
+import std::mem;
+import std::net::tcp;
+import std::result;
+import std::threads;
+
+struct MultiEchoContext {
+    listenerHandle: s64,
+    count: u32
+}
+
+fn echoConnection(stream: ptr[tcp::TcpStream]) bool {
+    var buffer: array[u8; 512];
+
+    loop {
+        var received: result::Result[usize, error::Error] =
+            tcp::read(stream, (ref buffer) as ptr[u8], 512);
+
+        if !(received->ok) {
+            return false;
+        }
+
+        if received->value == 0 {
+            return true;
+        }
+
+        var sent: result::Result[usize, error::Error] =
+            tcp::writeAllBytes(stream, (ref buffer) as ptr[u8], received->value);
+
+        if !(sent->ok) {
+            return false;
+        }
+    }
+}
+
+fn echoServer(argument: ptr) s32 {
+    var listenerPointer: ptr[tcp::TcpListener] = argument as ptr[tcp::TcpListener];
+    var listener: tcp::TcpListener = listenerPointer->[0];
+    var accepted: result::Result[tcp::TcpStream, error::Error] = tcp::accept(ref listener);
+
+    if !(accepted->ok) {
+        tcp::closeListener(ref listener);
+        mem::freeMemory(listenerPointer as ptr);
+
+        return 1;
+    }
+
+    var stream: tcp::TcpStream = accepted->value;
+
+    if !(echoConnection(ref stream)) {
+        tcp::closeStream(ref stream);
+        tcp::closeListener(ref listener);
+        mem::freeMemory(listenerPointer as ptr);
+
+        return 2;
+    }
+
+    tcp::closeStream(ref stream);
+    tcp::closeListener(ref listener);
+    mem::freeMemory(listenerPointer as ptr);
+
+    return 0;
+}
+
+fn multiEchoServer(argument: ptr) s32 {
+    var context: ptr[MultiEchoContext] = argument as ptr[MultiEchoContext];
+    var listener: tcp::TcpListener = tcp::newTcpListener(context->listenerHandle);
+    var index: u32 = 0;
+
+    while index < context->count {
+        var accepted: result::Result[tcp::TcpStream, error::Error] = tcp::accept(ref listener);
+
+        if !(accepted->ok) {
+            tcp::closeListener(ref listener);
+            mem::freeMemory(context as ptr);
+
+            return 1;
+        }
+
+        var stream: tcp::TcpStream = accepted->value;
+
+        if !(echoConnection(ref stream)) {
+            tcp::closeStream(ref stream);
+            tcp::closeListener(ref listener);
+            mem::freeMemory(context as ptr);
+
+            return 2;
+        }
+
+        tcp::closeStream(ref stream);
+        index = index + 1;
+    }
+
+    tcp::closeListener(ref listener);
+    mem::freeMemory(context as ptr);
+
+    return 0;
+}
+
+fn startEchoServer(portOutput: ptr[u16], handleOutput: ptr[threads::JoinHandle[s32]]) bool @public {
+    var listenerResult: result::Result[tcp::TcpListener, error::Error] =
+        tcp::listen("127.0.0.1", 0);
+
+    if !(listenerResult->ok) {
+        return false;
+    }
+
+    var listener: tcp::TcpListener = listenerResult->value;
+    var portResult: result::Result[u16, error::Error] = tcp::localPort(ref listener);
+
+    if !(portResult->ok) {
+        tcp::closeListener(ref listener);
+
+        return false;
+    }
+
+    var listenerPointer: ptr[tcp::TcpListener] =
+        mem::allocateMemory(sizeOf(tcp::TcpListener)) as ptr[tcp::TcpListener];
+
+    listenerPointer->handle = listener->handle;
+    portOutput[0] = portResult->value;
+
+    var spawned: threads::ThreadResult[threads::JoinHandle[s32]] =
+        threads::spawn(echoServer, listenerPointer as ptr);
+
+    if !(spawned->ok) {
+        var cleanup: tcp::TcpListener = tcp::newTcpListener(listenerPointer->handle);
+
+        tcp::closeListener(ref cleanup);
+        mem::freeMemory(listenerPointer as ptr);
+
+        return false;
+    }
+
+    handleOutput[0] = spawned->value;
+
+    return true;
+}
+
+fn startMultiEchoServer(portOutput: ptr[u16], handleOutput: ptr[threads::JoinHandle[s32]], count: u32) bool @public {
+    var listenerResult: result::Result[tcp::TcpListener, error::Error] =
+        tcp::listen("127.0.0.1", 0);
+
+    if !(listenerResult->ok) {
+        return false;
+    }
+
+    var listener: tcp::TcpListener = listenerResult->value;
+    var portResult: result::Result[u16, error::Error] = tcp::localPort(ref listener);
+
+    if !(portResult->ok) {
+        tcp::closeListener(ref listener);
+
+        return false;
+    }
+
+    var context: ptr[MultiEchoContext] =
+        mem::allocateMemory(sizeOf(MultiEchoContext)) as ptr[MultiEchoContext];
+
+    context->listenerHandle = listener->handle;
+    context->count = count;
+    portOutput[0] = portResult->value;
+
+    var spawned: threads::ThreadResult[threads::JoinHandle[s32]] =
+        threads::spawn(multiEchoServer, context as ptr);
+
+    if !(spawned->ok) {
+        var cleanup: tcp::TcpListener = tcp::newTcpListener(listener->handle);
+
+        tcp::closeListener(ref cleanup);
+        mem::freeMemory(context as ptr);
+
+        return false;
+    }
+
+    handleOutput[0] = spawned->value;
+
+    return true;
+}

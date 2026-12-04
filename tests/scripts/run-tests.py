@@ -40,6 +40,8 @@ FLOAT_VALUE_RE: re.Pattern[str] = re.compile(r'\bf(?:32|64)\b|\b\d+\.\d+')
 NATIVE_VECTOR_RE: re.Pattern[str] = re.compile(r'\bNativeVector\b|\bnative\s*\[')
 ARC_RUNTIME_RE: re.Pattern[str] = re.compile(r'import\s+std::rt::arc\b')
 THREAD_RUNTIME_RE: re.Pattern[str] = re.compile(r'import\s+std::threads\b')
+NET_RUNTIME_RE: re.Pattern[str] = re.compile(r'import\s+std::net\b')
+WEBSOCKET_RUNTIME_RE: re.Pattern[str] = re.compile(r'import\s+std::net::websocket\b')
 TEST_REQUIRES_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-requires:\s*(.+)$', re.MULTILINE)
 TEST_CPU_FEATURES_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-cpu-features:\s*(.+)$', re.MULTILINE)
 TEST_EXPECT_ERROR_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-expect-error:\s*(E\d+)\s*$', re.MULTILINE)
@@ -375,6 +377,31 @@ def uses_thread_runtime(files: list[Path]) -> bool:
 
     return False
 
+
+def uses_net_runtime(files: list[Path]) -> bool:
+    for path in files:
+        if not path.exists():
+            continue
+
+        content: str = path.read_text(encoding="utf-8")
+
+        if NET_RUNTIME_RE.search(content) is not None:
+            return True
+
+    return False
+
+def uses_websocket_runtime(files: list[Path]) -> bool:
+    for path in files:
+        if not path.exists():
+            continue
+
+        content: str = path.read_text(encoding="utf-8")
+
+        if WEBSOCKET_RUNTIME_RE.search(content) is not None:
+            return True
+
+    return False
+
 def needs_math_linkage(files: list[Path]) -> bool:
     for path in files:
 
@@ -556,6 +583,12 @@ def compile_test(
 
     if thread_runtime_test and sys.platform != "win32":
         auto_cc_args.append("-pthread")
+
+    if uses_net_runtime(files) and sys.platform == "win32":
+        auto_cc_args.append("ws2_32.lib")
+
+    if uses_websocket_runtime(files):
+        auto_cc_args.extend(["-lssl", "-lcrypto"])
 
     cc_args: str = merge_cc_args(auto_cc_args, args.cc_args)
     command: list[str] = [

@@ -1,0 +1,20 @@
+/*
+ * WebSocket: fragmented frame preserves FIN=0.
+ */
+
+import std::collections::tarray;
+import std::mem;
+import std::net::websocket;
+
+fn main() s32 @public {
+    var payload: array[u8; 3] = fixed['a' as u8, 'b' as u8, 'c' as u8];
+    var frame: tarray::TArray[u8] = websocket::encodeFrame(websocket::OPCODE_TEXT, false, (ref payload) as ptr[u8], 3, false, 0);
+    var decoded: websocket::FrameDecodeResult = websocket::decodeFrame(frame->data, frame->length);
+
+    if !(decoded->ok) { return 1; }
+    if websocket::decodedFin(ref decoded) { return 2; }
+
+    websocket::dropDecodedPayload(ref decoded);
+    tarray::dropTArray[u8](ref frame);
+    return 0;
+}

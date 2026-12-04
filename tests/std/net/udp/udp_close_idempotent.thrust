@@ -1,0 +1,19 @@
+/*
+ * UDP: closing twice is safe.
+ */
+
+import std::error;
+import std::net::udp;
+import std::result;
+
+fn main() s32 @public {
+    var bound: result::Result[udp::UdpSocket, error::Error] = udp::bind("127.0.0.1", 0);
+
+    if !(bound->ok) { return 1; }
+
+    var socket: udp::UdpSocket = bound->value;
+
+    udp::close(ref socket);
+    udp::close(ref socket);
+    return 0;
+}

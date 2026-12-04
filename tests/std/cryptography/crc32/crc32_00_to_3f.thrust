@@ -1,0 +1,23 @@
+/*
+ * CRC32: bytes 0x00 through 0x3f.
+ */
+
+import std::cryptography::crc32;
+import std::mem;
+
+fn main() s32 @public {
+    var data: ptr[u8] = mem::allocateMemory(64) as ptr[u8];
+    var index: usize = 0;
+
+    while index < 64 {
+        data[index] = index as u8;
+        index = index + 1;
+    }
+
+    var actual: u32 = crc32::ieee(data, 64);
+
+    mem::freeMemory(data as ptr);
+
+    if actual != 0x100ECE8C { return 1; }
+    return 0;
+}

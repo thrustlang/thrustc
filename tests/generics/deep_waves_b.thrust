@@ -1,0 +1,16 @@
+import "deep_waves_c.thrust";
+
+struct Pair [A, B] @public {
+    left: A,
+    right: B
+}
+
+fn wrap [T] (value: T) Pair[deep_waves_c::Box[T], deep_waves_c::Box[T]] @public {
+    var first: deep_waves_c::Box[T] = deep_waves_c::wrap[T](value);
+    var second: deep_waves_c::Box[T] = deep_waves_c::wrap[T](value);
+
+    return new Pair[deep_waves_c::Box[T], deep_waves_c::Box[T]] {
+        left: first,
+        right: second
+    };
+}

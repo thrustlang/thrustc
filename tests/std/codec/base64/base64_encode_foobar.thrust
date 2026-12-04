@@ -1,0 +1,18 @@
+/*
+ * Base64: no-padding vector.
+ */
+
+import std::codec::base64;
+import std::tstring;
+
+fn main() s32 @public {
+    var encoded: tstring::TString = base64::encodeCString("foobar");
+    var expected: tstring::TString = tstring::fromCString("Zm9vYmFy");
+
+    if !(tstring::equals(ref encoded, ref expected)) { return 1; }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref encoded);
+
+    return 0;
+}

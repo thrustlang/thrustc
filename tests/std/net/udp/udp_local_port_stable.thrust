@@ -1,0 +1,25 @@
+/*
+ * UDP: localPort is stable across calls.
+ */
+
+import std::error;
+import std::net::udp;
+import std::result;
+
+fn main() s32 @public {
+    var bound: result::Result[udp::UdpSocket, error::Error] = udp::bind("127.0.0.1", 0);
+
+    if !(bound->ok) { return 1; }
+
+    var socket: udp::UdpSocket = bound->value;
+    var first: result::Result[u16, error::Error] = udp::localPort(ref socket);
+    var second: result::Result[u16, error::Error] = udp::localPort(ref socket);
+
+    if !(first->ok) { return 2; }
+    if !(second->ok) { return 3; }
+    if first->value != second->value { return 4; }
+
+    udp::close(ref socket);
+
+    return 0;
+}

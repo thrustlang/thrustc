@@ -1,0 +1,30 @@
+/*
+ * Imported generic outer type with a local generic inner type.
+ *
+ * Regression: result::Result[Box[T], error::Error] inside a generic function
+ * used to leave T unresolved and trigger E0041.
+ */
+
+import std::error;
+import std::result;
+
+struct Box [T] {
+    value: T
+}
+
+fn wrap [T] (value: T) result::Result[Box[T], error::Error] {
+    var boxed: Box[T] = new Box[T] {
+        value: value
+    };
+
+    return result::newResult[Box[T], error::Error](boxed, error::newError(), true);
+}
+
+fn main() s32 @public {
+    var outcome: result::Result[Box[s32], error::Error] = wrap[s32](41);
+
+    if !(outcome->ok) { return 1; }
+    if outcome->value->value != 41 { return 2; }
+
+    return 0;
+}

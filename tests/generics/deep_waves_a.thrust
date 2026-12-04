@@ -1,0 +1,14 @@
+import "deep_waves_b.thrust";
+import "deep_waves_c.thrust";
+import std::error;
+import std::result;
+
+fn wrap [T] (value: T) result::Result[deep_waves_b::Pair[deep_waves_c::Box[T], deep_waves_c::Box[T]], error::Error] @public {
+    var pair: deep_waves_b::Pair[deep_waves_c::Box[T], deep_waves_c::Box[T]] = deep_waves_b::wrap[T](value);
+
+    return result::newResult[deep_waves_b::Pair[deep_waves_c::Box[T], deep_waves_c::Box[T]], error::Error](
+        pair,
+        error::newError(),
+        true
+    );
+}

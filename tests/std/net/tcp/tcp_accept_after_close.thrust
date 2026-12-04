@@ -1,0 +1,24 @@
+/*
+ * TCP: accepting from a closed listener fails.
+ */
+
+import "../helpers/tcp_echo.thrust";
+import std::error;
+import std::net::tcp;
+import std::result;
+import std::threads;
+
+fn main() s32 @public {
+    var bound: result::Result[tcp::TcpListener, error::Error] = tcp::listen("127.0.0.1", 0);
+
+    if !(bound->ok) { return 1; }
+
+    var listener: tcp::TcpListener = bound->value;
+
+    tcp::closeListener(ref listener);
+
+    var accepted: result::Result[tcp::TcpStream, error::Error] = tcp::accept(ref listener);
+
+    if accepted->ok { return 2; }
+    return 0;
+}

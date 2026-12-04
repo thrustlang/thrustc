@@ -1,0 +1,23 @@
+/*
+ * HMAC-SHA1: RFC 2202 case 7.
+ */
+
+import "../support.thrust";
+import std::cryptography::hmac_sha1;
+import std::mem;
+
+fn main() s32 @public {
+    var key: ptr[u8] = mem::allocateMemory(80) as ptr[u8];
+    var data: ptr[u8] = mem::allocateMemory(73) as ptr[u8];
+
+    support::fillByte(key, 80, 0xaa as u8);
+    mem::copyMemory(data as ptr, "Test Using Larger Than Block-Size Key and Larger Than One Block-Size Data" as ptr, 73);
+    var actual: array[u8; 20] = hmac_sha1::sha1(key, 80, data, 73);
+
+    mem::freeMemory(key as ptr);
+    mem::freeMemory(data as ptr);
+
+    if !(support::hexEquals((ref actual) as ptr[u8], 20, "e8e99d0f45237d786d6bbaa7965c7808bbff1a91")) { return 1; }
+
+    return 0;
+}

@@ -46,13 +46,15 @@ use thrustc_generics::GenericScope;
 
 use ahash::AHashSet as HashSet;
 
+use std::rc::Rc;
+
 #[derive(Debug)]
 pub struct ModuleParser<'module_parser> {
     module: Module,
     tokens: Vec<Token>,
     errors: Vec<CompilationIssue>,
     warnings: Vec<CompilationIssue>,
-    visited: HashSet<PathBuf>,
+    visited: Rc<HashSet<PathBuf>>,
     registry: SharedModuleRegistry,
     builtins: &'module_parser BuiltinRegistry,
 
@@ -74,7 +76,7 @@ impl<'module_parser> ModuleParser<'module_parser> {
         options: &'module_parser CompilerOptions,
         file_options: &'module_parser FileOptions<'module_parser, 'module_parser>,
         file: &'module_parser CompilationUnit,
-        visited: HashSet<PathBuf>,
+        visited: Rc<HashSet<PathBuf>>,
         registry: SharedModuleRegistry,
         builtins: &'module_parser BuiltinRegistry,
     ) -> Self {
@@ -626,12 +628,12 @@ impl ModuleParser<'_> {
 
     #[inline]
     pub fn mark_visited(&mut self, path: PathBuf) {
-        self.visited.insert(path);
+        Rc::make_mut(&mut self.visited).insert(path);
     }
 
     #[inline]
     pub fn unmark_visited(&mut self, path: &PathBuf) {
-        self.visited.remove(path);
+        Rc::make_mut(&mut self.visited).remove(path);
     }
 }
 
@@ -647,8 +649,8 @@ impl<'module_parser> ModuleParser<'module_parser> {
     }
 
     #[inline]
-    pub fn get_global_visited_modules(&self) -> HashSet<PathBuf> {
-        self.visited.clone()
+    pub fn get_global_visited_modules(&self) -> Rc<HashSet<PathBuf>> {
+        Rc::clone(&self.visited)
     }
 
     #[inline]

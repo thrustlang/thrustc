@@ -1,0 +1,29 @@
+/*
+ * WebSocket: 65536-byte payload uses 64-bit length.
+ */
+
+import std::collections::tarray;
+import std::mem;
+import std::net::websocket;
+
+fn main() s32 @public {
+    var payload: ptr[u8] = mem::allocateMemory(65536) as ptr[u8];
+    var index: usize = 0;
+
+    while index < 65536 { payload[index] = index as u8; index = index + 1; }
+
+    var frame: tarray::TArray[u8] = websocket::encodeFrame(websocket::OPCODE_BINARY, true, payload, 65536, false, 0);
+
+    if frame->data->[1] != 127 { return 1; }
+
+    var decoded: websocket::FrameDecodeResult = websocket::decodeFrame(frame->data, frame->length);
+
+    if !(decoded->ok) { return 2; }
+    if websocket::decodedPayloadLength(ref decoded) != 65536 { return 3; }
+    if websocket::decodedPayload(ref decoded)->[65535] != 255 as u8 { return 4; }
+
+    websocket::dropDecodedPayload(ref decoded);
+    tarray::dropTArray[u8](ref frame);
+    mem::freeMemory(payload as ptr);
+    return 0;
+}

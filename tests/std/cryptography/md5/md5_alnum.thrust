@@ -1,0 +1,14 @@
+/*
+ * MD5: md5 alnum.
+ */
+
+import "../support.thrust";
+import std::cryptography::md5;
+import std::mem;
+
+fn main() s32 @public {
+    var actual: array[u8; 16] = md5::digestCString("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789");
+
+    if !(support::hexEquals((ref actual) as ptr[u8], 16, "d174ab98d277d9f5a5611c2c9f419d9f")) { return 1; }
+    return 0;
+}

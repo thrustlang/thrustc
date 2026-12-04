@@ -1,0 +1,19 @@
+/*
+ * Base64: binary payload with zero and high bytes.
+ */
+
+import std::codec::base64;
+import std::tstring;
+
+fn main() s32 @public {
+    var raw: array[u8; 4] = fixed[0x00, 0xFF, 0x01, 0x02];
+    var encoded: tstring::TString = base64::encode((ref raw) as ptr[u8], 4);
+    var expected: tstring::TString = tstring::fromCString("AP8BAg==");
+
+    if !(tstring::equals(ref encoded, ref expected)) { return 1; }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref encoded);
+
+    return 0;
+}

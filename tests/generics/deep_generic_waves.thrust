@@ -1,0 +1,21 @@
+/*
+ * Three-module generic wave. Each module wraps another generic layer until
+ * the final Result contains a pair of boxes from a different module.
+ */
+
+import "deep_waves_a.thrust";
+import "deep_waves_b.thrust";
+import "deep_waves_c.thrust";
+import std::error;
+import std::result;
+
+fn main() s32 @public {
+    var outcome: result::Result[deep_waves_b::Pair[deep_waves_c::Box[s32], deep_waves_c::Box[s32]], error::Error] =
+        deep_waves_a::wrap[s32](5);
+
+    if !(outcome->ok) { return 1; }
+    if outcome->value->left->value != 5 { return 2; }
+    if outcome->value->right->value != 5 { return 3; }
+
+    return 0;
+}

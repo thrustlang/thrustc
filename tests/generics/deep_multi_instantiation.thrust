@@ -1,0 +1,50 @@
+/*
+ * The same deep generic function instantiated with several concrete payloads,
+ * including a nested generic payload. Checks independent environments and
+ * monomorphization deduplication.
+ */
+
+import std::error;
+import std::result;
+
+struct Box [T] {
+    value: T
+}
+
+struct Pair [A, B] {
+    left: A,
+    right: B
+}
+
+fn wrap [T] (value: T) result::Result[Pair[Box[T], Box[T]], error::Error] {
+    var first: Box[T] = new Box[T] {
+        value: value
+    };
+    var second: Box[T] = new Box[T] {
+        value: value
+    };
+    var pair: Pair[Box[T], Box[T]] = new Pair[Box[T], Box[T]] {
+        left: first,
+        right: second
+    };
+
+    return result::newResult[Pair[Box[T], Box[T]], error::Error](pair, error::newError(), true);
+}
+
+fn main() s32 @public {
+    var signed: result::Result[Pair[Box[s32], Box[s32]], error::Error] = wrap[s32](3);
+    var unsigned: result::Result[Pair[Box[u64], Box[u64]], error::Error] = wrap[u64](5);
+    var nested: result::Result[Pair[Box[Box[s32]], Box[Box[s32]]], error::Error] =
+        wrap[Box[s32]](
+            new Box[s32] {
+                value: 7
+            }
+        );
+
+    if !(signed->ok) || !(unsigned->ok) || !(nested->ok) { return 1; }
+    if signed->value->left->value != 3 { return 2; }
+    if unsigned->value->right->value != 5 { return 3; }
+    if nested->value->left->value->value != 7 { return 4; }
+
+    return 0;
+}

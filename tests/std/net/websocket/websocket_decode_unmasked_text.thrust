@@ -1,0 +1,21 @@
+/*
+ * WebSocket: decode a raw unmasked text frame.
+ */
+
+import std::collections::tarray;
+import std::mem;
+import std::net::websocket;
+
+fn main() s32 @public {
+    var raw: array[u8; 7] = fixed[0x81, 0x05, 'H' as u8, 'e' as u8, 'l' as u8, 'l' as u8, 'o' as u8];
+    var decoded: websocket::FrameDecodeResult = websocket::decodeFrame((ref raw) as ptr[u8], 7);
+
+    if !(decoded->ok) { return 1; }
+
+    if decoded->consumed != 7 { return 2; }
+    if websocket::decodedPayloadLength(ref decoded) != 5 { return 3; }
+    if websocket::decodedPayload(ref decoded)->[4] != 'o' as u8 { return 4; }
+
+    websocket::dropDecodedPayload(ref decoded);
+    return 0;
+}

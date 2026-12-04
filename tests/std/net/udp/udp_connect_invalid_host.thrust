@@ -1,0 +1,32 @@
+/*
+ * UDP: connect with an invalid host fails.
+ */
+
+import std::error;
+import std::net::udp;
+import std::result;
+
+fn main() s32 @public {
+    var receiverResult: result::Result[udp::UdpSocket, error::Error] = udp::bind("127.0.0.1", 0);
+
+    if !(receiverResult->ok) {{ return 1; }}
+
+    var receiver: udp::UdpSocket = receiverResult->value;
+    var portResult: result::Result[u16, error::Error] = udp::localPort(ref receiver);
+
+    if !(portResult->ok) {{ return 2; }}
+
+    var senderResult: result::Result[udp::UdpSocket, error::Error] = udp::bind("127.0.0.1", 0);
+
+    if !(senderResult->ok) {{ return 3; }}
+
+    var sender: udp::UdpSocket = senderResult->value;
+
+    var connected: result::Result[bool, error::Error] = udp::connect(ref sender, "not-an-ip", 1);
+
+    if connected->ok { return 4; }
+
+    udp::close(ref sender);
+    udp::close(ref receiver);
+    return 0;
+}

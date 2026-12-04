@@ -237,7 +237,7 @@ fn rehash [K] (target: ptr[HashSet[K]], newCapacity: usize) void {
     var oldCapacity: usize = target->capacity;
     var index: usize = 0;
 
-    target->entries = mem::allocateZeroedMemory(newCapacity, sizeOf(HashSetEntry)) as ptr[HashSetEntry];
+    target->entries = mem::allocateInitializedMemory(newCapacity, sizeOf(HashSetEntry)) as ptr[HashSetEntry];
     target->capacity = newCapacity;
     target->length = 0;
     target->tombstones = 0;

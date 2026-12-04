@@ -1,0 +1,14 @@
+/*
+ * SHA-1: abc vector.
+ */
+
+import "../support.thrust";
+import std::cryptography::sha1;
+import std::mem;
+
+fn main() s32 @public {
+    var actual: array[u8; 20] = sha1::digestCString("abc");
+
+    if !(support::hexEquals((ref actual) as ptr[u8], 20, "a9993e364706816aba3e25717850c26c9cd0d89d")) { return 1; }
+    return 0;
+}

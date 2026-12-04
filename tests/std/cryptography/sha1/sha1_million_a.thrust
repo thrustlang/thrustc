@@ -1,0 +1,20 @@
+/*
+ * SHA-1: one million bytes of a.
+ */
+
+import "../support.thrust";
+import std::cryptography::sha1;
+import std::mem;
+
+fn main() s32 @public {
+    var data: ptr[u8] = mem::allocateMemory(1000000) as ptr[u8];
+
+    support::fillByte(data, 1000000, 'a' as u8);
+
+    var actual: array[u8; 20] = sha1::digest(data, 1000000);
+
+    mem::freeMemory(data as ptr);
+
+    if !(support::hexEquals((ref actual) as ptr[u8], 20, "34aa973cd4c4daa4f61eeb2bdbad27316534016f")) { return 1; }
+    return 0;
+}

@@ -1,0 +1,33 @@
+/*
+ * Explicit deallocator synthesis for an imported generic Result whose payload
+ * is a local generic box inside a generic function.
+ */
+
+import std::error;
+import std::result;
+
+struct Box [T] {
+    value: T
+}
+
+fn consume [T] (value: T) s32 {
+    var outcome @dealloc: result::Result[Box[T], error::Error] =
+        result::newResult[Box[T], error::Error](
+            new Box[T] {
+                value: value
+            },
+            error::newError(),
+            true
+        );
+
+    if !(outcome->ok) { return 1; }
+
+    return 0;
+}
+
+fn main() s32 @public {
+    if consume[s32](17) != 0 { return 1; }
+    if consume[u64](19) != 0 { return 2; }
+
+    return 0;
+}

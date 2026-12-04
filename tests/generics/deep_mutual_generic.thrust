@@ -1,0 +1,56 @@
+/*
+ * Mutually recursive generic functions returning an imported Result whose
+ * payload contains two local generic types.
+ */
+
+import std::error;
+import std::result;
+
+struct Box [T] {
+    value: T
+}
+
+struct Pair [A, B] {
+    left: A,
+    right: B
+}
+
+fn even [T] (value: T, count: u32) result::Result[Pair[Box[T], u32], error::Error] {
+    if count == 0 {
+        var pair: Pair[Box[T], u32] = new Pair[Box[T], u32] {
+            left: new Box[T] {
+                value: value
+            },
+            right: count
+        };
+
+        return result::newResult[Pair[Box[T], u32], error::Error](pair, error::newError(), true);
+    }
+
+    return odd[T](value, count - 1);
+}
+
+fn odd [T] (value: T, count: u32) result::Result[Pair[Box[T], u32], error::Error] {
+    if count == 0 {
+        var pair: Pair[Box[T], u32] = new Pair[Box[T], u32] {
+            left: new Box[T] {
+                value: value
+            },
+            right: count
+        };
+
+        return result::newResult[Pair[Box[T], u32], error::Error](pair, error::newError(), true);
+    }
+
+    return even[T](value, count - 1);
+}
+
+fn main() s32 @public {
+    var outcome: result::Result[Pair[Box[s32], u32], error::Error] = even[s32](29, 8);
+
+    if !(outcome->ok) { return 1; }
+    if outcome->value->left->value != 29 { return 2; }
+    if outcome->value->right != 0 { return 3; }
+
+    return 0;
+}

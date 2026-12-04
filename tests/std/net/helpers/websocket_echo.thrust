@@ -1,0 +1,186 @@
+import std::error;
+import std::mem;
+import std::net::tcp;
+import std::net::websocket;
+import std::result;
+import std::threads;
+
+fn handleWebSocket(socket: ptr[websocket::WebSocket]) bool {
+    loop {
+        var frame: websocket::FrameDecodeResult = websocket::receiveFrame(socket);
+
+        if !(frame->ok) {
+            return false;
+        }
+
+        if websocket::decodedOpcode(ref frame) == websocket::OPCODE_CLOSE {
+            websocket::dropDecodedPayload(ref frame);
+
+            return true;
+        }
+
+        if websocket::decodedOpcode(ref frame) == websocket::OPCODE_TEXT || websocket::decodedOpcode(ref frame) == websocket::OPCODE_BINARY {
+            var length: usize = websocket::decodedPayloadLength(ref frame);
+            var payload: ptr[u8] = websocket::decodedPayload(ref frame);
+
+            if !(websocket::sendBinary(socket, payload, length)) {
+                websocket::dropDecodedPayload(ref frame);
+
+                return false;
+            }
+        }
+
+        websocket::dropDecodedPayload(ref frame);
+    }
+}
+
+fn echoServer(argument: ptr) s32 {
+    var listenerPointer: ptr[tcp::TcpListener] = argument as ptr[tcp::TcpListener];
+    var listener: tcp::TcpListener = listenerPointer->[0];
+    var accepted: result::Result[tcp::TcpStream, error::Error] = tcp::accept(ref listener);
+
+    if !(accepted->ok) {
+        tcp::closeListener(ref listener);
+        mem::freeMemory(listenerPointer as ptr);
+
+        return 1;
+    }
+
+    var upgraded: result::Result[websocket::WebSocket, error::Error] = websocket::accept(accepted->value);
+
+    if !(upgraded->ok) {
+        var stream: tcp::TcpStream = accepted->value;
+
+        tcp::closeStream(ref stream);
+        tcp::closeListener(ref listener);
+        mem::freeMemory(listenerPointer as ptr);
+
+        return 2;
+    }
+
+    var socket: websocket::WebSocket = upgraded->value;
+    var handled: bool = handleWebSocket(ref socket);
+
+    websocket::dropWebSocket(ref socket);
+    tcp::closeListener(ref listener);
+    mem::freeMemory(listenerPointer as ptr);
+
+    if !handled {
+        return 3;
+    }
+
+    return 0;
+}
+
+fn tlsEchoServer(argument: ptr) s32 {
+    var listenerPointer: ptr[tcp::TcpListener] = argument as ptr[tcp::TcpListener];
+    var listener: tcp::TcpListener = listenerPointer->[0];
+    var accepted: result::Result[tcp::TcpStream, error::Error] = tcp::accept(ref listener);
+
+    if !(accepted->ok) {
+        tcp::closeListener(ref listener);
+        mem::freeMemory(listenerPointer as ptr);
+
+        return 1;
+    }
+
+    var upgraded: result::Result[websocket::WebSocket, error::Error] =
+        websocket::acceptTls(accepted->value, "cert.pem", "key.pem");
+
+    if !(upgraded->ok) {
+        var stream: tcp::TcpStream = accepted->value;
+
+        tcp::closeStream(ref stream);
+        tcp::closeListener(ref listener);
+        mem::freeMemory(listenerPointer as ptr);
+
+        return 2;
+    }
+
+    var socket: websocket::WebSocket = upgraded->value;
+    var handled: bool = handleWebSocket(ref socket);
+
+    websocket::dropWebSocket(ref socket);
+    tcp::closeListener(ref listener);
+    mem::freeMemory(listenerPointer as ptr);
+
+    if !handled {
+        return 3;
+    }
+
+    return 0;
+}
+
+fn startEchoServer(portOutput: ptr[u16], handleOutput: ptr[threads::JoinHandle[s32]]) bool @public {
+    var listenerResult: result::Result[tcp::TcpListener, error::Error] = tcp::listen("127.0.0.1", 0);
+
+    if !(listenerResult->ok) {
+        return false;
+    }
+
+    var listener: tcp::TcpListener = listenerResult->value;
+    var portResult: result::Result[u16, error::Error] = tcp::localPort(ref listener);
+
+    if !(portResult->ok) {
+        tcp::closeListener(ref listener);
+
+        return false;
+    }
+
+    var listenerPointer: ptr[tcp::TcpListener] = mem::allocateMemory(sizeOf(tcp::TcpListener)) as ptr[tcp::TcpListener];
+
+    listenerPointer->handle = listener->handle;
+    portOutput[0] = portResult->value;
+
+    var spawned: threads::ThreadResult[threads::JoinHandle[s32]] = threads::spawn(echoServer, listenerPointer as ptr);
+
+    if !(spawned->ok) {
+        var cleanup: tcp::TcpListener = tcp::newTcpListener(listener->handle);
+
+        tcp::closeListener(ref cleanup);
+        mem::freeMemory(listenerPointer as ptr);
+
+        return false;
+    }
+
+    handleOutput[0] = spawned->value;
+
+    return true;
+}
+
+fn startTlsEchoServer(portOutput: ptr[u16], handleOutput: ptr[threads::JoinHandle[s32]]) bool @public {
+    var listenerResult: result::Result[tcp::TcpListener, error::Error] = tcp::listen("127.0.0.1", 0);
+
+    if !(listenerResult->ok) {
+        return false;
+    }
+
+    var listener: tcp::TcpListener = listenerResult->value;
+    var portResult: result::Result[u16, error::Error] = tcp::localPort(ref listener);
+
+    if !(portResult->ok) {
+        tcp::closeListener(ref listener);
+
+        return false;
+    }
+
+    var listenerPointer: ptr[tcp::TcpListener] = mem::allocateMemory(sizeOf(tcp::TcpListener)) as ptr[tcp::TcpListener];
+
+    listenerPointer->handle = listener->handle;
+    portOutput[0] = portResult->value;
+
+    var spawned: threads::ThreadResult[threads::JoinHandle[s32]] = threads::spawn(tlsEchoServer, listenerPointer as ptr);
+
+    if !(spawned->ok) {
+        var cleanup: tcp::TcpListener = tcp::newTcpListener(listener->handle);
+
+        tcp::closeListener(ref cleanup);
+        mem::freeMemory(listenerPointer as ptr);
+
+        return false;
+    }
+
+    handleOutput[0] = spawned->value;
+
+    return true;
+}

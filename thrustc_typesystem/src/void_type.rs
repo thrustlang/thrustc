@@ -201,7 +201,7 @@ impl VoidTypeExtensions for Type {
                             && contains_an_unresolved_type_inner_type(return_type))
                 }
 
-                Type::Void { .. } | Type::Unresolved { .. } => true,
+                Type::Unresolved { .. } => true,
 
                 _ => false,
             }

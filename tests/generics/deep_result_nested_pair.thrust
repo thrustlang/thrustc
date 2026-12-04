@@ -1,0 +1,41 @@
+/*
+ * Nested pair of local generic boxes inside an imported generic Result.
+ * Exercises repeated type arguments and nested substitutions.
+ */
+
+import std::error;
+import std::result;
+
+struct Box [T] {
+    value: T
+}
+
+struct Pair [A, B] {
+    left: A,
+    right: B
+}
+
+fn bundle [T] (left: T, right: T) result::Result[Pair[Box[T], Box[T]], error::Error] {
+    var first: Box[T] = new Box[T] {
+        value: left
+    };
+    var second: Box[T] = new Box[T] {
+        value: right
+    };
+    var pair: Pair[Box[T], Box[T]] = new Pair[Box[T], Box[T]] {
+        left: first,
+        right: second
+    };
+
+    return result::newResult[Pair[Box[T], Box[T]], error::Error](pair, error::newError(), true);
+}
+
+fn main() s32 @public {
+    var outcome: result::Result[Pair[Box[s32], Box[s32]], error::Error] = bundle[s32](4, 9);
+
+    if !(outcome->ok) { return 1; }
+    if outcome->value->left->value != 4 { return 2; }
+    if outcome->value->right->value != 9 { return 3; }
+
+    return 0;
+}

@@ -1,0 +1,111 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+const AF_INET: s32 @public = 2;
+const SOCK_STREAM: s32 @public = 1;
+const SOCK_DGRAM: s32 @public = 2;
+const IPPROTO_TCP: s32 @public = 6;
+const IPPROTO_UDP: s32 @public = 17;
+const SHUT_RDWR: s32 @public = 2;
+const TCP_NODELAY: s32 @public = 1;
+const SOL_SOCKET: s32 @public = 1;
+const SO_RCVTIMEO: s32 @public = 20;
+const WIN_SO_RCVTIMEO: s32 @public = 0x1006;
+const WIN_SO_SNDTIMEO: s32 @public = 0x1005;
+
+struct UnixTimeval @public {
+    seconds: s64,
+    microseconds: s64
+}
+
+struct WinTimeval @public {
+    seconds: s32,
+    microseconds: s32
+}
+
+@if(isUnix()) fn unixSocket(domain: s32, kind: s32, protocol: s32) s32 @public @extern("socket") @convention("C");
+@else const hasUnixSocket: bool @public = false;
+@if(isUnix()) fn unixBind(socket: s32, sockaddr: ptr, length: u32) s32 @public @extern("bind") @convention("C");
+@else const hasUnixBind: bool @public = false;
+@if(isUnix()) fn unixListen(socket: s32, backlog: s32) s32 @public @extern("listen") @convention("C");
+@else const hasUnixListen: bool @public = false;
+@if(isUnix()) fn unixAccept(socket: s32, sockaddr: ptr, length: ptr[u32]) s32 @public @extern("accept") @convention("C");
+@else const hasUnixAccept: bool @public = false;
+@if(isUnix()) fn unixConnect(socket: s32, sockaddr: ptr, length: u32) s32 @public @extern("connect") @convention("C");
+@else const hasUnixConnect: bool @public = false;
+@if(isUnix()) fn unixSend(socket: s32, buffer: ptr, length: usize, flags: s32) ssize @public @extern("send") @convention("C");
+@else const hasUnixSend: bool @public = false;
+@if(isUnix()) fn unixRecv(socket: s32, buffer: ptr, length: usize, flags: s32) ssize @public @extern("recv") @convention("C");
+@else const hasUnixRecv: bool @public = false;
+@if(isUnix()) fn unixSendTo(socket: s32, buffer: ptr, length: usize, flags: s32, sockaddr: ptr, sockaddrLength: u32) ssize @public @extern("sendto") @convention("C");
+@else const hasUnixSendTo: bool @public = false;
+@if(isUnix()) fn unixRecvFrom(socket: s32, buffer: ptr, length: usize, flags: s32, sockaddr: ptr, sockaddrLength: ptr[u32]) ssize @public @extern("recvfrom") @convention("C");
+@else const hasUnixRecvFrom: bool @public = false;
+@if(isUnix()) fn unixShutdown(socket: s32, how: s32) s32 @public @extern("shutdown") @convention("C");
+@else const hasUnixShutdown: bool @public = false;
+@if(isUnix()) fn unixClose(socket: s32) s32 @public @extern("close") @convention("C");
+@else const hasUnixClose: bool @public = false;
+@if(isUnix()) fn unixGetSockName(socket: s32, sockaddr: ptr, length: ptr[u32]) s32 @public @extern("getsockname") @convention("C");
+@else const hasUnixGetSockName: bool @public = false;
+@if(isUnix()) fn unixSetSockOpt(socket: s32, level: s32, name: s32, value: ptr, length: u32) s32 @public @extern("setsockopt") @convention("C");
+@else const hasUnixSetSockOpt: bool @public = false;
+@if(isUnix()) fn unixInetPton(family: s32, source: CString, destination: ptr) s32 @public @extern("inet_pton") @convention("C");
+@else const hasUnixInetPton: bool @public = false;
+
+@if(isWindows()) fn winWsaStartup(version: u16, data: ptr) s32 @public @extern("WSAStartup") @convention("C");
+@else const hasWinWsaStartup: bool @public = false;
+@if(isWindows()) fn winWsaCleanup() s32 @public @extern("WSACleanup") @convention("C");
+@else const hasWinWsaCleanup: bool @public = false;
+@if(isWindows()) fn winGetLastError() s32 @public @extern("WSAGetLastError") @convention("C");
+@else const hasWinGetLastError: bool @public = false;
+@if(isWindows()) fn winSocket(domain: s32, kind: s32, protocol: s32) usize @public @extern("socket") @convention("C");
+@else const hasWinSocket: bool @public = false;
+@if(isWindows()) fn winBind(socket: usize, sockaddr: ptr, length: s32) s32 @public @extern("bind") @convention("C");
+@else const hasWinBind: bool @public = false;
+@if(isWindows()) fn winListen(socket: usize, backlog: s32) s32 @public @extern("listen") @convention("C");
+@else const hasWinListen: bool @public = false;
+@if(isWindows()) fn winAccept(socket: usize, sockaddr: ptr, length: ptr[s32]) usize @public @extern("accept") @convention("C");
+@else const hasWinAccept: bool @public = false;
+@if(isWindows()) fn winConnect(socket: usize, sockaddr: ptr, length: s32) s32 @public @extern("connect") @convention("C");
+@else const hasWinConnect: bool @public = false;
+@if(isWindows()) fn winSend(socket: usize, buffer: ptr, length: s32, flags: s32) s32 @public @extern("send") @convention("C");
+@else const hasWinSend: bool @public = false;
+@if(isWindows()) fn winRecv(socket: usize, buffer: ptr, length: s32, flags: s32) s32 @public @extern("recv") @convention("C");
+@else const hasWinRecv: bool @public = false;
+@if(isWindows()) fn winSendTo(socket: usize, buffer: ptr, length: s32, flags: s32, sockaddr: ptr, sockaddrLength: s32) s32 @public @extern("sendto") @convention("C");
+@else const hasWinSendTo: bool @public = false;
+@if(isWindows()) fn winRecvFrom(socket: usize, buffer: ptr, length: s32, flags: s32, sockaddr: ptr, sockaddrLength: ptr[s32]) s32 @public @extern("recvfrom") @convention("C");
+@else const hasWinRecvFrom: bool @public = false;
+@if(isWindows()) fn winShutdown(socket: usize, how: s32) s32 @public @extern("shutdown") @convention("C");
+@else const hasWinShutdown: bool @public = false;
+@if(isWindows()) fn winCloseSocket(socket: usize) s32 @public @extern("closesocket") @convention("C");
+@else const hasWinCloseSocket: bool @public = false;
+@if(isWindows()) fn winGetSockName(socket: usize, sockaddr: ptr, length: ptr[s32]) s32 @public @extern("getsockname") @convention("C");
+@else const hasWinGetSockName: bool @public = false;
+@if(isWindows()) fn winSetSockOpt(socket: usize, level: s32, name: s32, value: ptr, length: s32) s32 @public @extern("setsockopt") @convention("C");
+@else const hasWinSetSockOpt: bool @public = false;
+@if(isWindows()) fn winInetPton(family: s32, source: CString, destination: ptr) s32 @public @extern("InetPtonA") @convention("C");
+@else const hasWinInetPton: bool @public = false;

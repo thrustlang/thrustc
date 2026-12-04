@@ -77,7 +77,7 @@ pub fn build_variable_stmt<'parser>(
         let metadata: LocalMetadata = LocalMetadata::new(true, true, is_volatile, atomic_ord);
 
         if !ctx.is_main_scope() {
-            self::ensure_deallocator(ctx, &attributes, &local_type, span)?;
+            self::exist_or_add_deallocator_function_for_type(ctx, &attributes, &local_type, span)?;
 
             ctx.get_mut_symbols().new_local(
                 name.to_string(),
@@ -143,7 +143,7 @@ pub fn build_variable_stmt<'parser>(
         }
 
         if !ctx.is_main_scope() {
-            self::ensure_deallocator(ctx, &attributes, &local_type, span)?;
+            self::exist_or_add_deallocator_function_for_type(ctx, &attributes, &local_type, span)?;
 
             ctx.get_mut_symbols().new_local(
                 name.to_string(),
@@ -170,7 +170,7 @@ pub fn build_variable_stmt<'parser>(
     }
 }
 
-fn ensure_deallocator<'parser>(
+fn exist_or_add_deallocator_function_for_type<'parser>(
     ctx: &mut ParserContext<'parser>,
     attributes: &ThrustAttributes,
     kind: &Type,
@@ -186,7 +186,7 @@ fn ensure_deallocator<'parser>(
         return Ok(());
     }
 
-    let _ = thrustc_import::synthesis::ensure_deallocator_for_type(
+    let _ = thrustc_import::synthesis::search_and_build_deallocator_for_type(
         &mut ctx.import_context(),
         kind,
         attr_span,

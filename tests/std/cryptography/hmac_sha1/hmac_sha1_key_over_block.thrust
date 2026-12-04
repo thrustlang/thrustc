@@ -1,0 +1,24 @@
+/*
+ * HMAC-SHA1: key larger than one block.
+ */
+
+import "../support.thrust";
+import std::cryptography::hmac_sha1;
+import std::mem;
+
+fn main() s32 @public {
+    var key: ptr[u8] = mem::allocateMemory(65) as ptr[u8];
+    var data: ptr[u8] = mem::allocateMemory(4) as ptr[u8];
+
+    support::fillByte(key, 65, 'k' as u8);
+    mem::copyMemory(data as ptr, "data" as ptr, 4);
+
+    var actual: array[u8; 20] = hmac_sha1::sha1(key, 65, data, 4);
+
+    mem::freeMemory(key as ptr);
+    mem::freeMemory(data as ptr);
+
+    if !(support::hexEquals((ref actual) as ptr[u8], 20, "ce69e0604a581a20b9758fafea17888f2fbf15ec")) { return 1; }
+
+    return 0;
+}

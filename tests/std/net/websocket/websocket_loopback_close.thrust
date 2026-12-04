@@ -1,0 +1,32 @@
+/*
+ * WebSocket: close frame exchange over ws:// loopback.
+ */
+
+import "../helpers/websocket_echo.thrust";
+import std::error;
+import std::net::websocket;
+import std::result;
+import std::threads;
+
+fn main() s32 @public {
+    var port: u16 = 0;
+    var server: threads::JoinHandle[s32];
+
+    if !(websocket_echo::startEchoServer(ref port, ref server)) { return 1; }
+
+    var connected: result::Result[websocket::WebSocket, error::Error] = websocket::connect("127.0.0.1", port);
+
+    if !(connected->ok) { return 2; }
+
+    var socket: websocket::WebSocket = connected->value;
+
+    if !(websocket::sendClose(ref socket)) { return 3; }
+
+    websocket::dropWebSocket(ref socket);
+
+    var joined: threads::ThreadResult[s32] = threads::join(ref server);
+
+    if !(joined->ok) { return 4; }
+
+    return 0;
+}

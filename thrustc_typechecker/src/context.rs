@@ -130,7 +130,9 @@ impl<'type_checker> TypeCheckerTypeContext<'type_checker> {
     pub fn unset_current_function_variadic(&mut self) {
         self.current_function_is_variadic = false;
     }
+}
 
+impl<'type_checker> TypeCheckerTypeContext<'type_checker> {
     #[inline]
     pub fn increase_call_depth(&mut self) {
         self.call_depth = self.call_depth.saturating_add(1)
@@ -147,7 +149,9 @@ impl<'type_checker> TypeCheckerTypeContext<'type_checker> {
     pub fn get_current_function_type(&self) -> Option<(&'type_checker Type, Span)> {
         self.current_function_type
     }
+}
 
+impl<'type_checker> TypeCheckerTypeContext<'type_checker> {
     #[inline]
     pub fn is_current_function_variadic(&self) -> bool {
         self.current_function_is_variadic

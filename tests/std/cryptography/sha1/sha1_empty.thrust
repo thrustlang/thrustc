@@ -1,0 +1,14 @@
+/*
+ * SHA-1: empty input.
+ */
+
+import "../support.thrust";
+import std::cryptography::sha1;
+import std::mem;
+
+fn main() s32 @public {
+    var actual: array[u8; 20] = sha1::digestCString("");
+
+    if !(support::hexEquals((ref actual) as ptr[u8], 20, "da39a3ee5e6b4b0d3255bfef95601890afd80709")) { return 1; }
+    return 0;
+}

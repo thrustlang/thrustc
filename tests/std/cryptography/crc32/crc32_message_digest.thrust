@@ -1,0 +1,13 @@
+/*
+ * CRC32: message digest.
+ */
+
+import std::cryptography::crc32;
+import std::mem;
+
+fn main() s32 @public {
+    var actual: u32 = crc32::ieeeCString("message digest");
+
+    if actual != 0x20159D7F { return 1; }
+    return 0;
+}

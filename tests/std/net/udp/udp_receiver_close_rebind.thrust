@@ -1,0 +1,26 @@
+/*
+ * UDP: close a receiver and bind another.
+ */
+
+import std::error;
+import std::net::udp;
+import std::result;
+
+fn main() s32 @public {
+    var firstResult: result::Result[udp::UdpSocket, error::Error] = udp::bind("127.0.0.1", 0);
+
+    if !(firstResult->ok) { return 1; }
+
+    var first: udp::UdpSocket = firstResult->value;
+
+    udp::close(ref first);
+
+    var secondResult: result::Result[udp::UdpSocket, error::Error] = udp::bind("127.0.0.1", 0);
+
+    if !(secondResult->ok) { return 2; }
+
+    var second: udp::UdpSocket = secondResult->value;
+
+    udp::close(ref second);
+    return 0;
+}

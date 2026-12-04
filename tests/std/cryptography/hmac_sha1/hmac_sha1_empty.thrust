@@ -1,0 +1,20 @@
+/*
+ * HMAC-SHA1: empty key and empty data.
+ */
+
+import "../support.thrust";
+import std::cryptography::hmac_sha1;
+import std::mem;
+
+fn main() s32 @public {
+    var key: ptr[u8] = mem::allocateMemory(1) as ptr[u8];
+    var data: ptr[u8] = mem::allocateMemory(1) as ptr[u8];
+    var actual: array[u8; 20] = hmac_sha1::sha1(key, 0, data, 0);
+
+    mem::freeMemory(key as ptr);
+    mem::freeMemory(data as ptr);
+
+    if !(support::hexEquals((ref actual) as ptr[u8], 20, "fbdb1d1b18aa6c08324b7d64b71fb76370690e1d")) { return 1; }
+
+    return 0;
+}

@@ -1,0 +1,42 @@
+/*
+ * WebSocket: text echo over wss:// with OpenSSL.
+ */
+
+import "../helpers/tls_fixture.thrust";
+import "../helpers/websocket_echo.thrust";
+import std::error;
+import std::net::websocket;
+import std::result;
+import std::threads;
+
+fn main() s32 @public {
+    tls_fixture::writeFiles();
+
+    var port: u16 = 0;
+    var server: threads::JoinHandle[s32];
+
+    if !(websocket_echo::startTlsEchoServer(ref port, ref server)) { return 1; }
+
+    var connected: result::Result[websocket::WebSocket, error::Error] = websocket::connectTls("127.0.0.1", port, "cert.pem");
+
+    if !(connected->ok) { return 2; }
+
+    var socket: websocket::WebSocket = connected->value;
+
+    if !(websocket::sendText(ref socket, "tls")) { return 3; }
+
+    var frame: websocket::FrameDecodeResult = websocket::receiveFrame(ref socket);
+
+    if !(frame->ok) { return 4; }
+    if websocket::decodedPayloadLength(ref frame) != 3 { return 5; }
+
+    websocket::dropDecodedPayload(ref frame);
+    websocket::sendClose(ref socket);
+    websocket::dropWebSocket(ref socket);
+
+    var joined: threads::ThreadResult[s32] = threads::join(ref server);
+
+    if !(joined->ok) { return 6; }
+
+    return 0;
+}

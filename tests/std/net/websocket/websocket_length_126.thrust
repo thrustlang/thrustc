@@ -1,0 +1,30 @@
+/*
+ * WebSocket: 126-byte payload uses extended length.
+ */
+
+import std::collections::tarray;
+import std::mem;
+import std::net::websocket;
+
+fn main() s32 @public {
+    var payload: ptr[u8] = mem::allocateMemory(126) as ptr[u8];
+    var index: usize = 0;
+
+    while index < 126 { payload[index] = index as u8; index = index + 1; }
+
+    var frame: tarray::TArray[u8] = websocket::encodeFrame(websocket::OPCODE_BINARY, true, payload, 126, false, 0);
+
+    if frame->length != 130 { return 1; }
+    if frame->data->[1] != 126 { return 2; }
+
+    var decoded: websocket::FrameDecodeResult = websocket::decodeFrame(frame->data, frame->length);
+
+    if !(decoded->ok) { return 3; }
+    if websocket::decodedPayloadLength(ref decoded) != 126 { return 4; }
+    if websocket::decodedPayload(ref decoded)->[125] != 125 as u8 { return 5; }
+
+    websocket::dropDecodedPayload(ref decoded);
+    tarray::dropTArray[u8](ref frame);
+    mem::freeMemory(payload as ptr);
+    return 0;
+}

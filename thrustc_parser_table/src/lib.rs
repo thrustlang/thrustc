@@ -162,10 +162,12 @@ impl SymbolTable<'_> {
 
 impl<'parser> SymbolTable<'parser> {
     #[inline]
-    pub fn record_import_origin(&mut self, id: String, path: PathBuf) {
+    pub fn add_import_symbol_origin(&mut self, id: String, path: PathBuf) {
         self.imported_symbols.insert(id, path);
     }
+}
 
+impl<'parser> SymbolTable<'parser> {
     #[inline]
     pub fn get_import_origin(&self, id: &str) -> Option<&PathBuf> {
         self.imported_symbols.get(id)

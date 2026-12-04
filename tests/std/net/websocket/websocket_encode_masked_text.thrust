@@ -1,0 +1,26 @@
+/*
+ * WebSocket: encode masked text frame and decode it.
+ */
+
+import std::collections::tarray;
+import std::mem;
+import std::net::websocket;
+
+fn main() s32 @public {
+    var payload: array[u8; 5] = fixed['H' as u8, 'e' as u8, 'l' as u8, 'l' as u8, 'o' as u8];
+    var frame: tarray::TArray[u8] = websocket::encodeFrame(websocket::OPCODE_TEXT, true, (ref payload) as ptr[u8], 5, true, 0x12345678);
+
+    if frame->length != 11 { return 1; }
+    if (frame->data->[1] & 0x80) == 0 { return 2; }
+
+    var decoded: websocket::FrameDecodeResult = websocket::decodeFrame(frame->data, frame->length);
+
+    if !(decoded->ok) { return 3; }
+    if websocket::decodedOpcode(ref decoded) != websocket::OPCODE_TEXT { return 4; }
+    if websocket::decodedPayloadLength(ref decoded) != 5 { return 5; }
+    if websocket::decodedPayload(ref decoded)->[0] != 'H' as u8 { return 6; }
+
+    websocket::dropDecodedPayload(ref decoded);
+    tarray::dropTArray[u8](ref frame);
+    return 0;
+}

@@ -1,0 +1,16 @@
+/*
+ * TCP: invalid numeric host fails.
+ */
+
+import "../helpers/tcp_echo.thrust";
+import std::error;
+import std::net::tcp;
+import std::result;
+import std::threads;
+
+fn main() s32 @public {
+    var connected: result::Result[tcp::TcpStream, error::Error] = tcp::connect("not-an-ip", 1);
+
+    if connected->ok { return 1; }
+    return 0;
+}

@@ -1,0 +1,54 @@
+/*
+ * SHA-256: streaming chunks equal one-shot.
+ */
+
+import "../support.thrust";
+import std::cryptography::sha256;
+
+fn main() s32 @public {
+    var message: CString = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
+    var chunk1: array[u8; 1];
+    var chunk2: array[u8; 7];
+    var chunk3: array[u8; 13];
+    var chunk4: array[u8; 35];
+    var context: sha256::Sha256 = sha256::newSha256();
+    var actual: array[u8; 32];
+    var index: usize = 0;
+
+    while index < 1 {
+        chunk1[index] = message->[index] as u8;
+        index = index + 1;
+    }
+
+    index = 0;
+
+    while index < 7 {
+        chunk2[index] = message->[1 + index] as u8;
+        index = index + 1;
+    }
+
+    index = 0;
+
+    while index < 13 {
+        chunk3[index] = message->[8 + index] as u8;
+        index = index + 1;
+    }
+
+    index = 0;
+
+    while index < 35 {
+        chunk4[index] = message->[21 + index] as u8;
+        index = index + 1;
+    }
+
+    sha256::update(ref context, (ref chunk1) as ptr[u8], 1);
+    sha256::update(ref context, (ref chunk2) as ptr[u8], 7);
+    sha256::update(ref context, (ref chunk3) as ptr[u8], 13);
+    sha256::update(ref context, (ref chunk4) as ptr[u8], 35);
+    sha256::finish(ref context, (ref actual) as ptr[u8]);
+    sha256::dropSha256(ref context);
+
+    if !(support::hexEquals((ref actual) as ptr[u8], 32, "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")) { return 1; }
+
+    return 0;
+}

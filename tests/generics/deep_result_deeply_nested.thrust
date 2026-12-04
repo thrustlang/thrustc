@@ -1,0 +1,51 @@
+/*
+ * Four template layers: imported Result, imported Optional, local Pair and
+ * local Box. Exercises recursive substitution through several generic types.
+ */
+
+import std::error;
+import std::optional;
+import std::result;
+
+struct Box [T] {
+    value: T
+}
+
+struct Pair [A, B] {
+    left: A,
+    right: B
+}
+
+fn wrap [T] (value: T) result::Result[optional::Optional[Pair[Box[T], Box[T]]], error::Error] {
+    var pair: Pair[Box[T], Box[T]] = new Pair[Box[T], Box[T]] {
+        left: new Box[T] {
+            value: value
+        },
+        right: new Box[T] {
+            value: value
+        }
+    };
+    var maybe: optional::Optional[Pair[Box[T], Box[T]]] = optional::some[Pair[Box[T], Box[T]]](pair);
+
+    return result::newResult[optional::Optional[Pair[Box[T], Box[T]]], error::Error](
+        maybe,
+        error::newError(),
+        true
+    );
+}
+
+fn main() s32 @public {
+    var outcome: result::Result[optional::Optional[Pair[Box[s32], Box[s32]]], error::Error] =
+        wrap[s32](31);
+
+    if !(outcome->ok) { return 1; }
+
+    var maybe: optional::Optional[Pair[Box[s32], Box[s32]]] = outcome->value;
+    if !(optional::isSome(ref maybe)) { return 2; }
+
+    var pair: Pair[Box[s32], Box[s32]] = optional::unwrap(ref maybe);
+    if pair->left->value != 31 { return 3; }
+    if pair->right->value != 31 { return 4; }
+
+    return 0;
+}

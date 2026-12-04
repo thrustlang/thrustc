@@ -1,0 +1,56 @@
+import std::cstring;
+import std::mem;
+
+fn bytesEqual(left: ptr[u8], right: ptr[u8], length: usize) bool @public {
+    return mem::compareMemory(left as ptr, right as ptr, length) == 0;
+}
+
+fn fillByte(buffer: ptr[u8], length: usize, value: u8) void @public {
+    var index: usize = 0;
+
+    while index < length {
+        buffer[index] = value;
+        index = index + 1;
+    }
+}
+
+fn hexEquals(actual: ptr[u8], length: usize, expected: CString) bool @public {
+    if cstring::length(expected) != length * 2 {
+        return false;
+    }
+
+    var index: usize = 0;
+
+    while index < length {
+        var high: s32 = hexNibble(expected->[index * 2]);
+        var low: s32 = hexNibble(expected->[index * 2 + 1]);
+
+        if high < 0 || low < 0 {
+            return false;
+        }
+
+        if actual->[index] != (((high << 4) | low) as u8) {
+            return false;
+        }
+
+        index = index + 1;
+    }
+
+    return true;
+}
+
+fn hexNibble(value: char) s32 @public {
+    if value >= '0' && value <= '9' {
+        return (value as s32) - ('0' as s32);
+    }
+
+    if value >= 'a' && value <= 'f' {
+        return (value as s32) - ('a' as s32) + 10;
+    }
+
+    if value >= 'A' && value <= 'F' {
+        return (value as s32) - ('A' as s32) + 10;
+    }
+
+    return -1;
+}

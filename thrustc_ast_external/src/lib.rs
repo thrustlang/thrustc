@@ -9,14 +9,18 @@ use arbitrary::Arbitrary;
 #[cfg_attr(feature = "fuzz", derive(Arbitrary))]
 #[derive(Debug, Clone, Serialize)]
 pub struct ExternalSymbol {
-    pub name: String,
-    pub signature: ExternalSignature,
-    pub variant: ExternalVariant,
+    name: String,
+    signature: ExternalSymbolSignature,
+    variant: ExternalSymbolVariant,
 }
 
 impl ExternalSymbol {
     #[inline]
-    pub fn new(name: String, signature: ExternalSignature, variant: ExternalVariant) -> Self {
+    pub fn new(
+        name: String,
+        signature: ExternalSymbolSignature,
+        variant: ExternalSymbolVariant,
+    ) -> Self {
         Self {
             name,
             signature,
@@ -25,9 +29,60 @@ impl ExternalSymbol {
     }
 }
 
+impl ExternalSymbol {
+    #[inline]
+    pub fn get_name(&self) -> &str {
+        &self.name
+    }
+
+    #[inline]
+    pub fn get_signature(&self) -> &ExternalSymbolSignature {
+        &self.signature
+    }
+
+    #[inline]
+    pub fn get_variant(&self) -> &ExternalSymbolVariant {
+        &self.variant
+    }
+}
+
+impl ExternalSymbol {
+    #[inline]
+    pub fn get_mut_name(&mut self) -> &mut String {
+        &mut self.name
+    }
+
+    #[inline]
+    pub fn get_mut_signature(&mut self) -> &mut ExternalSymbolSignature {
+        &mut self.signature
+    }
+
+    #[inline]
+    pub fn get_mut_variant(&mut self) -> &mut ExternalSymbolVariant {
+        &mut self.variant
+    }
+}
+
+impl ExternalSymbol {
+    #[inline]
+    pub fn set_name(&mut self, name: String) {
+        self.name = name;
+    }
+
+    #[inline]
+    pub fn set_signature(&mut self, signature: ExternalSymbolSignature) {
+        self.signature = signature;
+    }
+
+    #[inline]
+    pub fn set_variant(&mut self, variant: ExternalSymbolVariant) {
+        self.variant = variant;
+    }
+}
+
 #[cfg_attr(feature = "fuzz", derive(Arbitrary))]
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Serialize)]
-pub enum ExternalVariant {
+pub enum ExternalSymbolVariant {
     Function,
     CompilerIntrinsic,
     Constant,
@@ -40,7 +95,7 @@ pub enum ExternalVariant {
 
 #[cfg_attr(feature = "fuzz", derive(Arbitrary))]
 #[derive(Debug, Clone, Serialize)]
-pub enum ExternalSignature {
+pub enum ExternalSymbolSignature {
     Function {
         kind: Type,
         invalid_kind: Type,

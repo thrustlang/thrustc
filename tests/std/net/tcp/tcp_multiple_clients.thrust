@@ -1,0 +1,45 @@
+/*
+ * TCP: one server accepts three sequential clients.
+ */
+
+import "../helpers/tcp_echo.thrust";
+import std::error;
+import std::net::tcp;
+import std::result;
+import std::threads;
+
+fn main() s32 @public {
+    var port: u16 = 0;
+    var server: threads::JoinHandle[s32];
+
+    if !(tcp_echo::startMultiEchoServer(ref port, ref server, 3)) { return 1; }
+
+    var index: u32 = 0;
+
+    while index < 3 {
+        var connected: result::Result[tcp::TcpStream, error::Error] = tcp::connect("127.0.0.1", port);
+
+        if !(connected->ok) { return 2; }
+
+        var stream: tcp::TcpStream = connected->value;
+        var payload: array[u8; 1] = fixed[index as u8];
+        var sent: result::Result[usize, error::Error] = tcp::writeAllBytes(ref stream, (ref payload) as ptr[u8], 1);
+
+        if !(sent->ok) { return 3; }
+
+        var buffer: array[u8; 1];
+        var received: result::Result[usize, error::Error] = tcp::read(ref stream, (ref buffer) as ptr[u8], 1);
+
+        if !(received->ok) { return 4; }
+        if buffer->[0] != payload->[0] { return 5; }
+
+        tcp::closeStream(ref stream);
+        index = index + 1;
+    }
+
+    var joined: threads::ThreadResult[s32] = threads::join(ref server);
+
+    if !(joined->ok) { return 6; }
+    if joined->value != 0 { return 7; }
+    return 0;
+}

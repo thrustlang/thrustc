@@ -1,0 +1,34 @@
+/*
+ * WebSocket: wss:// TLS handshake succeeds with the test certificate.
+ */
+
+import "../helpers/tls_fixture.thrust";
+import "../helpers/websocket_echo.thrust";
+import std::error;
+import std::net::websocket;
+import std::result;
+import std::threads;
+
+fn main() s32 @public {
+    tls_fixture::writeFiles();
+
+    var port: u16 = 0;
+    var server: threads::JoinHandle[s32];
+
+    if !(websocket_echo::startTlsEchoServer(ref port, ref server)) { return 1; }
+
+    var connected: result::Result[websocket::WebSocket, error::Error] = websocket::connectTls("127.0.0.1", port, "cert.pem");
+
+    if !(connected->ok) { return 2; }
+
+    var socket: websocket::WebSocket = connected->value;
+
+    websocket::sendClose(ref socket);
+    websocket::dropWebSocket(ref socket);
+
+    var joined: threads::ThreadResult[s32] = threads::join(ref server);
+
+    if !(joined->ok) { return 3; }
+
+    return 0;
+}

@@ -1,0 +1,20 @@
+/*
+ * SHA-256: 56 bytes of a.
+ */
+
+import "../support.thrust";
+import std::cryptography::sha256;
+import std::mem;
+
+fn main() s32 @public {
+    var data: ptr[u8] = mem::allocateMemory(56) as ptr[u8];
+
+    support::fillByte(data, 56, 'a' as u8);
+
+    var actual: array[u8; 32] = sha256::digest(data, 56);
+
+    mem::freeMemory(data as ptr);
+
+    if !(support::hexEquals((ref actual) as ptr[u8], 32, "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a")) { return 1; }
+    return 0;
+}

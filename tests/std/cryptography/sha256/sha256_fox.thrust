@@ -1,0 +1,22 @@
+/*
+ * SHA-256: digest variants over a text payload.
+ */
+
+import "../support.thrust";
+import std::cryptography::sha256;
+import std::mem;
+
+fn main() s32 @public {
+    var message: CString = "The quick brown fox jumps over the lazy dog";
+    var first: array[u8; 32] = sha256::digestCString(message);
+    var second: array[u8; 32];
+    var third: array[u8; 32];
+
+    sha256::digestCStringInto(message, (ref second) as ptr[u8]);
+    sha256::digestInto(message as ptr[u8], 43, (ref third) as ptr[u8]);
+
+    if !(support::hexEquals((ref first) as ptr[u8], 32, "d7a8fbb307d7809469ca9abcb0082e4f8d5651e46d3cdb762d02d0bf37c9e592")) { return 1; }
+    if !(support::bytesEqual((ref first) as ptr[u8], (ref second) as ptr[u8], 32)) { return 2; }
+    if !(support::bytesEqual((ref first) as ptr[u8], (ref third) as ptr[u8], 32)) { return 3; }
+    return 0;
+}

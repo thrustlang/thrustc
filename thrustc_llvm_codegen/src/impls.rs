@@ -20,7 +20,7 @@
 use inkwell::values::FunctionValue;
 
 use thrustc_ast::Ast;
-use thrustc_ast_external::{ExternalSignature, ExternalSymbol};
+use thrustc_ast_external::ExternalSymbolSignature;
 use thrustc_code_location::Span;
 use thrustc_llvm_abi::LLVMABIConfiguration;
 use thrustc_llvm_attributes::LLVMAttributes;
@@ -77,17 +77,17 @@ impl AstLLVMGetType for Ast<'_> {
 
             // Expressions
             Ast::ModuleExpression { data, .. } => {
-                let ExternalSymbol { signature, .. } = data;
+                let signature: &ExternalSymbolSignature = data.get_signature();
 
                 match signature {
-                    ExternalSignature::Constant { kind, .. } => kind,
-                    ExternalSignature::CustomType { kind, .. } => kind,
-                    ExternalSignature::Function { kind, .. } => kind,
-                    ExternalSignature::CompilerIntrinsic { kind, .. } => kind,
-                    ExternalSignature::Struct { kind, .. } => kind,
-                    ExternalSignature::Enum { kind, .. } => kind,
-                    ExternalSignature::Static { kind, .. } => kind,
-                    ExternalSignature::Unavailable { kind, .. } => kind,
+                    ExternalSymbolSignature::Constant { kind, .. } => kind,
+                    ExternalSymbolSignature::CustomType { kind, .. } => kind,
+                    ExternalSymbolSignature::Function { kind, .. } => kind,
+                    ExternalSymbolSignature::CompilerIntrinsic { kind, .. } => kind,
+                    ExternalSymbolSignature::Struct { kind, .. } => kind,
+                    ExternalSymbolSignature::Enum { kind, .. } => kind,
+                    ExternalSymbolSignature::Static { kind, .. } => kind,
+                    ExternalSymbolSignature::Unavailable { kind, .. } => kind,
                 }
             }
             Ast::Call { kind, .. } => kind,

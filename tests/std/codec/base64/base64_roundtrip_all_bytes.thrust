@@ -1,0 +1,34 @@
+/*
+ * Base64: round-trip every byte value.
+ */
+
+import std::codec::base64;
+import std::collections::tarray;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var raw: ptr[u8] = mem::allocateMemory(256) as ptr[u8];
+    var index: usize = 0;
+
+    while index < 256 {
+        raw[index] = index as u8;
+        index = index + 1;
+    }
+
+    var encoded: tstring::TString = base64::encode(raw, 256);
+    var decoded: base64::Base64DecodeResult = base64::decodeCString(tstring::toCString(ref encoded));
+
+    if !(decoded.ok) { return 1; }
+
+    var data: tarray::TArray[u8] = decoded->data;
+
+    if data->length != 256 { return 2; }
+    if mem::compareMemory(data->data as ptr, raw as ptr, 256) != 0 { return 3; }
+
+    tarray::dropTArray[u8](ref data);
+    tstring::dropTString(ref encoded);
+    mem::freeMemory(raw as ptr);
+
+    return 0;
+}

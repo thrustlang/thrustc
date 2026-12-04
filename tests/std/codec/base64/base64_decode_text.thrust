@@ -1,0 +1,25 @@
+/*
+ * Base64: decode a standard text vector.
+ */
+
+import std::codec::base64;
+import std::collections::tarray;
+import std::mem;
+
+fn main() s32 @public {
+    var decoded: base64::Base64DecodeResult = base64::decodeCString("Zm9v");
+
+    if !(decoded.ok) { return 1; }
+
+    var data: tarray::TArray[u8] = decoded->data;
+
+    if data->length != 3 { return 2; }
+
+    var expected: array[u8; 3] = fixed['f' as u8, 'o' as u8, 'o' as u8];
+
+    if mem::compareMemory(data->data as ptr, (ref expected) as ptr, 3) != 0 { return 3; }
+
+    tarray::dropTArray[u8](ref data);
+
+    return 0;
+}

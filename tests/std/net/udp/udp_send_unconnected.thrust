@@ -1,0 +1,56 @@
+/*
+ * UDP: two connected sender/receiver pairs stay isolated.
+ */
+
+import std::error;
+import std::net::udp;
+import std::result;
+
+fn main() s32 @public {
+    var firstReceiverResult: result::Result[udp::UdpSocket, error::Error] = udp::bind("127.0.0.1", 0);
+    var secondReceiverResult: result::Result[udp::UdpSocket, error::Error] = udp::bind("127.0.0.1", 0);
+
+    if !(firstReceiverResult->ok) { return 1; }
+    if !(secondReceiverResult->ok) { return 2; }
+
+    var firstReceiver: udp::UdpSocket = firstReceiverResult->value;
+    var secondReceiver: udp::UdpSocket = secondReceiverResult->value;
+    var firstPort: result::Result[u16, error::Error] = udp::localPort(ref firstReceiver);
+    var secondPort: result::Result[u16, error::Error] = udp::localPort(ref secondReceiver);
+
+    if !(firstPort->ok) { return 3; }
+    if !(secondPort->ok) { return 4; }
+
+    var firstSenderResult: result::Result[udp::UdpSocket, error::Error] = udp::bind("127.0.0.1", 0);
+    var secondSenderResult: result::Result[udp::UdpSocket, error::Error] = udp::bind("127.0.0.1", 0);
+
+    if !(firstSenderResult->ok) { return 5; }
+    if !(secondSenderResult->ok) { return 6; }
+
+    var firstSender: udp::UdpSocket = firstSenderResult->value;
+    var secondSender: udp::UdpSocket = secondSenderResult->value;
+    var payload: array[u8; 1] = fixed['k' as u8];
+    var sent: result::Result[usize, error::Error] = udp::sendTo(ref firstSender, (ref payload) as ptr[u8], 1, "127.0.0.1", firstPort->value);
+
+    if !(sent->ok) { return 7; }
+
+    sent = udp::sendTo(ref secondSender, (ref payload) as ptr[u8], 1, "127.0.0.1", secondPort->value);
+
+    if !(sent->ok) { return 8; }
+
+    var buffer: array[u8; 1];
+    var received: result::Result[usize, error::Error] = udp::recvFrom(ref firstReceiver, (ref buffer) as ptr[u8], 1);
+
+    if !(received->ok) { return 9; }
+
+    received = udp::recvFrom(ref secondReceiver, (ref buffer) as ptr[u8], 1);
+
+    if !(received->ok) { return 10; }
+
+    udp::close(ref firstSender);
+    udp::close(ref secondSender);
+    udp::close(ref firstReceiver);
+    udp::close(ref secondReceiver);
+
+    return 0;
+}

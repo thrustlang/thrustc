@@ -1,0 +1,35 @@
+/*
+ * Imported generic outer type over an imported optional containing a local
+ * generic box. Exercises three template layers through Result and Optional.
+ */
+
+import std::error;
+import std::optional;
+import std::result;
+
+struct Box [T] {
+    value: T
+}
+
+fn wrap [T] (value: T) result::Result[optional::Optional[Box[T]], error::Error] {
+    var boxed: Box[T] = new Box[T] {
+        value: value
+    };
+    var maybe: optional::Optional[Box[T]] = optional::some[Box[T]](boxed);
+
+    return result::newResult[optional::Optional[Box[T]], error::Error](maybe, error::newError(), true);
+}
+
+fn main() s32 @public {
+    var outcome: result::Result[optional::Optional[Box[s32]], error::Error] = wrap[s32](7);
+
+    if !(outcome->ok) { return 1; }
+
+    var maybe: optional::Optional[Box[s32]] = outcome->value;
+    if !(optional::isSome(ref maybe)) { return 2; }
+
+    var boxed: Box[s32] = optional::unwrap(ref maybe);
+    if boxed->value != 7 { return 3; }
+
+    return 0;
+}

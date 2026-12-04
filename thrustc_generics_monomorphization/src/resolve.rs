@@ -611,14 +611,21 @@ pub(crate) fn resolve_children<'parser>(
             kind,
             span,
             id,
-        } => Ast::Return {
-            expression: expression.map(|value| {
+        } => {
+            let expression: Option<std::boxed::Box<Ast<'parser>>> = expression.map(|value| {
                 std::boxed::Box::new(self::resolve_ast(ctx, *value, templates, memo, output))
-            }),
-            kind,
-            span,
-            id,
-        },
+            });
+            let kind: Type = expression
+                .as_ref()
+                .map_or(kind, |value| value.get_any_type().clone());
+
+            Ast::Return {
+                expression,
+                kind,
+                span,
+                id,
+            }
+        }
         Ast::Static {
             name,
             ascii_name,
@@ -928,7 +935,7 @@ pub(crate) fn resolve_children<'parser>(
                 let mut import_context: thrustc_import::context::ImportContext<'parser, '_> =
                     ctx.import_context();
 
-                let imported: bool = match thrustc_import::synthesis::ensure_deallocator_for_type(
+                let imported: bool = match thrustc_import::synthesis::search_and_build_deallocator_for_type(
                     &mut import_context,
                     &ty,
                     span,
@@ -1082,17 +1089,6 @@ pub(crate) fn resolve_ast<'parser>(
             span,
             id,
         } if !generic_args.is_empty() || ctx.get_symbols().has_generic_function(&name) => {
-            let Some(entry) = ctx.get_symbols().get_generic_function(&name).cloned() else {
-                return Ast::Call {
-                    name,
-                    args: self::resolve_node_ast_list(ctx, args, templates, memo, output),
-                    generic_args,
-                    kind,
-                    span,
-                    id,
-                };
-            };
-
             let argument_types: Vec<Type> = args
                 .iter()
                 .map(|argument| match argument.get_value_type() {
@@ -1101,30 +1097,61 @@ pub(crate) fn resolve_ast<'parser>(
                 })
                 .collect();
 
-            let result: Result<thrustc_generics::SolveResult, CompilationIssue> =
-                thrustc_generics::solve_generic_call(
-                    entry.get_type_params(),
-                    &generic_args,
-                    entry.get_parameter_types(),
-                    &argument_types,
-                    entry.get_return_type(),
-                    entry.has_varargs(),
-                    span,
-                );
+            let result: Option<Result<(thrustc_generics::SolveResult, String), CompilationIssue>> = ctx
+                .get_symbols()
+                .get_generic_function(&name)
+                .map(|entry| {
+                    thrustc_generics::solve_generic_call(
+                        entry.get_type_params(),
+                        &generic_args,
+                        entry.get_parameter_types(),
+                        &argument_types,
+                        entry.get_return_type(),
+                        entry.has_varargs(),
+                        span,
+                    )
+                    .map(|result| (result, entry.get_name().clone()))
+                });
+
+            let result: Result<(thrustc_generics::SolveResult, String), CompilationIssue> =
+                match result {
+                Some(result) => result,
+                None => {
+                    return Ast::Call {
+                        name,
+                        args: self::resolve_node_ast_list(ctx, args, templates, memo, output),
+                        generic_args,
+                        kind,
+                        span,
+                        id,
+                    };
+                }
+            };
 
             match result {
-                Ok(result) => {
+                Ok((result, entry_name)) => {
                     let (env, return_type): (thrustc_generics::TypeEnv, Type) = result.into_parts();
-
                     let origin: Option<String> = ctx
                         .get_symbols()
                         .get_import_origin(&name)
                         .map(|path| path.to_string_lossy().to_string());
 
                     let key: String =
-                        thrustc_generics::get_key(origin.as_deref(), entry.get_name(), &env);
+                        thrustc_generics::get_key(origin.as_deref(), &entry_name, &env);
 
-                    generics::ensure_instantiation(
+                    let Some(entry) = ctx.get_symbols().get_generic_function(&name).cloned()
+                    else {
+                        return Ast::Call {
+                            name,
+                            args: self::resolve_node_ast_list(ctx, args, templates, memo, output),
+                            generic_args: Vec::with_capacity(0),
+                            kind,
+                            span,
+                            id,
+                        };
+                    };
+
+                    generics::add_and_check_generic_function_instantiation(
                         ctx, &name, &entry, &env, &key, templates, memo, output,
                     );
 
@@ -1156,23 +1183,26 @@ pub(crate) fn resolve_ast<'parser>(
             span,
             id,
         } if !generic_args.is_empty() => {
-            let Some(entry) = ctx.get_symbols().get_generic_function(&name).cloned() else {
-                ctx.add_error_report(CompilationIssue::Error(
-                    CompilationIssueCode::E0028,
-                    format!("'{}' not found.", name),
-                    "You should make sure that it exists at this scope.".into(),
-                    None,
-                    span,
-                ));
+            let env: Result<(thrustc_generics::TypeEnv, String), CompilationIssue> =
+                match ctx.get_symbols().get_generic_function(&name) {
+                    Some(entry) => {
+                        thrustc_generics::solve_explicit_generic_arguments_only(
+                            entry.get_type_params(),
+                            &generic_args,
+                            span,
+                        )
+                        .map(|env| (env, entry.get_name().clone()))
+                    }
+                    None => Err(CompilationIssue::Error(
+                        CompilationIssueCode::E0028,
+                        format!("'{}' not found.", name),
+                        "You should make sure that it exists at this scope.".into(),
+                        None,
+                        span,
+                    )),
+                };
 
-                return Ast::invalid_ast(span);
-            };
-
-            let env: thrustc_generics::TypeEnv = match thrustc_generics::solve_explicit_generic_arguments_only(
-                entry.get_type_params(),
-                &generic_args,
-                span,
-            ) {
+            let (env, entry_name): (thrustc_generics::TypeEnv, String) = match env {
                 Ok(env) => env,
                 Err(error) => {
                     ctx.add_error_report(error);
@@ -1186,9 +1216,21 @@ pub(crate) fn resolve_ast<'parser>(
                 .get_import_origin(&name)
                 .map(|path| path.to_string_lossy().to_string());
 
-            let key: String = thrustc_generics::get_key(origin.as_deref(), entry.get_name(), &env);
+            let key: String = thrustc_generics::get_key(origin.as_deref(), &entry_name, &env);
 
-            generics::ensure_instantiation(
+            let Some(entry) = ctx.get_symbols().get_generic_function(&name).cloned() else {
+                ctx.add_error_report(CompilationIssue::Error(
+                    CompilationIssueCode::E0028,
+                    format!("'{}' not found.", name),
+                    "You should make sure that it exists at this scope.".into(),
+                    None,
+                    span,
+                ));
+
+                return Ast::invalid_ast(span);
+            };
+
+            generics::add_and_check_generic_function_instantiation(
                 ctx, &name, &entry, &env, &key, templates, memo, output,
             );
 
