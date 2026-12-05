@@ -1,0 +1,363 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::json::json_number;
+import std::json::json_string;
+import std::json::json_value;
+import std::optional;
+import std::tstring;
+
+const JSON_SERIALIZE_MAX_DEPTH: usize @public = 512;
+
+fn writeValue(file: ptr[json_value::JsonFile], node: u32, output: ptr[tstring::TString], depth: usize, pretty: bool, indentWidth: usize) bool {
+    if depth > JSON_SERIALIZE_MAX_DEPTH {
+        return false;
+    }
+
+    if !(json_value::isValidNode(file, node)) {
+        return false;
+    }
+
+    var kind: u8 = json_value::kind(file, node);
+
+    if kind == json_value::JsonKind=>Null {
+        tstring::appendCString(output, "null");
+
+        return true;
+    }
+
+    if kind == json_value::JsonKind=>Bool {
+        var value: optional::Optional[bool] = json_value::boolAt(file, node);
+
+        if !(optional::isSome(ref value)) {
+            return false;
+        }
+
+        if optional::unwrap(ref value) {
+            tstring::appendCString(output, "true");
+        } else {
+            tstring::appendCString(output, "false");
+        }
+
+        return true;
+    }
+
+    if kind == json_value::JsonKind=>Number {
+        return appendNumber(output, file, node);
+    }
+
+    if kind == json_value::JsonKind=>String {
+        var value: optional::Optional[ptr[tstring::TString]] = json_value::stringAt(file, node);
+
+        if !(optional::isSome(ref value)) {
+            return false;
+        }
+
+        return appendStringValue(output, optional::unwrap(ref value));
+    }
+
+    if kind == json_value::JsonKind=>Array {
+        var countValue: optional::Optional[usize] = json_value::arrayLengthAt(file, node);
+
+        if !(optional::isSome(ref countValue)) {
+            return false;
+        }
+
+        var count: usize = optional::unwrap(ref countValue);
+
+        appendCharacter(output, '[');
+
+        if count > 0 {
+            var index: usize = 0;
+
+            if pretty {
+                appendCharacter(output, '\n');
+            }
+
+            while index < count {
+                if pretty {
+                    appendIndent(output, depth + 1, indentWidth);
+                }
+
+                var child: u32 = json_value::arrayGet(file, node, index);
+
+                if !(writeValue(file, child, output, depth + 1, pretty, indentWidth)) {
+                    return false;
+                }
+
+                index = index + 1;
+
+                if index < count {
+                    appendCharacter(output, ',');
+                }
+
+                if pretty {
+                    appendCharacter(output, '\n');
+                }
+            }
+
+            if pretty {
+                appendIndent(output, depth, indentWidth);
+            }
+        }
+
+        appendCharacter(output, ']');
+
+        return true;
+    }
+
+    if kind == json_value::JsonKind=>Object {
+        var countValue: optional::Optional[usize] = json_value::objectLengthAt(file, node);
+
+        if !(optional::isSome(ref countValue)) {
+            return false;
+        }
+
+        var count: usize = optional::unwrap(ref countValue);
+
+        appendCharacter(output, '{');
+
+        if count > 0 {
+            var index: usize = 0;
+
+            if pretty {
+                appendCharacter(output, '\n');
+            }
+
+            while index < count {
+                if pretty {
+                    appendIndent(output, depth + 1, indentWidth);
+                }
+
+                var key: ptr[tstring::TString] = json_value::objectKeyAt(file, node, index);
+
+                if key == nullptr {
+                    return false;
+                }
+
+                if !(appendStringValue(output, key)) {
+                    return false;
+                }
+
+                appendCharacter(output, ':');
+
+                if pretty {
+                    appendCharacter(output, ' ');
+                }
+
+                var child: u32 = json_value::objectValueAt(file, node, index);
+
+                if !(writeValue(file, child, output, depth + 1, pretty, indentWidth)) {
+                    return false;
+                }
+
+                index = index + 1;
+
+                if index < count {
+                    appendCharacter(output, ',');
+                }
+
+                if pretty {
+                    appendCharacter(output, '\n');
+                }
+            }
+
+            if pretty {
+                appendIndent(output, depth, indentWidth);
+            }
+        }
+
+        appendCharacter(output, '}');
+
+        return true;
+    }
+
+    return false;
+}
+
+fn appendNumber(output: ptr[tstring::TString], file: ptr[json_value::JsonFile], node: u32) bool {
+    var raw: optional::Optional[ptr[tstring::TString]] = json_value::rawNumberAt(file, node);
+
+    if optional::isSome(ref raw) {
+        var rawText: ptr[tstring::TString] = optional::unwrap(ref raw);
+
+        if tstring::len(rawText) > 0 {
+            tstring::appendTString(output, rawText);
+
+            return true;
+        }
+    }
+
+    var numberKind: u8 = json_value::numberKind(file, node);
+
+    if numberKind == json_value::JsonNumberKind=>Signed {
+        var value: optional::Optional[s64] = json_value::integerAt(file, node);
+
+        if !(optional::isSome(ref value)) {
+            return false;
+        }
+
+        var text: tstring::TString = json_number::formatSigned(optional::unwrap(ref value));
+
+        tstring::appendTString(output, ref text);
+        tstring::dropTString(ref text);
+
+        return true;
+    }
+
+    if numberKind == json_value::JsonNumberKind=>Unsigned {
+        var value: optional::Optional[u64] = json_value::unsignedAt(file, node);
+
+        if !(optional::isSome(ref value)) {
+            return false;
+        }
+
+        var text: tstring::TString = json_number::formatUnsigned(optional::unwrap(ref value));
+
+        tstring::appendTString(output, ref text);
+        tstring::dropTString(ref text);
+
+        return true;
+    }
+
+    var value: optional::Optional[f64] = json_value::numberAt(file, node);
+
+    if !(optional::isSome(ref value)) {
+        return false;
+    }
+
+    var text: tstring::TString = json_number::formatFloat(optional::unwrap(ref value));
+
+    if tstring::len(ref text) == 0 {
+        tstring::dropTString(ref text);
+
+        return false;
+    }
+
+    tstring::appendTString(output, ref text);
+    tstring::dropTString(ref text);
+
+    return true;
+}
+
+fn copyTextInto(text: ptr[tstring::TString], output: ptr[char], capacity: usize) usize {
+    var count: usize = tstring::len(text);
+
+    if count > capacity {
+        return 0;
+    }
+
+    var index: usize = 0;
+
+    while index < count {
+        output[index] = tstring::get(text, index);
+        index = index + 1;
+    }
+
+    return count;
+}
+
+fn appendStringValue(output: ptr[tstring::TString], value: ptr[tstring::TString]) bool {
+    appendCharacter(output, '"');
+
+    if !(json_string::appendEscaped(value, output)) {
+        return false;
+    }
+
+    appendCharacter(output, '"');
+
+    return true;
+}
+
+fn appendIndent(output: ptr[tstring::TString], depth: usize, width: usize) void {
+    var count: usize = depth * width;
+    var index: usize = 0;
+
+    while index < count {
+        appendCharacter(output, ' ');
+        index = index + 1;
+    }
+}
+
+fn stringifyNodePretty(file: ptr[json_value::JsonFile], node: u32, indentWidth: usize) tstring::TString @public {
+    var output: tstring::TString = tstring::newTString();
+
+    if !(writeValue(file, node, ref output, 0, true, indentWidth)) {
+        tstring::clear(ref output);
+    }
+
+    return output;
+}
+
+fn stringifyNode(file: ptr[json_value::JsonFile], node: u32) tstring::TString @public {
+    var output: tstring::TString = tstring::newTString();
+
+    if !(writeValue(file, node, ref output, 0, false, 0)) {
+        tstring::clear(ref output);
+    }
+
+    return output;
+}
+
+fn appendCStringValue(output: ptr[tstring::TString], value: CString) bool {
+    var text: tstring::TString = tstring::fromCString(value);
+    var result: bool = appendStringValue(output, ref text);
+
+    tstring::dropTString(ref text);
+
+    return result;
+}
+
+fn stringifyNodeInto(file: ptr[json_value::JsonFile], node: u32, output: ptr[char], capacity: usize) usize @public {
+    var text: tstring::TString = stringifyNode(file, node);
+    var written: usize = copyTextInto(ref text, output, capacity);
+
+    tstring::dropTString(ref text);
+
+    return written;
+}
+
+fn stringifyInto(file: ptr[json_value::JsonFile], output: ptr[char], capacity: usize) usize @public {
+    var text: tstring::TString = stringify(file);
+    var written: usize = copyTextInto(ref text, output, capacity);
+
+    tstring::dropTString(ref text);
+
+    return written;
+}
+
+fn appendCharacter(output: ptr[tstring::TString], value: char) void {
+    tstring::pushUnicodeCodePoint(output, value as u32);
+}
+
+fn stringifyPretty(file: ptr[json_value::JsonFile], indentWidth: usize) tstring::TString @public {
+    return stringifyNodePretty(file, json_value::root(file), indentWidth);
+}
+
+fn stringify(file: ptr[json_value::JsonFile]) tstring::TString @public {
+    return stringifyNode(file, json_value::root(file));
+}
+

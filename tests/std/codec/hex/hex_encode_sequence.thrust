@@ -1,0 +1,20 @@
+/*
+ * Codec hex: encode bytes 0x00 through 0x0f.
+ */
+
+import std::codec::hex;
+import std::collections::tarray;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var raw: array[u8; 16] = fixed[0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F];
+    var encoded: tstring::TString = hex::encode((ref raw) as ptr[u8], 16);
+    var expected: tstring::TString = tstring::fromCString("000102030405060708090a0b0c0d0e0f");
+
+    if !(tstring::equals(ref encoded, ref expected)) { return 1; }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref encoded);
+    return 0;
+}

@@ -178,6 +178,10 @@ fn at [T] (value: ptr[TArray[T]], index: usize) T @public {
     return value->data->[index];
 }
 
+fn get [T] (value: ptr[TArray[T]], index: usize) T @public {
+    return value->data->[index];
+}
+
 fn front [T] (value: ptr[TArray[T]]) T @public {
     return value->data->[0];
 }
@@ -191,5 +195,9 @@ fn isEmpty [T] (value: ptr[TArray[T]]) bool @public {
 }
 
 fn getLength [T] (value: ptr[TArray[T]]) usize @public {
+    return value->length;
+}
+
+fn len [T] (value: ptr[TArray[T]]) usize @public {
     return value->length;
 }

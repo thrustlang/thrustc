@@ -1,0 +1,19 @@
+/*
+ * Codec base64url: reject bad length and characters.
+ */
+
+import std::codec::base64url;
+import std::collections::tarray;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var short: base64url::Base64UrlDecodeResult = base64url::decodeCString("Z");
+
+    if short->ok { return 1; }
+
+    var bad: base64url::Base64UrlDecodeResult = base64url::decodeCString("@@@!");
+
+    if bad->ok { return 2; }
+    return 0;
+}

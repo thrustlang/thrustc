@@ -1,0 +1,20 @@
+/*
+ * Codec SHA-256: encode digest bytes as lowercase hex.
+ */
+
+import std::codec::sha256 as codec;
+import std::cryptography::sha256 as alg;
+import std::tstring;
+
+fn main() s32 @public {
+    var digest: array[u8; 32] = alg::digestCString("abc");
+    var actual: tstring::TString = codec::encodeHex((ref digest) as ptr[u8]);
+    var expected: tstring::TString = tstring::fromCString("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+
+    if !(tstring::equals(ref actual, ref expected)) { return 1; }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref actual);
+
+    return 0;
+}

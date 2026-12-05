@@ -58,16 +58,24 @@ fn decode(text: ptr[char], length: usize) Base64DecodeResult @public {
     }
 
     var padding: usize = 0;
+    var paddingIndex: usize = length;
 
-    if text->[length - 1] == PADDING {
+    while paddingIndex > 0 && text->[paddingIndex - 1] == PADDING {
         padding = padding + 1;
-    }
-
-    if length >= 2 && text->[length - 2] == PADDING {
-        padding = padding + 1;
+        paddingIndex = paddingIndex - 1;
     }
 
     if padding > 2 {
+        return newBase64DecodeResult();
+    }
+
+    var effectiveLength: usize = length - padding;
+
+    if padding == 1 && effectiveLength % 4 != 3 {
+        return newBase64DecodeResult();
+    }
+
+    if padding == 2 && effectiveLength % 4 != 2 {
         return newBase64DecodeResult();
     }
 
@@ -84,7 +92,7 @@ fn decode(text: ptr[char], length: usize) Base64DecodeResult @public {
         var d: s32 = 0;
 
         if text->[inputIndex + 2] == PADDING {
-            if inputIndex + 2 != length - 2 {
+            if inputIndex + 2 != length - 2 || text->[inputIndex + 3] != PADDING {
                 mem::freeMemory(output as ptr);
 
                 return newBase64DecodeResult();
@@ -107,6 +115,20 @@ fn decode(text: ptr[char], length: usize) Base64DecodeResult @public {
             mem::freeMemory(output as ptr);
 
             return newBase64DecodeResult();
+        }
+
+        if text->[inputIndex + 2] == PADDING {
+            if (b & 0x0F) != 0 {
+                mem::freeMemory(output as ptr);
+
+                return newBase64DecodeResult();
+            }
+        } else if text->[inputIndex + 3] == PADDING {
+            if (c & 0x03) != 0 {
+                mem::freeMemory(output as ptr);
+
+                return newBase64DecodeResult();
+            }
         }
 
         var combined: u32 = ((a as u32) << 18)
@@ -256,7 +278,7 @@ fn decodeChar(value: char) s32 {
 fn decodeInto(text: ptr[char], length: usize, output: ptr[u8]) ssize @public {
     var decoded: Base64DecodeResult = decode(text, length);
 
-    if !(decoded.ok) {
+    if !(decoded->ok) {
         return (-1) as ssize;
     }
 

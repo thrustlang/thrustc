@@ -1,0 +1,130 @@
+/*
+ * JSON builder: append, link, mutate, clone and compact.
+ */
+
+import std::cstring;
+import std::json::json_builder;
+import std::json::json_value;
+import std::optional;
+import std::tstring;
+
+fn textEquals(text: ptr[tstring::TString], expected: CString) bool {
+    var count: usize = tstring::len(text);
+
+    if cstring::length(expected) != count {
+        return false;
+    }
+
+    var index: usize = 0;
+
+    while index < count {
+        if tstring::get(text, index) != expected->[index] {
+            return false;
+        }
+
+        index = index + 1;
+    }
+
+    return true;
+}
+
+fn main() s32 @public {
+    var file: json_value::JsonFile = json_value::newJsonFile();
+    var root: u32 = json_builder::appendObject(ref file);
+
+    if !(json_builder::setRoot(ref file, root)) { return 1; }
+    if !(json_value::isJsonObject(ref file, root)) { return 2; }
+
+    var stringNode: u32 = json_builder::appendString(ref file, "hello");
+    var numberNode: u32 = json_builder::appendSigned(ref file, -42);
+    var boolNode: u32 = json_builder::appendBool(ref file, true);
+    var nullNode: u32 = json_builder::appendNull(ref file);
+    var arrayNode: u32 = json_builder::appendArray(ref file);
+
+    if !(json_builder::objectInsert(ref file, root, "s", stringNode)) { return 3; }
+    if !(json_builder::objectInsert(ref file, root, "n", numberNode)) { return 4; }
+    if !(json_builder::objectInsert(ref file, root, "b", boolNode)) { return 5; }
+    if !(json_builder::objectInsert(ref file, root, "z", nullNode)) { return 6; }
+    if !(json_builder::objectInsert(ref file, root, "arr", arrayNode)) { return 7; }
+
+    if !(json_builder::arrayPush(ref file, arrayNode, json_builder::appendUnsigned(ref file, 7))) { return 8; }
+    if !(json_builder::arrayPush(ref file, arrayNode, json_builder::appendFloat(ref file, 1.5))) { return 9; }
+    if !(json_builder::arrayPush(ref file, arrayNode, json_builder::appendString(ref file, "x"))) { return 10; }
+
+    var objectCount: optional::Optional[usize] = json_value::objectLengthAt(ref file, root);
+
+    if !(optional::isSome(ref objectCount)) { return 11; }
+    if optional::unwrap(ref objectCount) != 5 { return 12; }
+
+    var stringValue: optional::Optional[ptr[tstring::TString]] = json_value::stringAt(ref file, stringNode);
+
+    if !(optional::isSome(ref stringValue)) { return 13; }
+    if !(textEquals(optional::unwrap(ref stringValue), "hello")) { return 14; }
+
+    var numberValue: optional::Optional[s64] = json_value::integerAt(ref file, numberNode);
+
+    if !(optional::isSome(ref numberValue)) { return 15; }
+    if optional::unwrap(ref numberValue) != -42 { return 16; }
+
+    if !(json_builder::setString(ref file, stringNode, "world")) { return 17; }
+
+    stringValue = json_value::stringAt(ref file, stringNode);
+
+    if !(optional::isSome(ref stringValue)) { return 18; }
+    if !(textEquals(optional::unwrap(ref stringValue), "world")) { return 19; }
+
+    if !(json_builder::setSigned(ref file, numberNode, 43)) { return 20; }
+
+    numberValue = json_value::integerAt(ref file, numberNode);
+
+    if !(optional::isSome(ref numberValue)) { return 21; }
+    if optional::unwrap(ref numberValue) != 43 { return 22; }
+
+    if !(json_builder::setBool(ref file, boolNode, false)) { return 23; }
+
+    var boolValue: optional::Optional[bool] = json_value::boolAt(ref file, boolNode);
+
+    if !(optional::isSome(ref boolValue)) { return 24; }
+    if optional::unwrap(ref boolValue) { return 25; }
+
+    if !(json_builder::setNull(ref file, nullNode)) { return 26; }
+    if !(json_value::isJsonNull(ref file, nullNode)) { return 27; }
+
+    var extraKey: tstring::TString = tstring::fromCString("extra");
+    var extraNode: u32 = json_builder::appendSigned(ref file, 9);
+
+    if !(json_builder::objectInsertTString(ref file, root, ref extraKey, extraNode)) { return 28; }
+    if !(json_value::hasMember(ref file, root, "extra")) { return 29; }
+
+    tstring::dropTString(ref extraKey);
+
+    if !(json_builder::objectRemove(ref file, root, "b")) { return 30; }
+    if json_value::hasMember(ref file, root, "b") { return 31; }
+
+    var clonedArray: u32 = json_builder::cloneNode(ref file, arrayNode);
+
+    if clonedArray == json_value::JSON_NONE { return 32; }
+    if !(json_builder::objectInsert(ref file, root, "arr2", clonedArray)) { return 33; }
+
+    var clonedCount: optional::Optional[usize] = json_value::arrayLengthAt(ref file, clonedArray);
+
+    if !(optional::isSome(ref clonedCount)) { return 34; }
+    if optional::unwrap(ref clonedCount) != 3 { return 35; }
+
+    if !(json_builder::compact(ref file)) { return 36; }
+    if !(json_value::isOk(ref file)) { return 37; }
+    if !(json_value::hasMember(ref file, json_value::root(ref file), "arr")) { return 38; }
+    if json_value::hasMember(ref file, json_value::root(ref file), "b") { return 39; }
+
+    var clonedFile: json_value::JsonFile = json_builder::cloneFile(ref file);
+
+    if !(json_value::isOk(ref clonedFile)) { return 40; }
+    if !(json_value::isJsonObject(ref clonedFile, json_value::root(ref clonedFile))) { return 41; }
+    if !(json_value::hasMember(ref clonedFile, json_value::root(ref clonedFile), "s")) { return 42; }
+
+    json_value::dropJsonFile(ref clonedFile);
+    json_value::dropJsonFile(ref file);
+
+    return 0;
+}
+

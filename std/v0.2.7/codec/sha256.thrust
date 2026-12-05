@@ -1,0 +1,161 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::codec::base64;
+import std::codec::hex;
+import std::collections::tarray;
+import std::mem;
+import std::tstring;
+
+struct Sha256DecodeResult @public {
+    digest: array[u8; 32],
+    ok: bool
+}
+
+fn newSha256DecodeResult() Sha256DecodeResult @public {
+    var empty: array[u8; 32];
+
+    mem::setMemory((ref empty) as ptr, 0, 32);
+
+    return new Sha256DecodeResult {
+        digest: empty,
+        ok: false
+    };
+}
+
+fn decodeBase64(text: CString) Sha256DecodeResult @public {
+    var decoded: base64::Base64DecodeResult = base64::decodeCString(text);
+    var data: tarray::TArray[u8] = decoded->data;
+
+    if !(decoded->ok) {
+        return newSha256DecodeResult();
+    }
+
+    if data->length != 32 {
+        tarray::dropTArray[u8](ref data);
+
+        return newSha256DecodeResult();
+    }
+
+    var result: array[u8; 32];
+
+    mem::copyMemory((ref result) as ptr, data->data as ptr, 32);
+    tarray::dropTArray[u8](ref data);
+
+    return new Sha256DecodeResult {
+        digest: result,
+        ok: true
+    };
+}
+
+fn decodeHex(text: CString) Sha256DecodeResult @public {
+    var decoded: hex::HexDecodeResult = hex::decodeCString(text);
+    var data: tarray::TArray[u8] = decoded->data;
+
+    if !(decoded->ok) {
+        return newSha256DecodeResult();
+    }
+
+    if data->length != 32 {
+        tarray::dropTArray[u8](ref data);
+
+        return newSha256DecodeResult();
+    }
+
+    var result: array[u8; 32];
+
+    mem::copyMemory((ref result) as ptr, data->data as ptr, 32);
+    tarray::dropTArray[u8](ref data);
+
+    return new Sha256DecodeResult {
+        digest: result,
+        ok: true
+    };
+}
+
+fn decodeBase64Into(text: CString, output: ptr[u8]) bool @public {
+    var decoded: base64::Base64DecodeResult = base64::decodeCString(text);
+    var data: tarray::TArray[u8] = decoded->data;
+
+    if !(decoded->ok) {
+        return false;
+    }
+
+    if data->length != 32 {
+        tarray::dropTArray[u8](ref data);
+
+        return false;
+    }
+
+    mem::copyMemory(output as ptr, data->data as ptr, 32);
+    tarray::dropTArray[u8](ref data);
+
+    return true;
+}
+
+fn decodeHexInto(text: CString, output: ptr[u8]) bool @public {
+    var decoded: hex::HexDecodeResult = hex::decodeCString(text);
+    var data: tarray::TArray[u8] = decoded->data;
+
+    if !(decoded->ok) {
+        return false;
+    }
+
+    if data->length != 32 {
+        tarray::dropTArray[u8](ref data);
+
+        return false;
+    }
+
+    mem::copyMemory(output as ptr, data->data as ptr, 32);
+    tarray::dropTArray[u8](ref data);
+
+    return true;
+}
+
+fn encodeBase64Into(digest: ptr[u8], output: ptr[char]) usize @public {
+    return base64::encodeInto(digest, 32, output);
+}
+
+fn encodeBase64(digest: ptr[u8]) tstring::TString @public {
+    return base64::encode(digest, 32);
+}
+
+fn encodeHexInto(digest: ptr[u8], output: ptr[char]) usize @public {
+    return hex::encodeInto(digest, 32, output);
+}
+
+fn encodeHex(digest: ptr[u8]) tstring::TString @public {
+    return hex::encode(digest, 32);
+}
+
+fn toTString(digest: ptr[u8]) tstring::TString @public {
+    return encodeHex(digest);
+}
+
+fn toCString(text: ptr[tstring::TString]) CString @public {
+    return tstring::toCString(text);
+}

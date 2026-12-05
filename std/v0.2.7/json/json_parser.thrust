@@ -1,0 +1,742 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::collections::vector as vec;
+import std::cstring;
+import std::json::json_error;
+import std::json::json_number;
+import std::json::json_string;
+import std::json::json_value;
+import std::optional;
+import std::tstring;
+
+const JSON_DEFAULT_MAX_DEPTH: usize @public = 512;
+
+struct JsonParseOptions @public {
+    maxDepth: usize,
+    rejectDuplicateKeys: bool
+}
+
+struct JsonParser {
+    data: ptr[char],
+    count: usize,
+    index: usize,
+    line: u32,
+    column: u32,
+    maxDepth: usize,
+    rejectDuplicateKeys: bool,
+    nodes: vec::Vector[json_value::JsonNode],
+    ok: bool,
+    errorKind: u8,
+    errorOffset: usize,
+    errorLine: u32,
+    errorColumn: u32
+}
+
+fn defaultJsonParseOptions() JsonParseOptions @public {
+    return new JsonParseOptions {
+        maxDepth: JSON_DEFAULT_MAX_DEPTH,
+        rejectDuplicateKeys: false
+    };
+}
+
+fn newJsonParser(data: ptr[char], count: usize, maxDepth: usize, rejectDuplicateKeys: bool) JsonParser {
+    return new JsonParser {
+        data: data,
+        count: count,
+        index: 0,
+        line: 1,
+        column: 1,
+        maxDepth: maxDepth,
+        rejectDuplicateKeys: rejectDuplicateKeys,
+        nodes: vec::newVector[json_value::JsonNode](),
+        ok: true,
+        errorKind: json_error::JsonErrorKind=>None,
+        errorOffset: 0,
+        errorLine: 1,
+        errorColumn: 1
+    };
+}
+
+fn makeParserNode(kind: u8, numberKind: u8, boolean: bool, signedValue: s64, unsignedValue: u64, numberValue: f64, text: tstring::TString, key: tstring::TString) json_value::JsonNode {
+    return new json_value::JsonNode {
+        kind: kind,
+        numberKind: numberKind,
+        boolean: boolean,
+        signedValue: signedValue,
+        unsignedValue: unsignedValue,
+        numberValue: numberValue,
+        text: text,
+        key: key,
+        firstChild: json_value::JSON_NONE,
+        nextSibling: json_value::JSON_NONE
+    };
+}
+
+fn parseValue(parser: ptr[JsonParser], depth: usize, outNode: ptr[u32]) bool {
+    if depth > parser->maxDepth {
+        return failParser(parser, json_error::JsonErrorKind=>DepthLimit);
+    }
+
+    skipWhitespace(parser);
+
+    if parser->index >= parser->count {
+        return failParser(parser, json_error::JsonErrorKind=>UnexpectedEnd);
+    }
+
+    var value: char = parser->data->[parser->index];
+
+    if value == 'n' {
+        if !(parseLiteral(parser, "null")) {
+            return false;
+        }
+
+        outNode[0] = appendNode(parser, makeParserNode(
+            json_value::JsonKind=>Null,
+            json_value::JsonNumberKind=>None,
+            false,
+            0,
+            0,
+            0.0,
+            tstring::newTString(),
+            tstring::newTString()
+        ));
+
+        return true;
+    }
+
+    if value == 't' {
+        if !(parseLiteral(parser, "true")) {
+            return false;
+        }
+
+        outNode[0] = appendNode(parser, makeParserNode(
+            json_value::JsonKind=>Bool,
+            json_value::JsonNumberKind=>None,
+            true,
+            0,
+            0,
+            0.0,
+            tstring::newTString(),
+            tstring::newTString()
+        ));
+
+        return true;
+    }
+
+    if value == 'f' {
+        if !(parseLiteral(parser, "false")) {
+            return false;
+        }
+
+        outNode[0] = appendNode(parser, makeParserNode(
+            json_value::JsonKind=>Bool,
+            json_value::JsonNumberKind=>None,
+            false,
+            0,
+            0,
+            0.0,
+            tstring::newTString(),
+            tstring::newTString()
+        ));
+
+        return true;
+    }
+
+    if value == '"' {
+        var text: tstring::TString = tstring::newTString();
+
+        if !(parseString(parser, ref text)) {
+            tstring::dropTString(ref text);
+            return false;
+        }
+
+        outNode[0] = appendNode(parser, makeParserNode(
+            json_value::JsonKind=>String,
+            json_value::JsonNumberKind=>None,
+            false,
+            0,
+            0,
+            0.0,
+            text,
+            tstring::newTString()
+        ));
+
+        return true;
+    }
+
+    if value == '-' || (value >= '0' && value <= '9') {
+        var node: json_value::JsonNode;
+
+        if !(parseNumber(parser, ref node)) {
+            return false;
+        }
+
+        outNode[0] = appendNode(parser, node);
+
+        return true;
+    }
+
+    if value == '[' {
+        return parseArray(parser, depth, outNode);
+    }
+
+    if value == '{' {
+        return parseObject(parser, depth, outNode);
+    }
+
+    return failParser(parser, json_error::JsonErrorKind=>UnexpectedToken);
+}
+
+fn parseObject(parser: ptr[JsonParser], depth: usize, outNode: ptr[u32]) bool {
+    var node: u32 = appendNode(parser, makeParserNode(
+        json_value::JsonKind=>Object,
+        json_value::JsonNumberKind=>None,
+        false,
+        0,
+        0,
+        0.0,
+        tstring::newTString(),
+        tstring::newTString()
+    ));
+
+    outNode[0] = node;
+    advanceParser(parser);
+    skipWhitespace(parser);
+
+    if parser->index < parser->count && parser->data->[parser->index] == '}' {
+        advanceParser(parser);
+
+        return true;
+    }
+
+    var lastChild: u32 = json_value::JSON_NONE;
+
+    while true {
+        skipWhitespace(parser);
+
+        if parser->index >= parser->count {
+            return failParser(parser, json_error::JsonErrorKind=>UnexpectedEnd);
+        }
+
+        if parser->data->[parser->index] != '"' {
+            return failParser(parser, json_error::JsonErrorKind=>UnexpectedToken);
+        }
+
+        var key: tstring::TString = tstring::newTString();
+
+        if !(parseString(parser, ref key)) {
+            tstring::dropTString(ref key);
+            return false;
+        }
+
+        if parser->rejectDuplicateKeys && objectHasKey(parser, node, ref key) {
+            tstring::dropTString(ref key);
+            return failParser(parser, json_error::JsonErrorKind=>DuplicateKey);
+        }
+
+        skipWhitespace(parser);
+
+        if parser->index >= parser->count || parser->data->[parser->index] != ':' {
+            tstring::dropTString(ref key);
+            return failParser(parser, json_error::JsonErrorKind=>UnexpectedToken);
+        }
+
+        advanceParser(parser);
+        skipWhitespace(parser);
+
+        var child: u32 = json_value::JSON_NONE;
+
+        if !(parseValue(parser, depth + 1, ref child)) {
+            tstring::dropTString(ref key);
+            return false;
+        }
+
+        setParserNodeKey(parser, child, key);
+
+        if lastChild == json_value::JSON_NONE {
+            setParserNodeFirstChild(parser, node, child);
+        } else {
+            setParserNodeNextSibling(parser, lastChild, child);
+        }
+
+        lastChild = child;
+        skipWhitespace(parser);
+
+        if parser->index >= parser->count {
+            return failParser(parser, json_error::JsonErrorKind=>UnexpectedEnd);
+        }
+
+        var separator: char = parser->data->[parser->index];
+
+        if separator == ',' {
+            advanceParser(parser);
+            skipWhitespace(parser);
+        } else if separator == '}' {
+            advanceParser(parser);
+
+            return true;
+        } else {
+            return failParser(parser, json_error::JsonErrorKind=>UnexpectedToken);
+        }
+    }
+
+    return false;
+}
+
+fn parseNumber(parser: ptr[JsonParser], outNode: ptr[json_value::JsonNode]) bool {
+    var raw: tstring::TString = tstring::newTString();
+
+    while parser->index < parser->count {
+        var value: char = parser->data->[parser->index];
+
+        if isNumberDelimiter(value) {
+            break;
+        }
+
+        appendRawByte(ref raw, value);
+        advanceParser(parser);
+    }
+
+    if tstring::len(ref raw) == 0 {
+        tstring::dropTString(ref raw);
+        return failParser(parser, json_error::JsonErrorKind=>InvalidNumber);
+    }
+
+    var rawText: CString = tstring::toCString(ref raw);
+
+    if !(json_number::isValidNumberText(rawText)) {
+        tstring::dropTString(ref raw);
+        return failParser(parser, json_error::JsonErrorKind=>InvalidNumber);
+    }
+
+    var signedValue: optional::Optional[s64] = json_number::parseSigned(rawText);
+
+    if optional::isSome(ref signedValue) {
+        var value: s64 = optional::unwrap(ref signedValue);
+
+        outNode[0] = makeParserNode(
+            json_value::JsonKind=>Number,
+            json_value::JsonNumberKind=>Signed,
+            false,
+            value,
+            0,
+            value as f64,
+            raw,
+            tstring::newTString()
+        );
+
+        return true;
+    }
+
+    var unsignedValue: optional::Optional[u64] = json_number::parseUnsigned(rawText);
+
+    if optional::isSome(ref unsignedValue) {
+        var value: u64 = optional::unwrap(ref unsignedValue);
+
+        outNode[0] = makeParserNode(
+            json_value::JsonKind=>Number,
+            json_value::JsonNumberKind=>Unsigned,
+            false,
+            0,
+            value,
+            value as f64,
+            raw,
+            tstring::newTString()
+        );
+
+        return true;
+    }
+
+    var floatValue: optional::Optional[f64] = json_number::parseFloat(rawText);
+
+    if optional::isSome(ref floatValue) {
+        var value: f64 = optional::unwrap(ref floatValue);
+
+        outNode[0] = makeParserNode(
+            json_value::JsonKind=>Number,
+            json_value::JsonNumberKind=>Float,
+            false,
+            0,
+            0,
+            value,
+            raw,
+            tstring::newTString()
+        );
+
+        return true;
+    }
+
+    tstring::dropTString(ref raw);
+
+    return failParser(parser, json_error::JsonErrorKind=>NumberOutOfRange);
+}
+
+fn parseString(parser: ptr[JsonParser], outText: ptr[tstring::TString]) bool {
+    if parser->index >= parser->count || parser->data->[parser->index] != '"' {
+        return failParser(parser, json_error::JsonErrorKind=>UnexpectedToken);
+    }
+
+    advanceParser(parser);
+
+    var raw: tstring::TString = tstring::newTString();
+    var closed: bool = false;
+    var escaped: bool = false;
+
+    while parser->index < parser->count {
+        var value: char = parser->data->[parser->index];
+
+        if escaped {
+            appendRawByte(ref raw, value);
+            advanceParser(parser);
+            escaped = false;
+            continue;
+        }
+
+        if value == '\\' {
+            appendRawByte(ref raw, value);
+            advanceParser(parser);
+            escaped = true;
+            continue;
+        }
+
+        if value == '"' {
+            advanceParser(parser);
+            closed = true;
+            break;
+        }
+
+        if (value as u8) < 0x20 {
+            tstring::dropTString(ref raw);
+            return failParser(parser, json_error::JsonErrorKind=>InvalidString);
+        }
+
+        appendRawByte(ref raw, value);
+        advanceParser(parser);
+    }
+
+    if escaped || !closed {
+        tstring::dropTString(ref raw);
+        return failParser(parser, json_error::JsonErrorKind=>UnexpectedEnd);
+    }
+
+    var decoded: tstring::TString = tstring::newTString();
+
+    if !(json_string::unescapeInto(tstring::toCString(ref raw), ref decoded)) {
+        tstring::dropTString(ref raw);
+        tstring::dropTString(ref decoded);
+        return failParser(parser, json_error::JsonErrorKind=>InvalidEscape);
+    }
+
+    tstring::dropTString(ref raw);
+    outText[0] = decoded;
+
+    return true;
+}
+
+fn parseArray(parser: ptr[JsonParser], depth: usize, outNode: ptr[u32]) bool {
+    var node: u32 = appendNode(parser, makeParserNode(
+        json_value::JsonKind=>Array,
+        json_value::JsonNumberKind=>None,
+        false,
+        0,
+        0,
+        0.0,
+        tstring::newTString(),
+        tstring::newTString()
+    ));
+
+    outNode[0] = node;
+    advanceParser(parser);
+    skipWhitespace(parser);
+
+    if parser->index < parser->count && parser->data->[parser->index] == ']' {
+        advanceParser(parser);
+
+        return true;
+    }
+
+    var lastChild: u32 = json_value::JSON_NONE;
+
+    while true {
+        var child: u32 = json_value::JSON_NONE;
+
+        if !(parseValue(parser, depth + 1, ref child)) {
+            return false;
+        }
+
+        if lastChild == json_value::JSON_NONE {
+            setParserNodeFirstChild(parser, node, child);
+        } else {
+            setParserNodeNextSibling(parser, lastChild, child);
+        }
+
+        lastChild = child;
+        skipWhitespace(parser);
+
+        if parser->index >= parser->count {
+            return failParser(parser, json_error::JsonErrorKind=>UnexpectedEnd);
+        }
+
+        var separator: char = parser->data->[parser->index];
+
+        if separator == ',' {
+            advanceParser(parser);
+            skipWhitespace(parser);
+        } else if separator == ']' {
+            advanceParser(parser);
+
+            return true;
+        } else {
+            return failParser(parser, json_error::JsonErrorKind=>UnexpectedToken);
+        }
+    }
+
+    return false;
+}
+
+fn parseBytesWithOptions(data: ptr[char], count: usize, options: ptr[JsonParseOptions]) json_value::JsonFile @public {
+    if options == nullptr {
+        var defaults: JsonParseOptions = defaultJsonParseOptions();
+
+        return parseBytesWithOptions(data, count, ref defaults);
+    }
+
+    var parser: JsonParser = newJsonParser(data, count, options->maxDepth, options->rejectDuplicateKeys);
+    var root: u32 = json_value::JSON_NONE;
+
+    skipWhitespace(ref parser);
+
+    if !(parseValue(ref parser, 0, ref root)) {
+        return parserFailure(ref parser);
+    }
+
+    skipWhitespace(ref parser);
+
+    if parser->index != parser->count {
+        failParser(ref parser, json_error::JsonErrorKind=>TrailingData);
+
+        return parserFailure(ref parser);
+    }
+
+    var file: json_value::JsonFile = json_value::newJsonFile();
+
+    file->nodes = parser->nodes;
+    file->root = root;
+    file->ok = true;
+
+    return file;
+}
+
+fn advanceParser(parser: ptr[JsonParser]) void {
+    if parser->index >= parser->count {
+        return;
+    }
+
+    var value: char = parser->data->[parser->index];
+
+    if value == '\n' {
+        parser->line = parser->line + 1;
+        parser->column = 1;
+    } else {
+        parser->column = parser->column + 1;
+    }
+
+    parser->index = parser->index + 1;
+}
+
+fn objectHasKey(parser: ptr[JsonParser], object: u32, key: ptr[tstring::TString]) bool {
+    var current: u32 = parserNodeAt(parser, object)->firstChild;
+
+    while current != json_value::JSON_NONE {
+        var node: json_value::JsonNode = parserNodeAt(parser, current);
+
+        if tstring::equals(node.key, key) {
+            return true;
+        }
+
+        current = node->nextSibling;
+    }
+
+    return false;
+}
+
+fn parseLiteral(parser: ptr[JsonParser], expected: CString) bool {
+    var count: usize = cstring::length(expected);
+    var index: usize = 0;
+
+    while index < count {
+        if parser->index >= parser->count || parser->data->[parser->index] != expected->[index] {
+            return failParser(parser, json_error::JsonErrorKind=>UnexpectedToken);
+        }
+
+        advanceParser(parser);
+        index = index + 1;
+    }
+
+    return true;
+}
+
+fn parserFailure(parser: ptr[JsonParser]) json_value::JsonFile {
+    var partial: json_value::JsonFile = json_value::newJsonFile();
+
+    partial->nodes = parser->nodes;
+    json_value::dropJsonFile(ref partial);
+
+    return json_value::newJsonFileWithError(
+        parser->errorKind,
+        parser->errorOffset,
+        parser->errorLine,
+        parser->errorColumn
+    );
+}
+
+fn failParser(parser: ptr[JsonParser], kind: u8) bool {
+    if parser->ok {
+        parser->ok = false;
+        parser->errorKind = kind;
+        parser->errorOffset = parser->index;
+        parser->errorLine = parser->line;
+        parser->errorColumn = parser->column;
+    }
+
+    return false;
+}
+
+fn appendRawByte(text: ptr[tstring::TString], value: char) void {
+    var buffer: array[char; 2];
+
+    buffer[0] = value;
+    buffer[1] = '\0';
+
+    tstring::appendCString(text, (ref buffer) as CString);
+}
+
+fn setParserNodeFirstChild(parser: ptr[JsonParser], node: u32, child: u32) void {
+    var data: ptr[json_value::JsonNode] = vec::getDataPointer[json_value::JsonNode](parser.nodes);
+    var current: json_value::JsonNode = data->[node as usize];
+
+    current->firstChild = child;
+    data[node as usize] = current;
+}
+
+fn setParserNodeNextSibling(parser: ptr[JsonParser], node: u32, sibling: u32) void {
+    var data: ptr[json_value::JsonNode] = vec::getDataPointer[json_value::JsonNode](parser.nodes);
+    var current: json_value::JsonNode = data->[node as usize];
+
+    current->nextSibling = sibling;
+    data[node as usize] = current;
+}
+
+fn setParserNodeKey(parser: ptr[JsonParser], node: u32, key: tstring::TString) void {
+    var data: ptr[json_value::JsonNode] = vec::getDataPointer[json_value::JsonNode](parser.nodes);
+    var current: json_value::JsonNode = data->[node as usize];
+
+    current->key = key;
+    data[node as usize] = current;
+}
+
+fn parseBytesWithDepth(data: ptr[char], count: usize, maxDepth: usize) json_value::JsonFile @public {
+    var options: JsonParseOptions = defaultJsonParseOptions();
+
+    options->maxDepth = maxDepth;
+
+    return parseBytesWithOptions(data, count, ref options);
+}
+
+fn parseBytesStrict(data: ptr[char], count: usize) json_value::JsonFile @public {
+    var options: JsonParseOptions = defaultJsonParseOptions();
+
+    options->rejectDuplicateKeys = true;
+
+    return parseBytesWithOptions(data, count, ref options);
+}
+
+fn skipWhitespace(parser: ptr[JsonParser]) void {
+    while parser->index < parser->count && isParserWhitespace(parser->data->[parser->index]) {
+        advanceParser(parser);
+    }
+}
+
+fn appendNode(parser: ptr[JsonParser], node: json_value::JsonNode) u32 {
+    vec::push[json_value::JsonNode](parser.nodes, node);
+
+    return (vec::getLength[json_value::JsonNode](parser.nodes) - 1) as u32;
+}
+
+fn parserNodeAt(parser: ptr[JsonParser], node: u32) json_value::JsonNode {
+    var data: ptr[json_value::JsonNode] = vec::getDataPointer[json_value::JsonNode](parser.nodes);
+
+    return data->[node as usize];
+}
+
+fn parseBytes(data: ptr[char], count: usize) json_value::JsonFile @public {
+    var options: JsonParseOptions = defaultJsonParseOptions();
+
+    return parseBytesWithOptions(data, count, ref options);
+}
+
+fn isNumberDelimiter(value: char) bool {
+    return value == ' ' || value == '\t' || value == '\n' || value == '\r'
+        || value == ',' || value == ']' || value == '}';
+}
+
+fn isParserWhitespace(value: char) bool {
+    return value == ' ' || value == '\t' || value == '\n' || value == '\r';
+}
+
+fn parseCStringWithOptions(text: CString, options: ptr[JsonParseOptions]) json_value::JsonFile @public {
+    return parseBytesWithOptions(text as ptr[char], cstring::length(text), options);
+}
+
+fn parseCStringWithDepth(text: CString, maxDepth: usize) json_value::JsonFile @public {
+    return parseBytesWithDepth(text as ptr[char], cstring::length(text), maxDepth);
+}
+
+fn parseCStringStrict(text: CString) json_value::JsonFile @public {
+    return parseBytesStrict(text as ptr[char], cstring::length(text));
+}
+
+fn parseCString(text: CString) json_value::JsonFile @public {
+    return parseBytes(text as ptr[char], cstring::length(text));
+}
+
+fn parseTStringWithOptions(text: ptr[tstring::TString], options: ptr[JsonParseOptions]) json_value::JsonFile @public {
+    return parseBytesWithOptions(tstring::toCString(text) as ptr[char], tstring::len(text), options);
+}
+
+fn parseTStringWithDepth(text: ptr[tstring::TString], maxDepth: usize) json_value::JsonFile @public {
+    return parseBytesWithDepth(tstring::toCString(text) as ptr[char], tstring::len(text), maxDepth);
+}
+
+fn parseTStringStrict(text: ptr[tstring::TString]) json_value::JsonFile @public {
+    return parseBytesStrict(tstring::toCString(text) as ptr[char], tstring::len(text));
+}
+
+fn parseTString(text: ptr[tstring::TString]) json_value::JsonFile @public {
+    return parseBytes(tstring::toCString(text) as ptr[char], tstring::len(text));
+}
+

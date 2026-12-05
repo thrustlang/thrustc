@@ -1,0 +1,25 @@
+/*
+ * Codec HMAC-SHA256: hex and Base64url roundtrip.
+ */
+
+import std::codec::hmac_sha256 as codec;
+import std::cryptography::hmac_sha256 as alg;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var digest: array[u8; 32] = alg::sha256("Jefe" as ptr[u8], 4, "what do ya want for nothing?" as ptr[u8], 28);
+    var hexText: tstring::TString = codec::encodeHex((ref digest) as ptr[u8]);
+    var urlText: tstring::TString = codec::encodeBase64Url((ref digest) as ptr[u8]);
+    var fromHex: array[u8; 32];
+    var fromUrl: array[u8; 32];
+
+    if !(codec::decodeHexInto(tstring::toCString(ref hexText), (ref fromHex) as ptr[u8])) { return 1; }
+    if !(codec::decodeBase64UrlInto(tstring::toCString(ref urlText), (ref fromUrl) as ptr[u8])) { return 2; }
+    if mem::compareMemory((ref fromHex) as ptr, (ref digest) as ptr, 32) != 0 { return 3; }
+    if mem::compareMemory((ref fromUrl) as ptr, (ref digest) as ptr, 32) != 0 { return 4; }
+
+    tstring::dropTString(ref hexText);
+    tstring::dropTString(ref urlText);
+    return 0;
+}

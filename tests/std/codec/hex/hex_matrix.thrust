@@ -1,0 +1,69 @@
+/*
+ * Codec hex: all-byte matrix, lengths and failure paths.
+ */
+
+import "../support.thrust";
+import std::codec::hex;
+import std::collections::tarray;
+import std::cstring;
+import std::tstring;
+
+fn main() s32 @public {
+    var source: array[u8; 256];
+    var encoded: array[char; 513];
+    var decoded: array[u8; 256];
+
+    support::fillSequence((ref source) as ptr[u8], 256);
+
+    if hex::encodedLength(256) != 512 { return 1; }
+    if hex::decodedLength(512) != 256 { return 2; }
+
+    var written: usize = hex::encodeInto((ref source) as ptr[u8], 256, (ref encoded) as ptr[char]);
+
+    if written != 512 { return 3; }
+
+    encoded[512] = '\0';
+
+    var read: ssize = hex::decodeInto((ref encoded) as ptr[char], 512, (ref decoded) as ptr[u8]);
+
+    if read != 256 as ssize { return 4; }
+    if !(support::bytesEqual((ref source) as ptr[u8], (ref decoded) as ptr[u8], 256)) { return 5; }
+
+    var upperBytes: array[u8; 2] = fixed[0, 255];
+    var upper: tstring::TString = hex::encodeUpper((ref upperBytes) as ptr[u8], 2);
+    var upperExpected: tstring::TString = tstring::fromCString("00FF");
+
+    if !(tstring::equals(ref upper, ref upperExpected)) { return 6; }
+
+    var lowerBytes: array[u8; 2] = fixed[0, 255];
+    var lower: tstring::TString = hex::encode((ref lowerBytes) as ptr[u8], 2);
+    var lowerExpected: tstring::TString = tstring::fromCString("00ff");
+
+    if !(tstring::equals(ref lower, ref lowerExpected)) { return 7; }
+
+    tstring::dropTString(ref upperExpected);
+    tstring::dropTString(ref upper);
+    tstring::dropTString(ref lowerExpected);
+
+    var viewed: CString = hex::toCString(ref lower);
+
+    if cstring::length(viewed) != 4 { return 8; }
+
+    var empty: hex::HexDecodeResult = hex::decodeCString("");
+    var emptyData: tarray::TArray[u8] = empty->data;
+
+    if !(empty->ok) { return 9; }
+    if emptyData->length != 0 { return 10; }
+
+    tarray::dropTArray[u8](ref emptyData);
+
+    if hex::decodeCString("abc")->ok { return 11; }
+    if hex::decodeCString("0g")->ok { return 12; }
+    if hex::decodeCString("gg")->ok { return 13; }
+    if hex::decodeCString("61 6")->ok { return 14; }
+    if hex::decodeCString("61\n6")->ok { return 15; }
+    if hex::decodeInto("zz" as ptr[char], 2, (ref decoded) as ptr[u8]) != (-1) as ssize { return 16; }
+
+    tstring::dropTString(ref lower);
+    return 0;
+}

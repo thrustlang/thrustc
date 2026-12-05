@@ -17,6 +17,41 @@
 
 */
 
+ /*
+
+    MD5 turns any message into a fixed 16-byte fingerprint, following
+    RFC 1321.
+
+    The first part is the state: four 32-bit words with fixed starting
+    values. Everything the hash learns about the message accumulates
+    there.
+
+    The second part mixes each 64-byte (512-bit) block into the state
+    in 64 steps, split into four rounds of 16. Each round mixes with
+    its own rule, pulls a constant from a fixed 64-entry table and
+    rotates the result by a fixed amount. The result is added back
+    into the state, so each block changes it.
+
+    The third part pads the tail: one 0x80 byte, zeros, and the
+    original length in bits stored in the last 8 bytes. The padded
+    block is mixed in like any other, then the four state words are
+    written out as the 16-byte fingerprint, least significant byte
+    first.
+
+    The fourth part streams. A context holds the state, the pending
+    bytes and the total length. Each update call fills the pending
+    buffer and mixes full blocks as they complete. Finish applies the
+    padding, mixes the last block and writes the fingerprint.
+
+    Digest helpers hash a buffer or a C string in one call. Reset
+    restores the starting values so a context can be reused.
+
+    This file follows RFC 1321 with 64-byte (512-bit) blocks and a
+    16-byte digest.
+    Definition source: https://datatracker.ietf.org/doc/html/rfc1321
+
+*/
+
 directive "--disable-warnings=W0015";
 directive "--disable-warnings=W0016";
 directive "--disable-warnings=W0017";

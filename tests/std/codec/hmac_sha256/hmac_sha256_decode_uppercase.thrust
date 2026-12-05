@@ -1,0 +1,25 @@
+/*
+ * Codec HMAC-SHA256: uppercase hex decodes.
+ */
+
+import std::codec::hmac_sha256 as codec;
+import std::tstring;
+
+fn main() s32 @public {
+    var decoded: codec::HmacSha256DecodeResult = codec::decodeHex("B0344C61D8DB38535CA8AFCEAF0BF12B881DC200C9833DA726E9376C2E32CFF7");
+
+    if !(decoded->ok) { return 1; }
+
+    var bytes: array[u8; 32];
+
+    if !(codec::decodeHexInto("B0344C61D8DB38535CA8AFCEAF0BF12B881DC200C9833DA726E9376C2E32CFF7", (ref bytes) as ptr[u8])) { return 2; }
+
+    var actual: tstring::TString = codec::encodeHex((ref bytes) as ptr[u8]);
+    var expected: tstring::TString = tstring::fromCString("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7");
+
+    if !(tstring::equals(ref actual, ref expected)) { return 3; }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref actual);
+    return 0;
+}

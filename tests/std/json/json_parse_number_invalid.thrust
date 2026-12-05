@@ -1,0 +1,20 @@
+import std::json::json_parser;
+import std::json::json_value;
+
+fn rejects(text: CString) bool {
+    var file: json_value::JsonFile = json_parser::parseCString(text);
+    var ok: bool = json_value::isOk(ref file);
+    json_value::dropJsonFile(ref file);
+    return !ok;
+}
+
+fn main() s32 @public {
+    if !(rejects("01")) { return 1; }
+    if !(rejects("1.")) { return 2; }
+    if !(rejects(".1")) { return 3; }
+    if !(rejects("1e")) { return 4; }
+    if !(rejects("+1")) { return 5; }
+    if !(rejects("-")) { return 6; }
+    if !(rejects("1e+")) { return 7; }
+    return 0;
+}

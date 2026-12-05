@@ -1,0 +1,20 @@
+/*
+ * Codec hex: encode empty input.
+ */
+
+import std::codec::hex;
+import std::collections::tarray;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var raw: array[u8; 1];
+    var encoded: tstring::TString = hex::encode((ref raw) as ptr[u8], 0);
+    var expected: tstring::TString = tstring::fromCString("");
+
+    if !(tstring::equals(ref encoded, ref expected)) { return 1; }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref encoded);
+    return 0;
+}

@@ -37,6 +37,7 @@ struct VectorIterator [T] @public {
     index: usize
 }
 
+
 fn newVector [T] () Vector[T] @public {
     return new Vector[T] {
         data: nullptr,
@@ -53,6 +54,48 @@ fn dropVector [T] (vector: ptr[Vector[T]]) void @public @deallocator {
     vector->data = nullptr;
     vector->length = 0;
     vector->capacity = 0;
+}
+
+fn withCapacity [T] (capacity: usize) Vector[T] @public {
+    var vector := new Vector[T] {
+        data: nullptr,
+        length: 0,
+        capacity: 0
+    };
+
+    if capacity > 0 {
+        vector->data = (mem::allocateMemory(sizeOf(T) * capacity)) as ptr[T];
+        vector->capacity = capacity;
+    }
+
+    return vector;
+}
+
+fn toArray [T] (vector: ptr[Vector[T]]) tarray::TArray[T] @public {
+    var data: ptr[T] = vector->data;
+    var length: usize = vector->length;
+    var capacity: usize = vector->capacity;
+
+    vector->data = nullptr;
+    vector->length = 0;
+    vector->capacity = 0;
+
+    if length == 0 {
+        if data != nullptr {
+            mem::freeMemory(data as ptr);
+        }
+
+        return tarray::newTArray[T]();
+    }
+
+    if capacity > length {
+        data = (mem::reallocateMemory(data as ptr, sizeOf(T) * length)) as ptr[T];
+    }
+
+    return new tarray::TArray[T] {
+        data: data,
+        length: length
+    };
 }
 
 fn insertAt [T] (vector: ptr[Vector[T]], index: usize, value: T) void @public {
@@ -109,19 +152,20 @@ fn filter [T] (vector: ptr[Vector[T]], predicate: Fn[T] -> bool) Vector[T] @publ
     return result;
 }
 
-fn withCapacity [T] (capacity: usize) Vector[T] @public {
-    var vector := new Vector[T] {
-        data: nullptr,
-        length: 0,
-        capacity: 0
-    };
+fn forEach [T] (vector: ptr[Vector[T]], action: Fn[ptr[T], ptr, usize] -> void) void @public @arbitraryArgs {
+    var count: usize = arbitraryArgsCount();
+    var original: ptr = arbitraryArgs();
+    var index: usize = 0;
 
-    if capacity > 0 {
-        vector->data = (mem::allocateMemory(sizeOf(T) * capacity)) as ptr[T];
-        vector->capacity = capacity;
+    while index < vector->length {
+        var copy: ptr = arbitraryArgsCopy(original);
+
+        action(vector->data[index], copy, count);
+
+        arbitraryArgsEnd(copy);
+
+        index = index + 1;
     }
-
-    return vector;
 }
 
 fn removeAt [T] (vector: ptr[Vector[T]], index: usize) T @public {
@@ -153,6 +197,32 @@ fn shrinkToFit [T] (vector: ptr[Vector[T]]) void @public {
     }
 }
 
+fn collect [T] (source: ptr[T], length: usize) Vector[T] @public {
+    if length == 0 {
+        return newVector[T]();
+    }
+
+    var result: Vector[T] = withCapacity[T](length);
+
+    mem::copyMemory(result->data as ptr, source as ptr, sizeOf(T) * length);
+    result->length = length;
+
+    return result;
+}
+
+fn collectIterator [T] (iterator: ptr[VectorIterator[T]]) Vector[T] @public {
+    var remaining: usize = iterator->length - iterator->index;
+    var result: Vector[T] = withCapacity[T](remaining);
+    var item: optional::Optional[T] = next[T](iterator);
+
+    while optional::isSome(ref item) {
+        push[T](ref result, optional::unwrap(ref item));
+        item = next[T](iterator);
+    }
+
+    return result;
+}
+
 fn push [T] (vector: ptr[Vector[T]], value: T) void @public {
     if vector->length == vector->capacity {
         if vector->capacity == 0 {
@@ -164,22 +234,6 @@ fn push [T] (vector: ptr[Vector[T]], value: T) void @public {
 
     vector->data[vector->length] = value;
     vector->length = vector->length + 1;
-}
-
-fn forEach [T] (vector: ptr[Vector[T]], action: Fn[ptr[T], ptr, usize] -> void) void @public @arbitraryArgs {
-    var count: usize = arbitraryArgsCount();
-    var original: ptr = arbitraryArgs();
-    var index: usize = 0;
-
-    while index < vector->length {
-        var copy: ptr = arbitraryArgsCopy(original);
-        
-        action(vector->data[index], copy, count);
-        
-        arbitraryArgsEnd(copy);
-        
-        index = index + 1;
-    }
 }
 
 fn map [T, U] (vector: ptr[Vector[T]], mapper: Fn[T] -> U) Vector[U] @public {
@@ -234,7 +288,19 @@ fn pop [T] (vector: ptr[Vector[T]]) T @public {
     return vector->data->[vector->length];
 }
 
+fn collectTArray [T] (source: ptr[tarray::TArray[T]]) Vector[T] @public {
+    return collect[T](source->data, source->length);
+}
+
+fn collectVector [T] (source: ptr[Vector[T]]) Vector[T] @public {
+    return collect[T](source->data, source->length);
+}
+
 fn getLength [T] (vector: ptr[Vector[T]]) usize @public {
+    return vector->length;
+}
+
+fn len [T] (vector: ptr[Vector[T]]) usize @public {
     return vector->length;
 }
 
@@ -254,6 +320,10 @@ fn at [T] (vector: ptr[Vector[T]], index: usize) T @public {
     return vector->data->[index];
 }
 
+fn get [T] (vector: ptr[Vector[T]], index: usize) T @public {
+    return vector->data->[index];
+}
+
 fn front [T] (vector: ptr[Vector[T]]) T @public {
     return vector->data->[0];
 }
@@ -264,33 +334,6 @@ fn back [T] (vector: ptr[Vector[T]]) T @public {
 
 fn clear [T] (vector: ptr[Vector[T]]) void @public {
     vector->length = 0;
-}
-
-fn toArray [T] (vector: ptr[Vector[T]]) tarray::TArray[T] @public {
-    var data: ptr[T] = vector->data;
-    var length: usize = vector->length;
-    var capacity: usize = vector->capacity;
-
-    vector->data = nullptr;
-    vector->length = 0;
-    vector->capacity = 0;
-
-    if length == 0 {
-        if data != nullptr {
-            mem::freeMemory(data as ptr);
-        }
-
-        return tarray::newTArray[T]();
-    }
-
-    if capacity > length {
-        data = (mem::reallocateMemory(data as ptr, sizeOf(T) * length)) as ptr[T];
-    }
-
-    return new tarray::TArray[T] {
-        data: data,
-        length: length
-    };
 }
 
 fn asArray [T] (vector: ptr[Vector[T]]) tarray::TArray[T] @public {

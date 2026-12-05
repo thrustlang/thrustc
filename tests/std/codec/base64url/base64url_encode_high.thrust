@@ -1,0 +1,20 @@
+/*
+ * Codec base64url: URL alphabet for 0xff.
+ */
+
+import std::codec::base64url;
+import std::collections::tarray;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var raw: array[u8; 1] = fixed[0xFF];
+    var encoded: tstring::TString = base64url::encode((ref raw) as ptr[u8], 1);
+    var expected: tstring::TString = tstring::fromCString("_w");
+
+    if !(tstring::equals(ref encoded, ref expected)) { return 1; }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref encoded);
+    return 0;
+}

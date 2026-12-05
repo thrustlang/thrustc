@@ -1,0 +1,19 @@
+/*
+ * Codec hex: reject odd length and bad characters.
+ */
+
+import std::codec::hex;
+import std::collections::tarray;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var odd: hex::HexDecodeResult = hex::decodeCString("abc");
+
+    if odd->ok { return 1; }
+
+    var bad: hex::HexDecodeResult = hex::decodeCString("zz");
+
+    if bad->ok { return 2; }
+    return 0;
+}

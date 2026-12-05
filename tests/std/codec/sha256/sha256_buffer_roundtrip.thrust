@@ -1,0 +1,23 @@
+/*
+ * Codec SHA-256: encodeInto and decodeInto roundtrip.
+ */
+
+import std::codec::sha256 as codec;
+import std::cryptography::sha256 as alg;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var digest: array[u8; 32] = alg::digestCString("abc");
+    var output: array[char; 65];
+    var decoded: array[u8; 32];
+    var written: usize = codec::encodeHexInto((ref digest) as ptr[u8], (ref output) as ptr[char]);
+
+    if written != 64 { return 1; }
+
+    output[64] = '\0';
+
+    if !(codec::decodeHexInto((ref output) as CString, (ref decoded) as ptr[u8])) { return 2; }
+    if mem::compareMemory((ref decoded) as ptr, (ref digest) as ptr, 32) != 0 { return 3; }
+    return 0;
+}

@@ -1,0 +1,20 @@
+/*
+ * Codec hex: uppercase encoding.
+ */
+
+import std::codec::hex;
+import std::collections::tarray;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var raw: array[u8; 4] = fixed[0xDE, 0xAD, 0xBE, 0xEF];
+    var encoded: tstring::TString = hex::encodeUpper((ref raw) as ptr[u8], 4);
+    var expected: tstring::TString = tstring::fromCString("DEADBEEF");
+
+    if !(tstring::equals(ref encoded, ref expected)) { return 1; }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref encoded);
+    return 0;
+}

@@ -1,0 +1,153 @@
+/*
+ * JSON value: node access, object/array traversal and drop.
+ */
+
+import std::collections::vector as vec;
+import std::cstring;
+import std::json::json_value;
+import std::optional;
+import std::tstring;
+
+fn makeNode(kind: u8, numberKind: u8, boolean: bool, signedValue: s64, unsignedValue: u64, numberValue: f64, text: CString, key: CString, firstChild: u32, nextSibling: u32) json_value::JsonNode {
+    return new json_value::JsonNode {
+        kind: kind,
+        numberKind: numberKind,
+        boolean: boolean,
+        signedValue: signedValue,
+        unsignedValue: unsignedValue,
+        numberValue: numberValue,
+        text: tstring::fromCString(text),
+        key: tstring::fromCString(key),
+        firstChild: firstChild,
+        nextSibling: nextSibling
+    };
+}
+
+fn textEquals(text: ptr[tstring::TString], expected: CString) bool {
+    var count: usize = tstring::len(text);
+
+    if cstring::length(expected) != count {
+        return false;
+    }
+
+    var index: usize = 0;
+
+    while index < count {
+        if tstring::get(text, index) != expected->[index] {
+            return false;
+        }
+
+        index = index + 1;
+    }
+
+    return true;
+}
+
+fn main() s32 @public {
+    var file: json_value::JsonFile = json_value::newJsonFile();
+    var nodes: vec::Vector[json_value::JsonNode] = vec::newVector[json_value::JsonNode]();
+
+    vec::push[json_value::JsonNode](ref nodes, makeNode(json_value::JsonKind=>Object, json_value::JsonNumberKind=>None, false, 0, 0, 0.0, "", "", 1, json_value::JSON_NONE));
+    vec::push[json_value::JsonNode](ref nodes, makeNode(json_value::JsonKind=>String, json_value::JsonNumberKind=>None, false, 0, 0, 0.0, "hello", "a", json_value::JSON_NONE, 2));
+    vec::push[json_value::JsonNode](ref nodes, makeNode(json_value::JsonKind=>Number, json_value::JsonNumberKind=>Signed, false, 42, 0, 42.0, "42", "b", json_value::JSON_NONE, 3));
+    vec::push[json_value::JsonNode](ref nodes, makeNode(json_value::JsonKind=>Bool, json_value::JsonNumberKind=>None, true, 0, 0, 0.0, "", "c", json_value::JSON_NONE, 4));
+    vec::push[json_value::JsonNode](ref nodes, makeNode(json_value::JsonKind=>Number, json_value::JsonNumberKind=>Unsigned, false, 0, 7, 7.0, "7", "d", json_value::JSON_NONE, json_value::JSON_NONE));
+
+    file->nodes = nodes;
+    file->root = 0;
+
+    var root: u32 = json_value::root(ref file);
+
+    if json_value::nodeCount(ref file) != 5 { return 1; }
+    if !(json_value::isOk(ref file)) { return 2; }
+    if json_value::kind(ref file, root) != json_value::JsonKind=>Object { return 3; }
+    if !(json_value::isJsonObject(ref file, root)) { return 4; }
+    if json_value::childCount(ref file, root) != 4 { return 5; }
+    if json_value::firstChild(ref file, root) != 1 { return 6; }
+    if json_value::nextSibling(ref file, 1) != 2 { return 7; }
+    if json_value::childAt(ref file, root, 2) != 3 { return 8; }
+
+    var objectCount: optional::Optional[usize] = json_value::objectLengthAt(ref file, root);
+
+    if !(optional::isSome(ref objectCount)) { return 9; }
+    if optional::unwrap(ref objectCount) != 4 { return 10; }
+
+    var keyA: ptr[tstring::TString] = json_value::objectKeyAt(ref file, root, 0);
+
+    if keyA == nullptr { return 11; }
+    if !(textEquals(keyA, "a")) { return 12; }
+
+    var nodeB: u32 = json_value::findMember(ref file, root, "b");
+
+    if nodeB == json_value::JSON_NONE { return 13; }
+    if !(json_value::isJsonInteger(ref file, nodeB)) { return 14; }
+
+    var signedB: optional::Optional[s64] = json_value::integerAt(ref file, nodeB);
+
+    if !(optional::isSome(ref signedB)) { return 15; }
+    if optional::unwrap(ref signedB) != 42 { return 16; }
+
+    var numericB: optional::Optional[f64] = json_value::numberAt(ref file, nodeB);
+
+    if !(optional::isSome(ref numericB)) { return 17; }
+    if optional::unwrap(ref numericB) != 42.0 { return 18; }
+
+    var nodeD: u32 = json_value::findMember(ref file, root, "d");
+
+    if !(json_value::isJsonUnsigned(ref file, nodeD)) { return 19; }
+
+    var unsignedD: optional::Optional[u64] = json_value::unsignedAt(ref file, nodeD);
+
+    if !(optional::isSome(ref unsignedD)) { return 20; }
+    if optional::unwrap(ref unsignedD) != 7 { return 21; }
+
+    var nodeC: u32 = json_value::findMember(ref file, root, "c");
+
+    if !(json_value::isJsonBool(ref file, nodeC)) { return 22; }
+
+    var boolC: optional::Optional[bool] = json_value::boolAt(ref file, nodeC);
+
+    if !(optional::isSome(ref boolC)) { return 23; }
+    if !(optional::unwrap(ref boolC)) { return 24; }
+
+    var nodeA: u32 = json_value::findMember(ref file, root, "a");
+
+    if !(json_value::isJsonString(ref file, nodeA)) { return 25; }
+
+    var stringA: optional::Optional[ptr[tstring::TString]] = json_value::stringAt(ref file, nodeA);
+
+    if !(optional::isSome(ref stringA)) { return 26; }
+    if !(textEquals(optional::unwrap(ref stringA), "hello")) { return 27; }
+
+    var keyB: ptr[tstring::TString] = json_value::keyOf(ref file, nodeB);
+
+    if keyB == nullptr { return 28; }
+    if !(textEquals(keyB, "b")) { return 29; }
+
+    var textA: ptr[tstring::TString] = json_value::textOf(ref file, nodeA);
+
+    if textA == nullptr { return 30; }
+    if !(textEquals(textA, "hello")) { return 31; }
+
+    if !(json_value::hasMember(ref file, root, "c")) { return 32; }
+    if json_value::hasMember(ref file, root, "missing") { return 33; }
+    if json_value::findMember(ref file, root, "missing") != json_value::JSON_NONE { return 34; }
+
+    var arrayCount: optional::Optional[usize] = json_value::arrayLengthAt(ref file, root);
+
+    if !(optional::isNone(ref arrayCount)) { return 35; }
+    if json_value::arrayGet(ref file, root, 0) != json_value::JSON_NONE { return 36; }
+    if json_value::arrayFirst(ref file, root) != json_value::JSON_NONE { return 37; }
+
+    if json_value::isValidNode(ref file, 4) == false { return 38; }
+    if json_value::isValidNode(ref file, 5) { return 39; }
+    if json_value::kind(ref file, 5) != json_value::JsonKind=>Invalid { return 40; }
+
+    json_value::dropJsonFile(ref file);
+
+    if json_value::nodeCount(ref file) != 0 { return 41; }
+    if json_value::root(ref file) != json_value::JSON_NONE { return 42; }
+
+    return 0;
+}
+

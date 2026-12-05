@@ -1,0 +1,23 @@
+/*
+ * Codec SHA-256: reject invalid digest text.
+ */
+
+import std::codec::sha256 as codec;
+import std::cryptography::sha256 as alg;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var short: codec::Sha256DecodeResult = codec::decodeHex("abc");
+
+    if short->ok { return 1; }
+
+    var badHex: codec::Sha256DecodeResult = codec::decodeHex("zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz");
+
+    if badHex->ok { return 2; }
+
+    var badBase64: codec::Sha256DecodeResult = codec::decodeBase64("***");
+
+    if badBase64->ok { return 3; }
+    return 0;
+}

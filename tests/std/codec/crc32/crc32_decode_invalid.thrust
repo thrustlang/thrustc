@@ -1,0 +1,24 @@
+/*
+ * Codec CRC32: reject bad length and characters.
+ */
+
+import std::codec::crc32 as codec;
+import std::cryptography::crc32 as alg;
+import std::cstring;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var short: codec::Crc32DecodeResult = codec::decodeHex("123");
+
+    if short->ok { return 1; }
+
+    var bad: codec::Crc32DecodeResult = codec::decodeHex("zzzzzzzz");
+
+    if bad->ok { return 2; }
+
+    var wrong: codec::Crc32DecodeResult = codec::decodeHex("cbf43926ff");
+
+    if wrong->ok { return 3; }
+    return 0;
+}

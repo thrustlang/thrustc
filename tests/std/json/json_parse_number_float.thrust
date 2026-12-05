@@ -1,0 +1,19 @@
+import std::json::json_parser;
+import std::json::json_value;
+import std::optional;
+
+fn main() s32 @public {
+    var file: json_value::JsonFile = json_parser::parseCString("[1.5,-0.25,1e3,1E-3]");
+    if !(json_value::isOk(ref file)) { return 1; }
+    var rootNode: u32 = json_value::root(ref file);
+    var a: optional::Optional[f64] = json_value::numberAt(ref file, json_value::arrayGet(ref file, rootNode, 0));
+    var b: optional::Optional[f64] = json_value::numberAt(ref file, json_value::arrayGet(ref file, rootNode, 1));
+    var c: optional::Optional[f64] = json_value::numberAt(ref file, json_value::arrayGet(ref file, rootNode, 2));
+    var d: optional::Optional[f64] = json_value::numberAt(ref file, json_value::arrayGet(ref file, rootNode, 3));
+    if optional::unwrap(ref a) != 1.5 { return 2; }
+    if optional::unwrap(ref b) != -0.25 { return 3; }
+    if optional::unwrap(ref c) != 1000.0 { return 4; }
+    if optional::unwrap(ref d) != 0.001 { return 5; }
+    json_value::dropJsonFile(ref file);
+    return 0;
+}

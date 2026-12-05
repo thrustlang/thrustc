@@ -1,0 +1,24 @@
+/*
+ * Codec HMAC-SHA256: encodeInto and decodeInto roundtrip.
+ */
+
+import std::codec::hmac_sha256 as codec;
+import std::cryptography::hmac_sha256 as alg;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var digest: array[u8; 32] = alg::sha256("Jefe" as ptr[u8], 4, "what do ya want for nothing?" as ptr[u8], 28);
+    var output: array[char; 44];
+    var written: usize = codec::encodeBase64UrlInto((ref digest) as ptr[u8], (ref output) as ptr[char]);
+
+    if written != 43 { return 1; }
+
+    output[43] = '\0';
+
+    var decoded: array[u8; 32];
+
+    if !(codec::decodeBase64UrlInto((ref output) as CString, (ref decoded) as ptr[u8])) { return 2; }
+    if mem::compareMemory((ref decoded) as ptr, (ref digest) as ptr, 32) != 0 { return 3; }
+    return 0;
+}

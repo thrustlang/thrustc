@@ -1,0 +1,49 @@
+/*
+ * Exercises vector::collectIterator with empty, partial and complete iterators.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::vector;
+import std::optional;
+
+directive "--disable-warnings=W0020";
+
+fn main() s32 @public {
+    var empty @dealloc: vector::Vector[s32] = vector::newVector[s32]();
+    var emptyIterator := vector::iter(ref empty);
+    var emptyCollected @dealloc: vector::Vector[s32] = vector::collectIterator[s32](ref emptyIterator);
+
+    if !vector::isEmpty(ref emptyCollected) { return 1; }
+
+    var values @dealloc: vector::Vector[s32] = vector::newVector[s32]();
+
+    vector::push(ref values, 10);
+    vector::push(ref values, 20);
+    vector::push(ref values, 30);
+    vector::push(ref values, 40);
+
+    var partialIterator := vector::iter(ref values);
+    var first: optional::Optional[s32] = vector::next(ref partialIterator);
+    var second: optional::Optional[s32] = vector::next(ref partialIterator);
+
+    if optional::unwrap(ref first) != 10 { return 2; }
+    if optional::unwrap(ref second) != 20 { return 3; }
+
+    var partial @dealloc: vector::Vector[s32] = vector::collectIterator[s32](ref partialIterator);
+
+    if vector::getLength(ref partial) != 2 { return 4; }
+    if vector::getCapacity(ref partial) != 2 { return 5; }
+    if vector::at(ref partial, 0) != 30 { return 6; }
+    if vector::at(ref partial, 1) != 40 { return 7; }
+
+    var completeIterator := vector::iter(ref values);
+    var complete @dealloc: vector::Vector[s32] = vector::collectIterator[s32](ref completeIterator);
+
+    if vector::getLength(ref complete) != 4 { return 8; }
+    if vector::at(ref complete, 0) != 10 { return 9; }
+    if vector::at(ref complete, 3) != 40 { return 10; }
+
+    if vector::getLength(ref values) != 4 { return 11; }
+
+    return 0;
+}

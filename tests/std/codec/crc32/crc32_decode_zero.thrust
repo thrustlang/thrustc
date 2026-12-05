@@ -1,0 +1,17 @@
+/*
+ * Codec CRC32: zero checksum decodes.
+ */
+
+import std::codec::crc32 as codec;
+import std::cryptography::crc32 as alg;
+import std::cstring;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var decoded: codec::Crc32DecodeResult = codec::decodeHex("00000000");
+
+    if !(decoded->ok) { return 1; }
+    if decoded->value != 0 { return 2; }
+    return 0;
+}

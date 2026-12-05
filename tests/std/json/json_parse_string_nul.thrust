@@ -1,0 +1,16 @@
+import std::json::json_parser;
+import std::json::json_value;
+import std::optional;
+import std::tstring;
+
+fn main() s32 @public {
+    var file: json_value::JsonFile = json_parser::parseCString("\"\\u0000\"");
+    if !(json_value::isOk(ref file)) { return 1; }
+    var valueOpt: optional::Optional[ptr[tstring::TString]] = json_value::stringAt(ref file, json_value::root(ref file));
+    if !(optional::isSome(ref valueOpt)) { return 2; }
+    var value: ptr[tstring::TString] = optional::unwrap(ref valueOpt);
+    if tstring::len(value) != 1 { return 2; }
+    if tstring::get(value, 0) != '\0' { return 3; }
+    json_value::dropJsonFile(ref file);
+    return 0;
+}

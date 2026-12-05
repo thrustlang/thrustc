@@ -1,0 +1,596 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0024";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::collections::vector as vec;
+import std::cstring;
+import std::json::json_error;
+import std::optional;
+import std::tstring;
+
+const JSON_NONE: u32 @public = 0xFFFFFFFF;
+
+enum JsonKind @public {
+    Null: u8 = 0;
+    Bool: u8 = 1;
+    Number: u8 = 2;
+    String: u8 = 3;
+    Array: u8 = 4;
+    Object: u8 = 5;
+    Invalid: u8 = 255;
+}
+
+enum JsonNumberKind @public {
+    None: u8 = 0;
+    Signed: u8 = 1;
+    Unsigned: u8 = 2;
+    Float: u8 = 3;
+}
+
+struct JsonNode @public {
+    kind: u8,
+    numberKind: u8,
+    boolean: bool,
+    signedValue: s64,
+    unsignedValue: u64,
+    numberValue: f64,
+    text: tstring::TString,
+    key: tstring::TString,
+    firstChild: u32,
+    nextSibling: u32
+}
+
+struct JsonFile @public {
+    nodes: vec::Vector[JsonNode],
+    root: u32,
+    ok: bool,
+    error: json_error::JsonError
+}
+
+fn newJsonFile() JsonFile @public {
+    return new JsonFile {
+        nodes: vec::newVector[JsonNode](),
+        root: JSON_NONE,
+        ok: true,
+        error: json_error::newJsonError()
+    };
+}
+
+fn newJsonFileWithError(kind: u8, offset: usize, line: u32, column: u32) JsonFile @public {
+    var file: JsonFile = newJsonFile();
+
+    file->ok = false;
+    file->error = json_error::makeJsonError(kind, offset, line, column);
+
+    return file;
+}
+
+fn dropJsonFile(file: ptr[JsonFile]) void @public @deallocator {
+    if file == nullptr {
+        return;
+    }
+
+    var nodes: vec::Vector[JsonNode] = file->nodes;
+    var data: ptr[JsonNode] = vec::getDataPointer[JsonNode](ref nodes);
+    var count: usize = vec::getLength[JsonNode](ref nodes);
+    var index: usize = 0;
+
+    while index < count {
+        var node: JsonNode = data->[index];
+
+        tstring::dropTString(node.text);
+        tstring::dropTString(node.key);
+
+        index = index + 1;
+    }
+
+    vec::dropVector[JsonNode](ref nodes);
+
+    file->nodes = vec::newVector[JsonNode]();
+    file->root = JSON_NONE;
+    file->ok = false;
+    file->error = json_error::newJsonError();
+}
+
+fn numberAt(file: ptr[JsonFile], node: u32) optional::Optional[f64] @public {
+    var current: ptr[JsonNode] = nodePointer(file, node);
+
+    if current == nullptr {
+        return optional::none[f64]();
+    }
+
+    if current->kind != JsonKind=>Number {
+        return optional::none[f64]();
+    }
+
+    if current->numberKind == JsonNumberKind=>Signed {
+        return optional::some[f64](current->signedValue as f64);
+    }
+
+    if current->numberKind == JsonNumberKind=>Unsigned {
+        return optional::some[f64](current->unsignedValue as f64);
+    }
+
+    return optional::some[f64](current->numberValue);
+}
+
+fn unsignedAt(file: ptr[JsonFile], node: u32) optional::Optional[u64] @public {
+    var current: ptr[JsonNode] = nodePointer(file, node);
+
+    if current == nullptr {
+        return optional::none[u64]();
+    }
+
+    if current->kind != JsonKind=>Number {
+        return optional::none[u64]();
+    }
+
+    if current->numberKind == JsonNumberKind=>Unsigned {
+        return optional::some[u64](current->unsignedValue);
+    }
+
+    if current->numberKind == JsonNumberKind=>Signed && current->signedValue >= 0 {
+        return optional::some[u64](current->signedValue as u64);
+    }
+
+    return optional::none[u64]();
+}
+
+fn arrayLast(file: ptr[JsonFile], node: u32) u32 @public {
+    if !(isJsonArray(file, node)) {
+        return JSON_NONE;
+    }
+
+    var current: u32 = firstChild(file, node);
+
+    if current == JSON_NONE {
+        return JSON_NONE;
+    }
+
+    var next: u32 = nextSibling(file, current);
+
+    while next != JSON_NONE {
+        current = next;
+        next = nextSibling(file, current);
+    }
+
+    return current;
+}
+
+fn findMemberTString(file: ptr[JsonFile], object: u32, key: ptr[tstring::TString]) u32 @public {
+    if !(isJsonObject(file, object)) {
+        return JSON_NONE;
+    }
+
+    var current: u32 = firstChild(file, object);
+    var result: u32 = JSON_NONE;
+
+    while current != JSON_NONE {
+        var currentKey: ptr[tstring::TString] = keyPointer(file, current);
+
+        if currentKey != nullptr && tstring::equals(currentKey, key) {
+            result = current;
+        }
+
+        current = nextSibling(file, current);
+    }
+
+    return result;
+}
+
+fn findMember(file: ptr[JsonFile], object: u32, key: CString) u32 @public {
+    if !(isJsonObject(file, object)) {
+        return JSON_NONE;
+    }
+
+    var current: u32 = firstChild(file, object);
+    var result: u32 = JSON_NONE;
+
+    while current != JSON_NONE {
+        var currentKey: ptr[tstring::TString] = keyPointer(file, current);
+
+        if currentKey != nullptr && textEqualsCString(currentKey, key) {
+            result = current;
+        }
+
+        current = nextSibling(file, current);
+    }
+
+    return result;
+}
+
+fn childAt(file: ptr[JsonFile], node: u32, index: usize) u32 @public {
+    if !(isValidNode(file, node)) {
+        return JSON_NONE;
+    }
+
+    var current: u32 = firstChild(file, node);
+    var position: usize = 0;
+
+    while current != JSON_NONE {
+        if position == index {
+            return current;
+        }
+
+        current = nextSibling(file, current);
+        position = position + 1;
+    }
+
+    return JSON_NONE;
+}
+
+fn textEqualsCString(text: ptr[tstring::TString], expected: CString) bool {
+    var count: usize = tstring::len(text);
+
+    if cstring::length(expected) != count {
+        return false;
+    }
+
+    var index: usize = 0;
+
+    while index < count {
+        if tstring::get(text, index) != expected->[index] {
+            return false;
+        }
+
+        index = index + 1;
+    }
+
+    return true;
+}
+
+fn integerAt(file: ptr[JsonFile], node: u32) optional::Optional[s64] @public {
+    var current: ptr[JsonNode] = nodePointer(file, node);
+
+    if current == nullptr {
+        return optional::none[s64]();
+    }
+
+    if current->kind != JsonKind=>Number {
+        return optional::none[s64]();
+    }
+
+    if current->numberKind != JsonNumberKind=>Signed {
+        return optional::none[s64]();
+    }
+
+    return optional::some[s64](current->signedValue);
+}
+
+fn childCount(file: ptr[JsonFile], node: u32) usize @public {
+    if !(isValidNode(file, node)) {
+        return 0;
+    }
+
+    var current: u32 = firstChild(file, node);
+    var total: usize = 0;
+    var maximum: usize = nodeCount(file);
+
+    while current != JSON_NONE && total < maximum {
+        total = total + 1;
+        current = nextSibling(file, current);
+    }
+
+    return total;
+}
+
+fn boolAt(file: ptr[JsonFile], node: u32) optional::Optional[bool] @public {
+    var current: ptr[JsonNode] = nodePointer(file, node);
+
+    if current == nullptr {
+        return optional::none[bool]();
+    }
+
+    if current->kind != JsonKind=>Bool {
+        return optional::none[bool]();
+    }
+
+    return optional::some[bool](current->boolean);
+}
+
+fn objectKeyAt(file: ptr[JsonFile], object: u32, index: usize) ptr[tstring::TString] @public {
+    if !(isJsonObject(file, object)) {
+        return nullptr;
+    }
+
+    var current: u32 = childAt(file, object, index);
+
+    if current == JSON_NONE {
+        return nullptr;
+    }
+
+    return keyPointer(file, current);
+}
+
+fn isValidNode(file: ptr[JsonFile], node: u32) bool @public {
+    if file == nullptr {
+        return false;
+    }
+
+    if node == JSON_NONE {
+        return false;
+    }
+
+    return (node as usize) < nodeCount(file);
+}
+
+fn nodePointer(file: ptr[JsonFile], node: u32) ptr[JsonNode] {
+    if !(isValidNode(file, node)) {
+        return nullptr;
+    }
+
+    var nodes: vec::Vector[JsonNode] = file->nodes;
+    var data: ptr[JsonNode] = vec::getDataPointer[JsonNode](ref nodes);
+
+    return (ref data[node as usize]) as ptr[JsonNode];
+}
+
+fn nodeCount(file: ptr[JsonFile]) usize @public {
+    if file == nullptr {
+        return 0;
+    }
+
+    var nodes: vec::Vector[JsonNode] = file->nodes;
+
+    return vec::getLength[JsonNode](ref nodes);
+}
+
+fn textPointer(file: ptr[JsonFile], node: u32) ptr[tstring::TString] {
+    var current: ptr[JsonNode] = nodePointer(file, node);
+
+    if current == nullptr {
+        return nullptr;
+    }
+
+    return current.text;
+}
+
+fn keyPointer(file: ptr[JsonFile], node: u32) ptr[tstring::TString] {
+    var current: ptr[JsonNode] = nodePointer(file, node);
+
+    if current == nullptr {
+        return nullptr;
+    }
+
+    return current.key;
+}
+
+fn kind(file: ptr[JsonFile], node: u32) u8 @public {
+    var current: ptr[JsonNode] = nodePointer(file, node);
+
+    if current == nullptr {
+        return JsonKind=>Invalid;
+    }
+
+    return current->kind;
+}
+
+fn numberKind(file: ptr[JsonFile], node: u32) u8 @public {
+    var current: ptr[JsonNode] = nodePointer(file, node);
+
+    if current == nullptr {
+        return JsonNumberKind=>None;
+    }
+
+    return current->numberKind;
+}
+
+fn firstChild(file: ptr[JsonFile], node: u32) u32 @public {
+    var current: ptr[JsonNode] = nodePointer(file, node);
+
+    if current == nullptr {
+        return JSON_NONE;
+    }
+
+    return current->firstChild;
+}
+
+fn nextSibling(file: ptr[JsonFile], node: u32) u32 @public {
+    var current: ptr[JsonNode] = nodePointer(file, node);
+
+    if current == nullptr {
+        return JSON_NONE;
+    }
+
+    return current->nextSibling;
+}
+
+fn isOk(file: ptr[JsonFile]) bool @public {
+    if file == nullptr {
+        return false;
+    }
+
+    return file->ok;
+}
+
+fn hasError(file: ptr[JsonFile]) bool @public {
+    if file == nullptr {
+        return false;
+    }
+
+    return !(file->ok);
+}
+
+fn errorKind(file: ptr[JsonFile]) u8 @public {
+    if file == nullptr {
+        return json_error::JsonErrorKind=>None;
+    }
+
+    return file->error->kind;
+}
+
+fn errorOffset(file: ptr[JsonFile]) usize @public {
+    if file == nullptr {
+        return 0;
+    }
+
+    return file->error->offset;
+}
+
+fn errorLine(file: ptr[JsonFile]) u32 @public {
+    if file == nullptr {
+        return 1;
+    }
+
+    return file->error->line;
+}
+
+fn errorColumn(file: ptr[JsonFile]) u32 @public {
+    if file == nullptr {
+        return 1;
+    }
+
+    return file->error->column;
+}
+
+fn root(file: ptr[JsonFile]) u32 @public {
+    if file == nullptr {
+        return JSON_NONE;
+    }
+
+    return file->root;
+}
+
+fn isJsonInteger(file: ptr[JsonFile], node: u32) bool @public {
+    if !(isJsonNumber(file, node)) {
+        return false;
+    }
+
+    return numberKind(file, node) == JsonNumberKind=>Signed;
+}
+
+fn isJsonUnsigned(file: ptr[JsonFile], node: u32) bool @public {
+    if !(isJsonNumber(file, node)) {
+        return false;
+    }
+
+    return numberKind(file, node) == JsonNumberKind=>Unsigned;
+}
+
+fn isJsonFloat(file: ptr[JsonFile], node: u32) bool @public {
+    if !(isJsonNumber(file, node)) {
+        return false;
+    }
+
+    return numberKind(file, node) == JsonNumberKind=>Float;
+}
+
+fn stringAt(file: ptr[JsonFile], node: u32) optional::Optional[ptr[tstring::TString]] @public {
+    if !(isJsonString(file, node)) {
+        return optional::none[ptr[tstring::TString]]();
+    }
+
+    return optional::some[ptr[tstring::TString]](textPointer(file, node));
+}
+
+fn rawNumberAt(file: ptr[JsonFile], node: u32) optional::Optional[ptr[tstring::TString]] @public {
+    if !(isJsonNumber(file, node)) {
+        return optional::none[ptr[tstring::TString]]();
+    }
+
+    return optional::some[ptr[tstring::TString]](textPointer(file, node));
+}
+
+fn arrayLengthAt(file: ptr[JsonFile], node: u32) optional::Optional[usize] @public {
+    if !(isJsonArray(file, node)) {
+        return optional::none[usize]();
+    }
+
+    return optional::some[usize](childCount(file, node));
+}
+
+fn objectLengthAt(file: ptr[JsonFile], node: u32) optional::Optional[usize] @public {
+    if !(isJsonObject(file, node)) {
+        return optional::none[usize]();
+    }
+
+    return optional::some[usize](childCount(file, node));
+}
+
+fn arrayGet(file: ptr[JsonFile], node: u32, index: usize) u32 @public {
+    if !(isJsonArray(file, node)) {
+        return JSON_NONE;
+    }
+
+    return childAt(file, node, index);
+}
+
+fn arrayFirst(file: ptr[JsonFile], node: u32) u32 @public {
+    if !(isJsonArray(file, node)) {
+        return JSON_NONE;
+    }
+
+    return firstChild(file, node);
+}
+
+fn objectValueAt(file: ptr[JsonFile], object: u32, index: usize) u32 @public {
+    if !(isJsonObject(file, object)) {
+        return JSON_NONE;
+    }
+
+    return childAt(file, object, index);
+}
+
+fn isJsonNull(file: ptr[JsonFile], node: u32) bool @public {
+    return kind(file, node) == JsonKind=>Null;
+}
+
+fn isJsonBool(file: ptr[JsonFile], node: u32) bool @public {
+    return kind(file, node) == JsonKind=>Bool;
+}
+
+fn isJsonNumber(file: ptr[JsonFile], node: u32) bool @public {
+    return kind(file, node) == JsonKind=>Number;
+}
+
+fn isJsonString(file: ptr[JsonFile], node: u32) bool @public {
+    return kind(file, node) == JsonKind=>String;
+}
+
+fn isJsonArray(file: ptr[JsonFile], node: u32) bool @public {
+    return kind(file, node) == JsonKind=>Array;
+}
+
+fn isJsonObject(file: ptr[JsonFile], node: u32) bool @public {
+    return kind(file, node) == JsonKind=>Object;
+}
+
+fn hasMember(file: ptr[JsonFile], object: u32, key: CString) bool @public {
+    return findMember(file, object, key) != JSON_NONE;
+}
+
+fn hasMemberTString(file: ptr[JsonFile], object: u32, key: ptr[tstring::TString]) bool @public {
+    return findMemberTString(file, object, key) != JSON_NONE;
+}
+
+fn keyOf(file: ptr[JsonFile], node: u32) ptr[tstring::TString] @public {
+    return keyPointer(file, node);
+}
+
+fn textOf(file: ptr[JsonFile], node: u32) ptr[tstring::TString] @public {
+    return textPointer(file, node);
+}
+

@@ -44,6 +44,10 @@ fn getLength [T] (queue: ptr[Queue[T]]) usize @public {
     return vecdeque::getLength[T](queue.storage);
 }
 
+fn len [T] (queue: ptr[Queue[T]]) usize @public {
+    return vecdeque::getLength[T](queue.storage);
+}
+
 fn getCapacity [T] (queue: ptr[Queue[T]]) usize @public {
     return vecdeque::getCapacity[T](queue.storage);
 }

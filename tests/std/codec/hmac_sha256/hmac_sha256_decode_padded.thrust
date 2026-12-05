@@ -1,0 +1,13 @@
+/*
+ * Codec HMAC-SHA256: padded Base64url still decodes.
+ */
+
+import std::codec::hmac_sha256 as codec;
+
+fn main() s32 @public {
+    var decoded: codec::HmacSha256DecodeResult = codec::decodeBase64Url("W9zBRr9gdU5qBCQmCJV1x1oAPwidJzmDnexYuWTsOEM=");
+
+    if !(decoded->ok) { return 1; }
+
+    return 0;
+}

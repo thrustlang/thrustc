@@ -1,0 +1,16 @@
+/*
+ * Codec hex: encoded and decoded lengths.
+ */
+
+import std::codec::hex;
+import std::collections::tarray;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    if hex::encodedLength(0) != 0 { return 1; }
+    if hex::encodedLength(17) != 34 { return 2; }
+    if hex::decodedLength(0) != 0 { return 3; }
+    if hex::decodedLength(35) != 17 { return 4; }
+    return 0;
+}

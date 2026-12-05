@@ -1,0 +1,20 @@
+/*
+ * Codec hex: encode high bytes.
+ */
+
+import std::codec::hex;
+import std::collections::tarray;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var raw: array[u8; 4] = fixed[0xFF, 0x80, 0x00, 0x7F];
+    var encoded: tstring::TString = hex::encode((ref raw) as ptr[u8], 4);
+    var expected: tstring::TString = tstring::fromCString("ff80007f");
+
+    if !(tstring::equals(ref encoded, ref expected)) { return 1; }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref encoded);
+    return 0;
+}

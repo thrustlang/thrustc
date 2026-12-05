@@ -1,0 +1,21 @@
+import std::int;
+import std::json::json_parser;
+import std::json::json_value;
+import std::optional;
+
+fn main() s32 @public {
+    var file: json_value::JsonFile = json_parser::parseCString("[9223372036854775807,18446744073709551615,1e308]");
+    if !(json_value::isOk(ref file)) { return 1; }
+    var rootNode: u32 = json_value::root(ref file);
+    var maxValue: optional::Optional[s64] = json_value::integerAt(ref file, json_value::arrayGet(ref file, rootNode, 0));
+    var unsignedValue: optional::Optional[u64] = json_value::unsignedAt(ref file, json_value::arrayGet(ref file, rootNode, 1));
+    var floatValue: optional::Optional[f64] = json_value::numberAt(ref file, json_value::arrayGet(ref file, rootNode, 2));
+    if !(optional::isSome(ref maxValue)) { return 2; }
+    if optional::unwrap(ref maxValue) != int::S64_MAX { return 2; }
+    if !(optional::isSome(ref unsignedValue)) { return 3; }
+    if optional::unwrap(ref unsignedValue) != int::U64_MAX { return 3; }
+    if !(optional::isSome(ref floatValue)) { return 4; }
+    if optional::unwrap(ref floatValue) <= 0.0 { return 4; }
+    json_value::dropJsonFile(ref file);
+    return 0;
+}

@@ -1,0 +1,10 @@
+import std::json::json_parser;
+import std::json::json_value;
+
+fn main() s32 @public {
+    var input: array[char; 4] = fixed['"' as char, '\n', '"' as char, '\0'];
+    var file: json_value::JsonFile = json_parser::parseBytes((ref input) as ptr[char], 3);
+    if json_value::isOk(ref file) { return 1; }
+    json_value::dropJsonFile(ref file);
+    return 0;
+}

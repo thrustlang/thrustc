@@ -1,0 +1,85 @@
+/*
+ * Codec SHA-256: decode, length and failure matrix.
+ */
+
+import "../support.thrust";
+import std::codec::sha256 as codec;
+import std::cryptography::sha256 as alg;
+import std::cstring;
+import std::mem;
+import std::tstring;
+
+fn rejectsHex(text: CString) bool {
+    var result: codec::Sha256DecodeResult = codec::decodeHex(text);
+
+    return !(result->ok);
+}
+
+fn rejectsBase64(text: CString) bool {
+    var result: codec::Sha256DecodeResult = codec::decodeBase64(text);
+
+    return !(result->ok);
+}
+
+fn main() s32 @public {
+    var digest: array[u8; 32] = alg::digestCString("abc");
+    var hexText: tstring::TString = codec::encodeHex((ref digest) as ptr[u8]);
+    var base64Text: tstring::TString = codec::encodeBase64((ref digest) as ptr[u8]);
+    var expectedHex: tstring::TString = tstring::fromCString("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    var expectedBase64: tstring::TString = tstring::fromCString("ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0=");
+
+    if !(tstring::equals(ref hexText, ref expectedHex)) { return 1; }
+    if !(tstring::equals(ref base64Text, ref expectedBase64)) { return 2; }
+
+    var fromHex: array[u8; 32];
+
+    if !(codec::decodeHexInto(tstring::toCString(ref expectedHex), (ref fromHex) as ptr[u8])) { return 3; }
+    if !(support::bytesEqual((ref fromHex) as ptr[u8], (ref digest) as ptr[u8], 32)) { return 4; }
+
+    var fromBase64: array[u8; 32];
+
+    if !(codec::decodeBase64Into(tstring::toCString(ref expectedBase64), (ref fromBase64) as ptr[u8])) { return 5; }
+    if !(support::bytesEqual((ref fromBase64) as ptr[u8], (ref digest) as ptr[u8], 32)) { return 6; }
+
+    var upper: array[u8; 32];
+
+    if !(codec::decodeHexInto("BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD", (ref upper) as ptr[u8])) { return 7; }
+    if !(support::bytesEqual((ref upper) as ptr[u8], (ref digest) as ptr[u8], 32)) { return 8; }
+
+    if !(rejectsHex("")) { return 9; }
+    if !(rejectsBase64("")) { return 10; }
+    if !(rejectsHex("zz")) { return 11; }
+    if !(rejectsBase64("@@@@")) { return 12; }
+    if !(rejectsHex("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")) { return 13; }
+    if !(rejectsHex("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")) { return 14; }
+    if !(rejectsBase64("AAAA")) { return 15; }
+
+    var into: array[u8; 32];
+
+    if codec::decodeHexInto("zz", (ref into) as ptr[u8]) { return 16; }
+    if codec::decodeBase64Into("@@@@", (ref into) as ptr[u8]) { return 17; }
+    if codec::decodeHexInto("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", (ref into) as ptr[u8]) { return 21; }
+    if codec::decodeBase64Into("AAAA", (ref into) as ptr[u8]) { return 22; }
+
+    var encoded: array[char; 65];
+    var written: usize = codec::encodeHexInto((ref digest) as ptr[u8], (ref encoded) as ptr[char]);
+
+    if written != 64 { return 18; }
+
+    encoded[64] = '\0';
+
+    var encodedText: tstring::TString = tstring::fromCString((ref encoded) as CString);
+
+    if !(tstring::equals(ref encodedText, ref hexText)) { return 19; }
+
+    var viewed: CString = codec::toCString(ref hexText);
+
+    if cstring::length(viewed) != 64 { return 20; }
+
+    tstring::dropTString(ref encodedText);
+    tstring::dropTString(ref expectedBase64);
+    tstring::dropTString(ref expectedHex);
+    tstring::dropTString(ref base64Text);
+    tstring::dropTString(ref hexText);
+    return 0;
+}

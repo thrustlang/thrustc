@@ -1,0 +1,305 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::cstring;
+import std::float;
+import std::int;
+import std::io;
+import std::optional;
+import std::tstring;
+
+fn parseSigned(text: CString) optional::Optional[s64] @public {
+    var count: usize = cstring::length(text);
+
+    if count == 0 {
+        return optional::none[s64]();
+    }
+
+    var index: usize = 0;
+    var negative: bool = false;
+
+    if text->[0] == '-' {
+        negative = true;
+        index = index + 1;
+    }
+
+    if index >= count {
+        return optional::none[s64]();
+    }
+
+    var magnitude: u64 = 0;
+
+    if text->[index] == '0' {
+        if index + 1 != count {
+            return optional::none[s64]();
+        }
+
+        index = index + 1;
+    } else if text->[index] >= '1' && text->[index] <= '9' {
+        magnitude = (text->[index] as u8 - '0' as u8) as u64;
+        index = index + 1;
+    } else {
+        return optional::none[s64]();
+    }
+
+    while index < count {
+        if !(isJsonDigit(text->[index])) {
+            return optional::none[s64]();
+        }
+
+        var digit: u64 = (text->[index] as u8 - '0' as u8) as u64;
+
+        if magnitude > (int::U64_MAX - digit) / 10 {
+            return optional::none[s64]();
+        }
+
+        magnitude = magnitude * 10 + digit;
+        index = index + 1;
+    }
+
+    if negative {
+        var limit: u64 = (int::S64_MAX as u64) + 1;
+
+        if magnitude > limit {
+            return optional::none[s64]();
+        }
+
+        if magnitude == limit {
+            return optional::some[s64](int::S64_MIN);
+        }
+
+        return optional::some[s64](-(magnitude as s64));
+    }
+
+    if magnitude > int::S64_MAX as u64 {
+        return optional::none[s64]();
+    }
+
+    return optional::some[s64](magnitude as s64);
+}
+
+fn isValidNumberText(text: CString) bool @public {
+    var count: usize = cstring::length(text);
+
+    if count == 0 {
+        return false;
+    }
+
+    var index: usize = 0;
+
+    if text->[0] == '-' {
+        index = index + 1;
+    }
+
+    if index >= count {
+        return false;
+    }
+
+    if text->[index] == '0' {
+        index = index + 1;
+
+        if index < count && isJsonDigit(text->[index]) {
+            return false;
+        }
+    } else if text->[index] >= '1' && text->[index] <= '9' {
+        while index < count && isJsonDigit(text->[index]) {
+            index = index + 1;
+        }
+    } else {
+        return false;
+    }
+
+    if index < count && text->[index] == '.' {
+        index = index + 1;
+
+        if index >= count || !(isJsonDigit(text->[index])) {
+            return false;
+        }
+
+        while index < count && isJsonDigit(text->[index]) {
+            index = index + 1;
+        }
+    }
+
+    if index < count && (text->[index] == 'e' || text->[index] == 'E') {
+        index = index + 1;
+
+        if index < count && (text->[index] == '+' || text->[index] == '-') {
+            index = index + 1;
+        }
+
+        if index >= count || !(isJsonDigit(text->[index])) {
+            return false;
+        }
+
+        while index < count && isJsonDigit(text->[index]) {
+            index = index + 1;
+        }
+    }
+
+    return index == count;
+}
+
+fn parseUnsigned(text: CString) optional::Optional[u64] @public {
+    var count: usize = cstring::length(text);
+
+    if count == 0 {
+        return optional::none[u64]();
+    }
+
+    if text->[0] == '-' {
+        return optional::none[u64]();
+    }
+
+    var index: usize = 0;
+
+    if text->[index] == '0' {
+        if count != 1 {
+            return optional::none[u64]();
+        }
+
+        return optional::some[u64](0);
+    }
+
+    if text->[index] < '1' || text->[index] > '9' {
+        return optional::none[u64]();
+    }
+
+    var value: u64 = 0;
+
+    while index < count {
+        if !(isJsonDigit(text->[index])) {
+            return optional::none[u64]();
+        }
+
+        var digit: u64 = (text->[index] as u8 - '0' as u8) as u64;
+
+        if value > (int::U64_MAX - digit) / 10 {
+            return optional::none[u64]();
+        }
+
+        value = value * 10 + digit;
+        index = index + 1;
+    }
+
+    return optional::some[u64](value);
+}
+
+fn parseFloat(text: CString) optional::Optional[f64] @public {
+    if !(isValidNumberText(text)) {
+        return optional::none[f64]();
+    }
+
+    var result: float::ParseF64Result = float::parseF64(text);
+
+    if !(result->ok) {
+        return optional::none[f64]();
+    }
+
+    if result->end->[0] != '\0' {
+        return optional::none[f64]();
+    }
+
+    var value: f64 = result->value;
+
+    if value != value {
+        return optional::none[f64]();
+    }
+
+    if value > float::F64_MAX || value < float::F64_MIN {
+        return optional::none[f64]();
+    }
+
+    return optional::some[f64](value);
+}
+
+fn appendUnsignedDigits(text: ptr[tstring::TString], value: u64) void {
+    if value == 0 {
+        tstring::pushUnicodeCodePoint(text, '0' as u32);
+
+        return;
+    }
+
+    var digits: array[char; 20];
+    var count: usize = 0;
+    var current: u64 = value;
+
+    while current > 0 {
+        digits[count] = (('0' as u8) + ((current % 10) as u8)) as char;
+        current = current / 10;
+        count = count + 1;
+    }
+
+    while count > 0 {
+        count = count - 1;
+        tstring::pushUnicodeCodePoint(text, digits->[count] as u32);
+    }
+}
+
+fn formatFloat(value: f64) tstring::TString @public {
+    if value != value {
+        return tstring::newTString();
+    }
+
+    if value > float::F64_MAX || value < float::F64_MIN {
+        return tstring::newTString();
+    }
+
+    var buffer: array[char; 128];
+    var written: s32 = io::printToBuffer((ref buffer) as ptr, 128, "%.17g", value);
+
+    if written <= 0 {
+        return tstring::newTString();
+    }
+
+    return tstring::fromCString((ref buffer) as CString);
+}
+
+fn formatSigned(value: s64) tstring::TString @public {
+    var text: tstring::TString = tstring::newTString();
+
+    if value < 0 {
+        tstring::appendCString(ref text, "-");
+        appendUnsignedDigits(ref text, (~(value as u64)) + 1);
+    } else {
+        appendUnsignedDigits(ref text, value as u64);
+    }
+
+    return text;
+}
+
+fn formatUnsigned(value: u64) tstring::TString @public {
+    var text: tstring::TString = tstring::newTString();
+
+    appendUnsignedDigits(ref text, value);
+
+    return text;
+}
+
+fn isJsonDigit(value: char) bool {
+    return value >= '0' && value <= '9';
+}
+

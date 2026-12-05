@@ -1,0 +1,22 @@
+/*
+ * Codec base64url: decode unpadded text.
+ */
+
+import std::codec::base64url;
+import std::collections::tarray;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var decoded: base64url::Base64UrlDecodeResult = base64url::decodeCString("Zm9v");
+
+    if !(decoded->ok) { return 1; }
+
+    var data: tarray::TArray[u8] = decoded->data;
+
+    if data->length != 3 { return 2; }
+    if data->data->[2] != 'o' as u8 { return 3; }
+
+    tarray::dropTArray[u8](ref data);
+    return 0;
+}

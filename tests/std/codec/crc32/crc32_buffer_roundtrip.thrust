@@ -1,0 +1,24 @@
+/*
+ * Codec CRC32: encodeInto and decodeInto roundtrip.
+ */
+
+import std::codec::crc32 as codec;
+import std::cryptography::crc32 as alg;
+import std::cstring;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var output: array[char; 9];
+    var written: usize = codec::encodeHexInto(0xCBF43926, (ref output) as ptr[char]);
+
+    if written != 8 { return 1; }
+
+    output[8] = '\0';
+
+    var value: u32 = 0;
+
+    if !(codec::decodeHexInto((ref output) as CString, ref value)) { return 2; }
+    if value != 0xCBF43926 { return 3; }
+    return 0;
+}

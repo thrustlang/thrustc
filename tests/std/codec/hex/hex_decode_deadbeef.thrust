@@ -1,0 +1,23 @@
+/*
+ * Codec hex: decode mixed-case digest.
+ */
+
+import std::codec::hex;
+import std::collections::tarray;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var decoded: hex::HexDecodeResult = hex::decodeCString("DeAdBeEf");
+
+    if !(decoded.ok) { return 1; }
+
+    var data: tarray::TArray[u8] = decoded->data;
+
+    if data->length != 4 { return 2; }
+    if data->data->[0] != 0xDE { return 3; }
+    if data->data->[3] != 0xEF { return 4; }
+
+    tarray::dropTArray[u8](ref data);
+    return 0;
+}

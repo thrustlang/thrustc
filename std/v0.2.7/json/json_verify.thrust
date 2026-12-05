@@ -1,0 +1,265 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::cstring;
+import std::json::json_value;
+import std::optional;
+import std::tstring;
+
+fn textEqualsCString(text: ptr[tstring::TString], expected: CString) bool {
+    var count: usize = tstring::len(text);
+
+    if cstring::length(expected) != count {
+        return false;
+    }
+
+    var index: usize = 0;
+
+    while index < count {
+        if tstring::get(text, index) != expected->[index] {
+            return false;
+        }
+
+        index = index + 1;
+    }
+
+    return true;
+}
+
+fn arrayStringIs(file: ptr[json_value::JsonFile], node: u32, index: usize, expected: CString) bool @public {
+    var child: u32 = json_value::arrayGet(file, node, index);
+
+    if child == json_value::JSON_NONE {
+        return false;
+    }
+
+    var value: optional::Optional[ptr[tstring::TString]] = json_value::stringAt(file, child);
+
+    if !(optional::isSome(ref value)) {
+        return false;
+    }
+
+    return textEqualsCString(optional::unwrap(ref value), expected);
+}
+
+fn memberStringIs(file: ptr[json_value::JsonFile], object: u32, key: CString, expected: CString) bool @public {
+    var child: u32 = json_value::findMember(file, object, key);
+
+    if child == json_value::JSON_NONE {
+        return false;
+    }
+
+    var value: optional::Optional[ptr[tstring::TString]] = json_value::stringAt(file, child);
+
+    if !(optional::isSome(ref value)) {
+        return false;
+    }
+
+    return textEqualsCString(optional::unwrap(ref value), expected);
+}
+
+fn arrayTStringIs(file: ptr[json_value::JsonFile], node: u32, index: usize, expected: ptr[tstring::TString]) bool @public {
+    var child: u32 = json_value::arrayGet(file, node, index);
+
+    if child == json_value::JSON_NONE {
+        return false;
+    }
+
+    var value: optional::Optional[ptr[tstring::TString]] = json_value::stringAt(file, child);
+
+    if !(optional::isSome(ref value)) {
+        return false;
+    }
+
+    return tstring::equals(optional::unwrap(ref value), expected);
+}
+
+fn memberTStringIs(file: ptr[json_value::JsonFile], object: u32, key: CString, expected: ptr[tstring::TString]) bool @public {
+    var child: u32 = json_value::findMember(file, object, key);
+
+    if child == json_value::JSON_NONE {
+        return false;
+    }
+
+    var value: optional::Optional[ptr[tstring::TString]] = json_value::stringAt(file, child);
+
+    if !(optional::isSome(ref value)) {
+        return false;
+    }
+
+    return tstring::equals(optional::unwrap(ref value), expected);
+}
+
+fn arrayNumberIs(file: ptr[json_value::JsonFile], node: u32, index: usize, expected: f64) bool @public {
+    var child: u32 = json_value::arrayGet(file, node, index);
+
+    if child == json_value::JSON_NONE {
+        return false;
+    }
+
+    var value: optional::Optional[f64] = json_value::numberAt(file, child);
+
+    return optionalNumberEquals(ref value, expected);
+}
+
+fn memberNumberIs(file: ptr[json_value::JsonFile], object: u32, key: CString, expected: f64) bool @public {
+    var child: u32 = json_value::findMember(file, object, key);
+
+    if child == json_value::JSON_NONE {
+        return false;
+    }
+
+    var value: optional::Optional[f64] = json_value::numberAt(file, child);
+
+    return optionalNumberEquals(ref value, expected);
+}
+
+fn arrayBoolIs(file: ptr[json_value::JsonFile], node: u32, index: usize, expected: bool) bool @public {
+    var child: u32 = json_value::arrayGet(file, node, index);
+
+    if child == json_value::JSON_NONE {
+        return false;
+    }
+
+    var value: optional::Optional[bool] = json_value::boolAt(file, child);
+
+    return optionalBoolEquals(ref value, expected);
+}
+
+fn memberBoolIs(file: ptr[json_value::JsonFile], object: u32, key: CString, expected: bool) bool @public {
+    var child: u32 = json_value::findMember(file, object, key);
+
+    if child == json_value::JSON_NONE {
+        return false;
+    }
+
+    var value: optional::Optional[bool] = json_value::boolAt(file, child);
+
+    return optionalBoolEquals(ref value, expected);
+}
+
+fn arrayNullAt(file: ptr[json_value::JsonFile], node: u32, index: usize) bool @public {
+    var child: u32 = json_value::arrayGet(file, node, index);
+
+    if child == json_value::JSON_NONE {
+        return false;
+    }
+
+    return json_value::isJsonNull(file, child);
+}
+
+fn memberNullAt(file: ptr[json_value::JsonFile], object: u32, key: CString) bool @public {
+    var child: u32 = json_value::findMember(file, object, key);
+
+    if child == json_value::JSON_NONE {
+        return false;
+    }
+
+    return json_value::isJsonNull(file, child);
+}
+
+fn arrayKindIs(file: ptr[json_value::JsonFile], node: u32, index: usize, expected: u8) bool @public {
+    var child: u32 = json_value::arrayGet(file, node, index);
+
+    if child == json_value::JSON_NONE {
+        return false;
+    }
+
+    return json_value::kind(file, child) == expected;
+}
+
+fn memberKindIs(file: ptr[json_value::JsonFile], object: u32, key: CString, expected: u8) bool @public {
+    var child: u32 = json_value::findMember(file, object, key);
+
+    if child == json_value::JSON_NONE {
+        return false;
+    }
+
+    return json_value::kind(file, child) == expected;
+}
+
+fn arrayLengthIs(file: ptr[json_value::JsonFile], node: u32, expected: usize) bool @public {
+    var value: optional::Optional[usize] = json_value::arrayLengthAt(file, node);
+
+    if !(optional::isSome(ref value)) {
+        return false;
+    }
+
+    return optional::unwrap(ref value) == expected;
+}
+
+fn objectLengthIs(file: ptr[json_value::JsonFile], object: u32, expected: usize) bool @public {
+    var value: optional::Optional[usize] = json_value::objectLengthAt(file, object);
+
+    if !(optional::isSome(ref value)) {
+        return false;
+    }
+
+    return optional::unwrap(ref value) == expected;
+}
+
+fn optionalNumberEquals(value: ptr[optional::Optional[f64]], expected: f64) bool {
+    if !(optional::isSome(value)) {
+        return false;
+    }
+
+    return optional::unwrap(value) == expected;
+}
+
+fn optionalBoolEquals(value: ptr[optional::Optional[bool]], expected: bool) bool {
+    if !(optional::isSome(value)) {
+        return false;
+    }
+
+    return optional::unwrap(value) == expected;
+}
+
+fn nullAt(file: ptr[json_value::JsonFile], node: u32) bool @public {
+    if !(json_value::isValidNode(file, node)) {
+        return false;
+    }
+
+    return json_value::isJsonNull(file, node);
+}
+
+fn kindIs(file: ptr[json_value::JsonFile], node: u32, expected: u8) bool @public {
+    if !(json_value::isValidNode(file, node)) {
+        return false;
+    }
+
+    return json_value::kind(file, node) == expected;
+}
+
+fn boolAtIs(file: ptr[json_value::JsonFile], node: u32, expected: bool) bool @public {
+    var value: optional::Optional[bool] = json_value::boolAt(file, node);
+
+    return optionalBoolEquals(ref value, expected);
+}
+
+fn memberExists(file: ptr[json_value::JsonFile], object: u32, key: CString) bool @public {
+    return json_value::hasMember(file, object, key);
+}
+

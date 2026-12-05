@@ -1,0 +1,26 @@
+/*
+ * Codec SHA-256: hex and Base64 roundtrip.
+ */
+
+import std::codec::sha256 as codec;
+import std::cryptography::sha256 as alg;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var digest: array[u8; 32] = alg::digestCString("abc");
+    var hexText: tstring::TString = codec::encodeHex((ref digest) as ptr[u8]);
+    var decoded: codec::Sha256DecodeResult = codec::decodeHex(tstring::toCString(ref hexText));
+
+    if !(decoded->ok) { return 1; }
+
+    var base64Text: tstring::TString = codec::encodeBase64((ref decoded.digest) as ptr[u8]);
+    var redecoded: array[u8; 32];
+
+    if !(codec::decodeBase64Into(tstring::toCString(ref base64Text), (ref redecoded) as ptr[u8])) { return 2; }
+    if mem::compareMemory((ref redecoded) as ptr, (ref digest) as ptr, 32) != 0 { return 3; }
+
+    tstring::dropTString(ref hexText);
+    tstring::dropTString(ref base64Text);
+    return 0;
+}

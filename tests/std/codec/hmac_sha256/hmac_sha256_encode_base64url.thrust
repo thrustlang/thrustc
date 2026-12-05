@@ -1,0 +1,20 @@
+/*
+ * Codec HMAC-SHA256: digest bytes to Base64url.
+ */
+
+import std::codec::hmac_sha256 as codec;
+import std::cryptography::hmac_sha256 as alg;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var digest: array[u8; 32] = alg::sha256("Jefe" as ptr[u8], 4, "what do ya want for nothing?" as ptr[u8], 28);
+    var actual: tstring::TString = codec::encodeBase64Url((ref digest) as ptr[u8]);
+    var expected: tstring::TString = tstring::fromCString("W9zBRr9gdU5qBCQmCJV1x1oAPwidJzmDnexYuWTsOEM");
+
+    if !(tstring::equals(ref actual, ref expected)) { return 1; }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref actual);
+    return 0;
+}

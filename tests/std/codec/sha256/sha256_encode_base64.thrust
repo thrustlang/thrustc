@@ -1,0 +1,20 @@
+/*
+ * Codec SHA-256: digest bytes to standard Base64.
+ */
+
+import std::codec::sha256 as codec;
+import std::cryptography::sha256 as alg;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var digest: array[u8; 32] = alg::digestCString("abc");
+    var actual: tstring::TString = codec::encodeBase64((ref digest) as ptr[u8]);
+    var expected: tstring::TString = tstring::fromCString("ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0=");
+
+    if !(tstring::equals(ref actual, ref expected)) { return 1; }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref actual);
+    return 0;
+}

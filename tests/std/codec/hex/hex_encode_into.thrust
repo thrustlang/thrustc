@@ -1,0 +1,27 @@
+/*
+ * Codec hex: encode into a caller buffer.
+ */
+
+import std::codec::hex;
+import std::collections::tarray;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var raw: array[u8; 3] = fixed['a' as u8, 'b' as u8, 'c' as u8];
+    var output: array[char; 7] = fixed['\0', '\0', '\0', '\0', '\0', '\0', '\0'];
+    var written: usize = hex::encodeInto((ref raw) as ptr[u8], 3, (ref output) as ptr[char]);
+
+    if written != 6 { return 1; }
+
+    output[6] = '\0';
+
+    var actual: tstring::TString = tstring::fromCString((ref output) as CString);
+    var expected: tstring::TString = tstring::fromCString("616263");
+
+    if !(tstring::equals(ref actual, ref expected)) { return 2; }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref actual);
+    return 0;
+}

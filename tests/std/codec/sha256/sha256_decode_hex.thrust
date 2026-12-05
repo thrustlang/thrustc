@@ -1,0 +1,26 @@
+/*
+ * Codec SHA-256: decode lowercase hex.
+ */
+
+import std::codec::sha256 as codec;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var decoded: codec::Sha256DecodeResult = codec::decodeHex("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+
+    if !(decoded->ok) { return 1; }
+
+    var bytes: array[u8; 32];
+
+    if !(codec::decodeHexInto("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", (ref bytes) as ptr[u8])) { return 2; }
+
+    var actual: tstring::TString = codec::encodeHex((ref bytes) as ptr[u8]);
+    var expected: tstring::TString = tstring::fromCString("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+
+    if !(tstring::equals(ref actual, ref expected)) { return 3; }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref actual);
+    return 0;
+}

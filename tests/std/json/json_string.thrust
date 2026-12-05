@@ -1,0 +1,80 @@
+/*
+ * JSON string: escaping, unescaping, unicode and UTF-8 validation.
+ */
+
+import std::json::json_string;
+import std::tstring;
+
+fn main() s32 @public {
+    var escaped: tstring::TString = json_string::escapeCString("a\"b\\c\n");
+    var expected: tstring::TString = tstring::fromCString("a\\\"b\\\\c\\n");
+
+    if !(tstring::equals(ref escaped, ref expected)) { return 1; }
+
+    var unescaped: tstring::TString = json_string::unescape("a\\\"b\\\\c\\n");
+    var unescapedExpected: tstring::TString = tstring::fromCString("a\"b\\c\n");
+
+    if !(tstring::equals(ref unescaped, ref unescapedExpected)) { return 2; }
+
+    var controlInput: tstring::TString = tstring::newTString();
+
+    tstring::pushUnicodeCodePoint(ref controlInput, 1);
+
+    var control: tstring::TString = json_string::escape(ref controlInput);
+    var controlExpected: tstring::TString = tstring::fromCString("\\u0001");
+
+    if !(tstring::equals(ref control, ref controlExpected)) { return 3; }
+
+    var unicode: tstring::TString = json_string::unescape("\\u0041");
+    var unicodeExpected: tstring::TString = tstring::fromCString("A");
+
+    if !(tstring::equals(ref unicode, ref unicodeExpected)) { return 4; }
+
+    var pair: tstring::TString = json_string::unescape("\\uD83D\\uDE00");
+    var pairExpected: tstring::TString = tstring::newTString();
+
+    tstring::pushUnicodeCodePoint(ref pairExpected, 0x1F600);
+
+    if !(tstring::equals(ref pair, ref pairExpected)) { return 5; }
+
+    var nul: tstring::TString = json_string::unescape("\\u0000");
+
+    if tstring::len(ref nul) != 1 { return 6; }
+    if tstring::get(ref nul, 0) != '\0' { return 7; }
+
+    var output: tstring::TString = tstring::newTString();
+
+    if json_string::unescapeInto("\\q", ref output) { return 8; }
+    if json_string::unescapeInto("\\uD800", ref output) { return 9; }
+    if json_string::unescapeInto("\\uDC00", ref output) { return 10; }
+    var invalidInput: array[char; 2] = fixed[0xFF as char, '\0'];
+
+    if json_string::unescapeInto((ref invalidInput) as CString, ref output) { return 11; }
+
+    if !(json_string::escapeInto(ref unescaped, ref output)) { return 12; }
+    if !(tstring::equals(ref output, ref expected)) { return 13; }
+
+    var valid: array[char; 4] = fixed[0xF0 as char, 0x9F as char, 0x98 as char, 0x80 as char];
+
+    if !(json_string::isValidUTF8Range((ref valid) as ptr[char], 4)) { return 14; }
+
+    var invalid: array[char; 2] = fixed[0xC0 as char, 0x80 as char];
+
+    if json_string::isValidUTF8Range((ref invalid) as ptr[char], 2) { return 15; }
+
+    tstring::dropTString(ref output);
+    tstring::dropTString(ref nul);
+    tstring::dropTString(ref pairExpected);
+    tstring::dropTString(ref pair);
+    tstring::dropTString(ref unicodeExpected);
+    tstring::dropTString(ref unicode);
+    tstring::dropTString(ref controlInput);
+    tstring::dropTString(ref controlExpected);
+    tstring::dropTString(ref control);
+    tstring::dropTString(ref unescapedExpected);
+    tstring::dropTString(ref unescaped);
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref escaped);
+    return 0;
+}
+

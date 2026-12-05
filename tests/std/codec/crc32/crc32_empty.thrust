@@ -1,0 +1,16 @@
+/*
+ * Codec CRC32: empty text decodes as zero length error.
+ */
+
+import std::codec::crc32 as codec;
+import std::cryptography::crc32 as alg;
+import std::cstring;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var decoded: codec::Crc32DecodeResult = codec::decodeHex("");
+
+    if decoded->ok { return 1; }
+    return 0;
+}

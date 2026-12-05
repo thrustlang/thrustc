@@ -1,0 +1,21 @@
+/*
+ * Codec CRC32: encode and decode roundtrip.
+ */
+
+import std::codec::crc32 as codec;
+import std::cryptography::crc32 as alg;
+import std::cstring;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var value: u32 = alg::ieeeCString("The quick brown fox jumps over the lazy dog.");
+    var text: tstring::TString = codec::encodeHex(value);
+    var decoded: codec::Crc32DecodeResult = codec::decodeHex(tstring::toCString(ref text));
+
+    if !(decoded->ok) { return 1; }
+    if decoded->value != value { return 2; }
+
+    tstring::dropTString(ref text);
+    return 0;
+}

@@ -1,0 +1,19 @@
+/*
+ * Codec base64url: encode empty input.
+ */
+
+import std::codec::base64url;
+import std::collections::tarray;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var encoded: tstring::TString = base64url::encodeCString("");
+    var expected: tstring::TString = tstring::fromCString("");
+
+    if !(tstring::equals(ref encoded, ref expected)) { return 1; }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref encoded);
+    return 0;
+}

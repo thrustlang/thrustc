@@ -1,0 +1,10 @@
+import std::json::json_parser;
+import std::json::json_value;
+
+fn main() s32 @public {
+    var file: json_value::JsonFile = json_parser::parseCString(" \t\r\n null \n");
+    if !(json_value::isOk(ref file)) { return 1; }
+    if !(json_value::isJsonNull(ref file, json_value::root(ref file))) { return 2; }
+    json_value::dropJsonFile(ref file);
+    return 0;
+}

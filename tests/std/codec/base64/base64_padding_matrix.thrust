@@ -1,0 +1,52 @@
+/*
+ * Codec base64: padding and canonical-form matrix.
+ */
+
+import "../support.thrust";
+import std::codec::base64;
+
+fn rejects(text: CString) bool {
+    var result: base64::Base64DecodeResult = base64::decodeCString(text);
+
+    return !(result->ok);
+}
+
+fn main() s32 @public {
+    var output: array[u8; 3];
+
+    if base64::decodeInto("Zg==" as ptr[char], 4, (ref output) as ptr[u8]) != 1 { return 1; }
+    if output->[0] != 'f' as u8 { return 2; }
+
+    if base64::decodeInto("Zm8=" as ptr[char], 4, (ref output) as ptr[u8]) != 2 { return 3; }
+    if output->[0] != 'f' as u8 || output->[1] != 'o' as u8 { return 4; }
+
+    if base64::decodeInto("Zm9v" as ptr[char], 4, (ref output) as ptr[u8]) != 3 { return 5; }
+    if output->[0] != 'f' as u8 || output->[1] != 'o' as u8 || output->[2] != 'o' as u8 { return 6; }
+
+    if base64::decodeInto("AAA=" as ptr[char], 4, (ref output) as ptr[u8]) != 2 { return 7; }
+    if output->[0] != 0 || output->[1] != 0 { return 8; }
+
+    if base64::decodeInto("" as ptr[char], 0, (ref output) as ptr[u8]) != 0 { return 9; }
+
+    if !(rejects("Zg")) { return 10; }
+    if !(rejects("Zg=")) { return 11; }
+    if !(rejects("Zg===")) { return 12; }
+    if !(rejects("====")) { return 13; }
+    if !(rejects("=AAA")) { return 14; }
+    if !(rejects("AAAA=")) { return 15; }
+    if !(rejects("AAAA==")) { return 16; }
+    if !(rejects("Zg=A")) { return 17; }
+    if !(rejects("Z=AA")) { return 18; }
+    if !(rejects("A===")) { return 19; }
+    if !(rejects("AAA")) { return 20; }
+    if !(rejects("ZZZ-")) { return 21; }
+    if !(rejects("ZZZ_")) { return 22; }
+    if !(rejects("Zh==")) { return 23; }
+    if !(rejects("Zm9=")) { return 24; }
+
+    var failed: ssize = base64::decodeInto("Zg" as ptr[char], 2, (ref output) as ptr[u8]);
+
+    if failed >= 0 { return 25; }
+
+    return 0;
+}

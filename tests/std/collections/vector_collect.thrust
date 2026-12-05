@@ -1,0 +1,79 @@
+/*
+ * Exercises vector::collect, collectTArray and collectVector.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::tarray;
+import std::collections::vector;
+
+directive "--disable-warnings=W0020";
+
+struct Pair {
+    first: s32,
+    second: s32
+}
+
+fn main() s32 @public {
+    var raw: array[s32; 5] = fixed[1, 2, 3, 4, 5];
+    var copied @dealloc: vector::Vector[s32] = vector::collect[s32]((ref raw) as ptr[s32], 5);
+
+    if vector::getLength(ref copied) != 5 { return 1; }
+    if vector::getCapacity(ref copied) != 5 { return 2; }
+    if vector::at(ref copied, 0) != 1 { return 3; }
+    if vector::at(ref copied, 4) != 5 { return 4; }
+
+    var empty @dealloc: vector::Vector[s32] = vector::collect[s32]((ref raw) as ptr[s32], 0);
+
+    if !vector::isEmpty(ref empty) { return 5; }
+    if vector::getCapacity(ref empty) != 0 { return 6; }
+
+    var pairsRaw: array[Pair; 2];
+
+    pairsRaw[0] = new Pair { first: 1, second: 2 };
+    pairsRaw[1] = new Pair { first: 3, second: 4 };
+
+    var pairs @dealloc: vector::Vector[Pair] = vector::collect[Pair]((ref pairsRaw) as ptr[Pair], 2);
+
+    if vector::at[Pair](ref pairs, 0)->first != 1 { return 7; }
+    if vector::at[Pair](ref pairs, 1)->second != 4 { return 8; }
+
+    var values := tarray::fromFixedArray[s32]((ref raw) as ptr[s32], 5);
+    var fromArray @dealloc: vector::Vector[s32] = vector::collectTArray[s32](ref values);
+
+    if vector::getLength(ref fromArray) != 5 { return 9; }
+    if vector::at(ref fromArray, 2) != 3 { return 10; }
+
+    var source @dealloc: vector::Vector[s32] = vector::newVector[s32]();
+
+    vector::push(ref source, 10);
+    vector::push(ref source, 20);
+    vector::push(ref source, 30);
+    vector::reserveCapacity(ref source, 64);
+
+    var fromVector @dealloc: vector::Vector[s32] = vector::collectVector[s32](ref source);
+
+    if vector::getLength(ref fromVector) != 3 { return 11; }
+    if vector::getCapacity(ref fromVector) != 3 { return 12; }
+    if vector::at(ref fromVector, 0) != 10 { return 13; }
+    if vector::at(ref fromVector, 2) != 30 { return 14; }
+
+    vector::push(ref source, 40);
+
+    if vector::getLength(ref fromVector) != 3 { return 15; }
+    if vector::at(ref fromVector, 2) != 30 { return 16; }
+
+    var emptySource @dealloc: vector::Vector[s32] = vector::newVector[s32]();
+    var emptyFromVector @dealloc: vector::Vector[s32] = vector::collectVector[s32](ref emptySource);
+
+    if !vector::isEmpty(ref emptyFromVector) { return 17; }
+
+    var emptyArray := tarray::newTArray[s32]();
+    var emptyFromArray @dealloc: vector::Vector[s32] = vector::collectTArray[s32](ref emptyArray);
+
+    if !vector::isEmpty(ref emptyFromArray) { return 18; }
+
+    tarray::dropTArray[s32](ref emptyArray);
+    tarray::dropTArray[s32](ref values);
+
+    return 0;
+}

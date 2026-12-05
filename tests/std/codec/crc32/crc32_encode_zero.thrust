@@ -1,0 +1,20 @@
+/*
+ * Codec CRC32: zero value encodes as eight zeros.
+ */
+
+import std::codec::crc32 as codec;
+import std::cryptography::crc32 as alg;
+import std::cstring;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var actual: tstring::TString = codec::encodeHex(0);
+    var expected: tstring::TString = tstring::fromCString("00000000");
+
+    if !(tstring::equals(ref actual, ref expected)) { return 1; }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref actual);
+    return 0;
+}

@@ -1,0 +1,156 @@
+/*
+ * JSON number: strict grammar, parsing bounds and formatting.
+ */
+
+import std::cstring;
+import std::int;
+import std::json::json_number;
+import std::optional;
+import std::tstring;
+
+fn textEquals(text: ptr[tstring::TString], expected: CString) bool {
+    var count: usize = tstring::len(text);
+
+    if cstring::length(expected) != count {
+        return false;
+    }
+
+    var index: usize = 0;
+
+    while index < count {
+        if tstring::get(text, index) != expected->[index] {
+            return false;
+        }
+
+        index = index + 1;
+    }
+
+    return true;
+}
+
+fn hasSigned(text: CString) bool {
+    var value: optional::Optional[s64] = json_number::parseSigned(text);
+
+    return optional::isSome(ref value);
+}
+
+fn hasUnsigned(text: CString) bool {
+    var value: optional::Optional[u64] = json_number::parseUnsigned(text);
+
+    return optional::isSome(ref value);
+}
+
+fn hasFloat(text: CString) bool {
+    var value: optional::Optional[f64] = json_number::parseFloat(text);
+
+    return optional::isSome(ref value);
+}
+
+fn main() s32 @public {
+    if !(json_number::isValidNumberText("0")) { return 1; }
+    if !(json_number::isValidNumberText("-0")) { return 2; }
+    if !(json_number::isValidNumberText("123")) { return 3; }
+    if !(json_number::isValidNumberText("-42")) { return 4; }
+    if !(json_number::isValidNumberText("1.5")) { return 5; }
+    if !(json_number::isValidNumberText("-0.25")) { return 6; }
+    if !(json_number::isValidNumberText("1e10")) { return 7; }
+    if !(json_number::isValidNumberText("1E+10")) { return 8; }
+    if !(json_number::isValidNumberText("1e-10")) { return 9; }
+    if !(json_number::isValidNumberText("10.25e+3")) { return 10; }
+
+    if json_number::isValidNumberText("") { return 11; }
+    if json_number::isValidNumberText("-") { return 12; }
+    if json_number::isValidNumberText("+1") { return 13; }
+    if json_number::isValidNumberText("01") { return 14; }
+    if json_number::isValidNumberText("-01") { return 15; }
+    if json_number::isValidNumberText(".1") { return 16; }
+    if json_number::isValidNumberText("1.") { return 17; }
+    if json_number::isValidNumberText("1e") { return 18; }
+    if json_number::isValidNumberText("1e+") { return 19; }
+    if json_number::isValidNumberText("1e-") { return 20; }
+    if json_number::isValidNumberText("1.2.3") { return 21; }
+    if json_number::isValidNumberText("NaN") { return 22; }
+    if json_number::isValidNumberText("Infinity") { return 23; }
+    if json_number::isValidNumberText(" 1") { return 24; }
+    if json_number::isValidNumberText("1 ") { return 25; }
+
+    var signedZero: optional::Optional[s64] = json_number::parseSigned("-0");
+
+    if !(optional::isSome(ref signedZero)) { return 26; }
+    if optional::unwrap(ref signedZero) != 0 { return 27; }
+
+    var signedValue: optional::Optional[s64] = json_number::parseSigned("42");
+
+    if !(optional::isSome(ref signedValue)) { return 28; }
+    if optional::unwrap(ref signedValue) != 42 { return 29; }
+
+    var negativeValue: optional::Optional[s64] = json_number::parseSigned("-42");
+
+    if !(optional::isSome(ref negativeValue)) { return 30; }
+    if optional::unwrap(ref negativeValue) != -42 { return 31; }
+
+    var maxValue: optional::Optional[s64] = json_number::parseSigned("9223372036854775807");
+
+    if !(optional::isSome(ref maxValue)) { return 32; }
+    if optional::unwrap(ref maxValue) != int::S64_MAX { return 33; }
+
+    var minValue: optional::Optional[s64] = json_number::parseSigned("-9223372036854775808");
+
+    if !(optional::isSome(ref minValue)) { return 34; }
+    if optional::unwrap(ref minValue) != int::S64_MIN { return 35; }
+
+    if hasSigned("9223372036854775808") { return 36; }
+    if hasSigned("-9223372036854775809") { return 37; }
+    if hasSigned("1.0") { return 38; }
+
+    var unsignedValue: optional::Optional[u64] = json_number::parseUnsigned("42");
+
+    if !(optional::isSome(ref unsignedValue)) { return 39; }
+    if optional::unwrap(ref unsignedValue) != 42 { return 40; }
+
+    var unsignedMax: optional::Optional[u64] = json_number::parseUnsigned("18446744073709551615");
+
+    if !(optional::isSome(ref unsignedMax)) { return 41; }
+    if optional::unwrap(ref unsignedMax) != int::U64_MAX { return 42; }
+
+    if hasUnsigned("18446744073709551616") { return 43; }
+    if hasUnsigned("-1") { return 44; }
+    if hasUnsigned("1.0") { return 45; }
+
+    var floatValue: optional::Optional[f64] = json_number::parseFloat("1.5");
+
+    if !(optional::isSome(ref floatValue)) { return 46; }
+    if optional::unwrap(ref floatValue) != 1.5 { return 47; }
+
+    var exponentValue: optional::Optional[f64] = json_number::parseFloat("1e3");
+
+    if !(optional::isSome(ref exponentValue)) { return 48; }
+    if optional::unwrap(ref exponentValue) != 1000.0 { return 49; }
+
+    if hasFloat("1e400") { return 50; }
+    if hasFloat("NaN") { return 51; }
+    if hasFloat("Infinity") { return 52; }
+
+    var signedText: tstring::TString = json_number::formatSigned(-42);
+
+    if !(textEquals(ref signedText, "-42")) { return 53; }
+
+    var signedMinText: tstring::TString = json_number::formatSigned(int::S64_MIN);
+
+    if !(textEquals(ref signedMinText, "-9223372036854775808")) { return 54; }
+
+    var unsignedText: tstring::TString = json_number::formatUnsigned(int::U64_MAX);
+
+    if !(textEquals(ref unsignedText, "18446744073709551615")) { return 55; }
+
+    var floatText: tstring::TString = json_number::formatFloat(1.5);
+
+    if !(textEquals(ref floatText, "1.5")) { return 56; }
+
+    tstring::dropTString(ref floatText);
+    tstring::dropTString(ref unsignedText);
+    tstring::dropTString(ref signedMinText);
+    tstring::dropTString(ref signedText);
+    return 0;
+}
+

@@ -1,0 +1,24 @@
+/*
+ * Codec CRC32: toTString and toCString views.
+ */
+
+import std::codec::crc32 as codec;
+import std::cryptography::crc32 as alg;
+import std::cstring;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var actual: tstring::TString = codec::toTString(0xCBF43926);
+    var expected: tstring::TString = tstring::fromCString("cbf43926");
+
+    if !(tstring::equals(ref actual, ref expected)) { return 1; }
+
+    var viewed: CString = codec::toCString(ref actual);
+
+    if cstring::length(viewed) != 8 { return 2; }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref actual);
+    return 0;
+}

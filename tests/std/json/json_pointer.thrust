@@ -1,0 +1,119 @@
+/*
+ * JSON Pointer: RFC 6901 traversal, escapes and error cases.
+ */
+
+import std::cstring;
+import std::json::json_parser;
+import std::json::json_pointer;
+import std::json::json_value;
+import std::optional;
+import std::tstring;
+
+fn textEquals(text: ptr[tstring::TString], expected: CString) bool {
+    var count: usize = tstring::len(text);
+
+    if cstring::length(expected) != count {
+        return false;
+    }
+
+    var index: usize = 0;
+
+    while index < count {
+        if tstring::get(text, index) != expected->[index] {
+            return false;
+        }
+
+        index = index + 1;
+    }
+
+    return true;
+}
+
+fn main() s32 @public {
+    var file: json_value::JsonFile = json_parser::parseCString("{\"foo\":[\"bar\",{\"baz\":1}],\"\":0,\"a/b\":2,\"m~n\":3,\"arr\":[10,20]}");
+
+    if !(json_value::isOk(ref file)) { return 1; }
+
+    var root: u32 = json_value::root(ref file);
+
+    if json_pointer::getPointer(ref file, root, "") != root { return 2; }
+
+    var barNode: u32 = json_pointer::getPointer(ref file, root, "/foo/0");
+
+    if barNode == json_value::JSON_NONE { return 3; }
+
+    var barValue: optional::Optional[ptr[tstring::TString]] = json_value::stringAt(ref file, barNode);
+
+    if !(optional::isSome(ref barValue)) { return 4; }
+    if !(textEquals(optional::unwrap(ref barValue), "bar")) { return 5; }
+
+    var bazNode: u32 = json_pointer::getPointer(ref file, root, "/foo/1/baz");
+
+    if bazNode == json_value::JSON_NONE { return 6; }
+
+    var bazValue: optional::Optional[s64] = json_value::integerAt(ref file, bazNode);
+
+    if !(optional::isSome(ref bazValue)) { return 7; }
+    if optional::unwrap(ref bazValue) != 1 { return 8; }
+
+    var emptyKeyNode: u32 = json_pointer::getPointer(ref file, root, "/");
+    var emptyKeyValue: optional::Optional[s64] = json_value::integerAt(ref file, emptyKeyNode);
+
+    if !(optional::isSome(ref emptyKeyValue)) { return 9; }
+    if optional::unwrap(ref emptyKeyValue) != 0 { return 10; }
+
+    var slashNode: u32 = json_pointer::getPointer(ref file, root, "/a~1b");
+    var slashValue: optional::Optional[s64] = json_value::integerAt(ref file, slashNode);
+
+    if !(optional::isSome(ref slashValue)) { return 11; }
+    if optional::unwrap(ref slashValue) != 2 { return 12; }
+
+    var tildeNode: u32 = json_pointer::getPointer(ref file, root, "/m~0n");
+    var tildeValue: optional::Optional[s64] = json_value::integerAt(ref file, tildeNode);
+
+    if !(optional::isSome(ref tildeValue)) { return 13; }
+    if optional::unwrap(ref tildeValue) != 3 { return 14; }
+
+    var arrFirst: u32 = json_pointer::getPointer(ref file, root, "/arr/0");
+    var arrFirstValue: optional::Optional[s64] = json_value::integerAt(ref file, arrFirst);
+
+    if !(optional::isSome(ref arrFirstValue)) { return 15; }
+    if optional::unwrap(ref arrFirstValue) != 10 { return 16; }
+
+    if json_pointer::getPointer(ref file, root, "foo") != json_value::JSON_NONE { return 17; }
+    if json_pointer::getPointer(ref file, root, "/missing") != json_value::JSON_NONE { return 18; }
+    if json_pointer::getPointer(ref file, root, "/arr/2") != json_value::JSON_NONE { return 19; }
+    if json_pointer::getPointer(ref file, root, "/arr/00") != json_value::JSON_NONE { return 20; }
+    if json_pointer::getPointer(ref file, root, "/arr/-") != json_value::JSON_NONE { return 21; }
+    if json_pointer::getPointer(ref file, root, "/a~2b") != json_value::JSON_NONE { return 22; }
+    if json_pointer::getPointer(ref file, root, "/foo/01") != json_value::JSON_NONE { return 23; }
+
+    if !(json_pointer::hasPointer(ref file, root, "/foo/0")) { return 24; }
+    if json_pointer::hasPointer(ref file, root, "/missing") { return 25; }
+
+    var escaped: tstring::TString = json_pointer::escapePointerToken("a/b~c");
+
+    if !(textEquals(ref escaped, "a~1b~0c")) { return 26; }
+
+    var unescaped: tstring::TString = json_pointer::unescapePointerToken("a~1b~0c");
+
+    if !(textEquals(ref unescaped, "a/b~c")) { return 27; }
+
+    var invalidEscape: tstring::TString = json_pointer::unescapePointerToken("~2");
+
+    if tstring::len(ref invalidEscape) != 0 { return 28; }
+
+    var pointerText: tstring::TString = tstring::fromCString("/foo/0");
+    var pointerNode: u32 = json_pointer::getPointerTString(ref file, root, ref pointerText);
+
+    if pointerNode != barNode { return 29; }
+    if !(json_pointer::hasPointerTString(ref file, root, ref pointerText)) { return 30; }
+
+    tstring::dropTString(ref pointerText);
+    tstring::dropTString(ref invalidEscape);
+    tstring::dropTString(ref unescaped);
+    tstring::dropTString(ref escaped);
+    json_value::dropJsonFile(ref file);
+
+    return 0;
+}

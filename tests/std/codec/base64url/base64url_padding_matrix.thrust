@@ -1,0 +1,56 @@
+/*
+ * Codec base64url: padding and canonical-form matrix.
+ */
+
+import "../support.thrust";
+import std::codec::base64url;
+
+fn rejects(text: CString) bool {
+    var result: base64url::Base64UrlDecodeResult = base64url::decodeCString(text);
+
+    return !(result->ok);
+}
+
+fn main() s32 @public {
+    var padded: array[u8; 3];
+
+    if base64url::decodeInto("Zg==" as ptr[char], 4, (ref padded) as ptr[u8]) != 1 { return 1; }
+    if padded->[0] != 'f' as u8 { return 2; }
+
+    var unpadded: array[u8; 3];
+
+    if base64url::decodeInto("Zg" as ptr[char], 2, (ref unpadded) as ptr[u8]) != 1 { return 3; }
+    if !(support::bytesEqual((ref padded) as ptr[u8], (ref unpadded) as ptr[u8], 1)) { return 4; }
+
+    if base64url::decodeInto("Zm8=" as ptr[char], 4, (ref padded) as ptr[u8]) != 2 { return 5; }
+    if padded->[0] != 'f' as u8 || padded->[1] != 'o' as u8 { return 6; }
+
+    if base64url::decodeInto("Zm9v" as ptr[char], 4, (ref padded) as ptr[u8]) != 3 { return 7; }
+    if padded->[0] != 'f' as u8 || padded->[1] != 'o' as u8 || padded->[2] != 'o' as u8 { return 8; }
+
+    if base64url::decodeInto("" as ptr[char], 0, (ref padded) as ptr[u8]) != 0 { return 9; }
+
+    if !(rejects("=")) { return 10; }
+    if !(rejects("==")) { return 11; }
+    if !(rejects("Zg=")) { return 12; }
+    if !(rejects("Zm9v=")) { return 13; }
+    if !(rejects("Zm9v==")) { return 14; }
+    if !(rejects("AAAA==")) { return 15; }
+    if !(rejects("Z===")) { return 16; }
+    if !(rejects("Zg=A")) { return 17; }
+    if !(rejects("=AAA")) { return 18; }
+    if !(rejects("A")) { return 19; }
+    if !(rejects("AAAAA")) { return 20; }
+    if !(rejects("ZZZ+")) { return 21; }
+    if !(rejects("ZZZ/")) { return 22; }
+    if !(rejects("Zh")) { return 23; }
+    if !(rejects("Zh==")) { return 24; }
+    if !(rejects("Zm9")) { return 25; }
+    if !(rejects("Zm9=")) { return 26; }
+
+    var failed: ssize = base64url::decodeInto("Zg=" as ptr[char], 3, (ref padded) as ptr[u8]);
+
+    if failed >= 0 { return 27; }
+
+    return 0;
+}

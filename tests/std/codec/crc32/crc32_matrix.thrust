@@ -1,0 +1,84 @@
+/*
+ * Codec CRC32: byte order, length and failure matrix.
+ */
+
+import "../support.thrust";
+import std::codec::crc32 as codec;
+import std::cryptography::crc32 as alg;
+import std::cstring;
+import std::tstring;
+
+fn rejects(text: CString) bool {
+    var result: codec::Crc32DecodeResult = codec::decodeHex(text);
+
+    return !(result->ok);
+}
+
+fn main() s32 @public {
+    var known: tstring::TString = codec::encodeHex(alg::ieeeCString("123456789"));
+    var expectedKnown: tstring::TString = tstring::fromCString("cbf43926");
+
+    if !(tstring::equals(ref known, ref expectedKnown)) { return 1; }
+
+    var leading: tstring::TString = codec::encodeHex(1);
+    var expectedLeading: tstring::TString = tstring::fromCString("00000001");
+
+    if !(tstring::equals(ref leading, ref expectedLeading)) { return 2; }
+
+    var ordered: tstring::TString = codec::encodeHex(0x01020304);
+    var expectedOrdered: tstring::TString = tstring::fromCString("01020304");
+
+    if !(tstring::equals(ref ordered, ref expectedOrdered)) { return 3; }
+
+    var decoded: codec::Crc32DecodeResult = codec::decodeHex("CBF43926");
+
+    if !(decoded->ok) { return 4; }
+    if decoded->value != 0xCBF43926 { return 5; }
+
+    var orderedValue: codec::Crc32DecodeResult = codec::decodeHex("01020304");
+
+    if !(orderedValue->ok) { return 6; }
+    if orderedValue->value != 0x01020304 { return 7; }
+
+    var zero: codec::Crc32DecodeResult = codec::decodeHex("00000000");
+
+    if !(zero->ok) { return 8; }
+    if zero->value != 0 { return 9; }
+
+    if !(rejects("")) { return 10; }
+    if !(rejects("123")) { return 11; }
+    if !(rejects("12345")) { return 12; }
+    if !(rejects("zzzzzzzz")) { return 13; }
+    if !(rejects("0000000g")) { return 14; }
+
+    var intoValue: u32 = 0;
+
+    if !(codec::decodeHexInto("cbf43926", ref intoValue)) { return 15; }
+    if intoValue != 0xCBF43926 { return 16; }
+    if codec::decodeHexInto("zzzzzzzz", ref intoValue) { return 17; }
+    if codec::decodeHexInto("123", ref intoValue) { return 21; }
+
+    var encoded: array[char; 9];
+    var written: usize = codec::encodeHexInto(0xCBF43926, (ref encoded) as ptr[char]);
+
+    if written != 8 { return 18; }
+
+    encoded[8] = '\0';
+
+    var encodedText: tstring::TString = tstring::fromCString((ref encoded) as CString);
+
+    if !(tstring::equals(ref encodedText, ref expectedKnown)) { return 19; }
+
+    var viewed: CString = codec::toCString(ref known);
+
+    if cstring::length(viewed) != 8 { return 20; }
+
+    tstring::dropTString(ref encodedText);
+    tstring::dropTString(ref expectedOrdered);
+    tstring::dropTString(ref ordered);
+    tstring::dropTString(ref expectedLeading);
+    tstring::dropTString(ref leading);
+    tstring::dropTString(ref expectedKnown);
+    tstring::dropTString(ref known);
+    return 0;
+}

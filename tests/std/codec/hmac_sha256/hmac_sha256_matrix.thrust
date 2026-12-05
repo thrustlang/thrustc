@@ -1,0 +1,90 @@
+/*
+ * Codec HMAC-SHA256: decode, padding and failure matrix.
+ */
+
+import "../support.thrust";
+import std::codec::hmac_sha256 as codec;
+import std::cryptography::hmac_sha256 as alg;
+import std::cstring;
+import std::mem;
+import std::tstring;
+
+fn rejectsHex(text: CString) bool {
+    var result: codec::HmacSha256DecodeResult = codec::decodeHex(text);
+
+    return !(result->ok);
+}
+
+fn rejectsBase64Url(text: CString) bool {
+    var result: codec::HmacSha256DecodeResult = codec::decodeBase64Url(text);
+
+    return !(result->ok);
+}
+
+fn main() s32 @public {
+    var digest: array[u8; 32] = alg::sha256("Jefe" as ptr[u8], 4, "what do ya want for nothing?" as ptr[u8], 28);
+    var hexText: tstring::TString = codec::encodeHex((ref digest) as ptr[u8]);
+    var urlText: tstring::TString = codec::encodeBase64Url((ref digest) as ptr[u8]);
+    var expectedHex: tstring::TString = tstring::fromCString("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+    var expectedUrl: tstring::TString = tstring::fromCString("W9zBRr9gdU5qBCQmCJV1x1oAPwidJzmDnexYuWTsOEM");
+
+    if !(tstring::equals(ref hexText, ref expectedHex)) { return 1; }
+    if !(tstring::equals(ref urlText, ref expectedUrl)) { return 2; }
+
+    var fromHex: array[u8; 32];
+
+    if !(codec::decodeHexInto(tstring::toCString(ref expectedHex), (ref fromHex) as ptr[u8])) { return 3; }
+    if !(support::bytesEqual((ref fromHex) as ptr[u8], (ref digest) as ptr[u8], 32)) { return 4; }
+
+    var fromUrl: array[u8; 32];
+
+    if !(codec::decodeBase64UrlInto(tstring::toCString(ref expectedUrl), (ref fromUrl) as ptr[u8])) { return 5; }
+    if !(support::bytesEqual((ref fromUrl) as ptr[u8], (ref digest) as ptr[u8], 32)) { return 6; }
+
+    var padded: array[u8; 32];
+
+    if !(codec::decodeBase64UrlInto("W9zBRr9gdU5qBCQmCJV1x1oAPwidJzmDnexYuWTsOEM=", (ref padded) as ptr[u8])) { return 7; }
+    if !(support::bytesEqual((ref padded) as ptr[u8], (ref digest) as ptr[u8], 32)) { return 8; }
+
+    var upper: array[u8; 32];
+
+    if !(codec::decodeHexInto("5BDCC146BF60754E6A042426089575C75A003F089D2739839DEC58B964EC3843", (ref upper) as ptr[u8])) { return 9; }
+    if !(support::bytesEqual((ref upper) as ptr[u8], (ref digest) as ptr[u8], 32)) { return 10; }
+
+    if !(rejectsHex("")) { return 11; }
+    if !(rejectsBase64Url("")) { return 12; }
+    if !(rejectsHex("zz")) { return 13; }
+    if !(rejectsBase64Url("@@@@")) { return 14; }
+    if !(rejectsHex("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")) { return 15; }
+    if !(rejectsHex("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")) { return 16; }
+    if !(rejectsBase64Url("AAAA")) { return 17; }
+
+    var into: array[u8; 32];
+
+    if codec::decodeHexInto("zz", (ref into) as ptr[u8]) { return 18; }
+    if codec::decodeBase64UrlInto("@@@@", (ref into) as ptr[u8]) { return 19; }
+    if codec::decodeHexInto("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", (ref into) as ptr[u8]) { return 23; }
+    if codec::decodeBase64UrlInto("AAAA", (ref into) as ptr[u8]) { return 24; }
+
+    var encoded: array[char; 44];
+    var written: usize = codec::encodeBase64UrlInto((ref digest) as ptr[u8], (ref encoded) as ptr[char]);
+
+    if written != 43 { return 20; }
+
+    encoded[43] = '\0';
+
+    var encodedText: tstring::TString = tstring::fromCString((ref encoded) as CString);
+
+    if !(tstring::equals(ref encodedText, ref urlText)) { return 21; }
+
+    var viewed: CString = codec::toCString(ref urlText);
+
+    if cstring::length(viewed) != 43 { return 22; }
+
+    tstring::dropTString(ref encodedText);
+    tstring::dropTString(ref expectedUrl);
+    tstring::dropTString(ref expectedHex);
+    tstring::dropTString(ref urlText);
+    tstring::dropTString(ref hexText);
+    return 0;
+}

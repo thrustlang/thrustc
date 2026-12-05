@@ -44,6 +44,10 @@ fn getLength [T] (stack: ptr[Stack[T]]) usize @public {
     return vector::getLength[T](stack.storage);
 }
 
+fn len [T] (stack: ptr[Stack[T]]) usize @public {
+    return vector::getLength[T](stack.storage);
+}
+
 fn getCapacity [T] (stack: ptr[Stack[T]]) usize @public {
     return vector::getCapacity[T](stack.storage);
 }

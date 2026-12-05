@@ -427,9 +427,9 @@ fn readFileMetadata(pathValue: CString, followSymlinks: bool, error: ptr[FileErr
 
         metadata->kind = kind;
         metadata->size = ((info->sizeHigh as u64) << 32) | (info->sizeLow as u64);
-        metadata->modified = fileTimeToUnix(writeTime);
-        metadata->accessed = fileTimeToUnix(accessTime);
-        metadata->created = fileTimeToUnix(creationTime);
+        metadata->modified = fileTimeToUnixTime(writeTime);
+        metadata->accessed = fileTimeToUnixTime(accessTime);
+        metadata->created = fileTimeToUnixTime(creationTime);
         metadata->readonly = (attributes & fs::WIN_FILE_ATTRIBUTE_READONLY) != 0;
 
         return metadata;
@@ -746,7 +746,7 @@ fn readSymlink(pathValue: CString) FileResult[path::Path] @public {
     }
 }
 
-fn openFileCore(pathValue: CString, options: ptr[OpenOptions], error: ptr[FileError]) File {
+fn openFileInnerFunctionality(pathValue: CString, options: ptr[OpenOptions], error: ptr[FileError]) File {
     @if(isWindows()) {
         // _O_BINARY avoids CRLF translation, and the long-path form keeps the
         // same file reachable beyond MAX_PATH.
@@ -878,7 +878,7 @@ fn openFileCore(pathValue: CString, options: ptr[OpenOptions], error: ptr[FileEr
             open: true
         };
     } @else {
-        compileError("file::openFileCore is not supported: requires Linux, macOS, or Windows");
+        compileError("file::openFileInnerFunctionality is not supported: requires Linux, macOS, or Windows");
     }
 }
 
@@ -1342,13 +1342,13 @@ fn copyFile(pathValue: CString, newPath: CString) FileResult[u64] @public {
     var error: FileError = newFileError();
     var sourceOptions: OpenOptions = readOptions();
     var targetOptions: OpenOptions = writeOptions();
-    var source: File = openFileCore(pathValue, ref sourceOptions, ref error);
+    var source: File = openFileInnerFunctionality(pathValue, ref sourceOptions, ref error);
 
     if !(source->open) {
         return fileFailure[u64](0, error);
     }
 
-    var target: File = openFileCore(newPath, ref targetOptions, ref error);
+    var target: File = openFileInnerFunctionality(newPath, ref targetOptions, ref error);
 
     if !(target->open) {
         closeFile(ref source);
@@ -1869,7 +1869,7 @@ fn readDirectory(pathValue: CString) FileResult[vec::Vector[DirectoryEntry]] @pu
     return fileSuccess[vec::Vector[DirectoryEntry]](entries);
 }
 
-fn writeAllBytesCore(pathValue: CString, data: ptr, length: usize, append: bool) FileResult[usize] {
+fn writeAllBytesInnerFunctionality(pathValue: CString, data: ptr, length: usize, append: bool) FileResult[usize] {
     var error: FileError = newFileError();
     var options: OpenOptions;
 
@@ -1879,7 +1879,7 @@ fn writeAllBytesCore(pathValue: CString, data: ptr, length: usize, append: bool)
         options = writeOptions();
     }
 
-    var file: File = openFileCore(pathValue, ref options, ref error);
+    var file: File = openFileInnerFunctionality(pathValue, ref options, ref error);
 
     if !(file->open) {
         return fileFailure[usize](0, error);
@@ -2021,7 +2021,7 @@ fn toWide(pathValue: CString, error: ptr[FileError]) ptr[u16] {
 fn readAllBytes(pathValue: CString) FileResult[vec::Vector[u8]] @public {
     var error: FileError = newFileError();
     var options: OpenOptions = readOptions();
-    var file: File = openFileCore(pathValue, ref options, ref error);
+    var file: File = openFileInnerFunctionality(pathValue, ref options, ref error);
 
     if !(file->open) {
         return fileFailure[vec::Vector[u8]](vec::newVector[u8](), error);
@@ -2587,7 +2587,7 @@ fn open(pathValue: CString, options: OpenOptions) FileResult[File] @public {
         return fileFailure[File](newFile(), error);
     }
 
-    var file: File = openFileCore(pathValue, ref mutableOptions, ref error);
+    var file: File = openFileInnerFunctionality(pathValue, ref mutableOptions, ref error);
 
     if !(file->open) {
         return fileFailure[File](newFile(), error);
@@ -2745,7 +2745,7 @@ fn directoryEntryKind(attributes: u32) u32 {
     return FileType=>File;
 }
 
-fn fileTimeToUnix(value: fs::FileTime) s64 {
+fn fileTimeToUnixTime(value: fs::FileTime) s64 {
     // FILETIME starts in 1601 and counts 100 ns ticks. Unix starts in 1970
     // and counts seconds, so divide and subtract the epoch gap.
     var ticks: u64 = ((value->high as u64) << 32) | (value->low as u64);
@@ -2846,7 +2846,7 @@ fn readU32LE(data: ptr[u8], offset: usize) u32 {
 fn appendAllText(pathValue: CString, text: ptr[tstring::TString]) FileResult[usize] @public {
     var length: usize = tstring::len(text);
 
-    return writeAllBytesCore(pathValue, tstring::toCString(text) as ptr, length, true);
+    return writeAllBytesInnerFunctionality(pathValue, tstring::toCString(text) as ptr, length, true);
 }
 
 fn clearFileError(error: ptr[FileError]) void @public {
@@ -2870,7 +2870,7 @@ fn setFileError(error: ptr[FileError], kind: u32, code: s32) void @public {
 fn writeAllText(pathValue: CString, text: ptr[tstring::TString]) FileResult[usize] @public {
     var length: usize = tstring::len(text);
 
-    return writeAllBytesCore(pathValue, tstring::toCString(text) as ptr, length, false);
+    return writeAllBytesInnerFunctionality(pathValue, tstring::toCString(text) as ptr, length, false);
 }
 
 fn readU16LE(data: ptr[u8], offset: usize) u16 {
@@ -2883,11 +2883,11 @@ fn absolutePath(value: ptr[path::Path]) FileResult[path::Path] @public {
 }
 
 fn appendAllBytes(pathValue: CString, data: ptr, length: usize) FileResult[usize] @public {
-    return writeAllBytesCore(pathValue, data, length, true);
+    return writeAllBytesInnerFunctionality(pathValue, data, length, true);
 }
 
 fn appendAllBytesPath(value: ptr[path::Path], data: ptr, length: usize) FileResult[usize] @public {
-    return writeAllBytesCore(path::asCString(value), data, length, true);
+    return writeAllBytesInnerFunctionality(path::asCString(value), data, length, true);
 }
 
 fn appendAllTextPath(value: ptr[path::Path], text: ptr[tstring::TString]) FileResult[usize] @public {
@@ -3003,11 +3003,11 @@ fn symlinkMetadataPath(value: ptr[path::Path]) FileResult[FileMetadata] @public 
 }
 
 fn writeAllBytes(pathValue: CString, data: ptr, length: usize) FileResult[usize] @public {
-    return writeAllBytesCore(pathValue, data, length, false);
+    return writeAllBytesInnerFunctionality(pathValue, data, length, false);
 }
 
 fn writeAllBytesPath(value: ptr[path::Path], data: ptr, length: usize) FileResult[usize] @public {
-    return writeAllBytesCore(path::asCString(value), data, length, false);
+    return writeAllBytesInnerFunctionality(path::asCString(value), data, length, false);
 }
 
 fn writeAllTextPath(value: ptr[path::Path], text: ptr[tstring::TString]) FileResult[usize] @public {

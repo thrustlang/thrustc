@@ -1,0 +1,17 @@
+import std::json::json_parser;
+import std::json::json_value;
+import std::optional;
+
+fn main() s32 @public {
+    var file: json_value::JsonFile = json_parser::parseCString("[true,false]");
+    if !(json_value::isOk(ref file)) { return 1; }
+    var rootNode: u32 = json_value::root(ref file);
+    var first: optional::Optional[bool] = json_value::boolAt(ref file, json_value::arrayGet(ref file, rootNode, 0));
+    var second: optional::Optional[bool] = json_value::boolAt(ref file, json_value::arrayGet(ref file, rootNode, 1));
+    if !(optional::isSome(ref first)) { return 2; }
+    if !(optional::unwrap(ref first)) { return 3; }
+    if !(optional::isSome(ref second)) { return 4; }
+    if optional::unwrap(ref second) { return 5; }
+    json_value::dropJsonFile(ref file);
+    return 0;
+}

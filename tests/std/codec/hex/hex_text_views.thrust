@@ -1,0 +1,21 @@
+/*
+ * Codec hex: toTString and toCString views.
+ */
+
+import std::codec::hex;
+import std::collections::tarray;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var raw: array[u8; 2] = fixed['O' as u8, 'K' as u8];
+    var encoded: tstring::TString = hex::toTString((ref raw) as ptr[u8], 2);
+    var expected: tstring::TString = tstring::fromCString("4f4b");
+
+    if !(tstring::equals(ref encoded, ref expected)) { return 1; }
+    if !(tstring::len(ref encoded) == 4) { return 2; }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref encoded);
+    return 0;
+}

@@ -1,0 +1,18 @@
+/*
+ * Codec hex: decode into a caller buffer.
+ */
+
+import std::codec::hex;
+import std::collections::tarray;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var output: array[u8; 2];
+    var written: ssize = hex::decodeInto("6163" as ptr[char], 4, (ref output) as ptr[u8]);
+
+    if written != 2 { return 1; }
+    if output->[0] != 'a' as u8 { return 2; }
+    if output->[1] != 'c' as u8 { return 3; }
+    return 0;
+}

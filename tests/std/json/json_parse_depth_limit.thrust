@@ -1,0 +1,14 @@
+import std::json::json_error;
+import std::json::json_parser;
+import std::json::json_value;
+
+fn main() s32 @public {
+    var tooDeep: json_value::JsonFile = json_parser::parseCStringWithDepth("[[[0]]]", 2);
+    if json_value::isOk(ref tooDeep) { return 1; }
+    if json_value::errorKind(ref tooDeep) != json_error::JsonErrorKind=>DepthLimit { return 2; }
+    json_value::dropJsonFile(ref tooDeep);
+    var allowed: json_value::JsonFile = json_parser::parseCStringWithDepth("[[[0]]]", 3);
+    if !(json_value::isOk(ref allowed)) { return 3; }
+    json_value::dropJsonFile(ref allowed);
+    return 0;
+}

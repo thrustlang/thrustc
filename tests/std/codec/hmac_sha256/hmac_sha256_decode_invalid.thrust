@@ -1,0 +1,23 @@
+/*
+ * Codec HMAC-SHA256: reject invalid digest text.
+ */
+
+import std::codec::hmac_sha256 as codec;
+import std::cryptography::hmac_sha256 as alg;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var short: codec::HmacSha256DecodeResult = codec::decodeHex("abc");
+
+    if short->ok { return 1; }
+
+    var badHex: codec::HmacSha256DecodeResult = codec::decodeHex("****************************************************************");
+
+    if badHex->ok { return 2; }
+
+    var badUrl: codec::HmacSha256DecodeResult = codec::decodeBase64Url("@");
+
+    if badUrl->ok { return 3; }
+    return 0;
+}

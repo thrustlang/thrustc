@@ -17,6 +17,20 @@
 
 */
 
+ /*
+
+    CRC-32/ISO-HDLC, the checksum used by Ethernet, zip, PNG and others.
+    It reads the input as one long bit string and divides it by a fixed
+    number, keeping the remainder. That remainder is the checksum, so any
+    flipped bit changes it and comparing checksums tells you whether the
+    data arrived intact. It catches accidents in transit, not tampering.
+    For tampering use a hash like SHA-256.
+    This file uses the standard parameters: polynomial 0xEDB88320, start
+    value 0xFFFFFFFF and a final flip of 0xFFFFFFFF, computed byte by byte.
+    Parameter source: https://reveng.sourceforge.io/crc-catalogue/all.htm
+
+*/
+
 directive "--disable-warnings=W0015";
 directive "--disable-warnings=W0016";
 directive "--disable-warnings=W0017";

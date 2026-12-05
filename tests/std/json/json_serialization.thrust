@@ -1,0 +1,127 @@
+/*
+ * JSON serialization: compact, pretty, buffers and roundtrip.
+ */
+
+import std::cstring;
+import std::json::json_parser;
+import std::json::json_serialization;
+import std::json::json_value;
+import std::optional;
+import std::tstring;
+
+fn textEquals(text: ptr[tstring::TString], expected: CString) bool {
+    var count: usize = tstring::len(text);
+
+    if cstring::length(expected) != count {
+        return false;
+    }
+
+    var index: usize = 0;
+
+    while index < count {
+        if tstring::get(text, index) != expected->[index] {
+            return false;
+        }
+
+        index = index + 1;
+    }
+
+    return true;
+}
+
+fn main() s32 @public {
+    var file: json_value::JsonFile = json_parser::parseCString("{\"a\":1,\"b\":[true,null,\"x\"]}");
+
+    if !(json_value::isOk(ref file)) { return 1; }
+
+    var compact: tstring::TString = json_serialization::stringify(ref file);
+
+    if !(textEquals(ref compact, "{\"a\":1,\"b\":[true,null,\"x\"]}")) { return 2; }
+
+    var pretty: tstring::TString = json_serialization::stringifyPretty(ref file, 2);
+
+    if !(textEquals(ref pretty, "{\n  \"a\": 1,\n  \"b\": [\n    true,\n    null,\n    \"x\"\n  ]\n}")) { return 3; }
+
+    var buffer: array[char; 64];
+    var written: usize = json_serialization::stringifyInto(ref file, (ref buffer) as ptr[char], 64);
+
+    if written != tstring::len(ref compact) { return 4; }
+    if written == 0 { return 5; }
+
+    var tooSmall: array[char; 4];
+
+    if json_serialization::stringifyInto(ref file, (ref tooSmall) as ptr[char], 4) != 0 { return 6; }
+
+    json_value::dropJsonFile(ref file);
+
+    var emptyArray: json_value::JsonFile = json_parser::parseCString("[]");
+
+    if !(json_value::isOk(ref emptyArray)) { return 7; }
+
+    var emptyArrayText: tstring::TString = json_serialization::stringify(ref emptyArray);
+
+    if !(textEquals(ref emptyArrayText, "[]")) { return 8; }
+
+    json_value::dropJsonFile(ref emptyArray);
+
+    var emptyObject: json_value::JsonFile = json_parser::parseCString("{}");
+
+    if !(json_value::isOk(ref emptyObject)) { return 9; }
+
+    var emptyObjectText: tstring::TString = json_serialization::stringify(ref emptyObject);
+
+    if !(textEquals(ref emptyObjectText, "{}")) { return 10; }
+
+    json_value::dropJsonFile(ref emptyObject);
+
+    var escaped: json_value::JsonFile = json_parser::parseCString("{\"s\":\"a\\\"b\\\\c\\n\"}");
+
+    if !(json_value::isOk(ref escaped)) { return 11; }
+
+    var escapedText: tstring::TString = json_serialization::stringify(ref escaped);
+
+    if !(textEquals(ref escapedText, "{\"s\":\"a\\\"b\\\\c\\n\"}")) { return 12; }
+
+    json_value::dropJsonFile(ref escaped);
+
+    var numbers: json_value::JsonFile = json_parser::parseCString("[1e3,-0.5,42]");
+
+    if !(json_value::isOk(ref numbers)) { return 13; }
+
+    var numbersText: tstring::TString = json_serialization::stringify(ref numbers);
+
+    if !(textEquals(ref numbersText, "[1e3,-0.5,42]")) { return 14; }
+
+    json_value::dropJsonFile(ref numbers);
+
+    var roundtrip: json_value::JsonFile = json_parser::parseCString("{\"a\":[1,2],\"b\":{\"c\":true}}");
+
+    if !(json_value::isOk(ref roundtrip)) { return 15; }
+
+    var roundtripText: tstring::TString = json_serialization::stringifyPretty(ref roundtrip, 4);
+    var reparsed: json_value::JsonFile = json_parser::parseTString(ref roundtripText);
+
+    if !(json_value::isOk(ref reparsed)) { return 16; }
+
+    var root: u32 = json_value::root(ref reparsed);
+    var memberA: u32 = json_value::findMember(ref reparsed, root, "a");
+
+    if memberA == json_value::JSON_NONE { return 17; }
+
+    var countA: optional::Optional[usize] = json_value::arrayLengthAt(ref reparsed, memberA);
+
+    if !(optional::isSome(ref countA)) { return 18; }
+    if optional::unwrap(ref countA) != 2 { return 19; }
+
+    tstring::dropTString(ref roundtripText);
+    json_value::dropJsonFile(ref reparsed);
+    json_value::dropJsonFile(ref roundtrip);
+    tstring::dropTString(ref numbersText);
+    tstring::dropTString(ref escapedText);
+    tstring::dropTString(ref emptyObjectText);
+    tstring::dropTString(ref emptyArrayText);
+    tstring::dropTString(ref pretty);
+    tstring::dropTString(ref compact);
+
+    return 0;
+}

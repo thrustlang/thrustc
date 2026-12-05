@@ -1,0 +1,11 @@
+import std::json::json_error;
+import std::json::json_parser;
+import std::json::json_value;
+
+fn main() s32 @public {
+    var file: json_value::JsonFile = json_parser::parseCString("true false");
+    if json_value::isOk(ref file) { return 1; }
+    if json_value::errorKind(ref file) != json_error::JsonErrorKind=>TrailingData { return 2; }
+    json_value::dropJsonFile(ref file);
+    return 0;
+}

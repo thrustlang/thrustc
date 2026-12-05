@@ -1,0 +1,17 @@
+/*
+ * Codec SHA-256: reject a valid-looking digest with the wrong length.
+ */
+
+import std::codec::sha256 as codec;
+
+fn main() s32 @public {
+    var short: codec::Sha256DecodeResult = codec::decodeHex("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+
+    if short->ok { return 1; }
+
+    var long: codec::Sha256DecodeResult = codec::decodeHex("ab");
+
+    if long->ok { return 2; }
+
+    return 0;
+}

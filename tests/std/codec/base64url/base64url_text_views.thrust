@@ -1,0 +1,25 @@
+/*
+ * Codec base64url: toTString and toCString views.
+ */
+
+import std::codec::base64url;
+import std::cstring;
+import std::collections::tarray;
+import std::mem;
+import std::tstring;
+
+fn main() s32 @public {
+    var raw: array[u8; 2] = fixed['O' as u8, 'K' as u8];
+    var encoded: tstring::TString = base64url::toTString((ref raw) as ptr[u8], 2);
+    var expected: tstring::TString = tstring::fromCString("T0s");
+
+    if !(tstring::equals(ref encoded, ref expected)) { return 1; }
+
+    var viewed: CString = base64url::toCString(ref encoded);
+
+    if cstring::length(viewed) != 3 { return 2; }
+
+    tstring::dropTString(ref expected);
+    tstring::dropTString(ref encoded);
+    return 0;
+}
