@@ -1,0 +1,71 @@
+/*
+ * Process API test.
+ */
+
+import std::cstring;
+import std::env;
+import std::optional;
+import std::process;
+import std::result;
+import std::tstring;
+import std::ffi::c::threads as ct;
+import std::ffi::c::time as ctime;
+
+fn sleepMilliseconds(value: u64) void {
+    @if(isWindows()) {
+        ct::winSleep(value as u32);
+    } @else {
+        var request: ctime::UnixTimespec = new ctime::UnixTimespec {
+            tvSec: (value / 1000) as s64,
+            tvNsec: ((value % 1000) * 1000000) as s64
+        };
+        var remaining: ctime::UnixTimespec;
+
+        ctime::nanosleep(ref request, ref remaining);
+    }
+}
+
+fn main(argc: s32, argv: ptr[array[char]]) s32 @public {
+    if argc > 1 {
+        sleepMilliseconds(300);
+        return 9;
+    }
+
+    var commandValue: process::Command = process::newCommand(env::argument(argc, argv, 0));
+    process::arg(ref commandValue, "child");
+
+    var spawnResult: result::Result[process::Child, process::ProcessError] = process::spawn(ref commandValue);
+
+    process::dropCommand(ref commandValue);
+
+    if !(spawnResult->ok) { return 1; }
+
+    var childValue: process::Child = spawnResult->value;
+    var attempts: s32 = 0;
+    var exitOptional: optional::Optional[process::ExitStatus] = optional::none[process::ExitStatus]();
+
+    while attempts < 500 {
+        var tryResult: result::Result[optional::Optional[process::ExitStatus], process::ProcessError] = process::tryWait(ref childValue);
+
+        if !(tryResult->ok) { process::dropChild(ref childValue); return 2; }
+
+        exitOptional = tryResult->value;
+
+        if optional::isSome(ref exitOptional) { break; }
+
+        sleepMilliseconds(10);
+        attempts = attempts + 1;
+    }
+
+    if !(optional::isSome(ref exitOptional)) { process::dropChild(ref childValue); return 3; }
+
+    var statusValue: process::ExitStatus = optional::unwrap(ref exitOptional);
+    var codeValue: optional::Optional[s32] = process::code(ref statusValue);
+
+    process::dropChild(ref childValue);
+
+    if !(optional::isSome(ref codeValue)) { return 4; }
+    if optional::unwrap(ref codeValue) != 9 { return 5; }
+
+    return 0;
+}

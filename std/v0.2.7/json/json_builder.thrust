@@ -26,13 +26,15 @@ directive "--disable-warnings=W0030";
 
 import std::collections::vector as vec;
 import std::float;
+import std::json::json_file;
+import std::json::json_node;
 import std::json::json_value;
 import std::tstring;
 
 const JSON_BUILDER_MAX_DEPTH: usize @public = 512;
 
-fn makeNode(kind: u8, numberKind: u8, boolean: bool, signedValue: s64, unsignedValue: u64, numberValue: f64, text: tstring::TString, key: tstring::TString) json_value::JsonNode {
-    return new json_value::JsonNode {
+fn makeNode(kind: u8, numberKind: u8, boolean: bool, signedValue: s64, unsignedValue: u64, numberValue: f64, text: tstring::TString, key: tstring::TString) json_node::JsonNode {
+    return new json_node::JsonNode {
         kind: kind,
         numberKind: numberKind,
         boolean: boolean,
@@ -46,7 +48,7 @@ fn makeNode(kind: u8, numberKind: u8, boolean: bool, signedValue: s64, unsignedV
     };
 }
 
-fn cloneNodeInto(source: ptr[json_value::JsonFile], sourceNode: u32, target: ptr[json_value::JsonFile], depth: usize) u32 {
+fn cloneNodeInto(source: ptr[json_file::JsonFile], sourceNode: u32, target: ptr[json_file::JsonFile], depth: usize) u32 {
     if depth > JSON_BUILDER_MAX_DEPTH {
         return json_value::JSON_NONE;
     }
@@ -55,7 +57,7 @@ fn cloneNodeInto(source: ptr[json_value::JsonFile], sourceNode: u32, target: ptr
         return json_value::JSON_NONE;
     }
 
-    var node: json_value::JsonNode = nodeAt(source, sourceNode);
+    var node: json_node::JsonNode = nodeAt(source, sourceNode);
 
     if node->kind == json_value::JsonKind=>String {
         var cloned: u32 = appendNode(target, makeNode(
@@ -121,7 +123,7 @@ fn cloneNodeInto(source: ptr[json_value::JsonFile], sourceNode: u32, target: ptr
     return cloned;
 }
 
-fn objectRemoveTString(file: ptr[json_value::JsonFile], object: u32, key: ptr[tstring::TString]) bool @public {
+fn objectRemoveTString(file: ptr[json_file::JsonFile], object: u32, key: ptr[tstring::TString]) bool @public {
     if !(json_value::isJsonObject(file, object)) {
         return false;
     }
@@ -131,7 +133,7 @@ fn objectRemoveTString(file: ptr[json_value::JsonFile], object: u32, key: ptr[ts
     var current: u32 = nodeAt(file, object)->firstChild;
 
     while current != json_value::JSON_NONE {
-        var node: json_value::JsonNode = nodeAt(file, current);
+        var node: json_node::JsonNode = nodeAt(file, current);
         var next: u32 = node->nextSibling;
 
         if tstring::equals(node.key, key) {
@@ -153,8 +155,8 @@ fn objectRemoveTString(file: ptr[json_value::JsonFile], object: u32, key: ptr[ts
     return removed;
 }
 
-fn appendToParent(file: ptr[json_value::JsonFile], parent: u32, child: u32) bool {
-    var childNode: json_value::JsonNode = nodeAt(file, child);
+fn appendToParent(file: ptr[json_file::JsonFile], parent: u32, child: u32) bool {
+    var childNode: json_node::JsonNode = nodeAt(file, child);
 
     setNextSibling(file, child, json_value::JSON_NONE);
 
@@ -179,7 +181,7 @@ fn appendToParent(file: ptr[json_value::JsonFile], parent: u32, child: u32) bool
     return true;
 }
 
-fn setFloat(file: ptr[json_value::JsonFile], node: u32, value: f64) bool @public {
+fn setFloat(file: ptr[json_file::JsonFile], node: u32, value: f64) bool @public {
     if value != value {
         return false;
     }
@@ -192,8 +194,8 @@ fn setFloat(file: ptr[json_value::JsonFile], node: u32, value: f64) bool @public
         return false;
     }
 
-    var data: ptr[json_value::JsonNode] = vec::getDataPointer[json_value::JsonNode](file.nodes);
-    var current: json_value::JsonNode = data->[node as usize];
+    var data: ptr[json_node::JsonNode] = vec::getDataPointer[json_node::JsonNode](file.nodes);
+    var current: json_node::JsonNode = data->[node as usize];
 
     current->kind = json_value::JsonKind=>Number;
     current->numberKind = json_value::JsonNumberKind=>Float;
@@ -203,7 +205,7 @@ fn setFloat(file: ptr[json_value::JsonFile], node: u32, value: f64) bool @public
     return true;
 }
 
-fn appendFloat(file: ptr[json_value::JsonFile], value: f64) u32 @public {
+fn appendFloat(file: ptr[json_file::JsonFile], value: f64) u32 @public {
     if value != value {
         return json_value::JSON_NONE;
     }
@@ -224,13 +226,13 @@ fn appendFloat(file: ptr[json_value::JsonFile], value: f64) u32 @public {
     ));
 }
 
-fn setNull(file: ptr[json_value::JsonFile], node: u32) bool @public {
+fn setNull(file: ptr[json_file::JsonFile], node: u32) bool @public {
     if !(json_value::isValidNode(file, node)) {
         return false;
     }
 
-    var data: ptr[json_value::JsonNode] = vec::getDataPointer[json_value::JsonNode](file.nodes);
-    var current: json_value::JsonNode = data->[node as usize];
+    var data: ptr[json_node::JsonNode] = vec::getDataPointer[json_node::JsonNode](file.nodes);
+    var current: json_node::JsonNode = data->[node as usize];
 
     tstring::dropTString(current.text);
     current->kind = json_value::JsonKind=>Null;
@@ -245,13 +247,13 @@ fn setNull(file: ptr[json_value::JsonFile], node: u32) bool @public {
     return true;
 }
 
-fn setString(file: ptr[json_value::JsonFile], node: u32, value: CString) bool @public {
+fn setString(file: ptr[json_file::JsonFile], node: u32, value: CString) bool @public {
     if !(json_value::isValidNode(file, node)) {
         return false;
     }
 
-    var data: ptr[json_value::JsonNode] = vec::getDataPointer[json_value::JsonNode](file.nodes);
-    var current: json_value::JsonNode = data->[node as usize];
+    var data: ptr[json_node::JsonNode] = vec::getDataPointer[json_node::JsonNode](file.nodes);
+    var current: json_node::JsonNode = data->[node as usize];
 
     tstring::dropTString(current.text);
     current->kind = json_value::JsonKind=>String;
@@ -266,13 +268,13 @@ fn setString(file: ptr[json_value::JsonFile], node: u32, value: CString) bool @p
     return true;
 }
 
-fn setTString(file: ptr[json_value::JsonFile], node: u32, value: ptr[tstring::TString]) bool @public {
+fn setTString(file: ptr[json_file::JsonFile], node: u32, value: ptr[tstring::TString]) bool @public {
     if !(json_value::isValidNode(file, node)) {
         return false;
     }
 
-    var data: ptr[json_value::JsonNode] = vec::getDataPointer[json_value::JsonNode](file.nodes);
-    var current: json_value::JsonNode = data->[node as usize];
+    var data: ptr[json_node::JsonNode] = vec::getDataPointer[json_node::JsonNode](file.nodes);
+    var current: json_node::JsonNode = data->[node as usize];
 
     tstring::dropTString(current.text);
     current->kind = json_value::JsonKind=>String;
@@ -287,8 +289,8 @@ fn setTString(file: ptr[json_value::JsonFile], node: u32, value: ptr[tstring::TS
     return true;
 }
 
-fn cloneFile(file: ptr[json_value::JsonFile]) json_value::JsonFile @public {
-    var target: json_value::JsonFile = json_value::newJsonFile();
+fn cloneFile(file: ptr[json_file::JsonFile]) json_file::JsonFile @public {
+    var target: json_file::JsonFile = json_file::newJsonFile();
 
     if file == nullptr || !(json_value::isOk(file)) {
         return target;
@@ -297,9 +299,9 @@ fn cloneFile(file: ptr[json_value::JsonFile]) json_value::JsonFile @public {
     var clonedRoot: u32 = cloneNodeInto(file, json_value::root(file), ref target, 0);
 
     if clonedRoot == json_value::JSON_NONE {
-        json_value::dropJsonFile(ref target);
+        json_file::dropJsonFile(ref target);
 
-        return json_value::newJsonFile();
+        return json_file::newJsonFile();
     }
 
     target->root = clonedRoot;
@@ -308,18 +310,18 @@ fn cloneFile(file: ptr[json_value::JsonFile]) json_value::JsonFile @public {
     return target;
 }
 
-fn compact(file: ptr[json_value::JsonFile]) bool @public {
+fn compact(file: ptr[json_file::JsonFile]) bool @public {
     if file == nullptr || !(json_value::isOk(file)) {
         return false;
     }
 
-    var rebuilt: json_value::JsonFile = cloneFile(file);
+    var rebuilt: json_file::JsonFile = cloneFile(file);
 
     if !(json_value::isOk(ref rebuilt)) {
         return false;
     }
 
-    json_value::dropJsonFile(file);
+    json_file::dropJsonFile(file);
 
     file->nodes = rebuilt->nodes;
     file->root = rebuilt->root;
@@ -329,13 +331,13 @@ fn compact(file: ptr[json_value::JsonFile]) bool @public {
     return true;
 }
 
-fn setSigned(file: ptr[json_value::JsonFile], node: u32, value: s64) bool @public {
+fn setSigned(file: ptr[json_file::JsonFile], node: u32, value: s64) bool @public {
     if !(setNull(file, node)) {
         return false;
     }
 
-    var data: ptr[json_value::JsonNode] = vec::getDataPointer[json_value::JsonNode](file.nodes);
-    var current: json_value::JsonNode = data->[node as usize];
+    var data: ptr[json_node::JsonNode] = vec::getDataPointer[json_node::JsonNode](file.nodes);
+    var current: json_node::JsonNode = data->[node as usize];
 
     current->kind = json_value::JsonKind=>Number;
     current->numberKind = json_value::JsonNumberKind=>Signed;
@@ -346,13 +348,13 @@ fn setSigned(file: ptr[json_value::JsonFile], node: u32, value: s64) bool @publi
     return true;
 }
 
-fn setUnsigned(file: ptr[json_value::JsonFile], node: u32, value: u64) bool @public {
+fn setUnsigned(file: ptr[json_file::JsonFile], node: u32, value: u64) bool @public {
     if !(setNull(file, node)) {
         return false;
     }
 
-    var data: ptr[json_value::JsonNode] = vec::getDataPointer[json_value::JsonNode](file.nodes);
-    var current: json_value::JsonNode = data->[node as usize];
+    var data: ptr[json_node::JsonNode] = vec::getDataPointer[json_node::JsonNode](file.nodes);
+    var current: json_node::JsonNode = data->[node as usize];
 
     current->kind = json_value::JsonKind=>Number;
     current->numberKind = json_value::JsonNumberKind=>Unsigned;
@@ -363,13 +365,13 @@ fn setUnsigned(file: ptr[json_value::JsonFile], node: u32, value: u64) bool @pub
     return true;
 }
 
-fn setBool(file: ptr[json_value::JsonFile], node: u32, value: bool) bool @public {
+fn setBool(file: ptr[json_file::JsonFile], node: u32, value: bool) bool @public {
     if !(setNull(file, node)) {
         return false;
     }
 
-    var data: ptr[json_value::JsonNode] = vec::getDataPointer[json_value::JsonNode](file.nodes);
-    var current: json_value::JsonNode = data->[node as usize];
+    var data: ptr[json_node::JsonNode] = vec::getDataPointer[json_node::JsonNode](file.nodes);
+    var current: json_node::JsonNode = data->[node as usize];
 
     current->kind = json_value::JsonKind=>Bool;
     current->boolean = value;
@@ -378,7 +380,7 @@ fn setBool(file: ptr[json_value::JsonFile], node: u32, value: bool) bool @public
     return true;
 }
 
-fn objectInsertTString(file: ptr[json_value::JsonFile], object: u32, key: ptr[tstring::TString], child: u32) bool @public {
+fn objectInsertTString(file: ptr[json_file::JsonFile], object: u32, key: ptr[tstring::TString], child: u32) bool @public {
     if !(json_value::isJsonObject(file, object)) {
         return false;
     }
@@ -392,7 +394,7 @@ fn objectInsertTString(file: ptr[json_value::JsonFile], object: u32, key: ptr[ts
     return appendToParent(file, object, child);
 }
 
-fn objectInsert(file: ptr[json_value::JsonFile], object: u32, key: CString, child: u32) bool @public {
+fn objectInsert(file: ptr[json_file::JsonFile], object: u32, key: CString, child: u32) bool @public {
     if !(json_value::isJsonObject(file, object)) {
         return false;
     }
@@ -406,7 +408,7 @@ fn objectInsert(file: ptr[json_value::JsonFile], object: u32, key: CString, chil
     return appendToParent(file, object, child);
 }
 
-fn appendNull(file: ptr[json_value::JsonFile]) u32 @public {
+fn appendNull(file: ptr[json_file::JsonFile]) u32 @public {
     return appendNode(file, makeNode(
         json_value::JsonKind=>Null,
         json_value::JsonNumberKind=>None,
@@ -419,7 +421,7 @@ fn appendNull(file: ptr[json_value::JsonFile]) u32 @public {
     ));
 }
 
-fn appendBool(file: ptr[json_value::JsonFile], value: bool) u32 @public {
+fn appendBool(file: ptr[json_file::JsonFile], value: bool) u32 @public {
     return appendNode(file, makeNode(
         json_value::JsonKind=>Bool,
         json_value::JsonNumberKind=>None,
@@ -432,7 +434,7 @@ fn appendBool(file: ptr[json_value::JsonFile], value: bool) u32 @public {
     ));
 }
 
-fn appendSigned(file: ptr[json_value::JsonFile], value: s64) u32 @public {
+fn appendSigned(file: ptr[json_file::JsonFile], value: s64) u32 @public {
     return appendNode(file, makeNode(
         json_value::JsonKind=>Number,
         json_value::JsonNumberKind=>Signed,
@@ -445,7 +447,7 @@ fn appendSigned(file: ptr[json_value::JsonFile], value: s64) u32 @public {
     ));
 }
 
-fn appendUnsigned(file: ptr[json_value::JsonFile], value: u64) u32 @public {
+fn appendUnsigned(file: ptr[json_file::JsonFile], value: u64) u32 @public {
     return appendNode(file, makeNode(
         json_value::JsonKind=>Number,
         json_value::JsonNumberKind=>Unsigned,
@@ -458,7 +460,7 @@ fn appendUnsigned(file: ptr[json_value::JsonFile], value: u64) u32 @public {
     ));
 }
 
-fn appendString(file: ptr[json_value::JsonFile], value: CString) u32 @public {
+fn appendString(file: ptr[json_file::JsonFile], value: CString) u32 @public {
     return appendNode(file, makeNode(
         json_value::JsonKind=>String,
         json_value::JsonNumberKind=>None,
@@ -471,7 +473,7 @@ fn appendString(file: ptr[json_value::JsonFile], value: CString) u32 @public {
     ));
 }
 
-fn appendTString(file: ptr[json_value::JsonFile], value: ptr[tstring::TString]) u32 @public {
+fn appendTString(file: ptr[json_file::JsonFile], value: ptr[tstring::TString]) u32 @public {
     return appendNode(file, makeNode(
         json_value::JsonKind=>String,
         json_value::JsonNumberKind=>None,
@@ -484,7 +486,7 @@ fn appendTString(file: ptr[json_value::JsonFile], value: ptr[tstring::TString]) 
     ));
 }
 
-fn appendArray(file: ptr[json_value::JsonFile]) u32 @public {
+fn appendArray(file: ptr[json_file::JsonFile]) u32 @public {
     return appendNode(file, makeNode(
         json_value::JsonKind=>Array,
         json_value::JsonNumberKind=>None,
@@ -497,7 +499,7 @@ fn appendArray(file: ptr[json_value::JsonFile]) u32 @public {
     ));
 }
 
-fn appendObject(file: ptr[json_value::JsonFile]) u32 @public {
+fn appendObject(file: ptr[json_file::JsonFile]) u32 @public {
     return appendNode(file, makeNode(
         json_value::JsonKind=>Object,
         json_value::JsonNumberKind=>None,
@@ -510,7 +512,7 @@ fn appendObject(file: ptr[json_value::JsonFile]) u32 @public {
     ));
 }
 
-fn arrayPush(file: ptr[json_value::JsonFile], arrayNode: u32, child: u32) bool @public {
+fn arrayPush(file: ptr[json_file::JsonFile], arrayNode: u32, child: u32) bool @public {
     if !(json_value::isJsonArray(file, arrayNode)) {
         return false;
     }
@@ -522,7 +524,7 @@ fn arrayPush(file: ptr[json_value::JsonFile], arrayNode: u32, child: u32) bool @
     return appendToParent(file, arrayNode, child);
 }
 
-fn setRoot(file: ptr[json_value::JsonFile], node: u32) bool @public {
+fn setRoot(file: ptr[json_file::JsonFile], node: u32) bool @public {
     if !(json_value::isValidNode(file, node)) {
         return false;
     }
@@ -532,25 +534,25 @@ fn setRoot(file: ptr[json_value::JsonFile], node: u32) bool @public {
     return true;
 }
 
-fn setNodeKey(file: ptr[json_value::JsonFile], node: u32, key: tstring::TString) void {
-    var data: ptr[json_value::JsonNode] = vec::getDataPointer[json_value::JsonNode](file.nodes);
-    var current: json_value::JsonNode = data->[node as usize];
+fn setNodeKey(file: ptr[json_file::JsonFile], node: u32, key: tstring::TString) void {
+    var data: ptr[json_node::JsonNode] = vec::getDataPointer[json_node::JsonNode](file.nodes);
+    var current: json_node::JsonNode = data->[node as usize];
 
     tstring::dropTString(current.key);
     current->key = key;
     data[node as usize] = current;
 }
 
-fn setNodeText(file: ptr[json_value::JsonFile], node: u32, text: tstring::TString) void {
-    var data: ptr[json_value::JsonNode] = vec::getDataPointer[json_value::JsonNode](file.nodes);
-    var current: json_value::JsonNode = data->[node as usize];
+fn setNodeText(file: ptr[json_file::JsonFile], node: u32, text: tstring::TString) void {
+    var data: ptr[json_node::JsonNode] = vec::getDataPointer[json_node::JsonNode](file.nodes);
+    var current: json_node::JsonNode = data->[node as usize];
 
     tstring::dropTString(current.text);
     current->text = text;
     data[node as usize] = current;
 }
 
-fn objectRemove(file: ptr[json_value::JsonFile], object: u32, key: CString) bool @public {
+fn objectRemove(file: ptr[json_file::JsonFile], object: u32, key: CString) bool @public {
     var text: tstring::TString = tstring::fromCString(key);
     var result: bool = objectRemoveTString(file, object, ref text);
 
@@ -559,39 +561,39 @@ fn objectRemove(file: ptr[json_value::JsonFile], object: u32, key: CString) bool
     return result;
 }
 
-fn setFirstChild(file: ptr[json_value::JsonFile], node: u32, child: u32) void {
-    var data: ptr[json_value::JsonNode] = vec::getDataPointer[json_value::JsonNode](file.nodes);
-    var current: json_value::JsonNode = data->[node as usize];
+fn setFirstChild(file: ptr[json_file::JsonFile], node: u32, child: u32) void {
+    var data: ptr[json_node::JsonNode] = vec::getDataPointer[json_node::JsonNode](file.nodes);
+    var current: json_node::JsonNode = data->[node as usize];
 
     current->firstChild = child;
     data[node as usize] = current;
 }
 
-fn setNextSibling(file: ptr[json_value::JsonFile], node: u32, sibling: u32) void {
-    var data: ptr[json_value::JsonNode] = vec::getDataPointer[json_value::JsonNode](file.nodes);
-    var current: json_value::JsonNode = data->[node as usize];
+fn setNextSibling(file: ptr[json_file::JsonFile], node: u32, sibling: u32) void {
+    var data: ptr[json_node::JsonNode] = vec::getDataPointer[json_node::JsonNode](file.nodes);
+    var current: json_node::JsonNode = data->[node as usize];
 
     current->nextSibling = sibling;
     data[node as usize] = current;
 }
 
-fn appendNode(file: ptr[json_value::JsonFile], node: json_value::JsonNode) u32 {
-    vec::push[json_value::JsonNode](file.nodes, node);
+fn appendNode(file: ptr[json_file::JsonFile], node: json_node::JsonNode) u32 {
+    vec::push[json_node::JsonNode](file.nodes, node);
 
-    return (vec::getLength[json_value::JsonNode](file.nodes) - 1) as u32;
+    return (vec::getLength[json_node::JsonNode](file.nodes) - 1) as u32;
 }
 
-fn nodeAt(file: ptr[json_value::JsonFile], node: u32) json_value::JsonNode {
-    var data: ptr[json_value::JsonNode] = vec::getDataPointer[json_value::JsonNode](file.nodes);
+fn nodeAt(file: ptr[json_file::JsonFile], node: u32) json_node::JsonNode {
+    var data: ptr[json_node::JsonNode] = vec::getDataPointer[json_node::JsonNode](file.nodes);
 
     return data->[node as usize];
 }
 
-fn clearNodeText(file: ptr[json_value::JsonFile], node: u32) void {
+fn clearNodeText(file: ptr[json_file::JsonFile], node: u32) void {
     setNodeText(file, node, tstring::newTString());
 }
 
-fn cloneNode(file: ptr[json_value::JsonFile], node: u32) u32 @public {
+fn cloneNode(file: ptr[json_file::JsonFile], node: u32) u32 @public {
     return cloneNodeInto(file, node, file, 0);
 }
 

@@ -1,0 +1,30 @@
+/*
+ * Location builtin inside nested functions and loops.
+ */
+
+import std::cstring;
+import std::io;
+
+fn nestedCheck() bool {
+    var location: CString = currentCallLocation(); var expectedLine: u32 = fileLine();
+    var expected: array[char; 32];
+
+    io::printToBuffer((ref expected) as ptr, 32, ":%u:", expectedLine);
+
+    if cstring::length(location) == 0 { return false; }
+    if !(cstring::contains(location, "current_call_location_nested.thrust:")) { return false; }
+    if !(cstring::contains(location, (ref expected) as CString)) { return false; }
+
+    return true;
+}
+
+fn main() s32 @public {
+    var index: s32 = 0;
+
+    while index < 3 {
+        if !(nestedCheck()) { return 1; }
+        index = index + 1;
+    }
+
+    return 0;
+}

@@ -4,12 +4,14 @@
 
 import std::collections::vector as vec;
 import std::cstring;
+import std::json::json_file;
+import std::json::json_node;
 import std::json::json_value;
 import std::optional;
 import std::tstring;
 
-fn makeNode(kind: u8, numberKind: u8, boolean: bool, signedValue: s64, unsignedValue: u64, numberValue: f64, text: CString, key: CString, firstChild: u32, nextSibling: u32) json_value::JsonNode {
-    return new json_value::JsonNode {
+fn makeNode(kind: u8, numberKind: u8, boolean: bool, signedValue: s64, unsignedValue: u64, numberValue: f64, text: CString, key: CString, firstChild: u32, nextSibling: u32) json_node::JsonNode {
+    return new json_node::JsonNode {
         kind: kind,
         numberKind: numberKind,
         boolean: boolean,
@@ -44,14 +46,14 @@ fn textEquals(text: ptr[tstring::TString], expected: CString) bool {
 }
 
 fn main() s32 @public {
-    var file: json_value::JsonFile = json_value::newJsonFile();
-    var nodes: vec::Vector[json_value::JsonNode] = vec::newVector[json_value::JsonNode]();
+    var file: json_file::JsonFile = json_file::newJsonFile();
+    var nodes: vec::Vector[json_node::JsonNode] = vec::newVector[json_node::JsonNode]();
 
-    vec::push[json_value::JsonNode](ref nodes, makeNode(json_value::JsonKind=>Object, json_value::JsonNumberKind=>None, false, 0, 0, 0.0, "", "", 1, json_value::JSON_NONE));
-    vec::push[json_value::JsonNode](ref nodes, makeNode(json_value::JsonKind=>String, json_value::JsonNumberKind=>None, false, 0, 0, 0.0, "hello", "a", json_value::JSON_NONE, 2));
-    vec::push[json_value::JsonNode](ref nodes, makeNode(json_value::JsonKind=>Number, json_value::JsonNumberKind=>Signed, false, 42, 0, 42.0, "42", "b", json_value::JSON_NONE, 3));
-    vec::push[json_value::JsonNode](ref nodes, makeNode(json_value::JsonKind=>Bool, json_value::JsonNumberKind=>None, true, 0, 0, 0.0, "", "c", json_value::JSON_NONE, 4));
-    vec::push[json_value::JsonNode](ref nodes, makeNode(json_value::JsonKind=>Number, json_value::JsonNumberKind=>Unsigned, false, 0, 7, 7.0, "7", "d", json_value::JSON_NONE, json_value::JSON_NONE));
+    vec::push[json_node::JsonNode](ref nodes, makeNode(json_value::JsonKind=>Object, json_value::JsonNumberKind=>None, false, 0, 0, 0.0, "", "", 1, json_value::JSON_NONE));
+    vec::push[json_node::JsonNode](ref nodes, makeNode(json_value::JsonKind=>String, json_value::JsonNumberKind=>None, false, 0, 0, 0.0, "hello", "a", json_value::JSON_NONE, 2));
+    vec::push[json_node::JsonNode](ref nodes, makeNode(json_value::JsonKind=>Number, json_value::JsonNumberKind=>Signed, false, 42, 0, 42.0, "42", "b", json_value::JSON_NONE, 3));
+    vec::push[json_node::JsonNode](ref nodes, makeNode(json_value::JsonKind=>Bool, json_value::JsonNumberKind=>None, true, 0, 0, 0.0, "", "c", json_value::JSON_NONE, 4));
+    vec::push[json_node::JsonNode](ref nodes, makeNode(json_value::JsonKind=>Number, json_value::JsonNumberKind=>Unsigned, false, 0, 7, 7.0, "7", "d", json_value::JSON_NONE, json_value::JSON_NONE));
 
     file->nodes = nodes;
     file->root = 0;
@@ -77,7 +79,7 @@ fn main() s32 @public {
     if keyA == nullptr { return 11; }
     if !(textEquals(keyA, "a")) { return 12; }
 
-    var nodeB: u32 = json_value::findMember(ref file, root, "b");
+    var nodeB: u32 = json_value::atKey(ref file, root, "b");
 
     if nodeB == json_value::JSON_NONE { return 13; }
     if !(json_value::isJsonInteger(ref file, nodeB)) { return 14; }
@@ -92,16 +94,16 @@ fn main() s32 @public {
     if !(optional::isSome(ref numericB)) { return 17; }
     if optional::unwrap(ref numericB) != 42.0 { return 18; }
 
-    var nodeD: u32 = json_value::findMember(ref file, root, "d");
+    var nodeD: u32 = json_value::atKey(ref file, root, "d");
 
-    if !(json_value::isJsonUnsigned(ref file, nodeD)) { return 19; }
+    if !(json_value::isJsonUnsignedNumber(ref file, nodeD)) { return 19; }
 
     var unsignedD: optional::Optional[u64] = json_value::unsignedAt(ref file, nodeD);
 
     if !(optional::isSome(ref unsignedD)) { return 20; }
     if optional::unwrap(ref unsignedD) != 7 { return 21; }
 
-    var nodeC: u32 = json_value::findMember(ref file, root, "c");
+    var nodeC: u32 = json_value::atKey(ref file, root, "c");
 
     if !(json_value::isJsonBool(ref file, nodeC)) { return 22; }
 
@@ -110,7 +112,7 @@ fn main() s32 @public {
     if !(optional::isSome(ref boolC)) { return 23; }
     if !(optional::unwrap(ref boolC)) { return 24; }
 
-    var nodeA: u32 = json_value::findMember(ref file, root, "a");
+    var nodeA: u32 = json_value::atKey(ref file, root, "a");
 
     if !(json_value::isJsonString(ref file, nodeA)) { return 25; }
 
@@ -129,9 +131,9 @@ fn main() s32 @public {
     if textA == nullptr { return 30; }
     if !(textEquals(textA, "hello")) { return 31; }
 
-    if !(json_value::hasMember(ref file, root, "c")) { return 32; }
-    if json_value::hasMember(ref file, root, "missing") { return 33; }
-    if json_value::findMember(ref file, root, "missing") != json_value::JSON_NONE { return 34; }
+    if !(json_value::hasKey(ref file, root, "c")) { return 32; }
+    if json_value::hasKey(ref file, root, "missing") { return 33; }
+    if json_value::atKey(ref file, root, "missing") != json_value::JSON_NONE { return 34; }
 
     var arrayCount: optional::Optional[usize] = json_value::arrayLengthAt(ref file, root);
 
@@ -143,7 +145,7 @@ fn main() s32 @public {
     if json_value::isValidNode(ref file, 5) { return 39; }
     if json_value::kind(ref file, 5) != json_value::JsonKind=>Invalid { return 40; }
 
-    json_value::dropJsonFile(ref file);
+    json_file::dropJsonFile(ref file);
 
     if json_value::nodeCount(ref file) != 0 { return 41; }
     if json_value::root(ref file) != json_value::JSON_NONE { return 42; }

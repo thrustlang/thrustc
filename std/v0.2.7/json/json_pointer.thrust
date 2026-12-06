@@ -25,12 +25,13 @@ directive "--disable-warnings=W0028";
 directive "--disable-warnings=W0030";
 
 import std::cstring;
+import std::json::json_file;
 import std::json::json_number;
 import std::json::json_value;
 import std::optional;
 import std::tstring;
 
-fn getPointerRange(file: ptr[json_value::JsonFile], node: u32, data: ptr[char], count: usize) u32 {
+fn getPointerRange(file: ptr[json_file::JsonFile], node: u32, data: ptr[char], count: usize) u32 {
     if count == 0 {
         return node;
     }
@@ -87,7 +88,7 @@ fn getPointerRange(file: ptr[json_value::JsonFile], node: u32, data: ptr[char], 
 
             current = json_value::arrayGet(file, current, parsedIndex as usize);
         } else if kind == json_value::JsonKind=>Object {
-            current = json_value::findMemberTString(file, current, ref token);
+            current = json_value::atKeyTString(file, current, ref token);
         } else {
             tstring::dropTString(ref token);
 
@@ -191,19 +192,19 @@ fn appendRawByte(text: ptr[tstring::TString], value: char) void {
     tstring::appendCString(text, (ref buffer) as CString);
 }
 
-fn getPointerTString(file: ptr[json_value::JsonFile], node: u32, pointer: ptr[tstring::TString]) u32 @public {
+fn getPointerTString(file: ptr[json_file::JsonFile], node: u32, pointer: ptr[tstring::TString]) u32 @public {
     return getPointerRange(file, node, tstring::toCString(pointer) as ptr[char], tstring::len(pointer));
 }
 
-fn getPointer(file: ptr[json_value::JsonFile], node: u32, pointer: CString) u32 @public {
+fn getPointer(file: ptr[json_file::JsonFile], node: u32, pointer: CString) u32 @public {
     return getPointerRange(file, node, pointer as ptr[char], cstring::length(pointer));
 }
 
-fn hasPointerTString(file: ptr[json_value::JsonFile], node: u32, pointer: ptr[tstring::TString]) bool @public {
+fn hasPointerTString(file: ptr[json_file::JsonFile], node: u32, pointer: ptr[tstring::TString]) bool @public {
     return getPointerTString(file, node, pointer) != json_value::JSON_NONE;
 }
 
-fn hasPointer(file: ptr[json_value::JsonFile], node: u32, pointer: CString) bool @public {
+fn hasPointer(file: ptr[json_file::JsonFile], node: u32, pointer: CString) bool @public {
     return getPointer(file, node, pointer) != json_value::JSON_NONE;
 }
 

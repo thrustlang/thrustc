@@ -1,10 +1,11 @@
 import std::json::json_parser;
+import std::json::json_file;
 import std::json::json_value;
 import std::optional;
 import std::tstring;
 
 fn main() s32 @public {
-    var file: json_value::JsonFile = json_parser::parseCString("\"hello\"");
+    var file: json_file::JsonFile = json_parser::parseCString("\"hello\"");
     if !(json_value::isOk(ref file)) { return 1; }
     var value: optional::Optional[ptr[tstring::TString]] = json_value::stringAt(ref file, json_value::root(ref file));
     if !(optional::isSome(ref value)) { return 2; }
@@ -12,6 +13,6 @@ fn main() s32 @public {
     if tstring::len(text) != 5 { return 3; }
     if tstring::get(text, 0) != 'h' { return 4; }
     if tstring::get(text, 4) != 'o' { return 5; }
-    json_value::dropJsonFile(ref file);
+    json_file::dropJsonFile(ref file);
     return 0;
 }

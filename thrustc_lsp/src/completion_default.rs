@@ -247,6 +247,7 @@ pub fn push_builtins(items: &mut Vec<Value>, seen: &mut HashSet<String>) {
         "file",
         "fileLine",
         "currentFuncName",
+        "currentCallLocation",
         "currentModulePath",
         "staticAssert",
         "compileError",

@@ -1,10 +1,11 @@
 import std::json::json_parser;
+import std::json::json_file;
 import std::json::json_value;
 
 fn rejects(text: CString) bool {
-    var file: json_value::JsonFile = json_parser::parseCString(text);
+    var file: json_file::JsonFile = json_parser::parseCString(text);
     var ok: bool = json_value::isOk(ref file);
-    json_value::dropJsonFile(ref file);
+    json_file::dropJsonFile(ref file);
     return !ok;
 }
 

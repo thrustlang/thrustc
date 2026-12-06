@@ -1,0 +1,57 @@
+/*
+ * Process API test.
+ */
+
+import std::cstring;
+import std::env;
+import std::optional;
+import std::process;
+import std::result;
+import std::tstring;
+import std::io;
+import std::int;
+import std::collections::vector;
+
+fn main(argc: s32, argv: ptr[array[char]]) s32 @public {
+    if argc > 1 {
+        io::print("%u", process::id());
+        return 0;
+    }
+
+    if process::id() == 0 { return 1; }
+
+    var commandValue: process::Command = process::newCommand(env::argument(argc, argv, 0));
+    process::arg(ref commandValue, "child");
+    process::stdout(ref commandValue, process::piped());
+
+    var spawnResult: result::Result[process::Child, process::ProcessError] = process::spawn(ref commandValue);
+
+    process::dropCommand(ref commandValue);
+
+    if !(spawnResult->ok) { return 2; }
+
+    var childValue: process::Child = spawnResult->value;
+    var childIdValue: u32 = process::childId(ref childValue);
+    var stdoutOptional: optional::Optional[process::ChildStdout] = process::takeStdout(ref childValue);
+
+    if !(optional::isSome(ref stdoutOptional)) { process::dropChild(ref childValue); return 3; }
+
+    var stdoutStream: process::ChildStdout = optional::unwrap(ref stdoutOptional);
+    var readResult: result::Result[vector::Vector[u8], process::ProcessError] = process::readAllStdoutBytes(ref stdoutStream);
+    var waitResult: result::Result[process::ExitStatus, process::ProcessError] = process::wait(ref childValue);
+
+    if !(readResult->ok) { process::dropChild(ref childValue); return 4; }
+    if !(waitResult->ok) { process::dropChild(ref childValue); return 5; }
+
+    var text: tstring::TString = tstring::fromVector[u8](readResult.value);
+    var textCString: CString = tstring::toCString(ref text);
+    var reportedId: u32 = int::parseCString[u32](textCString);
+
+    vector::dropVector[u8](readResult.value);
+    tstring::dropTString(ref text);
+    process::dropChild(ref childValue);
+
+    if reportedId != childIdValue { return 6; }
+
+    return 0;
+}

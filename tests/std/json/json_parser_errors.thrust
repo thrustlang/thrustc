@@ -4,84 +4,85 @@
 
 import std::json::json_error;
 import std::json::json_parser;
+import std::json::json_file;
 import std::json::json_value;
 
 fn main() s32 @public {
-    var empty: json_value::JsonFile = json_parser::parseCString("");
+    var empty: json_file::JsonFile = json_parser::parseCString("");
 
     if json_value::isOk(ref empty) { return 1; }
     if json_value::errorKind(ref empty) != json_error::JsonErrorKind=>UnexpectedEnd { return 2; }
 
-    json_value::dropJsonFile(ref empty);
+    json_file::dropJsonFile(ref empty);
 
-    var badLiteral: json_value::JsonFile = json_parser::parseCString("nul");
+    var badLiteral: json_file::JsonFile = json_parser::parseCString("nul");
 
     if json_value::isOk(ref badLiteral) { return 3; }
     if json_value::errorKind(ref badLiteral) != json_error::JsonErrorKind=>UnexpectedToken { return 4; }
 
-    json_value::dropJsonFile(ref badLiteral);
+    json_file::dropJsonFile(ref badLiteral);
 
-    var trailing: json_value::JsonFile = json_parser::parseCString("true false");
+    var trailing: json_file::JsonFile = json_parser::parseCString("true false");
 
     if json_value::isOk(ref trailing) { return 5; }
     if json_value::errorKind(ref trailing) != json_error::JsonErrorKind=>TrailingData { return 6; }
 
-    json_value::dropJsonFile(ref trailing);
+    json_file::dropJsonFile(ref trailing);
 
-    var trailingArray: json_value::JsonFile = json_parser::parseCString("[1,]");
+    var trailingArray: json_file::JsonFile = json_parser::parseCString("[1,]");
 
     if json_value::isOk(ref trailingArray) { return 7; }
     if json_value::errorKind(ref trailingArray) != json_error::JsonErrorKind=>UnexpectedToken { return 8; }
 
-    json_value::dropJsonFile(ref trailingArray);
+    json_file::dropJsonFile(ref trailingArray);
 
-    var badObject: json_value::JsonFile = json_parser::parseCString("{\"a\" 1}");
+    var badObject: json_file::JsonFile = json_parser::parseCString("{\"a\" 1}");
 
     if json_value::isOk(ref badObject) { return 9; }
     if json_value::errorKind(ref badObject) != json_error::JsonErrorKind=>UnexpectedToken { return 10; }
 
-    json_value::dropJsonFile(ref badObject);
+    json_file::dropJsonFile(ref badObject);
 
-    var badEscape: json_value::JsonFile = json_parser::parseCString("\"\\q\"");
+    var badEscape: json_file::JsonFile = json_parser::parseCString("\"\\q\"");
 
     if json_value::isOk(ref badEscape) { return 11; }
     if json_value::errorKind(ref badEscape) != json_error::JsonErrorKind=>InvalidEscape { return 12; }
 
-    json_value::dropJsonFile(ref badEscape);
+    json_file::dropJsonFile(ref badEscape);
 
-    var leadingZero: json_value::JsonFile = json_parser::parseCString("01");
+    var leadingZero: json_file::JsonFile = json_parser::parseCString("01");
 
     if json_value::isOk(ref leadingZero) { return 13; }
     if json_value::errorKind(ref leadingZero) != json_error::JsonErrorKind=>InvalidNumber { return 14; }
 
-    json_value::dropJsonFile(ref leadingZero);
+    json_file::dropJsonFile(ref leadingZero);
 
-    var incompleteNumber: json_value::JsonFile = json_parser::parseCString("1.");
+    var incompleteNumber: json_file::JsonFile = json_parser::parseCString("1.");
 
     if json_value::isOk(ref incompleteNumber) { return 15; }
     if json_value::errorKind(ref incompleteNumber) != json_error::JsonErrorKind=>InvalidNumber { return 16; }
 
-    json_value::dropJsonFile(ref incompleteNumber);
+    json_file::dropJsonFile(ref incompleteNumber);
 
-    var tooDeep: json_value::JsonFile = json_parser::parseCStringWithDepth("[[[0]]]", 2);
+    var tooDeep: json_file::JsonFile = json_parser::parseCStringWithDepth("[[[0]]]", 2);
 
     if json_value::isOk(ref tooDeep) { return 17; }
     if json_value::errorKind(ref tooDeep) != json_error::JsonErrorKind=>DepthLimit { return 18; }
 
-    json_value::dropJsonFile(ref tooDeep);
+    json_file::dropJsonFile(ref tooDeep);
 
-    var allowedDepth: json_value::JsonFile = json_parser::parseCStringWithDepth("[[[0]]]", 3);
+    var allowedDepth: json_file::JsonFile = json_parser::parseCStringWithDepth("[[[0]]]", 3);
 
     if !(json_value::isOk(ref allowedDepth)) { return 19; }
 
-    json_value::dropJsonFile(ref allowedDepth);
+    json_file::dropJsonFile(ref allowedDepth);
 
-    var whitespace: json_value::JsonFile = json_parser::parseCString(" \t\r\n null \n");
+    var whitespace: json_file::JsonFile = json_parser::parseCString(" \t\r\n null \n");
 
     if !(json_value::isOk(ref whitespace)) { return 20; }
     if !(json_value::isJsonNull(ref whitespace, json_value::root(ref whitespace))) { return 21; }
 
-    json_value::dropJsonFile(ref whitespace);
+    json_file::dropJsonFile(ref whitespace);
 
     return 0;
 }

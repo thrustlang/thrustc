@@ -1,0 +1,74 @@
+/*
+ * Process API test.
+ */
+
+import std::cstring;
+import std::env;
+import std::optional;
+import std::process;
+import std::result;
+import std::tstring;
+import std::io;
+import std::collections::vector;
+
+fn main(argc: s32, argv: ptr[array[char]]) s32 @public {
+    if argc > 1 {
+        var buffer: array[char; 64];
+        var count: usize = 0;
+
+        loop {
+            var value: s32 = io::readChar();
+
+            if value == io::EOF { break; }
+
+            buffer[count] = value as char;
+            count = count + 1;
+        }
+
+        io::writeBytes((ref buffer) as ptr, 1, count, io::stdout);
+
+        return 0;
+    }
+
+    var commandValue: process::Command = process::newCommand(env::argument(argc, argv, 0));
+    process::arg(ref commandValue, "child");
+    process::stdin(ref commandValue, process::piped());
+    process::stdout(ref commandValue, process::piped());
+
+    var spawnResult: result::Result[process::Child, process::ProcessError] = process::spawn(ref commandValue);
+
+    process::dropCommand(ref commandValue);
+
+    if !(spawnResult->ok) { return 1; }
+
+    var childValue: process::Child = spawnResult->value;
+    var stdinOptional: optional::Optional[process::ChildStdin] = process::takeStdin(ref childValue);
+    var stdoutOptional: optional::Optional[process::ChildStdout] = process::takeStdout(ref childValue);
+
+    if !(optional::isSome(ref stdinOptional)) { process::dropChild(ref childValue); return 2; }
+    if !(optional::isSome(ref stdoutOptional)) { process::dropChild(ref childValue); return 3; }
+
+    var stdinStream: process::ChildStdin = optional::unwrap(ref stdinOptional);
+    var stdoutStream: process::ChildStdout = optional::unwrap(ref stdoutOptional);
+    var payload: array[u8; 5] = fixed['h' as u8, 'e' as u8, 'l' as u8, 'l' as u8, 'o' as u8];
+    var writeResult: result::Result[usize, process::ProcessError] = process::writeAllBytes(ref stdinStream, (ref payload) as ptr[u8], 5);
+
+    process::closeChildStdin(ref stdinStream);
+
+    var readResult: result::Result[vector::Vector[u8], process::ProcessError] = process::readAllStdoutBytes(ref stdoutStream);
+    var waitResult: result::Result[process::ExitStatus, process::ProcessError] = process::wait(ref childValue);
+
+    if !(writeResult->ok) { process::dropChild(ref childValue); return 4; }
+    if !(readResult->ok) { process::dropChild(ref childValue); return 5; }
+    if !(waitResult->ok) { process::dropChild(ref childValue); return 6; }
+
+    var text: tstring::TString = tstring::fromVector[u8](readResult.value);
+
+    if !(cstring::equals(tstring::toCString(ref text), "hello")) { return 7; }
+
+    vector::dropVector[u8](readResult.value);
+    tstring::dropTString(ref text);
+    process::dropChild(ref childValue);
+
+    return 0;
+}

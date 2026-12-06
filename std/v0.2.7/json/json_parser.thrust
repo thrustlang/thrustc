@@ -27,6 +27,8 @@ directive "--disable-warnings=W0030";
 import std::collections::vector as vec;
 import std::cstring;
 import std::json::json_error;
+import std::json::json_file;
+import std::json::json_node;
 import std::json::json_number;
 import std::json::json_string;
 import std::json::json_value;
@@ -48,7 +50,7 @@ struct JsonParser {
     column: u32,
     maxDepth: usize,
     rejectDuplicateKeys: bool,
-    nodes: vec::Vector[json_value::JsonNode],
+    nodes: vec::Vector[json_node::JsonNode],
     ok: bool,
     errorKind: u8,
     errorOffset: usize,
@@ -72,7 +74,7 @@ fn newJsonParser(data: ptr[char], count: usize, maxDepth: usize, rejectDuplicate
         column: 1,
         maxDepth: maxDepth,
         rejectDuplicateKeys: rejectDuplicateKeys,
-        nodes: vec::newVector[json_value::JsonNode](),
+        nodes: vec::newVector[json_node::JsonNode](),
         ok: true,
         errorKind: json_error::JsonErrorKind=>None,
         errorOffset: 0,
@@ -81,8 +83,8 @@ fn newJsonParser(data: ptr[char], count: usize, maxDepth: usize, rejectDuplicate
     };
 }
 
-fn makeParserNode(kind: u8, numberKind: u8, boolean: bool, signedValue: s64, unsignedValue: u64, numberValue: f64, text: tstring::TString, key: tstring::TString) json_value::JsonNode {
-    return new json_value::JsonNode {
+fn makeParserNode(kind: u8, numberKind: u8, boolean: bool, signedValue: s64, unsignedValue: u64, numberValue: f64, text: tstring::TString, key: tstring::TString) json_node::JsonNode {
+    return new json_node::JsonNode {
         kind: kind,
         numberKind: numberKind,
         boolean: boolean,
@@ -189,7 +191,7 @@ fn parseValue(parser: ptr[JsonParser], depth: usize, outNode: ptr[u32]) bool {
     }
 
     if value == '-' || (value >= '0' && value <= '9') {
-        var node: json_value::JsonNode;
+        var node: json_node::JsonNode;
 
         if !(parseNumber(parser, ref node)) {
             return false;
@@ -307,7 +309,7 @@ fn parseObject(parser: ptr[JsonParser], depth: usize, outNode: ptr[u32]) bool {
     return false;
 }
 
-fn parseNumber(parser: ptr[JsonParser], outNode: ptr[json_value::JsonNode]) bool {
+fn parseNumber(parser: ptr[JsonParser], outNode: ptr[json_node::JsonNode]) bool {
     var raw: tstring::TString = tstring::newTString();
 
     while parser->index < parser->count {
@@ -518,7 +520,7 @@ fn parseArray(parser: ptr[JsonParser], depth: usize, outNode: ptr[u32]) bool {
     return false;
 }
 
-fn parseBytesWithOptions(data: ptr[char], count: usize, options: ptr[JsonParseOptions]) json_value::JsonFile @public {
+fn parseBytesWithOptions(data: ptr[char], count: usize, options: ptr[JsonParseOptions]) json_file::JsonFile @public {
     if options == nullptr {
         var defaults: JsonParseOptions = defaultJsonParseOptions();
 
@@ -542,7 +544,7 @@ fn parseBytesWithOptions(data: ptr[char], count: usize, options: ptr[JsonParseOp
         return parserFailure(ref parser);
     }
 
-    var file: json_value::JsonFile = json_value::newJsonFile();
+    var file: json_file::JsonFile = json_file::newJsonFile();
 
     file->nodes = parser->nodes;
     file->root = root;
@@ -572,7 +574,7 @@ fn objectHasKey(parser: ptr[JsonParser], object: u32, key: ptr[tstring::TString]
     var current: u32 = parserNodeAt(parser, object)->firstChild;
 
     while current != json_value::JSON_NONE {
-        var node: json_value::JsonNode = parserNodeAt(parser, current);
+        var node: json_node::JsonNode = parserNodeAt(parser, current);
 
         if tstring::equals(node.key, key) {
             return true;
@@ -600,13 +602,13 @@ fn parseLiteral(parser: ptr[JsonParser], expected: CString) bool {
     return true;
 }
 
-fn parserFailure(parser: ptr[JsonParser]) json_value::JsonFile {
-    var partial: json_value::JsonFile = json_value::newJsonFile();
+fn parserFailure(parser: ptr[JsonParser]) json_file::JsonFile {
+    var partial: json_file::JsonFile = json_file::newJsonFile();
 
     partial->nodes = parser->nodes;
-    json_value::dropJsonFile(ref partial);
+    json_file::dropJsonFile(ref partial);
 
-    return json_value::newJsonFileWithError(
+    return json_file::newJsonFileWithError(
         parser->errorKind,
         parser->errorOffset,
         parser->errorLine,
@@ -636,30 +638,30 @@ fn appendRawByte(text: ptr[tstring::TString], value: char) void {
 }
 
 fn setParserNodeFirstChild(parser: ptr[JsonParser], node: u32, child: u32) void {
-    var data: ptr[json_value::JsonNode] = vec::getDataPointer[json_value::JsonNode](parser.nodes);
-    var current: json_value::JsonNode = data->[node as usize];
+    var data: ptr[json_node::JsonNode] = vec::getDataPointer[json_node::JsonNode](parser.nodes);
+    var current: json_node::JsonNode = data->[node as usize];
 
     current->firstChild = child;
     data[node as usize] = current;
 }
 
 fn setParserNodeNextSibling(parser: ptr[JsonParser], node: u32, sibling: u32) void {
-    var data: ptr[json_value::JsonNode] = vec::getDataPointer[json_value::JsonNode](parser.nodes);
-    var current: json_value::JsonNode = data->[node as usize];
+    var data: ptr[json_node::JsonNode] = vec::getDataPointer[json_node::JsonNode](parser.nodes);
+    var current: json_node::JsonNode = data->[node as usize];
 
     current->nextSibling = sibling;
     data[node as usize] = current;
 }
 
 fn setParserNodeKey(parser: ptr[JsonParser], node: u32, key: tstring::TString) void {
-    var data: ptr[json_value::JsonNode] = vec::getDataPointer[json_value::JsonNode](parser.nodes);
-    var current: json_value::JsonNode = data->[node as usize];
+    var data: ptr[json_node::JsonNode] = vec::getDataPointer[json_node::JsonNode](parser.nodes);
+    var current: json_node::JsonNode = data->[node as usize];
 
     current->key = key;
     data[node as usize] = current;
 }
 
-fn parseBytesWithDepth(data: ptr[char], count: usize, maxDepth: usize) json_value::JsonFile @public {
+fn parseBytesWithDepth(data: ptr[char], count: usize, maxDepth: usize) json_file::JsonFile @public {
     var options: JsonParseOptions = defaultJsonParseOptions();
 
     options->maxDepth = maxDepth;
@@ -667,7 +669,7 @@ fn parseBytesWithDepth(data: ptr[char], count: usize, maxDepth: usize) json_valu
     return parseBytesWithOptions(data, count, ref options);
 }
 
-fn parseBytesStrict(data: ptr[char], count: usize) json_value::JsonFile @public {
+fn parseBytesStrict(data: ptr[char], count: usize) json_file::JsonFile @public {
     var options: JsonParseOptions = defaultJsonParseOptions();
 
     options->rejectDuplicateKeys = true;
@@ -681,19 +683,19 @@ fn skipWhitespace(parser: ptr[JsonParser]) void {
     }
 }
 
-fn appendNode(parser: ptr[JsonParser], node: json_value::JsonNode) u32 {
-    vec::push[json_value::JsonNode](parser.nodes, node);
+fn appendNode(parser: ptr[JsonParser], node: json_node::JsonNode) u32 {
+    vec::push[json_node::JsonNode](parser.nodes, node);
 
-    return (vec::getLength[json_value::JsonNode](parser.nodes) - 1) as u32;
+    return (vec::getLength[json_node::JsonNode](parser.nodes) - 1) as u32;
 }
 
-fn parserNodeAt(parser: ptr[JsonParser], node: u32) json_value::JsonNode {
-    var data: ptr[json_value::JsonNode] = vec::getDataPointer[json_value::JsonNode](parser.nodes);
+fn parserNodeAt(parser: ptr[JsonParser], node: u32) json_node::JsonNode {
+    var data: ptr[json_node::JsonNode] = vec::getDataPointer[json_node::JsonNode](parser.nodes);
 
     return data->[node as usize];
 }
 
-fn parseBytes(data: ptr[char], count: usize) json_value::JsonFile @public {
+fn parseBytes(data: ptr[char], count: usize) json_file::JsonFile @public {
     var options: JsonParseOptions = defaultJsonParseOptions();
 
     return parseBytesWithOptions(data, count, ref options);
@@ -708,35 +710,35 @@ fn isParserWhitespace(value: char) bool {
     return value == ' ' || value == '\t' || value == '\n' || value == '\r';
 }
 
-fn parseCStringWithOptions(text: CString, options: ptr[JsonParseOptions]) json_value::JsonFile @public {
+fn parseCStringWithOptions(text: CString, options: ptr[JsonParseOptions]) json_file::JsonFile @public {
     return parseBytesWithOptions(text as ptr[char], cstring::length(text), options);
 }
 
-fn parseCStringWithDepth(text: CString, maxDepth: usize) json_value::JsonFile @public {
+fn parseCStringWithDepth(text: CString, maxDepth: usize) json_file::JsonFile @public {
     return parseBytesWithDepth(text as ptr[char], cstring::length(text), maxDepth);
 }
 
-fn parseCStringStrict(text: CString) json_value::JsonFile @public {
+fn parseCStringStrict(text: CString) json_file::JsonFile @public {
     return parseBytesStrict(text as ptr[char], cstring::length(text));
 }
 
-fn parseCString(text: CString) json_value::JsonFile @public {
+fn parseCString(text: CString) json_file::JsonFile @public {
     return parseBytes(text as ptr[char], cstring::length(text));
 }
 
-fn parseTStringWithOptions(text: ptr[tstring::TString], options: ptr[JsonParseOptions]) json_value::JsonFile @public {
+fn parseTStringWithOptions(text: ptr[tstring::TString], options: ptr[JsonParseOptions]) json_file::JsonFile @public {
     return parseBytesWithOptions(tstring::toCString(text) as ptr[char], tstring::len(text), options);
 }
 
-fn parseTStringWithDepth(text: ptr[tstring::TString], maxDepth: usize) json_value::JsonFile @public {
+fn parseTStringWithDepth(text: ptr[tstring::TString], maxDepth: usize) json_file::JsonFile @public {
     return parseBytesWithDepth(tstring::toCString(text) as ptr[char], tstring::len(text), maxDepth);
 }
 
-fn parseTStringStrict(text: ptr[tstring::TString]) json_value::JsonFile @public {
+fn parseTStringStrict(text: ptr[tstring::TString]) json_file::JsonFile @public {
     return parseBytesStrict(tstring::toCString(text) as ptr[char], tstring::len(text));
 }
 
-fn parseTString(text: ptr[tstring::TString]) json_value::JsonFile @public {
+fn parseTString(text: ptr[tstring::TString]) json_file::JsonFile @public {
     return parseBytes(tstring::toCString(text) as ptr[char], tstring::len(text));
 }
 

@@ -1,0 +1,57 @@
+/*
+ * Process API test.
+ */
+
+import std::cstring;
+import std::env;
+import std::optional;
+import std::process;
+import std::result;
+import std::tstring;
+import std::ffi::c::threads as ct;
+import std::ffi::c::time as ctime;
+
+fn sleepMilliseconds(value: u64) void {
+    @if(isWindows()) {
+        ct::winSleep(value as u32);
+    } @else {
+        var request: ctime::UnixTimespec = new ctime::UnixTimespec {
+            tvSec: (value / 1000) as s64,
+            tvNsec: ((value % 1000) * 1000000) as s64
+        };
+        var remaining: ctime::UnixTimespec;
+
+        ctime::nanosleep(ref request, ref remaining);
+    }
+}
+
+fn main(argc: s32, argv: ptr[array[char]]) s32 @public {
+    if argc > 1 {
+        sleepMilliseconds(2000);
+        return 0;
+    }
+
+    var commandValue: process::Command = process::newCommand(env::argument(argc, argv, 0));
+    process::arg(ref commandValue, "child");
+
+    var spawnResult: result::Result[process::Child, process::ProcessError] = process::spawn(ref commandValue);
+
+    process::dropCommand(ref commandValue);
+
+    if !(spawnResult->ok) { return 1; }
+
+    var childValue: process::Child = spawnResult->value;
+    var killResult: result::Result[bool, process::ProcessError] = process::kill(ref childValue);
+    var waitResult: result::Result[process::ExitStatus, process::ProcessError] = process::wait(ref childValue);
+
+    process::dropChild(ref childValue);
+
+    if !(killResult->ok) { return 2; }
+    if !(waitResult->ok) { return 3; }
+
+    var statusValue: process::ExitStatus = waitResult->value;
+
+    if process::success(ref statusValue) { return 4; }
+
+    return 0;
+}

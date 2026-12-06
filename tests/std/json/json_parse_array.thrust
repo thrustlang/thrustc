@@ -1,9 +1,10 @@
 import std::json::json_parser;
+import std::json::json_file;
 import std::json::json_value;
 import std::optional;
 
 fn main() s32 @public {
-    var file: json_value::JsonFile = json_parser::parseCString("[1,true,\"x\",null]");
+    var file: json_file::JsonFile = json_parser::parseCString("[1,true,\"x\",null]");
     if !(json_value::isOk(ref file)) { return 1; }
     var rootNode: u32 = json_value::root(ref file);
     var count: optional::Optional[usize] = json_value::arrayLengthAt(ref file, rootNode);
@@ -13,6 +14,6 @@ fn main() s32 @public {
     if json_value::kind(ref file, json_value::arrayGet(ref file, rootNode, 1)) != json_value::JsonKind=>Bool { return 4; }
     if json_value::kind(ref file, json_value::arrayGet(ref file, rootNode, 2)) != json_value::JsonKind=>String { return 5; }
     if json_value::kind(ref file, json_value::arrayGet(ref file, rootNode, 3)) != json_value::JsonKind=>Null { return 6; }
-    json_value::dropJsonFile(ref file);
+    json_file::dropJsonFile(ref file);
     return 0;
 }

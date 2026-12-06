@@ -24,6 +24,7 @@ directive "--disable-warnings=W0020";
 directive "--disable-warnings=W0028";
 directive "--disable-warnings=W0030";
 
+import std::json::json_file;
 import std::json::json_number;
 import std::json::json_string;
 import std::json::json_value;
@@ -32,7 +33,7 @@ import std::tstring;
 
 const JSON_SERIALIZE_MAX_DEPTH: usize @public = 512;
 
-fn writeValue(file: ptr[json_value::JsonFile], node: u32, output: ptr[tstring::TString], depth: usize, pretty: bool, indentWidth: usize) bool {
+fn writeValue(file: ptr[json_file::JsonFile], node: u32, output: ptr[tstring::TString], depth: usize, pretty: bool, indentWidth: usize) bool {
     if depth > JSON_SERIALIZE_MAX_DEPTH {
         return false;
     }
@@ -198,7 +199,7 @@ fn writeValue(file: ptr[json_value::JsonFile], node: u32, output: ptr[tstring::T
     return false;
 }
 
-fn appendNumber(output: ptr[tstring::TString], file: ptr[json_value::JsonFile], node: u32) bool {
+fn appendNumber(output: ptr[tstring::TString], file: ptr[json_file::JsonFile], node: u32) bool {
     var raw: optional::Optional[ptr[tstring::TString]] = json_value::rawNumberAt(file, node);
 
     if optional::isSome(ref raw) {
@@ -302,7 +303,7 @@ fn appendIndent(output: ptr[tstring::TString], depth: usize, width: usize) void 
     }
 }
 
-fn stringifyNodePretty(file: ptr[json_value::JsonFile], node: u32, indentWidth: usize) tstring::TString @public {
+fn stringifyNodePretty(file: ptr[json_file::JsonFile], node: u32, indentWidth: usize) tstring::TString @public {
     var output: tstring::TString = tstring::newTString();
 
     if !(writeValue(file, node, ref output, 0, true, indentWidth)) {
@@ -312,7 +313,7 @@ fn stringifyNodePretty(file: ptr[json_value::JsonFile], node: u32, indentWidth: 
     return output;
 }
 
-fn stringifyNode(file: ptr[json_value::JsonFile], node: u32) tstring::TString @public {
+fn stringifyNode(file: ptr[json_file::JsonFile], node: u32) tstring::TString @public {
     var output: tstring::TString = tstring::newTString();
 
     if !(writeValue(file, node, ref output, 0, false, 0)) {
@@ -331,7 +332,7 @@ fn appendCStringValue(output: ptr[tstring::TString], value: CString) bool {
     return result;
 }
 
-fn stringifyNodeInto(file: ptr[json_value::JsonFile], node: u32, output: ptr[char], capacity: usize) usize @public {
+fn stringifyNodeInto(file: ptr[json_file::JsonFile], node: u32, output: ptr[char], capacity: usize) usize @public {
     var text: tstring::TString = stringifyNode(file, node);
     var written: usize = copyTextInto(ref text, output, capacity);
 
@@ -340,7 +341,7 @@ fn stringifyNodeInto(file: ptr[json_value::JsonFile], node: u32, output: ptr[cha
     return written;
 }
 
-fn stringifyInto(file: ptr[json_value::JsonFile], output: ptr[char], capacity: usize) usize @public {
+fn stringifyInto(file: ptr[json_file::JsonFile], output: ptr[char], capacity: usize) usize @public {
     var text: tstring::TString = stringify(file);
     var written: usize = copyTextInto(ref text, output, capacity);
 
@@ -353,11 +354,11 @@ fn appendCharacter(output: ptr[tstring::TString], value: char) void {
     tstring::pushUnicodeCodePoint(output, value as u32);
 }
 
-fn stringifyPretty(file: ptr[json_value::JsonFile], indentWidth: usize) tstring::TString @public {
+fn stringifyPretty(file: ptr[json_file::JsonFile], indentWidth: usize) tstring::TString @public {
     return stringifyNodePretty(file, json_value::root(file), indentWidth);
 }
 
-fn stringify(file: ptr[json_value::JsonFile]) tstring::TString @public {
+fn stringify(file: ptr[json_file::JsonFile]) tstring::TString @public {
     return stringifyNode(file, json_value::root(file));
 }
 

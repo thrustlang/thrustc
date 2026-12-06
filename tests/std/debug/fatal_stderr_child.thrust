@@ -1,0 +1,38 @@
+/*
+ * debug::fatal prints location and formatted message to stderr, then terminates.
+ */
+
+import std::cstring;
+import std::debug;
+import std::env;
+import std::process;
+import std::result;
+import std::tstring;
+
+fn main(argc: s32, argv: ptr[array[char]]) s32 @public {
+    if argc > 1 {
+        debug::fatal(currentCallLocation(), "child %d", 7);
+    }
+
+    var commandValue: process::Command = process::newCommand(env::argument(argc, argv, 0));
+
+    process::arg(ref commandValue, "child");
+
+    var outputResult: result::Result[process::Output, process::ProcessError] = process::output(ref commandValue);
+
+    process::dropCommand(ref commandValue);
+
+    if !(outputResult->ok) { return 1; }
+
+    var outputValue: process::Output = outputResult->value;
+    var text: tstring::TString = tstring::fromVector[u8](outputValue.stderr);
+    var textCString: CString = tstring::toCString(ref text);
+
+    if !(cstring::contains(textCString, "fatal_stderr_child.thrust:")) { return 2; }
+    if !(cstring::contains(textCString, ": child 7\n")) { return 3; }
+
+    tstring::dropTString(ref text);
+    process::dropOutput(ref outputValue);
+
+    return 0;
+}

@@ -21,6 +21,7 @@ import std::collections::tarray;
 import std::collections::vector;
 import std::cstring;
 import std::io;
+import std::process as proc;
 import std::tstring;
 
 directive "--disable-warnings=W0015";
@@ -1300,4 +1301,16 @@ fn debugVector [T] (value: T) void @public {
 
 fn debugVectorWithDetail [T] (value: T) void @public {
     debugTArrayWithDetail[T](value);
+}
+
+fn fatal(location: CString, format: CString) void @public @noReturn @arbitraryArgs @noArgCount {
+    io::printTo(io::stderr, "%s: ", location);
+    io::printToWithArbitraryArgs(io::stderr, format, arbitraryArgs());
+    io::printTo(io::stderr, "\n");
+    
+    io::flush(io::stderr);
+    proc::abort();
+
+    loop {
+    }
 }

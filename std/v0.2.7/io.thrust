@@ -45,6 +45,10 @@ fn printTo(stream: File, fmt: CString) s32 @public @arbitraryArgs @noArgCount {
     return c::vfprintf(stream, fmt, arbitraryArgs());
 }
 
+fn printToWithArbitraryArgs(stream: File, fmt: CString, args: ptr) s32 @public {
+    return c::vfprintf(stream, fmt, args);
+}
+
 fn printToBuffer(buffer: ptr, size: usize, fmt: CString) s32 @public @arbitraryArgs @noArgCount {
     return c::vsnprintf(buffer, size, fmt, arbitraryArgs());
 }

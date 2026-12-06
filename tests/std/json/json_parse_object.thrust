@@ -1,21 +1,22 @@
 import std::json::json_parser;
+import std::json::json_file;
 import std::json::json_value;
 import std::optional;
 import std::tstring;
 
 fn main() s32 @public {
-    var file: json_value::JsonFile = json_parser::parseCString("{\"a\":1,\"b\":\"x\"}");
+    var file: json_file::JsonFile = json_parser::parseCString("{\"a\":1,\"b\":\"x\"}");
     if !(json_value::isOk(ref file)) { return 1; }
     var rootNode: u32 = json_value::root(ref file);
     var count: optional::Optional[usize] = json_value::objectLengthAt(ref file, rootNode);
     if !(optional::isSome(ref count)) { return 2; }
     if optional::unwrap(ref count) != 2 { return 2; }
-    var intValue: optional::Optional[s64] = json_value::integerAt(ref file, json_value::findMember(ref file, rootNode, "a"));
+    var intValue: optional::Optional[s64] = json_value::integerAt(ref file, json_value::atKey(ref file, rootNode, "a"));
     if !(optional::isSome(ref intValue)) { return 3; }
     if optional::unwrap(ref intValue) != 1 { return 3; }
-    var stringValue: optional::Optional[ptr[tstring::TString]] = json_value::stringAt(ref file, json_value::findMember(ref file, rootNode, "b"));
+    var stringValue: optional::Optional[ptr[tstring::TString]] = json_value::stringAt(ref file, json_value::atKey(ref file, rootNode, "b"));
     if !(optional::isSome(ref stringValue)) { return 4; }
     if tstring::len(optional::unwrap(ref stringValue)) != 1 { return 4; }
-    json_value::dropJsonFile(ref file);
+    json_file::dropJsonFile(ref file);
     return 0;
 }

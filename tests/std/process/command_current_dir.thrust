@@ -1,0 +1,39 @@
+/*
+ * Process API test.
+ */
+
+import std::cstring;
+import std::env;
+import std::optional;
+import std::process;
+import std::result;
+import std::tstring;
+import std::file;
+
+fn main(argc: s32, argv: ptr[array[char]]) s32 @public {
+    if argc > 1 {
+        if !(cstring::contains(env::currentDirectory(), "thrust_process_dir")) { return 1; }
+        return 0;
+    }
+
+    var created: file::FileResult[bool] = file::createDirectory("thrust_process_dir");
+
+    if !(created->ok) { return 2; }
+
+    var commandValue: process::Command = process::newCommand(env::argument(argc, argv, 0));
+    process::arg(ref commandValue, "child");
+    process::currentDir(ref commandValue, "thrust_process_dir");
+
+    var statusResult: result::Result[process::ExitStatus, process::ProcessError] = process::status(ref commandValue);
+
+    process::dropCommand(ref commandValue);
+    file::removeDirectory("thrust_process_dir");
+
+    if !(statusResult->ok) { return 3; }
+
+    var statusValue: process::ExitStatus = statusResult->value;
+
+    if !(process::success(ref statusValue)) { return 4; }
+
+    return 0;
+}

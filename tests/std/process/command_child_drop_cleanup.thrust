@@ -1,0 +1,62 @@
+/*
+ * Process API test.
+ */
+
+import std::cstring;
+import std::env;
+import std::optional;
+import std::process;
+import std::result;
+import std::tstring;
+import std::ffi::c::threads as ct;
+import std::ffi::c::time as ctime;
+
+fn sleepMilliseconds(value: u64) void {
+    @if(isWindows()) {
+        ct::winSleep(value as u32);
+    } @else {
+        var request: ctime::UnixTimespec = new ctime::UnixTimespec {
+            tvSec: (value / 1000) as s64,
+            tvNsec: ((value % 1000) * 1000000) as s64
+        };
+        var remaining: ctime::UnixTimespec;
+
+        ctime::nanosleep(ref request, ref remaining);
+    }
+}
+
+fn main(argc: s32, argv: ptr[array[char]]) s32 @public {
+    if argc > 1 {
+        sleepMilliseconds(100);
+        return 0;
+    }
+
+    var commandValue: process::Command = process::newCommand(env::argument(argc, argv, 0));
+    process::arg(ref commandValue, "child");
+
+    var firstResult: result::Result[process::Child, process::ProcessError] = process::spawn(ref commandValue);
+
+    if !(firstResult->ok) { process::dropCommand(ref commandValue); return 1; }
+
+    var firstChild: process::Child = firstResult->value;
+    var firstWait: result::Result[process::ExitStatus, process::ProcessError] = process::wait(ref firstChild);
+
+    process::dropChild(ref firstChild);
+    process::dropChild(ref firstChild);
+
+    if !(firstWait->ok) { process::dropCommand(ref commandValue); return 2; }
+
+    var secondResult: result::Result[process::Child, process::ProcessError] = process::spawn(ref commandValue);
+
+    if !(secondResult->ok) { process::dropCommand(ref commandValue); return 3; }
+
+    var secondChild: process::Child = secondResult->value;
+    var secondWait: result::Result[process::ExitStatus, process::ProcessError] = process::wait(ref secondChild);
+
+    process::dropChild(ref secondChild);
+    process::dropCommand(ref commandValue);
+
+    if !(secondWait->ok) { return 4; }
+
+    return 0;
+}

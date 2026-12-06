@@ -1,0 +1,13 @@
+/*
+ * debug::fatal compiles with @noReturn, @arbitraryArgs and printf-style values.
+ */
+
+import std::debug;
+
+fn main() s32 @public {
+    if false {
+        debug::fatal(currentCallLocation(), "value=%d text=%s float=%.1f", 7, "x", 1.5);
+    }
+
+    return 0;
+}

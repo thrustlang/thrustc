@@ -2115,18 +2115,16 @@ pub fn report_compile_time(
         ),
     );
 
+    let total_seconds: f64 = start_time.elapsed().as_secs_f64();
+
     thrustc_logging::write(
         thrustc_logging::OutputIn::Stdout,
         &format!(
             "\r{} {}",
             "Finished".custom_color((141, 141, 142)).bold(),
-            format!(
-                "{}.{}s",
-                start_time.elapsed().as_secs(),
-                start_time.elapsed().as_millis()
-            )
-            .custom_color((141, 141, 142))
-            .bold(),
+            format!("{:.3}s", total_seconds)
+                .custom_color((141, 141, 142))
+                .bold(),
         ),
     );
 

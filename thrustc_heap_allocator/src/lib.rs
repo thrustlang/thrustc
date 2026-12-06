@@ -17,28 +17,54 @@
 
 */
 
-use std::alloc::{GlobalAlloc, Layout, System};
+use std::alloc::{GlobalAlloc, Layout};
 use std::io::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};
+
+use mimalloc::MiMalloc;
 
 static ALLOCATED_BYTES: AtomicUsize = AtomicUsize::new(0);
 static HEAP_LIMIT_BYTES: AtomicUsize = AtomicUsize::new(16usize * 1024 * 1024 * 1024); // 16 GB
 
 pub struct ThrustCompilerHeapAllocator;
 
-static SYSTEM: System = System;
+static MIMALLOC: MiMalloc = MiMalloc;
+
+impl ThrustCompilerHeapAllocator {
+    #[inline]
+    fn reserve(additional: usize) {
+        let current_usage: usize = ALLOCATED_BYTES.load(Ordering::Relaxed);
+        let limit: usize = HEAP_LIMIT_BYTES.load(Ordering::Relaxed);
+
+        if limit > 0 && current_usage.saturating_add(additional) > limit {
+            self::abort("Compiler out of heap space! Compilation failed.".as_bytes());
+        }
+    }
+}
 
 unsafe impl GlobalAlloc for ThrustCompilerHeapAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let alloc_size: usize = layout.size();
-        let current_usage: usize = ALLOCATED_BYTES.load(Ordering::Relaxed);
-        let limit: usize = HEAP_LIMIT_BYTES.load(Ordering::Relaxed);
 
-        if limit > 0 && current_usage.saturating_add(alloc_size) > limit {
-            self::abort("Compiler out of heap space! Compilation failed.".as_bytes());
+        Self::reserve(alloc_size);
+
+        let ptr: *mut u8 = unsafe { MIMALLOC.alloc(layout) };
+
+        if ptr.is_null() {
+            self::abort("Heap memory allocation failed! Aborting. Compilation failed.".as_bytes());
         }
 
-        let ptr: *mut u8 = unsafe { SYSTEM.alloc(layout) };
+        ALLOCATED_BYTES.fetch_add(alloc_size, Ordering::Relaxed);
+
+        ptr
+    }
+
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        let alloc_size: usize = layout.size();
+
+        Self::reserve(alloc_size);
+
+        let ptr: *mut u8 = unsafe { MIMALLOC.alloc_zeroed(layout) };
 
         if ptr.is_null() {
             self::abort("Heap memory allocation failed! Aborting. Compilation failed.".as_bytes());
@@ -52,9 +78,31 @@ unsafe impl GlobalAlloc for ThrustCompilerHeapAllocator {
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         let dealloc_size: usize = layout.size();
 
-        unsafe { SYSTEM.dealloc(ptr, layout) };
+        unsafe { MIMALLOC.dealloc(ptr, layout) };
 
         ALLOCATED_BYTES.fetch_sub(dealloc_size, Ordering::Relaxed);
+    }
+
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        let old_size: usize = layout.size();
+
+        if new_size > old_size {
+            Self::reserve(new_size - old_size);
+        }
+
+        let new_ptr: *mut u8 = unsafe { MIMALLOC.realloc(ptr, layout, new_size) };
+
+        if new_ptr.is_null() {
+            self::abort("Heap memory allocation failed! Aborting. Compilation failed.".as_bytes());
+        }
+
+        if new_size >= old_size {
+            ALLOCATED_BYTES.fetch_add(new_size - old_size, Ordering::Relaxed);
+        } else {
+            ALLOCATED_BYTES.fetch_sub(old_size - new_size, Ordering::Relaxed);
+        }
+
+        new_ptr
     }
 }
 

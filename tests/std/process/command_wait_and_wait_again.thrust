@@ -1,0 +1,42 @@
+/*
+ * Process API test.
+ */
+
+import std::cstring;
+import std::env;
+import std::optional;
+import std::process;
+import std::result;
+import std::tstring;
+
+fn main(argc: s32, argv: ptr[array[char]]) s32 @public {
+    if argc > 1 { return 5; }
+
+    var commandValue: process::Command = process::newCommand(env::argument(argc, argv, 0));
+    process::arg(ref commandValue, "child");
+
+    var spawnResult: result::Result[process::Child, process::ProcessError] = process::spawn(ref commandValue);
+
+    process::dropCommand(ref commandValue);
+
+    if !(spawnResult->ok) { return 1; }
+
+    var childValue: process::Child = spawnResult->value;
+    var firstResult: result::Result[process::ExitStatus, process::ProcessError] = process::wait(ref childValue);
+    var secondResult: result::Result[process::ExitStatus, process::ProcessError] = process::wait(ref childValue);
+
+    if !(firstResult->ok) { process::dropChild(ref childValue); return 2; }
+    if !(secondResult->ok) { process::dropChild(ref childValue); return 3; }
+
+    var firstCode: optional::Optional[s32] = process::code(firstResult.value);
+    var secondCode: optional::Optional[s32] = process::code(secondResult.value);
+
+    process::dropChild(ref childValue);
+
+    if !(optional::isSome(ref firstCode)) { return 4; }
+    if !(optional::isSome(ref secondCode)) { return 5; }
+    if optional::unwrap(ref firstCode) != 5 { return 6; }
+    if optional::unwrap(ref secondCode) != 5 { return 7; }
+
+    return 0;
+}

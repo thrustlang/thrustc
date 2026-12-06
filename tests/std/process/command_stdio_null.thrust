@@ -1,0 +1,45 @@
+/*
+ * Process API test.
+ */
+
+import std::cstring;
+import std::env;
+import std::optional;
+import std::process;
+import std::result;
+import std::tstring;
+import std::io;
+
+fn main(argc: s32, argv: ptr[array[char]]) s32 @public {
+    if argc > 1 {
+        if io::readChar() != io::EOF { return 1; }
+
+        var index: usize = 0;
+
+        while index < 16 {
+            io::print("discarded");
+            io::printTo(io::stderr, "discarded");
+            index = index + 1;
+        }
+
+        return 0;
+    }
+
+    var commandValue: process::Command = process::newCommand(env::argument(argc, argv, 0));
+    process::arg(ref commandValue, "child");
+    process::stdin(ref commandValue, process::nullStdio());
+    process::stdout(ref commandValue, process::nullStdio());
+    process::stderr(ref commandValue, process::nullStdio());
+
+    var statusResult: result::Result[process::ExitStatus, process::ProcessError] = process::status(ref commandValue);
+
+    process::dropCommand(ref commandValue);
+
+    if !(statusResult->ok) { return 2; }
+
+    var statusValue: process::ExitStatus = statusResult->value;
+
+    if !(process::success(ref statusValue)) { return 3; }
+
+    return 0;
+}

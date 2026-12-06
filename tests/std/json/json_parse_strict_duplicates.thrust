@@ -1,11 +1,12 @@
 import std::json::json_error;
 import std::json::json_parser;
+import std::json::json_file;
 import std::json::json_value;
 
 fn main() s32 @public {
-    var file: json_value::JsonFile = json_parser::parseCStringStrict("{\"a\":1,\"a\":2}");
+    var file: json_file::JsonFile = json_parser::parseCStringStrict("{\"a\":1,\"a\":2}");
     if json_value::isOk(ref file) { return 1; }
     if json_value::errorKind(ref file) != json_error::JsonErrorKind=>DuplicateKey { return 2; }
-    json_value::dropJsonFile(ref file);
+    json_file::dropJsonFile(ref file);
     return 0;
 }

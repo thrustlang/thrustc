@@ -338,6 +338,7 @@ pub fn validate_node<'analyzer>(
         },
 
         Ast::AsmValue { .. }
+        | Ast::Unreachable { .. }
         | Ast::EnumValue { .. }
         | Ast::Reference { .. }
         | Ast::Integer { .. }
@@ -558,9 +559,9 @@ pub fn validate_fence_ordering(
     ) {
         analyzer.add_error(CompilationIssue::Error(
             CompilationIssueCode::E0056,
-            "The fence ordering must be atomicGrab, atomicDrop, atomicSync or atomicStrict."
+            "The fence ordering must be atomicGrab, atomicDrop, atomicSync or atomicStrict.".into(),
+            "Use a fence ordering such as atomicGrab, atomicDrop, atomicSync or atomicStrict."
                 .into(),
-            "Use a fence ordering such as atomicGrab, atomicDrop, atomicSync or atomicStrict.".into(),
             None,
             span,
         ));
@@ -588,4 +589,3 @@ pub fn validate_variadic_argument_type(
 
     Ok(())
 }
-

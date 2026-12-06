@@ -1,0 +1,38 @@
+/*
+ * Process API test.
+ */
+
+import std::cstring;
+import std::env;
+import std::optional;
+import std::process;
+import std::result;
+import std::tstring;
+
+fn main(argc: s32, argv: ptr[array[char]]) s32 @public {
+    if argc > 1 { return 0; }
+
+    var commandValue: process::Command = process::newCommand(env::argument(argc, argv, 0));
+    process::arg(ref commandValue, "child");
+
+    var spawnResult: result::Result[process::Child, process::ProcessError] = process::spawn(ref commandValue);
+
+    process::dropCommand(ref commandValue);
+
+    if !(spawnResult->ok) { return 1; }
+
+    var childValue: process::Child = spawnResult->value;
+    var waitResult: result::Result[process::ExitStatus, process::ProcessError] = process::wait(ref childValue);
+    var killResult: result::Result[bool, process::ProcessError] = process::kill(ref childValue);
+
+    if !(waitResult->ok) { process::dropChild(ref childValue); return 2; }
+    if killResult->ok { process::dropChild(ref childValue); return 3; }
+
+    var killError: process::ProcessError = killResult->error;
+
+    process::dropChild(ref childValue);
+
+    if killError->kind != process::ProcessErrorKind=>NotRunning { return 4; }
+
+    return 0;
+}

@@ -548,6 +548,8 @@ impl<'analyzer> GeneralAnalyzer<'analyzer> {
                 Ok(())
             }
 
+            Ast::Unreachable { .. } => Ok(()),
+
             node => self.analyze_expr(node),
         }
     }

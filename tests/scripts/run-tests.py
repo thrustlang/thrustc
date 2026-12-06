@@ -45,6 +45,12 @@ WEBSOCKET_RUNTIME_RE: re.Pattern[str] = re.compile(r'import\s+std::net::websocke
 TEST_REQUIRES_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-requires:\s*(.+)$', re.MULTILINE)
 TEST_CPU_FEATURES_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-cpu-features:\s*(.+)$', re.MULTILINE)
 TEST_EXPECT_ERROR_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-expect-error:\s*(E\d+)\s*$', re.MULTILINE)
+ANSI_RE: re.Pattern[str] = re.compile(r'\x1b\[[0-9;]*m')
+TIMING_LINE_RE: re.Pattern[str] = re.compile(
+    r'^(Thrust Compiler(?: - Frontend| - Backend \([^)]*\))?|Linking):\s*(\d+(?:\.\d+)?)\s*ms\s*$',
+    re.MULTILINE,
+)
+TIMING_PHASES: tuple[str, ...] = ("Compiler", "Frontend", "Backend", "Linking")
 # Optional per-test metadata:
 # test-requires lists the host architecture and CPU features needed to run the test.
 # test-cpu-features passes its value to this test's -cpu-features invocation.
@@ -140,6 +146,18 @@ def parse_args() -> argparse.Namespace:
         default=30,
         type=float,
         help="Maximum seconds allowed for each test binary execution.",
+    )
+
+    parser.add_argument(
+        "--show-timings",
+        action="store_true",
+        help="Print the compiler-reported compile time breakdown for each test.",
+    )
+
+    parser.add_argument(
+        "--show-timing-summary",
+        action="store_true",
+        help="Print total and average compile times per phase at the end.",
     )
 
     return parser.parse_args()
@@ -1356,7 +1374,33 @@ def cleanup_dist(root: Path, keep_dist: bool) -> None:
     shutil.rmtree(dist_root(root), ignore_errors=True)
 
 
-def print_test_result(result: TestResult, root: Path) -> None:
+def strip_ansi_codes(text: str) -> str:
+
+    return ANSI_RE.sub("", text)
+
+
+def parse_compile_timings(compile_stdout: str) -> dict[str, float]:
+
+    clean: str = strip_ansi_codes(compile_stdout).replace("\r", "\n")
+    timings: dict[str, float] = {}
+
+    for match in TIMING_LINE_RE.finditer(clean):
+        label: str = match.group(1)
+        value: float = float(match.group(2))
+
+        if label == "Thrust Compiler":
+            timings["Compiler"] = value
+        elif label == "Thrust Compiler - Frontend":
+            timings["Frontend"] = value
+        elif label.startswith("Thrust Compiler - Backend"):
+            timings["Backend"] = value
+        elif label == "Linking":
+            timings["Linking"] = value
+
+    return timings
+
+
+def print_test_result(result: TestResult, root: Path, args: argparse.Namespace) -> None:
 
     relative: str = result.path.relative_to(tests_root(root)).as_posix()
     status: Literal['FAIL', 'PASS', 'SKIP'] = (
@@ -1373,6 +1417,18 @@ def print_test_result(result: TestResult, root: Path) -> None:
         f"{result.message}",
         flush=True,
     )
+
+    if args.show_timings and result.kind != "skip":
+        timings: dict[str, float] = parse_compile_timings(result.compile_stdout)
+
+        if timings:
+            parts: list[str] = [
+                f"{phase.lower()}={timings[phase]:.2f}ms"
+                for phase in TIMING_PHASES
+                if phase in timings
+            ]
+
+            print(f"[timings] {relative} {' '.join(parts)}", flush=True)
 
 
 def print_running_test(test_path: Path, root: Path) -> None:
@@ -1407,7 +1463,7 @@ def print_failure_details(result: TestResult, root: Path) -> None:
         print(result.run_stderr.rstrip())
 
 
-def print_summary(results: list[TestResult], root: Path) -> None:
+def print_summary(results: list[TestResult], root: Path, args: argparse.Namespace) -> None:
 
     total: int = len(results)
     passed: int = sum(1 for result in results if result.passed)
@@ -1432,6 +1488,33 @@ def print_summary(results: list[TestResult], root: Path) -> None:
         print("\nFailures", flush=True)
         for result in failures:
             print_failure_details(result, root)
+
+    if args.show_timing_summary:
+        totals: dict[str, float] = {}
+        counts: dict[str, int] = {}
+
+        for result in results:
+            if result.kind == "skip":
+                continue
+
+            for phase, value in parse_compile_timings(result.compile_stdout).items():
+                totals[phase] = totals.get(phase, 0.0) + value
+                counts[phase] = counts.get(phase, 0) + 1
+
+        if totals:
+            print("\nTiming summary (ms)", flush=True)
+
+            for phase in TIMING_PHASES:
+                if phase in totals:
+                    count: int = counts[phase]
+                    total: float = totals[phase]
+                    average: float = total / count
+
+                    print(
+                        f"{phase}: total={total:.2f}ms ({total / 1000.0:.2f}s) "
+                        f"average={average:.2f}ms ({average / 1000.0:.2f}s) (n={count})",
+                        flush=True,
+                    )
 
 
 def main() -> int:
@@ -1473,7 +1556,7 @@ def main() -> int:
             result: TestResult = run_test(test_path, compiler, root, args)
             results.append(result)
 
-            print_test_result(result, root)
+            print_test_result(result, root, args)
 
             if args.fail_fast and not result.passed:
                 break
@@ -1487,12 +1570,12 @@ def main() -> int:
                 result = run_c_transpile_test(test_path, compiler, root, args)
                 results.append(result)
 
-                print_test_result(result, root)
+                print_test_result(result, root, args)
 
                 if args.fail_fast and not result.passed:
                     break
 
-        print_summary(results, root)
+        print_summary(results, root, args)
 
         return 0 if all(result.passed for result in results) else 1
 

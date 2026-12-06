@@ -1,0 +1,2363 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0021";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::collections::vector as vec;
+import std::cstring;
+import std::ffi::c::env as cenv;
+import std::ffi::c::fs as cfs;
+import std::ffi::c::process as cproc;
+import std::ffi::c::threads as ct;
+import std::int;
+import std::mem;
+import std::optional;
+import std::path;
+import std::result;
+import std::tstring;
+
+const CHILD_RUNNING: u32 @public = 0;
+const CHILD_EXITED: u32 @public = 1;
+const CHILD_WAITED: u32 @public = 2;
+const CHILD_FAILED: u32 @public = 3;
+
+const INVALID_HANDLE: s64 @public = -1;
+const INVALID_DESCRIPTOR: s32 @public = -1;
+
+const STDIO_INHERIT: u8 @public = 0;
+const STDIO_NULL: u8 @public = 1;
+const STDIO_PIPED: u8 @public = 2;
+const STDIO_RAW: u8 @public = 3;
+
+const PROCESS_READ_CHUNK: usize = 8192;
+
+const ENV_PATH_NAME: CString = "PATH";
+
+enum ProcessErrorKind @public {
+    None: u32 = 0;
+    SpawnFailed: u32 = 1;
+    ExecFailed: u32 = 2;
+    WaitFailed: u32 = 3;
+    KillFailed: u32 = 4;
+    InvalidHandle: u32 = 5;
+    NotRunning: u32 = 6;
+    AlreadyWaited: u32 = 7;
+    InvalidStdio: u32 = 8;
+    InvalidArgument: u32 = 9;
+    EnvironmentFailed: u32 = 10;
+    PipeFailed: u32 = 11;
+    ReadFailed: u32 = 12;
+    WriteFailed: u32 = 13;
+    OutOfMemory: u32 = 14;
+    Unsupported: u32 = 15;
+    Other: u32 = 16;
+}
+
+struct ProcessError @public {
+    kind: u32,
+    code: s32,
+    hasError: bool
+}
+
+struct ExitStatus @public {
+    code: s32,
+    signal: s32,
+    exited: bool,
+    hasSignal: bool
+}
+
+struct ExitStatusError @public {
+    status: ExitStatus
+}
+
+struct Stdio @public {
+    kind: u8,
+    descriptor: s32,
+    handle: ptr,
+    owned: bool
+}
+
+struct ChildStdin @public {
+    descriptor: s32,
+    handle: ptr,
+    open: bool
+}
+
+struct ChildStdout @public {
+    descriptor: s32,
+    handle: ptr,
+    open: bool
+}
+
+struct ChildStderr @public {
+    descriptor: s32,
+    handle: ptr,
+    open: bool
+}
+
+struct Command @public {
+    program: tstring::TString,
+    arguments: vec::Vector[tstring::TString],
+    environment: vec::Vector[tstring::TString],
+    removedEnvironment: vec::Vector[tstring::TString],
+    workingDirectory: path::Path,
+    hasWorkingDirectory: bool,
+    clearEnvironment: bool,
+    stdinMode: Stdio,
+    stdoutMode: Stdio,
+    stderrMode: Stdio
+}
+
+struct Child @public {
+    pid: s64,
+    processHandle: ptr,
+    processId: u32,
+    stdin: ChildStdin,
+    stdout: ChildStdout,
+    stderr: ChildStderr,
+    state: u32,
+    status: ExitStatus
+}
+
+struct Output @public {
+    status: ExitStatus,
+    stdout: vec::Vector[u8],
+    stderr: vec::Vector[u8]
+}
+
+fn newProcessError(kind: u32, code: s32) ProcessError @public {
+    return new ProcessError {
+        kind: kind,
+        code: code,
+        hasError: kind != ProcessErrorKind=>None
+    };
+}
+
+fn newExitStatus() ExitStatus @public {
+    return new ExitStatus {
+        code: 0,
+        signal: 0,
+        exited: false,
+        hasSignal: false
+    };
+}
+
+fn exitedStatus(code: s32) ExitStatus @public {
+    return new ExitStatus {
+        code: code,
+        signal: 0,
+        exited: true,
+        hasSignal: false
+    };
+}
+
+fn signaledStatus(signal: s32) ExitStatus @public {
+    return new ExitStatus {
+        code: 0,
+        signal: signal,
+        exited: false,
+        hasSignal: true
+    };
+}
+
+fn newStdio() Stdio @public {
+    return new Stdio {
+        kind: STDIO_INHERIT,
+        descriptor: INVALID_DESCRIPTOR,
+        handle: nullptr,
+        owned: false
+    };
+}
+
+fn inherit() Stdio @public {
+    return newStdio();
+}
+
+fn nullStdio() Stdio @public {
+    return new Stdio {
+        kind: STDIO_NULL,
+        descriptor: INVALID_DESCRIPTOR,
+        handle: nullptr,
+        owned: false
+    };
+}
+
+fn piped() Stdio @public {
+    return new Stdio {
+        kind: STDIO_PIPED,
+        descriptor: INVALID_DESCRIPTOR,
+        handle: nullptr,
+        owned: false
+    };
+}
+
+fn fromRaw(handle: s64) Stdio @public {
+    return new Stdio {
+        kind: STDIO_RAW,
+        descriptor: handle as s32,
+        handle: handle as ptr,
+        owned: true
+    };
+}
+
+fn newChildStdin() ChildStdin @public {
+    return new ChildStdin {
+        descriptor: INVALID_DESCRIPTOR,
+        handle: nullptr,
+        open: false
+    };
+}
+
+fn newChildStdout() ChildStdout @public {
+    return new ChildStdout {
+        descriptor: INVALID_DESCRIPTOR,
+        handle: nullptr,
+        open: false
+    };
+}
+
+fn newChildStderr() ChildStderr @public {
+    return new ChildStderr {
+        descriptor: INVALID_DESCRIPTOR,
+        handle: nullptr,
+        open: false
+    };
+}
+
+fn newChild() Child @public {
+    return new Child {
+        pid: 0,
+        processHandle: nullptr,
+        processId: 0,
+        stdin: newChildStdin(),
+        stdout: newChildStdout(),
+        stderr: newChildStderr(),
+        state: CHILD_RUNNING,
+        status: newExitStatus()
+    };
+}
+
+fn newOutput() Output @public {
+    return new Output {
+        status: newExitStatus(),
+        stdout: vec::newVector[u8](),
+        stderr: vec::newVector[u8]()
+    };
+}
+
+fn newCommandEmpty() Command @public {
+    return new Command {
+        program: tstring::fromCString(""),
+        arguments: vec::newVector[tstring::TString](),
+        environment: vec::newVector[tstring::TString](),
+        removedEnvironment: vec::newVector[tstring::TString](),
+        workingDirectory: tstring::fromCString(""),
+        hasWorkingDirectory: false,
+        clearEnvironment: false,
+        stdinMode: inherit(),
+        stdoutMode: inherit(),
+        stderrMode: inherit()
+    };
+}
+
+fn newCommand(program: CString) Command @public {
+    var command: Command = newCommandEmpty();
+
+    command->program = tstring::fromCString(program);
+
+    return command;
+}
+
+fn newCommandFromTString(program: ptr[tstring::TString]) Command @public {
+    var command: Command = newCommandEmpty();
+
+    command->program = tstring::copy(program);
+
+    return command;
+}
+
+fn processSuccess [T] (value: T) result::Result[T, ProcessError] @public {
+    return new result::Result[T, ProcessError] {
+        value: value,
+        error: newProcessError(ProcessErrorKind=>None, 0),
+        ok: true
+    };
+}
+
+fn processFailure [T] (value: T, error: ProcessError) result::Result[T, ProcessError] @public {
+    return new result::Result[T, ProcessError] {
+        value: value,
+        error: error,
+        ok: false
+    };
+}
+
+fn clearProcessError(error: ptr[ProcessError]) void @public {
+    error->kind = ProcessErrorKind=>None;
+    error->code = 0;
+    error->hasError = false;
+}
+
+fn isProcessErrorSet(error: ptr[ProcessError]) bool @public {
+    return error->hasError;
+}
+
+fn dropExitStatus(status: ptr[ExitStatus]) void @public @deallocator {
+    status->code = 0;
+    status->signal = 0;
+    status->exited = false;
+    status->hasSignal = false;
+}
+
+fn dropStdio(stdio: ptr[Stdio]) void @public @deallocator {
+    if stdio->owned && stdio->kind == STDIO_RAW {
+        closeRawHandle(stdio->descriptor, stdio->handle);
+    }
+
+    stdio->kind = STDIO_INHERIT;
+    stdio->descriptor = INVALID_DESCRIPTOR;
+    stdio->handle = nullptr;
+    stdio->owned = false;
+}
+
+fn dropChildStdin(stream: ptr[ChildStdin]) void @public @deallocator {
+    closeChildStdin(stream);
+}
+
+fn dropChildStdout(stream: ptr[ChildStdout]) void @public @deallocator {
+    closeChildStdout(stream);
+}
+
+fn dropChildStderr(stream: ptr[ChildStderr]) void @public @deallocator {
+    closeChildStderr(stream);
+}
+
+fn dropOutput(output: ptr[Output]) void @public @deallocator {
+    vec::dropVector[u8](output.stdout);
+    vec::dropVector[u8](output.stderr);
+
+    output->status = newExitStatus();
+}
+
+fn dropChild(child: ptr[Child]) void @public @deallocator {
+    closeChild(child);
+}
+
+fn dropCommand(command: ptr[Command]) void @public @deallocator {
+    var arguments: ptr[tstring::TString] = vec::getDataPointer[tstring::TString](command.arguments);
+    var environment: ptr[tstring::TString] = vec::getDataPointer[tstring::TString](command.environment);
+    var removed: ptr[tstring::TString] = vec::getDataPointer[tstring::TString](command.removedEnvironment);
+    var index: usize = 0;
+
+    while index < vec::getLength[tstring::TString](command.arguments) {
+        var value: tstring::TString = arguments->[index];
+
+        tstring::dropTString(ref value);
+
+        index = index + 1;
+    }
+
+    index = 0;
+
+    while index < vec::getLength[tstring::TString](command.environment) {
+        var value: tstring::TString = environment->[index];
+
+        tstring::dropTString(ref value);
+
+        index = index + 1;
+    }
+
+    index = 0;
+
+    while index < vec::getLength[tstring::TString](command.removedEnvironment) {
+        var value: tstring::TString = removed->[index];
+
+        tstring::dropTString(ref value);
+
+        index = index + 1;
+    }
+
+    vec::dropVector[tstring::TString](command.arguments);
+    vec::dropVector[tstring::TString](command.environment);
+    vec::dropVector[tstring::TString](command.removedEnvironment);
+    path::dropPath(command.workingDirectory);
+    tstring::dropTString(command.program);
+
+    dropStdio(command.stdinMode);
+    dropStdio(command.stdoutMode);
+    dropStdio(command.stderrMode);
+
+    command->program = tstring::fromCString("");
+    command->hasWorkingDirectory = false;
+    command->clearEnvironment = false;
+}
+
+fn arg(command: ptr[Command], value: CString) void @public {
+    vec::push[tstring::TString](command.arguments, tstring::fromCString(value));
+}
+
+fn argTString(command: ptr[Command], value: ptr[tstring::TString]) void @public {
+    vec::push[tstring::TString](command.arguments, tstring::copy(value));
+}
+
+fn args(command: ptr[Command], values: ptr[vec::Vector[tstring::TString]]) void @public {
+    var data: ptr[tstring::TString] = vec::getDataPointer[tstring::TString](values);
+    var index: usize = 0;
+
+    while index < vec::getLength[tstring::TString](values) {
+        var value: tstring::TString = data->[index];
+
+        vec::push[tstring::TString](command.arguments, tstring::copy(ref value));
+
+        index = index + 1;
+    }
+}
+
+fn env(command: ptr[Command], key: CString, value: CString) void @public {
+    var entry: tstring::TString = tstring::fromCString(key);
+
+    tstring::appendCString(ref entry, "=");
+    tstring::appendCString(ref entry, value);
+
+    vec::push[tstring::TString](command.environment, entry);
+}
+
+fn envTString(command: ptr[Command], key: ptr[tstring::TString], value: ptr[tstring::TString]) void @public {
+    var entry: tstring::TString = tstring::copy(key);
+
+    tstring::appendCString(ref entry, "=");
+    tstring::appendTString(ref entry, value);
+
+    vec::push[tstring::TString](command.environment, entry);
+}
+
+fn envs(command: ptr[Command], values: ptr[vec::Vector[tstring::TString]]) void @public {
+    var data: ptr[tstring::TString] = vec::getDataPointer[tstring::TString](values);
+    var index: usize = 0;
+
+    while index < vec::getLength[tstring::TString](values) {
+        var value: tstring::TString = data->[index];
+
+        vec::push[tstring::TString](command.environment, tstring::copy(ref value));
+
+        index = index + 1;
+    }
+}
+
+fn envClear(command: ptr[Command]) void @public {
+    command->clearEnvironment = true;
+}
+
+fn envRemove(command: ptr[Command], key: CString) void @public {
+    vec::push[tstring::TString](command.removedEnvironment, tstring::fromCString(key));
+}
+
+fn currentDir(command: ptr[Command], value: CString) void @public {
+    path::dropPath(command.workingDirectory);
+
+    command->workingDirectory = path::fromCString(value);
+    command->hasWorkingDirectory = true;
+}
+
+fn currentDirPath(command: ptr[Command], value: ptr[path::Path]) void @public {
+    path::dropPath(command.workingDirectory);
+
+    command->workingDirectory = path::copyPath(value);
+    command->hasWorkingDirectory = true;
+}
+
+fn stdin(command: ptr[Command], mode: Stdio) void @public {
+    dropStdio(command.stdinMode);
+
+    command->stdinMode = mode;
+}
+
+fn stdout(command: ptr[Command], mode: Stdio) void @public {
+    dropStdio(command.stdoutMode);
+
+    command->stdoutMode = mode;
+}
+
+fn stderr(command: ptr[Command], mode: Stdio) void @public {
+    dropStdio(command.stderrMode);
+
+    command->stderrMode = mode;
+}
+
+fn program(command: ptr[Command]) ptr[tstring::TString] @public {
+    return command.program;
+}
+
+fn argumentCount(command: ptr[Command]) usize @public {
+    return vec::getLength[tstring::TString](command.arguments);
+}
+
+fn argumentAt(command: ptr[Command], index: usize) ptr[tstring::TString] @public {
+    var data: ptr[tstring::TString] = vec::getDataPointer[tstring::TString](command.arguments);
+
+    return (ref data[index]) as ptr[tstring::TString];
+}
+
+fn success(status: ptr[ExitStatus]) bool @public {
+    return status->exited && !(status->hasSignal) && status->code == 0;
+}
+
+fn isExited(status: ptr[ExitStatus]) bool @public {
+    return status->exited;
+}
+
+fn isSignaled(status: ptr[ExitStatus]) bool @public {
+    return status->hasSignal;
+}
+
+fn code(status: ptr[ExitStatus]) optional::Optional[s32] @public {
+    if !(status->exited) || status->hasSignal {
+        return optional::none[s32]();
+    }
+
+    return optional::some[s32](status->code);
+}
+
+fn signal(status: ptr[ExitStatus]) optional::Optional[s32] @public {
+    if !(status->hasSignal) {
+        return optional::none[s32]();
+    }
+
+    return optional::some[s32](status->signal);
+}
+
+fn exitOk(status: ptr[ExitStatus]) result::Result[bool, ExitStatusError] @public {
+    if success(status) {
+        return new result::Result[bool, ExitStatusError] {
+            value: true,
+            error: new ExitStatusError {
+                status: status->[0]
+            },
+            ok: true
+        };
+    }
+
+    return new result::Result[bool, ExitStatusError] {
+        value: false,
+        error: new ExitStatusError {
+            status: status->[0]
+        },
+        ok: false
+    };
+}
+
+fn id() u32 @public {
+    @if(isUnix()) {
+        return cproc::unixGetpid() as u32;
+    } @else if(isWindows()) {
+        return cproc::winGetCurrentProcessId();
+    } @else {
+        compileError("process::id requires a Unix-like system or Windows");
+    }
+}
+
+fn exit(codeValue: s32) void @public @noReturn {
+    @if(isUnix()) {
+        cproc::unixExit(codeValue);
+    } @else if(isWindows()) {
+        cproc::winExitProcess(codeValue as u32);
+    } @else {
+        compileError("process::exit requires a Unix-like system or Windows");
+    }
+
+    loop {
+    }
+}
+
+fn abort() void @public @noReturn {
+    @if(isUnix()) {
+        cproc::unixAbort();
+    } @else if(isWindows()) {
+        cproc::winAbort();
+    } @else {
+        compileError("process::abort requires a Unix-like system or Windows");
+    }
+
+    loop {
+    }
+}
+
+fn childId(child: ptr[Child]) u32 @public {
+    @if(isWindows()) {
+        return child->processId;
+    } @else {
+        return child->pid as u32;
+    }
+}
+
+fn getChildId(child: ptr[Child]) u32 @public {
+    return childId(child);
+}
+
+fn isRunning(child: ptr[Child]) bool @public {
+    return child->state == CHILD_RUNNING;
+}
+
+fn hasExited(child: ptr[Child]) bool @public {
+    return child->state == CHILD_EXITED || child->state == CHILD_WAITED;
+}
+
+fn hasWaited(child: ptr[Child]) bool @public {
+    return child->state == CHILD_WAITED;
+}
+
+fn stdioKind(stdio: ptr[Stdio]) u8 @public {
+    return stdio->kind;
+}
+
+fn isInherit(stdio: ptr[Stdio]) bool @public {
+    return stdio->kind == STDIO_INHERIT;
+}
+
+fn isNull(stdio: ptr[Stdio]) bool @public {
+    return stdio->kind == STDIO_NULL;
+}
+
+fn isPiped(stdio: ptr[Stdio]) bool @public {
+    return stdio->kind == STDIO_PIPED;
+}
+
+fn isRaw(stdio: ptr[Stdio]) bool @public {
+    return stdio->kind == STDIO_RAW;
+}
+
+fn rawHandle(stdio: ptr[Stdio]) s64 @public {
+    if stdio->kind != STDIO_RAW {
+        return INVALID_HANDLE;
+    }
+
+    return stdio->descriptor as s64;
+}
+
+fn closeRawHandle(descriptor: s32, handle: ptr) void {
+    @if(isUnix()) {
+        if descriptor >= 0 {
+            var ignored: s32 = cfs::closeDescriptor(descriptor);
+        }
+    } @else if(isWindows()) {
+        if handle != nullptr {
+            var ignored: s32 = ct::winCloseHandle(handle);
+        }
+    }
+}
+
+fn closeChildStdin(stream: ptr[ChildStdin]) bool @public {
+    if !(stream->open) {
+        return true;
+    }
+
+    closeRawHandle(stream->descriptor, stream->handle);
+
+    stream->descriptor = INVALID_DESCRIPTOR;
+    stream->handle = nullptr;
+    stream->open = false;
+
+    return true;
+}
+
+fn closeChildStdout(stream: ptr[ChildStdout]) bool @public {
+    if !(stream->open) {
+        return true;
+    }
+
+    closeRawHandle(stream->descriptor, stream->handle);
+
+    stream->descriptor = INVALID_DESCRIPTOR;
+    stream->handle = nullptr;
+    stream->open = false;
+
+    return true;
+}
+
+fn closeChildStderr(stream: ptr[ChildStderr]) bool @public {
+    if !(stream->open) {
+        return true;
+    }
+
+    closeRawHandle(stream->descriptor, stream->handle);
+
+    stream->descriptor = INVALID_DESCRIPTOR;
+    stream->handle = nullptr;
+    stream->open = false;
+
+    return true;
+}
+
+fn closeChild(child: ptr[Child]) void @public {
+    closeChildStdin(child.stdin);
+    closeChildStdout(child.stdout);
+    closeChildStderr(child.stderr);
+
+    @if(isWindows()) {
+        if child->processHandle != nullptr {
+            var ignored: s32 = ct::winCloseHandle(child->processHandle);
+        }
+    } @else {
+    }
+
+    child->processHandle = nullptr;
+    child->state = CHILD_FAILED;
+}
+
+fn lastErrno() s32 {
+    @if(isLinux() || isAndroid()) {
+        return cfs::linuxErrnoLocation()->[0];
+    } @else if(isDarwin() || isIOS()) {
+        return cfs::darwinErrnoLocation()->[0];
+    } @else {
+        return cfs::windowsErrnoLocation()->[0];
+    }
+}
+
+fn processErrorFromErrno(code: s32) ProcessError {
+    var kind: u32 = ProcessErrorKind=>Other;
+
+    if code == 0 {
+        kind = ProcessErrorKind=>None;
+    } else if code == cproc::POSIX_ENOENT {
+        kind = ProcessErrorKind=>SpawnFailed;
+    } else if code == cproc::POSIX_EACCES || code == cproc::POSIX_EPERM {
+        kind = ProcessErrorKind=>SpawnFailed;
+    } else if code == cproc::POSIX_EINTR {
+        kind = ProcessErrorKind=>WaitFailed;
+    } else if code == cproc::POSIX_EPIPE {
+        kind = ProcessErrorKind=>WriteFailed;
+    } else if code == cproc::POSIX_EINVAL {
+        kind = ProcessErrorKind=>InvalidArgument;
+    }
+
+    return newProcessError(kind, code);
+}
+
+fn processErrorFromWin32(code: s32) ProcessError {
+    var kind: u32 = ProcessErrorKind=>Other;
+
+    if code == cproc::WIN_ERROR_FILE_NOT_FOUND {
+        kind = ProcessErrorKind=>SpawnFailed;
+    } else if code == cproc::WIN_ERROR_ACCESS_DENIED {
+        kind = ProcessErrorKind=>SpawnFailed;
+    } else if code == cproc::WIN_ERROR_BROKEN_PIPE || code == cproc::WIN_ERROR_HANDLE_EOF {
+        kind = ProcessErrorKind=>WriteFailed;
+    } else if code == cproc::WIN_ERROR_INVALID_PARAMETER {
+        kind = ProcessErrorKind=>InvalidArgument;
+    } else if code == cproc::WIN_ERROR_NOT_ENOUGH_MEMORY {
+        kind = ProcessErrorKind=>OutOfMemory;
+    }
+
+    return newProcessError(kind, code);
+}
+
+fn waitStatusExited(status: s32) bool {
+    return (status & 0x7F) == 0;
+}
+
+fn waitStatusCode(status: s32) s32 {
+    return (status >> 8) & 0xFF;
+}
+
+fn waitStatusSignaled(status: s32) bool {
+    var signalValue: s32 = status & 0x7F;
+
+    return signalValue != 0 && signalValue != 0x7F;
+}
+
+fn waitStatusSignal(status: s32) s32 {
+    return status & 0x7F;
+}
+
+fn exitStatusFromWait(status: s32) ExitStatus {
+    if waitStatusSignaled(status) {
+        return signaledStatus(waitStatusSignal(status));
+    }
+
+    return exitedStatus(waitStatusCode(status));
+}
+
+fn nameEqualsKey(value: ptr[char], key: ptr[tstring::TString]) bool {
+    var keyText: CString = tstring::toCString(key);
+    var keyLength: usize = cstring::length(keyText);
+    var keyData: ptr[char] = (load keyText) as ptr[char];
+    var index: usize = 0;
+
+    while index < keyLength {
+        if value->[index] != keyData->[index] {
+            return false;
+        }
+
+        index = index + 1;
+    }
+
+    return value->[keyLength] == '=';
+}
+
+fn entryEqualsKey(entry: ptr[tstring::TString], key: ptr[tstring::TString]) bool {
+    var text: CString = tstring::toCString(entry);
+    var data: ptr[char] = (load text) as ptr[char];
+
+    return nameEqualsKey(data, key);
+}
+
+fn isRemovedKey(command: ptr[Command], value: ptr[char]) bool {
+    var data: ptr[tstring::TString] = vec::getDataPointer[tstring::TString](command.removedEnvironment);
+    var index: usize = 0;
+
+    while index < vec::getLength[tstring::TString](command.removedEnvironment) {
+        var key: tstring::TString = data->[index];
+
+        if nameEqualsKey(value, ref key) {
+            return true;
+        }
+
+        index = index + 1;
+    }
+
+    return false;
+}
+
+fn buildArgv(command: ptr[Command]) ptr[ptr[char]] {
+    var argumentCount: usize = vec::getLength[tstring::TString](command.arguments);
+    var count: usize = argumentCount + 2;
+    var argv: ptr[ptr[char]] = mem::allocateMemory(count * sizeOf(ptr)) as ptr[ptr[char]];
+
+    if argv == nullptr {
+        return nullptr;
+    }
+
+    var programText: CString = tstring::toCString(command.program);
+
+    argv->[0] = (load programText) as ptr[char];
+
+    var data: ptr[tstring::TString] = vec::getDataPointer[tstring::TString](command.arguments);
+    var index: usize = 0;
+
+    while index < argumentCount {
+        var value: tstring::TString = data->[index];
+        var text: CString = tstring::toCString(ref value);
+
+        argv->[index + 1] = (load text) as ptr[char];
+
+        index = index + 1;
+    }
+
+    argv->[argumentCount + 1] = nullptr as ptr[char];
+
+    return argv;
+}
+
+fn buildEnvironment(command: ptr[Command]) ptr[ptr[char]] {
+    var custom: bool = command->clearEnvironment
+        || vec::getLength[tstring::TString](command.environment) > 0
+        || vec::getLength[tstring::TString](command.removedEnvironment) > 0;
+
+    if !(custom) {
+        return nullptr;
+    }
+
+    var parent: ptr[ptr[char]] = nullptr;
+    var parentCount: usize = 0;
+
+    if !(command->clearEnvironment) {
+        @if(isDarwin() || isIOS()) {
+            parent = cenv::getBaseEnvironment()->[0];
+        } @else if(isWindows()) {
+            parent = nullptr;
+        } @else {
+            parent = cenv::environ;
+        }
+
+        if parent != nullptr {
+            while parent->[parentCount] != nullptr {
+                parentCount = parentCount + 1;
+            }
+        }
+    }
+
+    var additionCount: usize = vec::getLength[tstring::TString](command.environment);
+    var count: usize = parentCount + additionCount + 1;
+    var environment: ptr[ptr[char]] = mem::allocateMemory(count * sizeOf(ptr)) as ptr[ptr[char]];
+
+    if environment == nullptr {
+        return nullptr;
+    }
+
+    var writeIndex: usize = 0;
+    var readIndex: usize = 0;
+
+    while readIndex < parentCount {
+        var entry: ptr[char] = parent->[readIndex];
+
+        if !(isRemovedKey(command, entry)) {
+            environment->[writeIndex] = entry;
+            writeIndex = writeIndex + 1;
+        }
+
+        readIndex = readIndex + 1;
+    }
+
+    var data: ptr[tstring::TString] = vec::getDataPointer[tstring::TString](command.environment);
+    var index: usize = 0;
+
+    while index < additionCount {
+        var value: tstring::TString = data->[index];
+        var text: CString = tstring::toCString(ref value);
+
+        environment->[writeIndex] = (load text) as ptr[char];
+
+        writeIndex = writeIndex + 1;
+        index = index + 1;
+    }
+
+    environment->[writeIndex] = nullptr as ptr[char];
+
+    return environment;
+}
+
+fn createPipePair(descriptors: ptr[s32]) bool {
+    @if(isUnix()) {
+        if cproc::unixPipe(descriptors) != 0 {
+            return false;
+        }
+
+        if cproc::unixFcntl(descriptors->[0], cproc::POSIX_F_SETFD, cproc::POSIX_FD_CLOEXEC) < 0 {
+            var ignored: s32 = cfs::closeDescriptor(descriptors->[0]);
+            ignored = cfs::closeDescriptor(descriptors->[1]);
+
+            return false;
+        }
+
+        if cproc::unixFcntl(descriptors->[1], cproc::POSIX_F_SETFD, cproc::POSIX_FD_CLOEXEC) < 0 {
+            var ignoredRead: s32 = cfs::closeDescriptor(descriptors->[0]);
+            var ignoredWrite: s32 = cfs::closeDescriptor(descriptors->[1]);
+
+            return false;
+        }
+
+        return true;
+    } @else if(isWindows()) {
+        var readPipe: ptr = nullptr;
+        var writePipe: ptr = nullptr;
+
+        if cproc::winCreatePipe(ref readPipe, ref writePipe, nullptr, 0) == 0 {
+            return false;
+        }
+
+        descriptors->[0] = readPipe as s32;
+        descriptors->[1] = writePipe as s32;
+
+        return true;
+    } @else {
+        return false;
+    }
+}
+
+fn closeDescriptorPair(descriptors: ptr[s32]) void {
+    if descriptors->[0] >= 0 {
+        var ignored: s32 = cfs::closeDescriptor(descriptors->[0]);
+    }
+
+    if descriptors->[1] >= 0 {
+        var ignored: s32 = cfs::closeDescriptor(descriptors->[1]);
+    }
+
+    descriptors->[0] = INVALID_DESCRIPTOR;
+    descriptors->[1] = INVALID_DESCRIPTOR;
+}
+
+fn spawnUnix(command: ptr[Command]) result::Result[Child, ProcessError] {
+    @if(isUnix()) {
+    var child: Child = newChild();
+    var stdinPipe: array[s32; 2] = fixed[INVALID_DESCRIPTOR, INVALID_DESCRIPTOR];
+    var stdoutPipe: array[s32; 2] = fixed[INVALID_DESCRIPTOR, INVALID_DESCRIPTOR];
+    var stderrPipe: array[s32; 2] = fixed[INVALID_DESCRIPTOR, INVALID_DESCRIPTOR];
+    var errorPipe: array[s32; 2] = fixed[INVALID_DESCRIPTOR, INVALID_DESCRIPTOR];
+    var nullInput: s32 = INVALID_DESCRIPTOR;
+    var nullOutput: s32 = INVALID_DESCRIPTOR;
+    var nullError: s32 = INVALID_DESCRIPTOR;
+    var hasInputPipe: bool = command->stdinMode.kind == STDIO_PIPED;
+    var hasOutputPipe: bool = command->stdoutMode.kind == STDIO_PIPED;
+    var hasErrorPipe: bool = command->stderrMode.kind == STDIO_PIPED;
+
+    if hasInputPipe && !(createPipePair((ref stdinPipe) as ptr[s32])) {
+        return processFailure(newChild(), newProcessError(ProcessErrorKind=>PipeFailed, lastErrno()));
+    }
+
+    if hasOutputPipe && !(createPipePair((ref stdoutPipe) as ptr[s32])) {
+        closeDescriptorPair((ref stdinPipe) as ptr[s32]);
+
+        return processFailure(newChild(), newProcessError(ProcessErrorKind=>PipeFailed, lastErrno()));
+    }
+
+    if hasErrorPipe && !(createPipePair((ref stderrPipe) as ptr[s32])) {
+        closeDescriptorPair((ref stdinPipe) as ptr[s32]);
+        closeDescriptorPair((ref stdoutPipe) as ptr[s32]);
+
+        return processFailure(newChild(), newProcessError(ProcessErrorKind=>PipeFailed, lastErrno()));
+    }
+
+    if !(createPipePair((ref errorPipe) as ptr[s32])) {
+        closeDescriptorPair((ref stdinPipe) as ptr[s32]);
+        closeDescriptorPair((ref stdoutPipe) as ptr[s32]);
+        closeDescriptorPair((ref stderrPipe) as ptr[s32]);
+
+        return processFailure(newChild(), newProcessError(ProcessErrorKind=>PipeFailed, lastErrno()));
+    }
+
+    if command->stdinMode.kind == STDIO_NULL {
+        nullInput = cfs::openPath("/dev/null", cfs::LINUX_O_RDONLY, 0);
+
+        if nullInput < 0 {
+            closeDescriptorPair((ref stdinPipe) as ptr[s32]);
+            closeDescriptorPair((ref stdoutPipe) as ptr[s32]);
+            closeDescriptorPair((ref stderrPipe) as ptr[s32]);
+            closeDescriptorPair((ref errorPipe) as ptr[s32]);
+
+            return processFailure(newChild(), newProcessError(ProcessErrorKind=>PipeFailed, lastErrno()));
+        }
+    }
+
+    if command->stdoutMode.kind == STDIO_NULL {
+        nullOutput = cfs::openPath("/dev/null", cfs::LINUX_O_RDWR, 0);
+    }
+
+    if command->stderrMode.kind == STDIO_NULL {
+        nullError = cfs::openPath("/dev/null", cfs::LINUX_O_RDWR, 0);
+    }
+
+    var argv: ptr[ptr[char]] = buildArgv(command);
+    var envp: ptr[ptr[char]] = buildEnvironment(command);
+    var workingDirectory: CString = nullptr as CString;
+
+    if command->hasWorkingDirectory {
+        workingDirectory = path::asCString(command.workingDirectory);
+    }
+
+    if argv == nullptr {
+        closeDescriptorPair((ref stdinPipe) as ptr[s32]);
+        closeDescriptorPair((ref stdoutPipe) as ptr[s32]);
+        closeDescriptorPair((ref stderrPipe) as ptr[s32]);
+        closeDescriptorPair((ref errorPipe) as ptr[s32]);
+
+        if nullInput >= 0 { var ignoredIn: s32 = cfs::closeDescriptor(nullInput); }
+        if nullOutput >= 0 { var ignoredOut: s32 = cfs::closeDescriptor(nullOutput); }
+        if nullError >= 0 { var ignoredErr: s32 = cfs::closeDescriptor(nullError); }
+
+        return processFailure(newChild(), newProcessError(ProcessErrorKind=>OutOfMemory, 0));
+    }
+
+    var pid: s32 = cproc::unixFork();
+
+    if pid < 0 {
+        var codeValue: s32 = lastErrno();
+
+        mem::freeMemory(argv as ptr);
+
+        if envp != nullptr {
+            mem::freeMemory(envp as ptr);
+        }
+
+        closeDescriptorPair((ref stdinPipe) as ptr[s32]);
+        closeDescriptorPair((ref stdoutPipe) as ptr[s32]);
+        closeDescriptorPair((ref stderrPipe) as ptr[s32]);
+        closeDescriptorPair((ref errorPipe) as ptr[s32]);
+
+        if nullInput >= 0 { var ignoredIn: s32 = cfs::closeDescriptor(nullInput); }
+        if nullOutput >= 0 { var ignoredOut: s32 = cfs::closeDescriptor(nullOutput); }
+        if nullError >= 0 { var ignoredErr: s32 = cfs::closeDescriptor(nullError); }
+
+        return processFailure(newChild(), newProcessError(ProcessErrorKind=>SpawnFailed, codeValue));
+    }
+
+    if pid == 0 {
+        var closeReadError: s32 = cfs::closeDescriptor(deref errorPipe[0]);
+
+        if hasInputPipe {
+            if cproc::unixDup2(deref stdinPipe[0], cproc::POSIX_STDIN_FILENO) < 0 {
+                var failureCode: s32 = lastErrno();
+                var written: ssize = cfs::writeDescriptor(deref errorPipe[1], (ref failureCode) as ptr, sizeOf(s32));
+
+                cproc::unixExit(cproc::POSIX_EXEC_FAILURE_STATUS);
+            }
+
+            var ignoredStdinChild: s32 = cfs::closeDescriptor(deref stdinPipe[0]);
+        } else if command->stdinMode.kind == STDIO_NULL {
+            if cproc::unixDup2(nullInput, cproc::POSIX_STDIN_FILENO) < 0 {
+                var failureCode: s32 = lastErrno();
+                var written: ssize = cfs::writeDescriptor(deref errorPipe[1], (ref failureCode) as ptr, sizeOf(s32));
+
+                cproc::unixExit(cproc::POSIX_EXEC_FAILURE_STATUS);
+            }
+        }
+
+        if hasOutputPipe {
+            if cproc::unixDup2(deref stdoutPipe[1], cproc::POSIX_STDOUT_FILENO) < 0 {
+                var failureCode: s32 = lastErrno();
+                var written: ssize = cfs::writeDescriptor(deref errorPipe[1], (ref failureCode) as ptr, sizeOf(s32));
+
+                cproc::unixExit(cproc::POSIX_EXEC_FAILURE_STATUS);
+            }
+
+            var ignoredStdoutChild: s32 = cfs::closeDescriptor(deref stdoutPipe[1]);
+        } else if command->stdoutMode.kind == STDIO_NULL {
+            if cproc::unixDup2(nullOutput, cproc::POSIX_STDOUT_FILENO) < 0 {
+                var failureCode: s32 = lastErrno();
+                var written: ssize = cfs::writeDescriptor(deref errorPipe[1], (ref failureCode) as ptr, sizeOf(s32));
+
+                cproc::unixExit(cproc::POSIX_EXEC_FAILURE_STATUS);
+            }
+        }
+
+        if hasErrorPipe {
+            if cproc::unixDup2(deref stderrPipe[1], cproc::POSIX_STDERR_FILENO) < 0 {
+                var failureCode: s32 = lastErrno();
+                var written: ssize = cfs::writeDescriptor(deref errorPipe[1], (ref failureCode) as ptr, sizeOf(s32));
+
+                cproc::unixExit(cproc::POSIX_EXEC_FAILURE_STATUS);
+            }
+
+            var ignoredStderrChild: s32 = cfs::closeDescriptor(deref stderrPipe[1]);
+        } else if command->stderrMode.kind == STDIO_NULL {
+            if cproc::unixDup2(nullError, cproc::POSIX_STDERR_FILENO) < 0 {
+                var failureCode: s32 = lastErrno();
+                var written: ssize = cfs::writeDescriptor(deref errorPipe[1], (ref failureCode) as ptr, sizeOf(s32));
+
+                cproc::unixExit(cproc::POSIX_EXEC_FAILURE_STATUS);
+            }
+        }
+
+        if command->hasWorkingDirectory {
+            if cfs::changeDirectory(workingDirectory) != 0 {
+                var failureCode: s32 = lastErrno();
+                var written: ssize = cfs::writeDescriptor(deref errorPipe[1], (ref failureCode) as ptr, sizeOf(s32));
+
+                cproc::unixExit(cproc::POSIX_EXEC_FAILURE_STATUS);
+            }
+        }
+
+        var programText: CString = tstring::toCString(command.program);
+
+        if envp == nullptr {
+            var ignoredExec: s32 = cproc::unixExecvp(programText, argv);
+        } else {
+            var ignoredExec: s32 = cproc::unixExecve(programText, argv, envp);
+        }
+
+        var failureCode: s32 = lastErrno();
+        var written: ssize = cfs::writeDescriptor(deref errorPipe[1], (ref failureCode) as ptr, sizeOf(s32));
+
+        cproc::unixExit(cproc::POSIX_EXEC_FAILURE_STATUS);
+    }
+
+    var ignoredCloseWrite: s32 = cfs::closeDescriptor(deref errorPipe[1]);
+
+    if hasInputPipe {
+        var ignoredChildRead: s32 = cfs::closeDescriptor(deref stdinPipe[0]);
+    }
+
+    if hasOutputPipe {
+        var ignoredChildWrite: s32 = cfs::closeDescriptor(deref stdoutPipe[1]);
+    }
+
+    if hasErrorPipe {
+        var ignoredChildWriteErr: s32 = cfs::closeDescriptor(deref stderrPipe[1]);
+    }
+
+    if nullInput >= 0 { var ignoredIn: s32 = cfs::closeDescriptor(nullInput); }
+    if nullOutput >= 0 { var ignoredOut: s32 = cfs::closeDescriptor(nullOutput); }
+    if nullError >= 0 { var ignoredErr: s32 = cfs::closeDescriptor(nullError); }
+
+    var execError: s32 = 0;
+    var errorRead: ssize = cfs::readDescriptor(deref errorPipe[0], (ref execError) as ptr, sizeOf(s32));
+
+    var ignoredCloseRead: s32 = cfs::closeDescriptor(deref errorPipe[0]);
+
+    mem::freeMemory(argv as ptr);
+
+    if envp != nullptr {
+        mem::freeMemory(envp as ptr);
+    }
+
+    if errorRead == (sizeOf(s32) as ssize) {
+        var rawStatus: s32 = 0;
+        var ignoredWait: s32 = cproc::unixWaitpid(pid, ref rawStatus, 0);
+
+        closeDescriptorPair((ref stdinPipe) as ptr[s32]);
+        closeDescriptorPair((ref stdoutPipe) as ptr[s32]);
+        closeDescriptorPair((ref stderrPipe) as ptr[s32]);
+
+        return processFailure(newChild(), newProcessError(ProcessErrorKind=>ExecFailed, execError));
+    }
+
+    child->pid = pid as s64;
+    child->processId = pid as u32;
+    child->state = CHILD_RUNNING;
+
+    if hasInputPipe {
+        child->stdin.descriptor = deref stdinPipe[1];
+        child->stdin.open = true;
+    }
+
+    if hasOutputPipe {
+        child->stdout.descriptor = deref stdoutPipe[0];
+        child->stdout.open = true;
+    }
+
+    if hasErrorPipe {
+        child->stderr.descriptor = deref stderrPipe[0];
+        child->stderr.open = true;
+    }
+
+    return processSuccess(child);
+    } @else {
+        return processFailure(newChild(), newProcessError(ProcessErrorKind=>Unsupported, 0));
+    }
+}
+
+fn toWideCString(value: CString) ptr[u16] {
+    @if(isWindows()) {
+        var length: s32 = cfs::multiByteToWideChar(
+            cfs::WIN_CP_UTF8,
+            cfs::WIN_MB_ERR_INVALID_CHARS,
+            value as ptr[char],
+            -1,
+            nullptr,
+            0
+        );
+
+        if length <= 0 {
+            return nullptr;
+        }
+
+        var buffer: ptr[u16] = mem::allocateMemory((length as usize) * sizeOf(u16)) as ptr[u16];
+
+        if buffer == nullptr {
+            return nullptr;
+        }
+
+        var written: s32 = cfs::multiByteToWideChar(
+            cfs::WIN_CP_UTF8,
+            cfs::WIN_MB_ERR_INVALID_CHARS,
+            value as ptr[char],
+            -1,
+            buffer,
+            length
+        );
+
+        if written <= 0 {
+            mem::freeMemory(buffer as ptr);
+
+            return nullptr;
+        }
+
+        return buffer;
+    } @else {
+        return nullptr;
+    }
+}
+
+fn freeWideString(value: ptr[u16]) void {
+    if value != nullptr {
+        mem::freeMemory(value as ptr);
+    }
+}
+
+fn appendWindowsArgument(line: ptr[tstring::TString], value: ptr[tstring::TString]) void {
+    var length: usize = tstring::len(line);
+
+    if length > 0 {
+        tstring::appendCString(line, " ");
+    }
+
+    tstring::appendCString(line, "\"");
+
+    var data: ptr[char] = vec::getDataPointer[char](value.buffer);
+    var index: usize = 0;
+
+    while index < tstring::len(value) {
+        var character: char = data->[index];
+
+        if character == '"' || character == '\\' {
+            tstring::appendCString(line, "\\");
+        }
+
+        var single: array[char; 2] = fixed[character, '\0'];
+
+        tstring::appendCString(line, (ref single) as CString);
+
+        index = index + 1;
+    }
+
+    tstring::appendCString(line, "\"");
+}
+
+fn appendWideString(target: ptr[vec::Vector[u16]], value: ptr[u16]) void {
+    var index: usize = 0;
+
+    while value->[index] != 0 {
+        vec::push[u16](target, value->[index]);
+
+        index = index + 1;
+    }
+}
+
+fn appendWideCString(target: ptr[vec::Vector[u16]], value: CString) void {
+    var wide: ptr[u16] = toWideCString(value);
+
+    if wide == nullptr {
+        return;
+    }
+
+    appendWideString(target, wide);
+    freeWideString(wide);
+}
+
+fn wideEntryMatchesKey(entry: ptr[u16], key: ptr[u16]) bool {
+    var index: usize = 0;
+
+    while key->[index] != 0 {
+        if entry->[index] != key->[index] {
+            return false;
+        }
+
+        index = index + 1;
+    }
+
+    return entry->[index] == '=' as u16;
+}
+
+fn buildWindowsEnvironment(command: ptr[Command]) vec::Vector[u16] {
+    var result: vec::Vector[u16] = vec::newVector[u16]();
+    var custom: bool = command->clearEnvironment
+        || vec::getLength[tstring::TString](command.environment) > 0
+        || vec::getLength[tstring::TString](command.removedEnvironment) > 0;
+
+    if !(custom) {
+        return result;
+    }
+
+    if !(command->clearEnvironment) {
+        @if(isWindows()) {
+            var block: ptr[u16] = cproc::winGetEnvironmentStringsW();
+
+            if block != nullptr {
+                var offset: usize = 0;
+
+                while block->[offset] != 0 {
+                    var end: usize = offset;
+
+                    while block->[end] != 0 {
+                        end = end + 1;
+                    }
+
+                    var entry: ptr[u16] = (ref block[offset]) as ptr[u16];
+                    var removed: bool = false;
+                    var removedData: ptr[tstring::TString] = vec::getDataPointer[tstring::TString](command.removedEnvironment);
+                    var removedIndex: usize = 0;
+
+                    while removedIndex < vec::getLength[tstring::TString](command.removedEnvironment) {
+                        var removedValue: tstring::TString = removedData->[removedIndex];
+                        var removedKey: ptr[u16] = toWideCString(tstring::toCString(ref removedValue));
+
+                        if removedKey != nullptr && wideEntryMatchesKey(entry, removedKey) {
+                            removed = true;
+                        }
+
+                        freeWideString(removedKey);
+                        removedIndex = removedIndex + 1;
+                    }
+
+                    if !(removed) {
+                        appendWideString(ref result, entry);
+                        vec::push[u16](ref result, 0);
+                    }
+
+                    offset = end + 1;
+                }
+
+                var ignored: s32 = cproc::winFreeEnvironmentStringsW(block);
+            }
+        } @else {
+        }
+    }
+
+    var data: ptr[tstring::TString] = vec::getDataPointer[tstring::TString](command.environment);
+    var index: usize = 0;
+
+    while index < vec::getLength[tstring::TString](command.environment) {
+        var value: tstring::TString = data->[index];
+        var text: CString = tstring::toCString(ref value);
+
+        appendWideCString(ref result, text);
+        vec::push[u16](ref result, 0);
+
+        index = index + 1;
+    }
+
+    vec::push[u16](ref result, 0);
+
+    return result;
+}
+
+fn duplicateInheritable(handle: ptr) ptr {
+    @if(isWindows()) {
+        var currentProcess: ptr = cproc::winGetCurrentProcess();
+        var duplicate: ptr = nullptr;
+
+        if cproc::winDuplicateHandle(
+            currentProcess,
+            handle,
+            currentProcess,
+            ref duplicate,
+            0,
+            1,
+            cproc::WIN_DUPLICATE_SAME_ACCESS
+        ) == 0 {
+            return nullptr;
+        }
+
+        return duplicate;
+    } @else {
+        return nullptr;
+    }
+}
+
+fn openNulHandle() ptr {
+    @if(isWindows()) {
+        var name: CString = "NUL";
+        var wide: ptr[u16] = toWideCString(name);
+
+        if wide == nullptr {
+            return nullptr;
+        }
+
+        var handle: ptr = cfs::createFile(
+            wide,
+            cfs::WIN_GENERIC_READ | cfs::WIN_GENERIC_WRITE,
+            cfs::WIN_FILE_SHARE_READ | cfs::WIN_FILE_SHARE_WRITE,
+            nullptr,
+            cfs::WIN_OPEN_EXISTING,
+            cfs::WIN_FILE_ATTRIBUTE_NORMAL,
+            nullptr
+        );
+
+        freeWideString(wide);
+
+        if handle == (cfs::WIN_INVALID_HANDLE_VALUE as s64) as ptr {
+            return nullptr;
+        }
+
+        if cproc::winSetHandleInformation(handle, cproc::WIN_HANDLE_FLAG_INHERIT, cproc::WIN_HANDLE_FLAG_INHERIT) == 0 {
+            var ignored: s32 = ct::winCloseHandle(handle);
+
+            return nullptr;
+        }
+
+        return handle;
+    } @else {
+        return nullptr;
+    }
+}
+
+fn spawnWindows(command: ptr[Command]) result::Result[Child, ProcessError] {
+    @if(isWindows()) {
+        var commandLine: tstring::TString = tstring::fromCString("");
+
+        appendWindowsArgument(ref commandLine, command.program);
+
+        var arguments: ptr[tstring::TString] = vec::getDataPointer[tstring::TString](command.arguments);
+        var argumentIndex: usize = 0;
+
+        while argumentIndex < vec::getLength[tstring::TString](command.arguments) {
+            var argumentValue: tstring::TString = arguments->[argumentIndex];
+
+            appendWindowsArgument(ref commandLine, ref argumentValue);
+
+            argumentIndex = argumentIndex + 1;
+        }
+
+        var commandText: CString = tstring::toCString(ref commandLine);
+        var commandWide: ptr[u16] = toWideCString(commandText);
+        var directoryWide: ptr[u16] = nullptr;
+        var wideEnvironment: vec::Vector[u16] = buildWindowsEnvironment(command);
+        var environmentPointer: ptr = nullptr;
+
+        if vec::getLength[u16](ref wideEnvironment) > 0 {
+            environmentPointer = vec::getDataPointer[u16](ref wideEnvironment) as ptr;
+        }
+
+        if command->hasWorkingDirectory {
+            directoryWide = toWideCString(path::asCString(command.workingDirectory));
+        }
+
+        tstring::dropTString(ref commandLine);
+
+        if commandWide == nullptr {
+            freeWideString(directoryWide);
+            vec::dropVector[u16](ref wideEnvironment);
+
+            return processFailure(newChild(), newProcessError(ProcessErrorKind=>OutOfMemory, 0));
+        }
+
+        var stdinRead: ptr = nullptr;
+        var stdinWrite: ptr = nullptr;
+        var stdoutRead: ptr = nullptr;
+        var stdoutWrite: ptr = nullptr;
+        var stderrRead: ptr = nullptr;
+        var stderrWrite: ptr = nullptr;
+        var childInput: ptr = nullptr;
+        var childOutput: ptr = nullptr;
+        var childError: ptr = nullptr;
+
+        if command->stdinMode.kind == STDIO_PIPED {
+            if cproc::winCreatePipe(ref stdinRead, ref stdinWrite, nullptr, 0) == 0 {
+                freeWideString(commandWide);
+                freeWideString(directoryWide);
+                vec::dropVector[u16](ref wideEnvironment);
+
+                return processFailure(newChild(), processErrorFromWin32(cfs::getLastError() as s32));
+            }
+
+            if cproc::winSetHandleInformation(stdinRead, cproc::WIN_HANDLE_FLAG_INHERIT, cproc::WIN_HANDLE_FLAG_INHERIT) == 0 {
+                var ignoredRead: s32 = ct::winCloseHandle(stdinRead);
+                var ignoredWrite: s32 = ct::winCloseHandle(stdinWrite);
+                freeWideString(commandWide);
+                freeWideString(directoryWide);
+                vec::dropVector[u16](ref wideEnvironment);
+
+                return processFailure(newChild(), processErrorFromWin32(cfs::getLastError() as s32));
+            }
+
+            if cproc::winSetHandleInformation(stdinWrite, cproc::WIN_HANDLE_FLAG_INHERIT, 0) == 0 {
+                var ignoredRead: s32 = ct::winCloseHandle(stdinRead);
+                var ignoredWrite: s32 = ct::winCloseHandle(stdinWrite);
+                freeWideString(commandWide);
+                freeWideString(directoryWide);
+                vec::dropVector[u16](ref wideEnvironment);
+
+                return processFailure(newChild(), processErrorFromWin32(cfs::getLastError() as s32));
+            }
+
+            childInput = stdinRead;
+        } else if command->stdinMode.kind == STDIO_NULL {
+            childInput = openNulHandle();
+        } else if command->stdinMode.kind == STDIO_RAW {
+            childInput = duplicateInheritable(command->stdinMode.handle);
+        } else {
+            childInput = duplicateInheritable(cproc::winGetStdHandle(cproc::WIN_STD_INPUT_HANDLE));
+        }
+
+        if command->stdoutMode.kind == STDIO_PIPED {
+            if cproc::winCreatePipe(ref stdoutRead, ref stdoutWrite, nullptr, 0) == 0 {
+                var ignoredIn: s32 = ct::winCloseHandle(childInput);
+                freeWideString(commandWide);
+                freeWideString(directoryWide);
+                vec::dropVector[u16](ref wideEnvironment);
+
+                return processFailure(newChild(), processErrorFromWin32(cfs::getLastError() as s32));
+            }
+
+            if cproc::winSetHandleInformation(stdoutWrite, cproc::WIN_HANDLE_FLAG_INHERIT, cproc::WIN_HANDLE_FLAG_INHERIT) == 0 {
+                var ignoredRead: s32 = ct::winCloseHandle(stdoutRead);
+                var ignoredWrite: s32 = ct::winCloseHandle(stdoutWrite);
+                var ignoredIn: s32 = ct::winCloseHandle(childInput);
+                freeWideString(commandWide);
+                freeWideString(directoryWide);
+                vec::dropVector[u16](ref wideEnvironment);
+
+                return processFailure(newChild(), processErrorFromWin32(cfs::getLastError() as s32));
+            }
+
+            if cproc::winSetHandleInformation(stdoutRead, cproc::WIN_HANDLE_FLAG_INHERIT, 0) == 0 {
+                var ignoredRead: s32 = ct::winCloseHandle(stdoutRead);
+                var ignoredWrite: s32 = ct::winCloseHandle(stdoutWrite);
+                var ignoredIn: s32 = ct::winCloseHandle(childInput);
+                freeWideString(commandWide);
+                freeWideString(directoryWide);
+                vec::dropVector[u16](ref wideEnvironment);
+
+                return processFailure(newChild(), processErrorFromWin32(cfs::getLastError() as s32));
+            }
+
+            childOutput = stdoutWrite;
+        } else if command->stdoutMode.kind == STDIO_NULL {
+            childOutput = openNulHandle();
+        } else if command->stdoutMode.kind == STDIO_RAW {
+            childOutput = duplicateInheritable(command->stdoutMode.handle);
+        } else {
+            childOutput = duplicateInheritable(cproc::winGetStdHandle(cproc::WIN_STD_OUTPUT_HANDLE));
+        }
+
+        if command->stderrMode.kind == STDIO_PIPED {
+            if cproc::winCreatePipe(ref stderrRead, ref stderrWrite, nullptr, 0) == 0 {
+                var ignoredIn: s32 = ct::winCloseHandle(childInput);
+                var ignoredOut: s32 = ct::winCloseHandle(childOutput);
+                freeWideString(commandWide);
+                freeWideString(directoryWide);
+                vec::dropVector[u16](ref wideEnvironment);
+
+                return processFailure(newChild(), processErrorFromWin32(cfs::getLastError() as s32));
+            }
+
+            if cproc::winSetHandleInformation(stderrWrite, cproc::WIN_HANDLE_FLAG_INHERIT, cproc::WIN_HANDLE_FLAG_INHERIT) == 0 {
+                var ignoredRead: s32 = ct::winCloseHandle(stderrRead);
+                var ignoredWrite: s32 = ct::winCloseHandle(stderrWrite);
+                var ignoredIn: s32 = ct::winCloseHandle(childInput);
+                var ignoredOut: s32 = ct::winCloseHandle(childOutput);
+                freeWideString(commandWide);
+                freeWideString(directoryWide);
+                vec::dropVector[u16](ref wideEnvironment);
+
+                return processFailure(newChild(), processErrorFromWin32(cfs::getLastError() as s32));
+            }
+
+            if cproc::winSetHandleInformation(stderrRead, cproc::WIN_HANDLE_FLAG_INHERIT, 0) == 0 {
+                var ignoredRead: s32 = ct::winCloseHandle(stderrRead);
+                var ignoredWrite: s32 = ct::winCloseHandle(stderrWrite);
+                var ignoredIn: s32 = ct::winCloseHandle(childInput);
+                var ignoredOut: s32 = ct::winCloseHandle(childOutput);
+                freeWideString(commandWide);
+                freeWideString(directoryWide);
+                vec::dropVector[u16](ref wideEnvironment);
+
+                return processFailure(newChild(), processErrorFromWin32(cfs::getLastError() as s32));
+            }
+
+            childError = stderrWrite;
+        } else if command->stderrMode.kind == STDIO_NULL {
+            childError = openNulHandle();
+        } else if command->stderrMode.kind == STDIO_RAW {
+            childError = duplicateInheritable(command->stderrMode.handle);
+        } else {
+            childError = duplicateInheritable(cproc::winGetStdHandle(cproc::WIN_STD_ERROR_HANDLE));
+        }
+
+        if childInput == nullptr || childOutput == nullptr || childError == nullptr {
+            var ignoredIn: s32 = ct::winCloseHandle(childInput);
+            var ignoredOut: s32 = ct::winCloseHandle(childOutput);
+            var ignoredErr: s32 = ct::winCloseHandle(childError);
+            var ignoredReadIn: s32 = ct::winCloseHandle(stdinRead);
+            var ignoredWriteIn: s32 = ct::winCloseHandle(stdinWrite);
+            var ignoredReadOut: s32 = ct::winCloseHandle(stdoutRead);
+            var ignoredWriteOut: s32 = ct::winCloseHandle(stdoutWrite);
+            var ignoredReadErr: s32 = ct::winCloseHandle(stderrRead);
+            var ignoredWriteErr: s32 = ct::winCloseHandle(stderrWrite);
+            freeWideString(commandWide);
+            freeWideString(directoryWide);
+            vec::dropVector[u16](ref wideEnvironment);
+
+            return processFailure(newChild(), newProcessError(ProcessErrorKind=>PipeFailed, 0));
+        }
+
+        var startup: cproc::StartupInfoW;
+        var processInformation: cproc::ProcessInformation;
+
+        mem::setMemory((ref startup) as ptr, 0, sizeOf(cproc::StartupInfoW));
+        mem::setMemory((ref processInformation) as ptr, 0, sizeOf(cproc::ProcessInformation));
+
+        startup->size = sizeOf(cproc::StartupInfoW) as u32;
+        startup->flags = cproc::WIN_STARTF_USESTDHANDLES;
+        startup->stdInput = childInput;
+        startup->stdOutput = childOutput;
+        startup->stdError = childError;
+
+        var created: s32 = cproc::winCreateProcess(
+            nullptr,
+            commandWide,
+            nullptr,
+            nullptr,
+            1,
+            cproc::WIN_CREATE_UNICODE_ENVIRONMENT,
+            environmentPointer,
+            directoryWide,
+            ref startup,
+            ref processInformation
+        );
+
+        var errorCode: s32 = 0;
+
+        if created == 0 {
+            errorCode = cfs::getLastError() as s32;
+        }
+
+        var ignoredIn: s32 = ct::winCloseHandle(childInput);
+        var ignoredOut: s32 = ct::winCloseHandle(childOutput);
+        var ignoredErr: s32 = ct::winCloseHandle(childError);
+
+        vec::dropVector[u16](ref wideEnvironment);
+
+        if created == 0 {
+            var ignoredReadIn: s32 = ct::winCloseHandle(stdinRead);
+            var ignoredWriteIn: s32 = ct::winCloseHandle(stdinWrite);
+            var ignoredReadOut: s32 = ct::winCloseHandle(stdoutRead);
+            var ignoredWriteOut: s32 = ct::winCloseHandle(stdoutWrite);
+            var ignoredReadErr: s32 = ct::winCloseHandle(stderrRead);
+            var ignoredWriteErr: s32 = ct::winCloseHandle(stderrWrite);
+            freeWideString(commandWide);
+            freeWideString(directoryWide);
+            vec::dropVector[u16](ref wideEnvironment);
+
+            return processFailure(newChild(), processErrorFromWin32(errorCode));
+        }
+
+        var ignoredThread: s32 = ct::winCloseHandle(processInformation->thread);
+
+        if command->stdinMode.kind == STDIO_PIPED {
+            var ignoredChildRead: s32 = ct::winCloseHandle(stdinRead);
+        }
+
+        if command->stdoutMode.kind == STDIO_PIPED {
+            var ignoredChildWrite: s32 = ct::winCloseHandle(stdoutWrite);
+        }
+
+        if command->stderrMode.kind == STDIO_PIPED {
+            var ignoredChildWrite: s32 = ct::winCloseHandle(stderrWrite);
+        }
+
+        freeWideString(commandWide);
+        freeWideString(directoryWide);
+
+        var child: Child = newChild();
+
+        child->processHandle = processInformation->process;
+        child->processId = processInformation->processId;
+        child->pid = processInformation->processId as s64;
+        child->state = CHILD_RUNNING;
+
+        if command->stdinMode.kind == STDIO_PIPED {
+            child->stdin.handle = stdinWrite;
+            child->stdin.descriptor = INVALID_DESCRIPTOR;
+            child->stdin.open = true;
+        }
+
+        if command->stdoutMode.kind == STDIO_PIPED {
+            child->stdout.handle = stdoutRead;
+            child->stdout.descriptor = INVALID_DESCRIPTOR;
+            child->stdout.open = true;
+        }
+
+        if command->stderrMode.kind == STDIO_PIPED {
+            child->stderr.handle = stderrRead;
+            child->stderr.descriptor = INVALID_DESCRIPTOR;
+            child->stderr.open = true;
+        }
+
+        return processSuccess(child);
+    } @else {
+        return processFailure(newChild(), newProcessError(ProcessErrorKind=>Unsupported, 0));
+    }
+}
+
+fn spawn(command: ptr[Command]) result::Result[Child, ProcessError] @public {
+    @if(isUnix()) {
+        return spawnUnix(command);
+    } @else if(isWindows()) {
+        return spawnWindows(command);
+    } @else {
+        compileError("process::spawn requires a Unix-like system or Windows");
+    }
+}
+
+fn wait(child: ptr[Child]) result::Result[ExitStatus, ProcessError] @public {
+    if child->state == CHILD_WAITED {
+        return processSuccess(child->status);
+    }
+
+    if child->state != CHILD_RUNNING {
+        return processFailure(newExitStatus(), newProcessError(ProcessErrorKind=>InvalidHandle, 0));
+    }
+
+    @if(isUnix()) {
+        var rawStatus: s32 = 0;
+
+        loop {
+            var resultPid: s32 = cproc::unixWaitpid(child->pid as s32, ref rawStatus, 0);
+
+            if resultPid == child->pid as s32 {
+                child->status = exitStatusFromWait(rawStatus);
+                child->state = CHILD_WAITED;
+
+                return processSuccess(child->status);
+            }
+
+            if resultPid >= 0 {
+                return processFailure(newExitStatus(), newProcessError(ProcessErrorKind=>WaitFailed, 0));
+            }
+
+            var codeValue: s32 = lastErrno();
+
+            if codeValue != cproc::POSIX_EINTR {
+                return processFailure(newExitStatus(), newProcessError(ProcessErrorKind=>WaitFailed, codeValue));
+            }
+        }
+    } @else if(isWindows()) {
+        var waitResult: u32 = ct::winWaitForSingleObject(child->processHandle, cproc::WIN_INFINITE);
+
+        if waitResult != cproc::WIN_WAIT_OBJECT_0 {
+            return processFailure(newExitStatus(), newProcessError(ProcessErrorKind=>WaitFailed, waitResult as s32));
+        }
+
+        var exitCode: u32 = 0;
+
+        if cproc::winGetExitCodeProcess(child->processHandle, ref exitCode) == 0 {
+            return processFailure(newExitStatus(), processErrorFromWin32(cfs::getLastError() as s32));
+        }
+
+        child->status = exitedStatus(exitCode as s32);
+        child->state = CHILD_WAITED;
+
+        return processSuccess(child->status);
+    } @else {
+        compileError("process::wait requires a Unix-like system or Windows");
+    }
+}
+
+fn tryWait(child: ptr[Child]) result::Result[optional::Optional[ExitStatus], ProcessError] @public {
+    if child->state == CHILD_WAITED {
+        return processSuccess(optional::some[ExitStatus](child->status));
+    }
+
+    if child->state != CHILD_RUNNING {
+        return processFailure(optional::none[ExitStatus](), newProcessError(ProcessErrorKind=>InvalidHandle, 0));
+    }
+
+    @if(isUnix()) {
+        var rawStatus: s32 = 0;
+        var resultPid: s32 = cproc::unixWaitpid(child->pid as s32, ref rawStatus, cproc::POSIX_WNOHANG);
+
+        if resultPid == 0 {
+            return processSuccess(optional::none[ExitStatus]());
+        }
+
+        if resultPid < 0 {
+            var codeValue: s32 = lastErrno();
+
+            return processFailure(optional::none[ExitStatus](), newProcessError(ProcessErrorKind=>WaitFailed, codeValue));
+        }
+
+        child->status = exitStatusFromWait(rawStatus);
+        child->state = CHILD_WAITED;
+
+        return processSuccess(optional::some[ExitStatus](child->status));
+    } @else if(isWindows()) {
+        var waitResult: u32 = ct::winWaitForSingleObject(child->processHandle, 0);
+
+        if waitResult == cproc::WIN_WAIT_TIMEOUT {
+            return processSuccess(optional::none[ExitStatus]());
+        }
+
+        if waitResult != cproc::WIN_WAIT_OBJECT_0 {
+            return processFailure(optional::none[ExitStatus](), newProcessError(ProcessErrorKind=>WaitFailed, waitResult as s32));
+        }
+
+        var exitCode: u32 = 0;
+
+        if cproc::winGetExitCodeProcess(child->processHandle, ref exitCode) == 0 {
+            return processFailure(optional::none[ExitStatus](), processErrorFromWin32(cfs::getLastError() as s32));
+        }
+
+        child->status = exitedStatus(exitCode as s32);
+        child->state = CHILD_WAITED;
+
+        return processSuccess(optional::some[ExitStatus](child->status));
+    } @else {
+        compileError("process::tryWait requires a Unix-like system or Windows");
+    }
+}
+
+fn kill(child: ptr[Child]) result::Result[bool, ProcessError] @public {
+    if child->state != CHILD_RUNNING {
+        return processFailure(false, newProcessError(ProcessErrorKind=>NotRunning, 0));
+    }
+
+    @if(isUnix()) {
+        if cproc::unixKill(child->pid as s32, cproc::POSIX_SIGKILL) != 0 {
+            return processFailure(false, processErrorFromErrno(lastErrno()));
+        }
+
+        return processSuccess(true);
+    } @else if(isWindows()) {
+        if cproc::winTerminateProcess(child->processHandle, 1) == 0 {
+            return processFailure(false, processErrorFromWin32(cfs::getLastError() as s32));
+        }
+
+        return processSuccess(true);
+    } @else {
+        compileError("process::kill requires a Unix-like system or Windows");
+    }
+}
+
+fn appendReadBytes(target: ptr[vec::Vector[u8]], buffer: ptr[u8], count: usize) void {
+    var index: usize = 0;
+
+    while index < count {
+        vec::push[u8](target, buffer->[index]);
+
+        index = index + 1;
+    }
+}
+
+fn readAvailableUnix(descriptor: s32, target: ptr[vec::Vector[u8]]) s32 {
+    var buffer: array[u8; PROCESS_READ_CHUNK];
+    var count: ssize = cfs::readDescriptor(descriptor, (ref buffer) as ptr, PROCESS_READ_CHUNK);
+
+    if count > 0 {
+        appendReadBytes(target, (ref buffer) as ptr[u8], count as usize);
+
+        return 1;
+    }
+
+    if count == 0 {
+        return 0;
+    }
+
+    var codeValue: s32 = lastErrno();
+
+    if codeValue == cproc::POSIX_EINTR {
+        return 1;
+    }
+
+    return -codeValue;
+}
+
+fn readAllUnixDescriptor(descriptor: s32, target: ptr[vec::Vector[u8]]) s32 {
+    var buffer: array[u8; PROCESS_READ_CHUNK];
+
+    loop {
+        var count: ssize = cfs::readDescriptor(descriptor, (ref buffer) as ptr, PROCESS_READ_CHUNK);
+
+        if count > 0 {
+            appendReadBytes(target, (ref buffer) as ptr[u8], count as usize);
+        } else if count == 0 {
+            return 0;
+        } else {
+            var codeValue: s32 = lastErrno();
+
+            if codeValue == cproc::POSIX_EINTR {
+                continue;
+            }
+
+            return codeValue;
+        }
+    }
+}
+
+fn readAllWindowsPipe(handle: ptr, target: ptr[vec::Vector[u8]]) s32 {
+    @if(isWindows()) {
+        var buffer: array[u8; PROCESS_READ_CHUNK];
+
+        loop {
+            var available: u32 = 0;
+            var left: u32 = 0;
+
+            if cproc::winPeekNamedPipe(handle, nullptr, 0, ref available, ref left, nullptr) == 0 {
+                return cfs::getLastError() as s32;
+            }
+
+            if available == 0 {
+                var waitResult: u32 = ct::winWaitForSingleObject(handle, 20);
+
+                if waitResult == cproc::WIN_WAIT_TIMEOUT {
+                    continue;
+                }
+
+                if waitResult != cproc::WIN_WAIT_OBJECT_0 {
+                    return waitResult as s32;
+                }
+
+                continue;
+            }
+
+            var count: u32 = available;
+
+            if count > (PROCESS_READ_CHUNK as u32) {
+                count = PROCESS_READ_CHUNK as u32;
+            }
+
+            var read: u32 = 0;
+
+            if cproc::winReadFile(handle, (ref buffer) as ptr, count, ref read, nullptr) == 0 {
+                return cfs::getLastError() as s32;
+            }
+
+            if read == 0 {
+                return 0;
+            }
+
+            appendReadBytes(target, (ref buffer) as ptr[u8], read as usize);
+        }
+    } @else {
+        return 0;
+    }
+}
+
+fn readAllUnixPipe(child: ptr[Child], stdoutBytes: ptr[vec::Vector[u8]], stderrBytes: ptr[vec::Vector[u8]]) s32 {
+    @if(isUnix()) {
+        loop {
+            var pollFds: array[cproc::PollFd; 2];
+            var count: usize = 0;
+            var stdoutIndex: usize = 0;
+            var stderrIndex: usize = 0;
+
+            if child->stdout.open {
+                pollFds[count]->descriptor = child->stdout.descriptor;
+                pollFds[count]->events = cproc::POSIX_POLLIN;
+                pollFds[count]->revents = 0;
+                stdoutIndex = count;
+                count = count + 1;
+            }
+
+            if child->stderr.open {
+                pollFds[count]->descriptor = child->stderr.descriptor;
+                pollFds[count]->events = cproc::POSIX_POLLIN;
+                pollFds[count]->revents = 0;
+                stderrIndex = count;
+                count = count + 1;
+            }
+
+            if count == 0 {
+                return 0;
+            }
+
+            if cproc::unixPoll((ref pollFds) as ptr[cproc::PollFd], count, -1) < 0 {
+                var codeValue: s32 = lastErrno();
+
+                if codeValue == cproc::POSIX_EINTR {
+                    continue;
+                }
+
+                return codeValue;
+            }
+
+            if child->stdout.open && pollFds[stdoutIndex]->revents != 0 {
+                var readState: s32 = readAvailableUnix(child->stdout.descriptor, stdoutBytes);
+
+                if readState == 0 {
+                    closeChildStdout(child.stdout);
+                } else if readState < 0 {
+                    return -readState;
+                }
+            }
+
+            if child->stderr.open && pollFds[stderrIndex]->revents != 0 {
+                var readState: s32 = readAvailableUnix(child->stderr.descriptor, stderrBytes);
+
+                if readState == 0 {
+                    closeChildStderr(child.stderr);
+                } else if readState < 0 {
+                    return -readState;
+                }
+            }
+        }
+    } @else if(isWindows()) {
+        var stdoutCode: s32 = 0;
+        var stderrCode: s32 = 0;
+
+        if child->stdout.open {
+            stdoutCode = readAllWindowsPipe(child->stdout.handle, stdoutBytes);
+            closeChildStdout(child.stdout);
+        }
+
+        if child->stderr.open {
+            stderrCode = readAllWindowsPipe(child->stderr.handle, stderrBytes);
+            closeChildStderr(child.stderr);
+        }
+
+        if stdoutCode != 0 {
+            return stdoutCode;
+        }
+
+        return stderrCode;
+    } @else {
+        return 0;
+    }
+}
+
+fn waitWithOutput(child: ptr[Child]) result::Result[Output, ProcessError] @public {
+    var output: Output = newOutput();
+
+    closeChildStdin(child.stdin);
+
+    var readCode: s32 = readAllUnixPipe(child, output.stdout, output.stderr);
+
+    if readCode != 0 {
+        var waitResult: result::Result[ExitStatus, ProcessError] = wait(child);
+
+        if waitResult->ok {
+            output->status = waitResult->value;
+        }
+
+        return processFailure(output, newProcessError(ProcessErrorKind=>ReadFailed, readCode));
+    }
+
+    var waitResult: result::Result[ExitStatus, ProcessError] = wait(child);
+
+    if !(waitResult->ok) {
+        return processFailure(output, waitResult->error);
+    }
+
+    output->status = waitResult->value;
+
+    return processSuccess(output);
+}
+
+fn output(command: ptr[Command]) result::Result[Output, ProcessError] @public {
+    var oldInput: Stdio = command->stdinMode;
+    var oldOutput: Stdio = command->stdoutMode;
+    var oldError: Stdio = command->stderrMode;
+
+    command->stdinMode = nullStdio();
+    command->stdoutMode = piped();
+    command->stderrMode = piped();
+
+    var spawnResult: result::Result[Child, ProcessError] = spawn(command);
+
+    command->stdinMode = oldInput;
+    command->stdoutMode = oldOutput;
+    command->stderrMode = oldError;
+
+    if !(spawnResult->ok) {
+        return processFailure(newOutput(), spawnResult->error);
+    }
+
+    var child: Child = spawnResult->value;
+    var waitResult: result::Result[Output, ProcessError] = waitWithOutput(ref child);
+
+    dropChild(ref child);
+
+    return waitResult;
+}
+
+fn status(command: ptr[Command]) result::Result[ExitStatus, ProcessError] @public {
+    var spawnResult: result::Result[Child, ProcessError] = spawn(command);
+
+    if !(spawnResult->ok) {
+        return processFailure(newExitStatus(), spawnResult->error);
+    }
+
+    var child: Child = spawnResult->value;
+    var waitResult: result::Result[ExitStatus, ProcessError] = wait(ref child);
+
+    dropChild(ref child);
+
+    return waitResult;
+}
+
+fn takeStdin(child: ptr[Child]) optional::Optional[ChildStdin] @public {
+    if !(child->stdin.open) {
+        return optional::none[ChildStdin]();
+    }
+
+    var stream: ChildStdin = child->stdin;
+
+    child->stdin = newChildStdin();
+
+    return optional::some[ChildStdin](stream);
+}
+
+fn takeStdout(child: ptr[Child]) optional::Optional[ChildStdout] @public {
+    if !(child->stdout.open) {
+        return optional::none[ChildStdout]();
+    }
+
+    var stream: ChildStdout = child->stdout;
+
+    child->stdout = newChildStdout();
+
+    return optional::some[ChildStdout](stream);
+}
+
+fn takeStderr(child: ptr[Child]) optional::Optional[ChildStderr] @public {
+    if !(child->stderr.open) {
+        return optional::none[ChildStderr]();
+    }
+
+    var stream: ChildStderr = child->stderr;
+
+    child->stderr = newChildStderr();
+
+    return optional::some[ChildStderr](stream);
+}
+
+fn writeAllBytes(stream: ptr[ChildStdin], buffer: ptr[u8], length: usize) result::Result[usize, ProcessError] @public {
+    if !(stream->open) {
+        return processFailure(0, newProcessError(ProcessErrorKind=>InvalidHandle, 0));
+    }
+
+    var offset: usize = 0;
+
+    while offset < length {
+        @if(isUnix()) {
+            var written: ssize = cfs::writeDescriptor(stream->descriptor, (ref buffer[offset]) as ptr, length - offset);
+
+            if written < 0 {
+                var codeValue: s32 = lastErrno();
+
+                if codeValue == cproc::POSIX_EINTR {
+                    continue;
+                }
+
+                return processFailure(offset, processErrorFromErrno(codeValue));
+            }
+
+            if written == 0 {
+                return processFailure(offset, newProcessError(ProcessErrorKind=>WriteFailed, 0));
+            }
+
+            offset = offset + (written as usize);
+        } @else if(isWindows()) {
+            var written: u32 = 0;
+
+            if cproc::winWriteFile(stream->handle, (ref buffer[offset]) as ptr, (length - offset) as u32, ref written, nullptr) == 0 {
+                return processFailure(offset, processErrorFromWin32(cfs::getLastError() as s32));
+            }
+
+            offset = offset + (written as usize);
+        } @else {
+            compileError("process::writeAllBytes requires a Unix-like system or Windows");
+        }
+    }
+
+    return processSuccess(offset);
+}
+
+fn flushStdin(stream: ptr[ChildStdin]) result::Result[bool, ProcessError] @public {
+    if !(stream->open) {
+        return processFailure(false, newProcessError(ProcessErrorKind=>InvalidHandle, 0));
+    }
+
+    return processSuccess(true);
+}
+
+fn readStdout(stream: ptr[ChildStdout], buffer: ptr[u8], length: usize) result::Result[usize, ProcessError] @public {
+    if !(stream->open) {
+        return processFailure(0, newProcessError(ProcessErrorKind=>InvalidHandle, 0));
+    }
+
+    @if(isUnix()) {
+        var count: ssize = cfs::readDescriptor(stream->descriptor, buffer as ptr, length);
+
+        if count < 0 {
+            return processFailure(0, processErrorFromErrno(lastErrno()));
+        }
+
+        return processSuccess(count as usize);
+    } @else if(isWindows()) {
+        var count: u32 = 0;
+
+        if cproc::winReadFile(stream->handle, buffer as ptr, length as u32, ref count, nullptr) == 0 {
+            return processFailure(0, processErrorFromWin32(cfs::getLastError() as s32));
+        }
+
+        return processSuccess(count as usize);
+    } @else {
+        compileError("process::readStdout requires a Unix-like system or Windows");
+    }
+}
+
+fn readStderr(stream: ptr[ChildStderr], buffer: ptr[u8], length: usize) result::Result[usize, ProcessError] @public {
+    if !(stream->open) {
+        return processFailure(0, newProcessError(ProcessErrorKind=>InvalidHandle, 0));
+    }
+
+    @if(isUnix()) {
+        var count: ssize = cfs::readDescriptor(stream->descriptor, buffer as ptr, length);
+
+        if count < 0 {
+            return processFailure(0, processErrorFromErrno(lastErrno()));
+        }
+
+        return processSuccess(count as usize);
+    } @else if(isWindows()) {
+        var count: u32 = 0;
+
+        if cproc::winReadFile(stream->handle, buffer as ptr, length as u32, ref count, nullptr) == 0 {
+            return processFailure(0, processErrorFromWin32(cfs::getLastError() as s32));
+        }
+
+        return processSuccess(count as usize);
+    } @else {
+        compileError("process::readStderr requires a Unix-like system or Windows");
+    }
+}
+
+fn readAllStdoutBytes(stream: ptr[ChildStdout]) result::Result[vec::Vector[u8], ProcessError] @public {
+    var resultBytes: vec::Vector[u8] = vec::newVector[u8]();
+
+    @if(isUnix()) {
+        var codeValue: s32 = readAllUnixDescriptor(stream->descriptor, ref resultBytes);
+
+        closeChildStdout(stream);
+
+        if codeValue != 0 {
+            return processFailure(resultBytes, newProcessError(ProcessErrorKind=>ReadFailed, codeValue));
+        }
+
+        return processSuccess(resultBytes);
+    } @else if(isWindows()) {
+        var codeValue: s32 = readAllWindowsPipe(stream->handle, ref resultBytes);
+
+        closeChildStdout(stream);
+
+        if codeValue != 0 {
+            return processFailure(resultBytes, newProcessError(ProcessErrorKind=>ReadFailed, codeValue));
+        }
+
+        return processSuccess(resultBytes);
+    } @else {
+        compileError("process::readAllStdoutBytes requires a Unix-like system or Windows");
+    }
+}
+
+fn readAllStderrBytes(stream: ptr[ChildStderr]) result::Result[vec::Vector[u8], ProcessError] @public {
+    var resultBytes: vec::Vector[u8] = vec::newVector[u8]();
+
+    @if(isUnix()) {
+        var codeValue: s32 = readAllUnixDescriptor(stream->descriptor, ref resultBytes);
+
+        closeChildStderr(stream);
+
+        if codeValue != 0 {
+            return processFailure(resultBytes, newProcessError(ProcessErrorKind=>ReadFailed, codeValue));
+        }
+
+        return processSuccess(resultBytes);
+    } @else if(isWindows()) {
+        var codeValue: s32 = readAllWindowsPipe(stream->handle, ref resultBytes);
+
+        closeChildStderr(stream);
+
+        if codeValue != 0 {
+            return processFailure(resultBytes, newProcessError(ProcessErrorKind=>ReadFailed, codeValue));
+        }
+
+        return processSuccess(resultBytes);
+    } @else {
+        compileError("process::readAllStderrBytes requires a Unix-like system or Windows");
+    }
+}

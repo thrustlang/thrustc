@@ -1,10 +1,11 @@
 import std::json::json_parser;
+import std::json::json_file;
 import std::json::json_value;
 import std::optional;
 import std::tstring;
 
 fn main() s32 @public {
-    var file: json_value::JsonFile = json_parser::parseCString("[\"a\\\"b\",\"c\\\\d\",\"e\\nf\"]");
+    var file: json_file::JsonFile = json_parser::parseCString("[\"a\\\"b\",\"c\\\\d\",\"e\\nf\"]");
     if !(json_value::isOk(ref file)) { return 1; }
     var rootNode: u32 = json_value::root(ref file);
     var firstOpt: optional::Optional[ptr[tstring::TString]] = json_value::stringAt(ref file, json_value::arrayGet(ref file, rootNode, 0));
@@ -16,6 +17,6 @@ fn main() s32 @public {
     if tstring::get(optional::unwrap(ref firstOpt), 1) != '"' { return 2; }
     if tstring::get(optional::unwrap(ref secondOpt), 1) != '\\' { return 3; }
     if tstring::get(optional::unwrap(ref thirdOpt), 1) != '\n' { return 4; }
-    json_value::dropJsonFile(ref file);
+    json_file::dropJsonFile(ref file);
     return 0;
 }

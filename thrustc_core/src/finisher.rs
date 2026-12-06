@@ -38,7 +38,7 @@ pub fn archive_compilation(
     file_time: std::time::Instant,
     file: &CompilationUnit,
 ) -> Result<(), ()> {
-    compiler.thrustc_time = compiler.thrustc_time.saturating_add(file_time.elapsed());
+    compiler.finish_file_times(file_time);
 
     if !compiler.get_compilation_options().quiet() {
         thrustc_logging::write(
@@ -61,7 +61,7 @@ pub fn archive_compilation_module_jit(
     file_time: std::time::Instant,
     file: &CompilationUnit,
 ) -> Result<either::Either<MemoryBuffer, ()>, ()> {
-    compiler.thrustc_time = compiler.thrustc_time.saturating_add(file_time.elapsed());
+    compiler.finish_file_times(file_time);
 
     if !compiler.get_compilation_options().quiet() {
         thrustc_logging::write(

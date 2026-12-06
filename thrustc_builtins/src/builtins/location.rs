@@ -17,6 +17,7 @@
 
 use thrustc_code_location::Span;
 use thrustc_errors::CompilationIssue;
+use thrustc_errors::CompilationIssueCode;
 use thrustc_typesystem::Type;
 use thrustc_typesystem::type_metadata::ArrayTypeMetadata;
 use thrustc_typesystem::type_metadata::StructTypeOrigin;
@@ -107,6 +108,63 @@ impl CompileTimeBuiltinFunction for FileLine {
         Ok(BuiltinValue::Integer(
             context.get_call_span().get_line() as u64
         ))
+    }
+}
+
+#[derive(Debug)]
+pub struct CurrentCallLocation {
+    kind: BuiltinKind,
+}
+
+impl CurrentCallLocation {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
+
+impl CompileTimeBuiltinFunction for CurrentCallLocation {
+    #[inline]
+    fn name(&self) -> &'static str {
+        "currentCallLocation"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
+    fn signature(&self) -> BuiltinFunctionSignature {
+        BuiltinFunctionSignature::new(self::cstring_type(), Vec::new())
+    }
+
+    fn evaluate(
+        &self,
+        _args: &[BuiltinArgument],
+        context: &mut BuiltinContext<'_>,
+    ) -> Result<BuiltinValue, CompilationIssue> {
+        let source_path: &std::path::Path = context.get_file().get_path();
+
+        let absolute: std::path::PathBuf = std::path::absolute(source_path).map_err(|_| {
+            CompilationIssue::Error(
+                CompilationIssueCode::E0019,
+                "The 'currentCallLocation' compiler builtin could not resolve the source file to an absolute path.".into(),
+                "You should compile a file saved on a filesystem with a readable working directory.".into(),
+                None,
+                context.get_call_span(),
+            )
+        })?;
+
+        let span: Span = context.get_call_span();
+
+        let location: String = format!(
+            "{}:{}:{}",
+            absolute.to_string_lossy(),
+            span.get_line(),
+            span.get_span_start()
+        );
+
+        Ok(BuiltinValue::CString(location.into_bytes()))
     }
 }
 

@@ -291,7 +291,20 @@ fn readHex4(text: CString, start: usize, count: usize, outValue: ptr[u32]) bool 
     var index: usize = 0;
 
     while index < 4 {
-        var digit: s32 = hexValue(text->[start + index]);
+        var character: char = text->[start + index];
+        var digit: s32 = -1;
+
+        if character >= '0' && character <= '9' {
+            digit = (character as s32) - ('0' as s32);
+        }
+
+        if character >= 'a' && character <= 'f' {
+            digit = (character as s32) - ('a' as s32) + 10;
+        }
+
+        if character >= 'A' && character <= 'F' {
+            digit = (character as s32) - ('A' as s32) + 10;
+        }
 
         if digit < 0 {
             return false;
@@ -306,31 +319,41 @@ fn readHex4(text: CString, start: usize, count: usize, outValue: ptr[u32]) bool 
     return true;
 }
 
-fn hexValue(value: char) s32 {
-    if value >= '0' && value <= '9' {
-        return (value as s32) - ('0' as s32);
-    }
-
-    if value >= 'a' && value <= 'f' {
-        return (value as s32) - ('a' as s32) + 10;
-    }
-
-    if value >= 'A' && value <= 'F' {
-        return (value as s32) - ('A' as s32) + 10;
-    }
-
-    return -1;
-}
-
 fn appendHex4(text: ptr[tstring::TString], value: u32) void {
     var buffer: array[char; 7];
 
     buffer[0] = '\\';
     buffer[1] = 'u';
-    buffer[2] = hexDigit((value >> 12) & 0x0F);
-    buffer[3] = hexDigit((value >> 8) & 0x0F);
-    buffer[4] = hexDigit((value >> 4) & 0x0F);
-    buffer[5] = hexDigit(value & 0x0F);
+
+    var high12: u32 = (value >> 12) & 0x0F;
+    var high8: u32 = (value >> 8) & 0x0F;
+    var high4: u32 = (value >> 4) & 0x0F;
+    var low: u32 = value & 0x0F;
+
+    if high12 < 10 {
+        buffer[2] = (('0' as u8) + (high12 as u8)) as char;
+    } else {
+        buffer[2] = (('a' as u8) + ((high12 - 10) as u8)) as char;
+    }
+
+    if high8 < 10 {
+        buffer[3] = (('0' as u8) + (high8 as u8)) as char;
+    } else {
+        buffer[3] = (('a' as u8) + ((high8 - 10) as u8)) as char;
+    }
+
+    if high4 < 10 {
+        buffer[4] = (('0' as u8) + (high4 as u8)) as char;
+    } else {
+        buffer[4] = (('a' as u8) + ((high4 - 10) as u8)) as char;
+    }
+
+    if low < 10 {
+        buffer[5] = (('0' as u8) + (low as u8)) as char;
+    } else {
+        buffer[5] = (('a' as u8) + ((low - 10) as u8)) as char;
+    }
+
     buffer[6] = '\0';
 
     tstring::appendCString(text, (ref buffer) as CString);
@@ -362,14 +385,6 @@ fn escapeCString(text: CString) tstring::TString @public {
     tstring::dropTString(ref source);
 
     return output;
-}
-
-fn hexDigit(value: u32) char {
-    if value < 10 {
-        return (('0' as u8) + (value as u8)) as char;
-    }
-
-    return (('a' as u8) + ((value - 10) as u8)) as char;
 }
 
 fn escape(text: ptr[tstring::TString]) tstring::TString @public {

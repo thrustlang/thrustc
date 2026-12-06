@@ -47,7 +47,7 @@
  * https://man7.org/linux/man-pages/man2/utimensat.2.html
  * https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfiletime
  *
- * Support is limited to Linux, macOS and Windows only in this time.
+ * Support is limited to Linux, macOS and Windows only.
  */
 
 directive "--disable-warnings=W0010";

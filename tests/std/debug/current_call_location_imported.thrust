@@ -1,0 +1,15 @@
+/*
+ * Location builtin reports the defining file, not the importer.
+ */
+
+import std::cstring;
+import "./helpers/current_call_location_provider.thrust";
+
+fn main() s32 @public {
+    var location: CString = current_call_location_provider::providerCallLocation();
+
+    if !(cstring::contains(location, "current_call_location_provider.thrust:")) { return 1; }
+    if cstring::contains(location, "current_call_location_imported.thrust:") { return 2; }
+
+    return 0;
+}

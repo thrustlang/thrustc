@@ -1,0 +1,46 @@
+/*
+ * Process API test.
+ */
+
+import std::cstring;
+import std::env;
+import std::optional;
+import std::process;
+import std::result;
+import std::tstring;
+import std::file;
+import std::io;
+
+fn main(argc: s32, argv: ptr[array[char]]) s32 @public {
+    if argc > 1 {
+        io::print("%s", env::currentDirectory());
+        return 0;
+    }
+
+    var created: file::FileResult[bool] = file::createDirectory("thrust_process dir");
+
+    if !(created->ok) { return 1; }
+
+    var commandValue: process::Command = process::newCommand(env::argument(argc, argv, 0));
+    process::arg(ref commandValue, "child");
+    process::currentDir(ref commandValue, "thrust_process dir");
+
+    var outputResult: result::Result[process::Output, process::ProcessError] = process::output(ref commandValue);
+
+    process::dropCommand(ref commandValue);
+
+    if !(outputResult->ok) { file::removeDirectory("thrust_process dir"); return 2; }
+
+    var outputValue: process::Output = outputResult->value;
+    var text: tstring::TString = tstring::fromVector[u8](outputValue.stdout);
+    var textCString: CString = tstring::toCString(ref text);
+    var ok: bool = cstring::contains(textCString, "thrust_process dir");
+
+    tstring::dropTString(ref text);
+    process::dropOutput(ref outputValue);
+    file::removeDirectory("thrust_process dir");
+
+    if !ok { return 3; }
+
+    return 0;
+}

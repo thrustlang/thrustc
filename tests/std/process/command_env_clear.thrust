@@ -1,0 +1,39 @@
+/*
+ * Process API test.
+ */
+
+import std::cstring;
+import std::env;
+import std::optional;
+import std::process;
+import std::result;
+import std::tstring;
+
+fn main(argc: s32, argv: ptr[array[char]]) s32 @public {
+    if argc > 1 {
+        if env::hasVariable("THRUST_PROC_CLEAR") { return 1; }
+        if !(env::hasVariable("THRUST_PROC_KEEP")) { return 2; }
+        if !(cstring::equals(env::getVariable("THRUST_PROC_KEEP"), "yes")) { return 3; }
+        return 0;
+    }
+
+    env::setVariable("THRUST_PROC_CLEAR", "parent", true);
+
+    var commandValue: process::Command = process::newCommand(env::argument(argc, argv, 0));
+    process::arg(ref commandValue, "child");
+    process::envClear(ref commandValue);
+    process::env(ref commandValue, "THRUST_PROC_KEEP", "yes");
+
+    var statusResult: result::Result[process::ExitStatus, process::ProcessError] = process::status(ref commandValue);
+
+    process::dropCommand(ref commandValue);
+    env::unsetVariable("THRUST_PROC_CLEAR");
+
+    if !(statusResult->ok) { return 4; }
+
+    var statusValue: process::ExitStatus = statusResult->value;
+
+    if !(process::success(ref statusValue)) { return 5; }
+
+    return 0;
+}

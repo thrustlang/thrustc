@@ -1,0 +1,38 @@
+/*
+ * Process API test.
+ */
+
+import std::cstring;
+import std::env;
+import std::optional;
+import std::process;
+import std::result;
+import std::tstring;
+import std::io;
+
+fn main(argc: s32, argv: ptr[array[char]]) s32 @public {
+    if argc > 1 {
+        io::print("tail");
+        return 0;
+    }
+
+    var commandValue: process::Command = process::newCommand(env::argument(argc, argv, 0));
+    process::arg(ref commandValue, "child");
+
+    var outputResult: result::Result[process::Output, process::ProcessError] = process::output(ref commandValue);
+
+    process::dropCommand(ref commandValue);
+
+    if !(outputResult->ok) { return 1; }
+
+    var outputValue: process::Output = outputResult->value;
+    var text: tstring::TString = tstring::fromVector[u8](outputValue.stdout);
+
+    if tstring::len(ref text) != 4 { return 2; }
+    if !(cstring::equals(tstring::toCString(ref text), "tail")) { return 3; }
+
+    tstring::dropTString(ref text);
+    process::dropOutput(ref outputValue);
+
+    return 0;
+}

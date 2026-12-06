@@ -1,15 +1,16 @@
 import std::int;
 import std::json::json_parser;
+import std::json::json_file;
 import std::json::json_value;
 import std::optional;
 
-fn signedAt(file: ptr[json_value::JsonFile], node: u32, index: usize) s64 {
+fn signedAt(file: ptr[json_file::JsonFile], node: u32, index: usize) s64 {
     var value: optional::Optional[s64] = json_value::integerAt(file, json_value::arrayGet(file, node, index));
     return optional::unwrapOr(ref value, 0);
 }
 
 fn main() s32 @public {
-    var file: json_value::JsonFile = json_parser::parseCString("[0,-1,42,-42,9223372036854775807,-9223372036854775808]");
+    var file: json_file::JsonFile = json_parser::parseCString("[0,-1,42,-42,9223372036854775807,-9223372036854775808]");
     if !(json_value::isOk(ref file)) { return 1; }
     var rootNode: u32 = json_value::root(ref file);
     var count: optional::Optional[usize] = json_value::arrayLengthAt(ref file, rootNode);
@@ -21,6 +22,6 @@ fn main() s32 @public {
     if signedAt(ref file, rootNode, 3) != -42 { return 6; }
     if signedAt(ref file, rootNode, 4) != int::S64_MAX { return 7; }
     if signedAt(ref file, rootNode, 5) != int::S64_MIN { return 8; }
-    json_value::dropJsonFile(ref file);
+    json_file::dropJsonFile(ref file);
     return 0;
 }

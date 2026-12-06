@@ -92,6 +92,8 @@ pub struct ThrustCompiler<'thrustc> {
     thrustc_frontend_time: std::time::Duration,
     thrustc_backend_time: std::time::Duration,
     thrustc_time: std::time::Duration,
+    file_frontend_time: std::time::Duration,
+    file_backend_time: std::time::Duration,
 }
 
 pub type CompileTime = (
@@ -118,6 +120,8 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
             thrustc_frontend_time: std::time::Duration::default(),
             thrustc_backend_time: std::time::Duration::default(),
             thrustc_time: std::time::Duration::default(),
+            file_frontend_time: std::time::Duration::default(),
+            file_backend_time: std::time::Duration::default(),
         }
     }
 }
@@ -1362,18 +1366,26 @@ impl ThrustCompiler<'_> {
 
 impl ThrustCompiler<'_> {
     #[inline]
-    pub fn update_thrustc_time(&mut self, elapsed: std::time::Duration) {
-        self.thrustc_time = elapsed;
+    pub fn finish_file_times(&mut self, file_time: std::time::Instant) {
+        self.thrustc_time = self.thrustc_time.saturating_add(file_time.elapsed());
+        self.thrustc_frontend_time = self
+            .thrustc_frontend_time
+            .saturating_add(self.file_frontend_time);
+        self.thrustc_backend_time = self
+            .thrustc_backend_time
+            .saturating_add(self.file_backend_time);
+        self.file_frontend_time = std::time::Duration::ZERO;
+        self.file_backend_time = std::time::Duration::ZERO;
     }
 
     #[inline]
     pub fn update_thrustc_frontend_time(&mut self, elapsed: std::time::Duration) {
-        self.thrustc_frontend_time = elapsed;
+        self.file_frontend_time = elapsed;
     }
 
     #[inline]
     pub fn update_thrustc_backend_time(&mut self, elapsed: std::time::Duration) {
-        self.thrustc_backend_time = elapsed;
+        self.file_backend_time = elapsed;
     }
 }
 

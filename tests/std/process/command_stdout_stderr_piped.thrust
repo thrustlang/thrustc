@@ -1,0 +1,62 @@
+/*
+ * Process API test.
+ */
+
+import std::cstring;
+import std::env;
+import std::optional;
+import std::process;
+import std::result;
+import std::tstring;
+import std::io;
+import std::collections::vector;
+
+fn main(argc: s32, argv: ptr[array[char]]) s32 @public {
+    if argc > 1 {
+        io::print("OUT");
+        io::printTo(io::stderr, "ERR");
+        return 0;
+    }
+
+    var commandValue: process::Command = process::newCommand(env::argument(argc, argv, 0));
+    process::arg(ref commandValue, "child");
+    process::stdout(ref commandValue, process::piped());
+    process::stderr(ref commandValue, process::piped());
+
+    var spawnResult: result::Result[process::Child, process::ProcessError] = process::spawn(ref commandValue);
+
+    process::dropCommand(ref commandValue);
+
+    if !(spawnResult->ok) { return 1; }
+
+    var childValue: process::Child = spawnResult->value;
+    var outOptional: optional::Optional[process::ChildStdout] = process::takeStdout(ref childValue);
+    var errOptional: optional::Optional[process::ChildStderr] = process::takeStderr(ref childValue);
+
+    if !(optional::isSome(ref outOptional)) { process::dropChild(ref childValue); return 2; }
+    if !(optional::isSome(ref errOptional)) { process::dropChild(ref childValue); return 3; }
+
+    var outStream: process::ChildStdout = optional::unwrap(ref outOptional);
+    var errStream: process::ChildStderr = optional::unwrap(ref errOptional);
+    var outResult: result::Result[vector::Vector[u8], process::ProcessError] = process::readAllStdoutBytes(ref outStream);
+    var errResult: result::Result[vector::Vector[u8], process::ProcessError] = process::readAllStderrBytes(ref errStream);
+
+    if !(outResult->ok) { process::dropChild(ref childValue); return 4; }
+    if !(errResult->ok) { process::dropChild(ref childValue); return 5; }
+
+    var outText: tstring::TString = tstring::fromVector[u8](outResult.value);
+    var errText: tstring::TString = tstring::fromVector[u8](errResult.value);
+    var waitResult: result::Result[process::ExitStatus, process::ProcessError] = process::wait(ref childValue);
+
+    if !(cstring::equals(tstring::toCString(ref outText), "OUT")) { return 6; }
+    if !(cstring::equals(tstring::toCString(ref errText), "ERR")) { return 7; }
+    if !(waitResult->ok) { return 8; }
+
+    vector::dropVector[u8](outResult.value);
+    vector::dropVector[u8](errResult.value);
+    tstring::dropTString(ref outText);
+    tstring::dropTString(ref errText);
+    process::dropChild(ref childValue);
+
+    return 0;
+}

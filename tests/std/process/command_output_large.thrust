@@ -1,0 +1,57 @@
+/*
+ * Process API test.
+ */
+
+import std::cstring;
+import std::env;
+import std::optional;
+import std::process;
+import std::result;
+import std::tstring;
+import std::collections::vector;
+import std::io;
+import std::collections::vector;
+
+fn main(argc: s32, argv: ptr[array[char]]) s32 @public {
+    if argc > 1 {
+        var stdoutChunk: array[u8; 4096];
+        var stderrChunk: array[u8; 4096];
+        var index: usize = 0;
+
+        while index < 4096 {
+            stdoutChunk[index] = 'x' as u8;
+            stderrChunk[index] = 'y' as u8;
+            index = index + 1;
+        }
+
+        var repeat: usize = 0;
+
+        while repeat < 64 {
+            io::writeBytes((ref stdoutChunk) as ptr, 1, 4096, io::stdout);
+            io::writeBytes((ref stderrChunk) as ptr, 1, 4096, io::stderr);
+            repeat = repeat + 1;
+        }
+
+        return 0;
+    }
+
+    var commandValue: process::Command = process::newCommand(env::argument(argc, argv, 0));
+    process::arg(ref commandValue, "child");
+
+    var outputResult: result::Result[process::Output, process::ProcessError] = process::output(ref commandValue);
+
+    process::dropCommand(ref commandValue);
+
+    if !(outputResult->ok) { return 1; }
+
+    var outputValue: process::Output = outputResult->value;
+
+    if vector::getLength[u8](outputValue.stdout) != 262144 { return 2; }
+    if vector::getLength[u8](outputValue.stderr) != 262144 { return 3; }
+    if vector::get[u8](outputValue.stdout, 0) != 'x' as u8 { return 4; }
+    if vector::get[u8](outputValue.stderr, 262143) != 'y' as u8 { return 5; }
+
+    process::dropOutput(ref outputValue);
+
+    return 0;
+}

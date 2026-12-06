@@ -5,6 +5,7 @@
 import std::cstring;
 import std::json::json_parser;
 import std::json::json_pointer;
+import std::json::json_file;
 import std::json::json_value;
 import std::optional;
 import std::tstring;
@@ -30,7 +31,7 @@ fn textEquals(text: ptr[tstring::TString], expected: CString) bool {
 }
 
 fn main() s32 @public {
-    var file: json_value::JsonFile = json_parser::parseCString("{\"foo\":[\"bar\",{\"baz\":1}],\"\":0,\"a/b\":2,\"m~n\":3,\"arr\":[10,20]}");
+    var file: json_file::JsonFile = json_parser::parseCString("{\"foo\":[\"bar\",{\"baz\":1}],\"\":0,\"a/b\":2,\"m~n\":3,\"arr\":[10,20]}");
 
     if !(json_value::isOk(ref file)) { return 1; }
 
@@ -113,7 +114,7 @@ fn main() s32 @public {
     tstring::dropTString(ref invalidEscape);
     tstring::dropTString(ref unescaped);
     tstring::dropTString(ref escaped);
-    json_value::dropJsonFile(ref file);
+    json_file::dropJsonFile(ref file);
 
     return 0;
 }

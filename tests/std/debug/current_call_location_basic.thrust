@@ -1,0 +1,31 @@
+/*
+ * Location builtin: currentCallLocation reports absolute path, line and column.
+ */
+
+import std::cstring;
+import std::io;
+
+fn main() s32 @public {
+    var location: CString = currentCallLocation(); var expectedLine: u32 = fileLine();
+    var expected: array[char; 32];
+    var length: usize = cstring::length(location);
+
+    io::printToBuffer((ref expected) as ptr, 32, ":%u:", expectedLine);
+
+    if length == 0 { return 1; }
+    if !(cstring::contains(location, "current_call_location_basic.thrust:")) { return 2; }
+    if !(cstring::contains(location, (ref expected) as CString)) { return 3; }
+    if cstring::countOccurrences(location, ":") < 2 { return 4; }
+
+    var data: ptr[char] = (load location) as ptr[char];
+
+    if data->[length - 1] < '0' || data->[length - 1] > '9' { return 5; }
+
+    @if(isWindows()) {
+        if !(cstring::contains(location, ":\\")) { return 6; }
+    } @else {
+        if !(cstring::startsWith(location, "/")) { return 6; }
+    }
+
+    return 0;
+}

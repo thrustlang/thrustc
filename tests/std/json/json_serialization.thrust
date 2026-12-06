@@ -5,6 +5,7 @@
 import std::cstring;
 import std::json::json_parser;
 import std::json::json_serialization;
+import std::json::json_file;
 import std::json::json_value;
 import std::optional;
 import std::tstring;
@@ -30,7 +31,7 @@ fn textEquals(text: ptr[tstring::TString], expected: CString) bool {
 }
 
 fn main() s32 @public {
-    var file: json_value::JsonFile = json_parser::parseCString("{\"a\":1,\"b\":[true,null,\"x\"]}");
+    var file: json_file::JsonFile = json_parser::parseCString("{\"a\":1,\"b\":[true,null,\"x\"]}");
 
     if !(json_value::isOk(ref file)) { return 1; }
 
@@ -52,9 +53,9 @@ fn main() s32 @public {
 
     if json_serialization::stringifyInto(ref file, (ref tooSmall) as ptr[char], 4) != 0 { return 6; }
 
-    json_value::dropJsonFile(ref file);
+    json_file::dropJsonFile(ref file);
 
-    var emptyArray: json_value::JsonFile = json_parser::parseCString("[]");
+    var emptyArray: json_file::JsonFile = json_parser::parseCString("[]");
 
     if !(json_value::isOk(ref emptyArray)) { return 7; }
 
@@ -62,9 +63,9 @@ fn main() s32 @public {
 
     if !(textEquals(ref emptyArrayText, "[]")) { return 8; }
 
-    json_value::dropJsonFile(ref emptyArray);
+    json_file::dropJsonFile(ref emptyArray);
 
-    var emptyObject: json_value::JsonFile = json_parser::parseCString("{}");
+    var emptyObject: json_file::JsonFile = json_parser::parseCString("{}");
 
     if !(json_value::isOk(ref emptyObject)) { return 9; }
 
@@ -72,9 +73,9 @@ fn main() s32 @public {
 
     if !(textEquals(ref emptyObjectText, "{}")) { return 10; }
 
-    json_value::dropJsonFile(ref emptyObject);
+    json_file::dropJsonFile(ref emptyObject);
 
-    var escaped: json_value::JsonFile = json_parser::parseCString("{\"s\":\"a\\\"b\\\\c\\n\"}");
+    var escaped: json_file::JsonFile = json_parser::parseCString("{\"s\":\"a\\\"b\\\\c\\n\"}");
 
     if !(json_value::isOk(ref escaped)) { return 11; }
 
@@ -82,9 +83,9 @@ fn main() s32 @public {
 
     if !(textEquals(ref escapedText, "{\"s\":\"a\\\"b\\\\c\\n\"}")) { return 12; }
 
-    json_value::dropJsonFile(ref escaped);
+    json_file::dropJsonFile(ref escaped);
 
-    var numbers: json_value::JsonFile = json_parser::parseCString("[1e3,-0.5,42]");
+    var numbers: json_file::JsonFile = json_parser::parseCString("[1e3,-0.5,42]");
 
     if !(json_value::isOk(ref numbers)) { return 13; }
 
@@ -92,19 +93,19 @@ fn main() s32 @public {
 
     if !(textEquals(ref numbersText, "[1e3,-0.5,42]")) { return 14; }
 
-    json_value::dropJsonFile(ref numbers);
+    json_file::dropJsonFile(ref numbers);
 
-    var roundtrip: json_value::JsonFile = json_parser::parseCString("{\"a\":[1,2],\"b\":{\"c\":true}}");
+    var roundtrip: json_file::JsonFile = json_parser::parseCString("{\"a\":[1,2],\"b\":{\"c\":true}}");
 
     if !(json_value::isOk(ref roundtrip)) { return 15; }
 
     var roundtripText: tstring::TString = json_serialization::stringifyPretty(ref roundtrip, 4);
-    var reparsed: json_value::JsonFile = json_parser::parseTString(ref roundtripText);
+    var reparsed: json_file::JsonFile = json_parser::parseTString(ref roundtripText);
 
     if !(json_value::isOk(ref reparsed)) { return 16; }
 
     var root: u32 = json_value::root(ref reparsed);
-    var memberA: u32 = json_value::findMember(ref reparsed, root, "a");
+    var memberA: u32 = json_value::atKey(ref reparsed, root, "a");
 
     if memberA == json_value::JSON_NONE { return 17; }
 
@@ -114,8 +115,8 @@ fn main() s32 @public {
     if optional::unwrap(ref countA) != 2 { return 19; }
 
     tstring::dropTString(ref roundtripText);
-    json_value::dropJsonFile(ref reparsed);
-    json_value::dropJsonFile(ref roundtrip);
+    json_file::dropJsonFile(ref reparsed);
+    json_file::dropJsonFile(ref roundtrip);
     tstring::dropTString(ref numbersText);
     tstring::dropTString(ref escapedText);
     tstring::dropTString(ref emptyObjectText);

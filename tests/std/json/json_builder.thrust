@@ -4,6 +4,7 @@
 
 import std::cstring;
 import std::json::json_builder;
+import std::json::json_file;
 import std::json::json_value;
 import std::optional;
 import std::tstring;
@@ -29,7 +30,7 @@ fn textEquals(text: ptr[tstring::TString], expected: CString) bool {
 }
 
 fn main() s32 @public {
-    var file: json_value::JsonFile = json_value::newJsonFile();
+    var file: json_file::JsonFile = json_file::newJsonFile();
     var root: u32 = json_builder::appendObject(ref file);
 
     if !(json_builder::setRoot(ref file, root)) { return 1; }
@@ -94,12 +95,12 @@ fn main() s32 @public {
     var extraNode: u32 = json_builder::appendSigned(ref file, 9);
 
     if !(json_builder::objectInsertTString(ref file, root, ref extraKey, extraNode)) { return 28; }
-    if !(json_value::hasMember(ref file, root, "extra")) { return 29; }
+    if !(json_value::hasKey(ref file, root, "extra")) { return 29; }
 
     tstring::dropTString(ref extraKey);
 
     if !(json_builder::objectRemove(ref file, root, "b")) { return 30; }
-    if json_value::hasMember(ref file, root, "b") { return 31; }
+    if json_value::hasKey(ref file, root, "b") { return 31; }
 
     var clonedArray: u32 = json_builder::cloneNode(ref file, arrayNode);
 
@@ -113,17 +114,17 @@ fn main() s32 @public {
 
     if !(json_builder::compact(ref file)) { return 36; }
     if !(json_value::isOk(ref file)) { return 37; }
-    if !(json_value::hasMember(ref file, json_value::root(ref file), "arr")) { return 38; }
-    if json_value::hasMember(ref file, json_value::root(ref file), "b") { return 39; }
+    if !(json_value::hasKey(ref file, json_value::root(ref file), "arr")) { return 38; }
+    if json_value::hasKey(ref file, json_value::root(ref file), "b") { return 39; }
 
-    var clonedFile: json_value::JsonFile = json_builder::cloneFile(ref file);
+    var clonedFile: json_file::JsonFile = json_builder::cloneFile(ref file);
 
     if !(json_value::isOk(ref clonedFile)) { return 40; }
     if !(json_value::isJsonObject(ref clonedFile, json_value::root(ref clonedFile))) { return 41; }
-    if !(json_value::hasMember(ref clonedFile, json_value::root(ref clonedFile), "s")) { return 42; }
+    if !(json_value::hasKey(ref clonedFile, json_value::root(ref clonedFile), "s")) { return 42; }
 
-    json_value::dropJsonFile(ref clonedFile);
-    json_value::dropJsonFile(ref file);
+    json_file::dropJsonFile(ref clonedFile);
+    json_file::dropJsonFile(ref file);
 
     return 0;
 }

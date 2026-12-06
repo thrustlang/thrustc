@@ -18,26 +18,26 @@
 */
 
 use thrustc_ast::{
+    Ast, NodeId,
     ast_logic_data::{PropertyData, StructureData},
     ast_metadata::PropertyMetadata,
     traits::{AstGetType, AstMemoryExtensions, AstStructureDataExtensions},
-    Ast, NodeId,
 };
 use thrustc_code_location::Span;
 use thrustc_entities::parser_entities::Struct;
 use thrustc_errors::{CompilationIssue, CompilationIssueCode, CompilationPosition};
-use thrustc_token::{traits::TokenExtensions, Token};
+use thrustc_token::{Token, traits::TokenExtensions};
 use thrustc_token_type::TokenType;
 use thrustc_typesystem::{
-    traits::{ConstantTypeExtensions, TypeCodeLocation, TypeExtensions, TypePointerExtensions},
     Type,
+    traits::{ConstantTypeExtensions, TypeCodeLocation, TypeExtensions, TypePointerExtensions},
 };
 
 use thrustc_parser_table::traits::{
     FoundSymbolEitherExtensions, FoundSymbolExtensions, StructSymbolExtensions,
 };
 
-use crate::{abort, ParserContext};
+use crate::{ParserContext, abort};
 
 pub fn build_property<'parser>(
     ctx: &mut ParserContext<'parser>,
@@ -78,7 +78,8 @@ pub fn build_property<'parser>(
             let kind: Type = properties.0;
             let data: PropertyData = properties.1;
 
-            let metadata: PropertyMetadata = PropertyMetadata::new(kind.is_ptr_like_type(), deref, false);
+            let metadata: PropertyMetadata =
+                PropertyMetadata::new(kind.is_ptr_like_type(), deref, false);
 
             Ok(Ast::Property {
                 source: source.into(),
@@ -137,44 +138,61 @@ fn decompose_struct_property<'parser>(
         )
     });
 
-    if let Type::Struct { name, fields, .. } = current_type {
-        let resolved: Option<(usize, Type)> = if let Ok(object) =
-            ctx.get_symbols().get_symbols_id(name, span)
-        {
-            if !object.is_structure() {
-                None
-            } else {
-                let struct_id: (&str, usize) = object.expected_struct(span)?;
-                let id: &str = struct_id.0;
-                let scope_idx: usize = struct_id.1;
+    if let Type::Struct {
+        name,
+        fields,
+        field_names,
+        ..
+    } = current_type
+    {
+        let mut resolved: Option<(usize, Type)> = field_names
+            .iter()
+            .position(|other| *other == current_property_name)
+            .and_then(|index| {
+                fields
+                    .get(index)
+                    .cloned()
+                    .map(|field_type| (index, field_type))
+            });
 
-                let structure: Struct = ctx.get_symbols().get_struct_by_id(id, scope_idx, span)?;
-                let data: StructureData = structure.get_data();
+        if resolved.is_none() {
+            resolved = if let Ok(object) = ctx.get_symbols().get_symbols_id(name, span) {
+                if !object.is_structure() {
+                    None
+                } else {
+                    let struct_id: (&str, usize) = object.expected_struct(span)?;
+                    let id: &str = struct_id.0;
+                    let scope_idx: usize = struct_id.1;
 
-                data.get_struct_fields()
-                    .iter()
-                    .enumerate()
-                    .find(|(_, (other_property_name, ..))| {
-                        *other_property_name == current_property_name
-                    })
-                    .map(|(index, (_, field_type, ..))| (index, field_type.clone()))
-            }
-        } else {
-            ctx.get_symbols()
-                .get_generic_struct(name)
-                .and_then(|generic| {
-                    generic
-                        .get_field_names()
+                    let structure: Struct =
+                        ctx.get_symbols().get_struct_by_id(id, scope_idx, span)?;
+                    let data: StructureData = structure.get_data();
+
+                    data.get_struct_fields()
                         .iter()
-                        .position(|other| *other == current_property_name)
-                        .and_then(|index| {
-                            fields
-                                .get(index)
-                                .cloned()
-                                .map(|field_type| (index, field_type))
+                        .enumerate()
+                        .find(|(_, (other_property_name, ..))| {
+                            *other_property_name == current_property_name
                         })
-                })
-        };
+                        .map(|(index, (_, field_type, ..))| (index, field_type.clone()))
+                }
+            } else {
+                ctx.get_symbols()
+                    .get_generic_struct(name)
+                    .and_then(|generic| {
+                        generic
+                            .get_field_names()
+                            .iter()
+                            .position(|other| *other == current_property_name)
+                            .and_then(|index| {
+                                fields
+                                    .get(index)
+                                    .cloned()
+                                    .map(|field_type| (index, field_type))
+                            })
+                    })
+            };
+        }
 
         let Some((index, field_type)) = resolved else {
             return Err(CompilationIssue::Error(

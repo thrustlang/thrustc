@@ -3,11 +3,12 @@
  */
 
 import std::json::json_error;
+import std::json::json_file;
 import std::json::json_value;
 import std::cstring;
 
 fn main() s32 @public {
-    var empty: json_value::JsonFile = json_value::newJsonFile();
+    var empty: json_file::JsonFile = json_file::newJsonFile();
 
     if !(json_value::isOk(ref empty)) { return 1; }
     if json_value::hasError(ref empty) { return 2; }
@@ -15,14 +16,14 @@ fn main() s32 @public {
     if json_value::nodeCount(ref empty) != 0 { return 4; }
     if json_value::isValidNode(ref empty, 0) { return 5; }
 
-    json_value::dropJsonFile(ref empty);
+    json_file::dropJsonFile(ref empty);
 
     if json_value::isOk(ref empty) { return 6; }
     if !(json_value::hasError(ref empty)) { return 7; }
     if json_value::root(ref empty) != json_value::JSON_NONE { return 8; }
     if json_value::nodeCount(ref empty) != 0 { return 9; }
 
-    var failed: json_value::JsonFile = json_value::newJsonFileWithError(json_error::JsonErrorKind=>InvalidNumber, 12, 3, 7);
+    var failed: json_file::JsonFile = json_file::newJsonFileWithError(json_error::JsonErrorKind=>InvalidNumber, 12, 3, 7);
 
     if json_value::isOk(ref failed) { return 10; }
     if !(json_value::hasError(ref failed)) { return 11; }
@@ -32,7 +33,7 @@ fn main() s32 @public {
     if json_value::errorColumn(ref failed) != 7 { return 15; }
     if !(cstring::equals(json_error::jsonErrorMessage(json_error::JsonErrorKind=>InvalidNumber), "invalid number")) { return 16; }
 
-    json_value::dropJsonFile(ref failed);
+    json_file::dropJsonFile(ref failed);
 
     return 0;
 }

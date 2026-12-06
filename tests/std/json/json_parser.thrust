@@ -4,19 +4,20 @@
 
 import std::json::json_error;
 import std::json::json_parser;
+import std::json::json_file;
 import std::json::json_value;
 import std::optional;
 import std::tstring;
 
 fn main() s32 @public {
-    var nullFile: json_value::JsonFile = json_parser::parseCString("null");
+    var nullFile: json_file::JsonFile = json_parser::parseCString("null");
 
     if !(json_value::isOk(ref nullFile)) { return 1; }
     if !(json_value::isJsonNull(ref nullFile, json_value::root(ref nullFile))) { return 2; }
 
-    json_value::dropJsonFile(ref nullFile);
+    json_file::dropJsonFile(ref nullFile);
 
-    var boolFile: json_value::JsonFile = json_parser::parseCString("true");
+    var boolFile: json_file::JsonFile = json_parser::parseCString("true");
 
     if !(json_value::isOk(ref boolFile)) { return 3; }
 
@@ -25,9 +26,9 @@ fn main() s32 @public {
     if !(optional::isSome(ref boolValue)) { return 4; }
     if !(optional::unwrap(ref boolValue)) { return 5; }
 
-    json_value::dropJsonFile(ref boolFile);
+    json_file::dropJsonFile(ref boolFile);
 
-    var numberFile: json_value::JsonFile = json_parser::parseCString("-42");
+    var numberFile: json_file::JsonFile = json_parser::parseCString("-42");
 
     if !(json_value::isOk(ref numberFile)) { return 6; }
 
@@ -36,9 +37,9 @@ fn main() s32 @public {
     if !(optional::isSome(ref signedValue)) { return 7; }
     if optional::unwrap(ref signedValue) != -42 { return 8; }
 
-    json_value::dropJsonFile(ref numberFile);
+    json_file::dropJsonFile(ref numberFile);
 
-    var stringFile: json_value::JsonFile = json_parser::parseCString("\"hello\"");
+    var stringFile: json_file::JsonFile = json_parser::parseCString("\"hello\"");
 
     if !(json_value::isOk(ref stringFile)) { return 9; }
 
@@ -47,9 +48,9 @@ fn main() s32 @public {
     if !(optional::isSome(ref stringValue)) { return 10; }
     if tstring::len(optional::unwrap(ref stringValue)) != 5 { return 11; }
 
-    json_value::dropJsonFile(ref stringFile);
+    json_file::dropJsonFile(ref stringFile);
 
-    var arrayFile: json_value::JsonFile = json_parser::parseCString("[1,true,\"x\",null]");
+    var arrayFile: json_file::JsonFile = json_parser::parseCString("[1,true,\"x\",null]");
 
     if !(json_value::isOk(ref arrayFile)) { return 12; }
 
@@ -69,9 +70,9 @@ fn main() s32 @public {
     if !(optional::isSome(ref secondBool)) { return 17; }
     if !(optional::unwrap(ref secondBool)) { return 18; }
 
-    json_value::dropJsonFile(ref arrayFile);
+    json_file::dropJsonFile(ref arrayFile);
 
-    var objectFile: json_value::JsonFile = json_parser::parseCString("{\"a\":1,\"b\":[2,3]}");
+    var objectFile: json_file::JsonFile = json_parser::parseCString("{\"a\":1,\"b\":[2,3]}");
 
     if !(json_value::isOk(ref objectFile)) { return 19; }
 
@@ -81,7 +82,7 @@ fn main() s32 @public {
     if !(optional::isSome(ref objectCount)) { return 20; }
     if optional::unwrap(ref objectCount) != 2 { return 21; }
 
-    var memberA: u32 = json_value::findMember(ref objectFile, objectRoot, "a");
+    var memberA: u32 = json_value::atKey(ref objectFile, objectRoot, "a");
 
     if memberA == json_value::JSON_NONE { return 22; }
 
@@ -90,32 +91,32 @@ fn main() s32 @public {
     if !(optional::isSome(ref memberAValue)) { return 23; }
     if optional::unwrap(ref memberAValue) != 1 { return 24; }
 
-    var memberB: u32 = json_value::findMember(ref objectFile, objectRoot, "b");
+    var memberB: u32 = json_value::atKey(ref objectFile, objectRoot, "b");
 
     if memberB == json_value::JSON_NONE { return 25; }
     if !(json_value::isJsonArray(ref objectFile, memberB)) { return 26; }
 
-    json_value::dropJsonFile(ref objectFile);
+    json_file::dropJsonFile(ref objectFile);
 
-    var duplicateFile: json_value::JsonFile = json_parser::parseCString("{\"a\":1,\"a\":2}");
+    var duplicateFile: json_file::JsonFile = json_parser::parseCString("{\"a\":1,\"a\":2}");
 
     if !(json_value::isOk(ref duplicateFile)) { return 27; }
 
     var duplicateRoot: u32 = json_value::root(ref duplicateFile);
-    var duplicateA: u32 = json_value::findMember(ref duplicateFile, duplicateRoot, "a");
+    var duplicateA: u32 = json_value::atKey(ref duplicateFile, duplicateRoot, "a");
     var duplicateValue: optional::Optional[s64] = json_value::integerAt(ref duplicateFile, duplicateA);
 
     if !(optional::isSome(ref duplicateValue)) { return 28; }
     if optional::unwrap(ref duplicateValue) != 2 { return 29; }
 
-    json_value::dropJsonFile(ref duplicateFile);
+    json_file::dropJsonFile(ref duplicateFile);
 
-    var strictFile: json_value::JsonFile = json_parser::parseCStringStrict("{\"a\":1,\"a\":2}");
+    var strictFile: json_file::JsonFile = json_parser::parseCStringStrict("{\"a\":1,\"a\":2}");
 
     if json_value::isOk(ref strictFile) { return 30; }
     if json_value::errorKind(ref strictFile) != json_error::JsonErrorKind=>DuplicateKey { return 31; }
 
-    json_value::dropJsonFile(ref strictFile);
+    json_file::dropJsonFile(ref strictFile);
 
     return 0;
 }

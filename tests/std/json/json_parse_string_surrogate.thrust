@@ -1,14 +1,15 @@
 import std::json::json_parser;
+import std::json::json_file;
 import std::json::json_value;
 import std::optional;
 import std::tstring;
 
 fn main() s32 @public {
-    var file: json_value::JsonFile = json_parser::parseCString("\"\\uD83D\\uDE00\"");
+    var file: json_file::JsonFile = json_parser::parseCString("\"\\uD83D\\uDE00\"");
     if !(json_value::isOk(ref file)) { return 1; }
     var valueOpt: optional::Optional[ptr[tstring::TString]] = json_value::stringAt(ref file, json_value::root(ref file));
     if !(optional::isSome(ref valueOpt)) { return 2; }
     if tstring::len(optional::unwrap(ref valueOpt)) != 4 { return 2; }
-    json_value::dropJsonFile(ref file);
+    json_file::dropJsonFile(ref file);
     return 0;
 }

@@ -1,0 +1,44 @@
+/*
+ * Process API test.
+ */
+
+import std::cstring;
+import std::env;
+import std::optional;
+import std::process;
+import std::result;
+import std::tstring;
+import std::collections::vector;
+import std::io;
+
+fn main(argc: s32, argv: ptr[array[char]]) s32 @public {
+    if argc > 1 {
+        io::print("out");
+        io::printTo(io::stderr, "err");
+        return 0;
+    }
+
+    var commandValue: process::Command = process::newCommand(env::argument(argc, argv, 0));
+    process::arg(ref commandValue, "child");
+
+    var outputResult: result::Result[process::Output, process::ProcessError] = process::output(ref commandValue);
+
+    process::dropCommand(ref commandValue);
+
+    if !(outputResult->ok) { return 1; }
+
+    var outputValue: process::Output = outputResult->value;
+    var outText: tstring::TString = tstring::fromVector[u8](outputValue.stdout);
+    var errText: tstring::TString = tstring::fromVector[u8](outputValue.stderr);
+    var outCString: CString = tstring::toCString(ref outText);
+    var errCString: CString = tstring::toCString(ref errText);
+
+    if !(cstring::equals(outCString, "out")) { return 2; }
+    if !(cstring::equals(errCString, "err")) { return 3; }
+
+    tstring::dropTString(ref outText);
+    tstring::dropTString(ref errText);
+    process::dropOutput(ref outputValue);
+
+    return 0;
+}

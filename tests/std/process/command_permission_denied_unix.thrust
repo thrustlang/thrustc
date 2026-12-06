@@ -1,0 +1,34 @@
+/*
+ * Process API test.
+ */
+
+import std::cstring;
+import std::env;
+import std::optional;
+import std::process;
+import std::result;
+import std::tstring;
+import std::file;
+
+fn main() s32 @public {
+    @if(isUnix()) {
+        var text: tstring::TString = tstring::fromCString("not executable");
+        var written: file::FileResult[usize] = file::writeAllText("thrust_process_noexec", ref text);
+
+        tstring::dropTString(ref text);
+
+        if !(written->ok) { return 1; }
+
+        var commandValue: process::Command = process::newCommand("./thrust_process_noexec");
+        var statusResult: result::Result[process::ExitStatus, process::ProcessError] = process::status(ref commandValue);
+
+        process::dropCommand(ref commandValue);
+        file::removeFile("thrust_process_noexec");
+
+        if statusResult->ok { return 2; }
+
+        return 0;
+    } @else {
+        return 0;
+    }
+}
