@@ -42,7 +42,7 @@ fn main() s32 @public {
         if !(created->ok) { return 1; }
 
         var text: tstring::TString = tstring::fromCString("target");
-        var written: file::FileResult[usize] = file::writeAllText("thrust_file_link_target/inside.txt", ref text);
+        var written: file::FileResult[usize] = file::writeAll("thrust_file_link_target/inside.txt", ref text);
         if !(written->ok) { return 2; }
 
         var linked: file::FileResult[bool] = file::createSymlink("thrust_file_link_target", "thrust_file_link");

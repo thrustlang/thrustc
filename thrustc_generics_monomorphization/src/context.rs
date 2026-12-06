@@ -33,6 +33,7 @@ use thrustc_token::{Token, traits::TokenExtensions};
 use thrustc_token_type::TokenType;
 
 use crate::abort;
+use crate::metadata::DeallocatorMetadata;
 
 #[derive(Debug)]
 pub struct GenericsContext<'parser, 'ctx> {
@@ -48,7 +49,7 @@ pub struct GenericsContext<'parser, 'ctx> {
     file: &'parser CompilationUnit,
     options: &'parser CompilerOptions,
     current_function_name: Option<&'parser str>,
-    local_functions: Vec<Ast<'parser>>,
+    deallocator_metadata: Vec<DeallocatorMetadata>,
 
     errors: &'ctx mut Vec<CompilationIssue>,
     warnings: &'ctx mut Vec<CompilationIssue>,
@@ -84,7 +85,7 @@ impl<'parser, 'ctx> GenericsContext<'parser, 'ctx> {
             options,
             current_function_name,
             modules,
-            local_functions: Vec::new(),
+            deallocator_metadata: Vec::new(),
             errors,
             warnings,
             diagnostician,
@@ -212,15 +213,22 @@ impl<'parser, 'ctx> GenericsContext<'parser, 'ctx> {
 
 impl<'parser, 'ctx> GenericsContext<'parser, 'ctx> {
     #[inline]
-    pub fn set_local_functions(&mut self, functions: Vec<Ast<'parser>>) {
-        self.local_functions = functions;
+    pub fn set_deallocator_metadata(&mut self, metadata: Vec<DeallocatorMetadata>) {
+        self.deallocator_metadata = metadata;
     }
 }
 
 impl<'parser, 'ctx> GenericsContext<'parser, 'ctx> {
     #[inline]
-    pub fn get_local_functions(&self) -> &[Ast<'parser>] {
-        &self.local_functions
+    pub fn get_deallocator_metadata(&self) -> &[DeallocatorMetadata] {
+        &self.deallocator_metadata
+    }
+}
+
+impl<'parser, 'ctx> GenericsContext<'parser, 'ctx> {
+    #[inline]
+    pub fn take_deallocator_metadata(&mut self) -> Vec<DeallocatorMetadata> {
+        std::mem::take(&mut self.deallocator_metadata)
     }
 }
 

@@ -20,5 +20,6 @@
 mod abort;
 pub mod builtins;
 pub mod context;
+pub mod metadata;
 pub mod generics;
 pub mod resolve;

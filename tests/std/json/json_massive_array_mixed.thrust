@@ -18,8 +18,8 @@ fn main() s32 @public {
     if !(json_verify::numberInIndexIs(ref file, rootNode, 0, 0.0)) { return 3; }
     if !(json_verify::stringInIndexIs(ref file, rootNode, 1, "v1")) { return 4; }
     if !(json_verify::boolInIndexIs(ref file, rootNode, 2, true)) { return 5; }
-    if !(json_verify::nullInIndexAt(ref file, rootNode, 3)) { return 6; }
-    if !(json_verify::nullInIndexAt(ref file, rootNode, 999)) { return 7; }
+    if !(json_verify::nullInIndexIs(ref file, rootNode, 3)) { return 6; }
+    if !(json_verify::nullInIndexIs(ref file, rootNode, 999)) { return 7; }
     json_file::dropJsonFile(ref file);
     return 0;
 }

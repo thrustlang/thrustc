@@ -38,24 +38,24 @@ fn main() s32 @public {
     if !(created->ok) { return 1; }
 
     var text: tstring::TString = tstring::fromCString("copied payload");
-    var written: file::FileResult[usize] = file::writeAllText("thrust_file_copy_source/a/b/data.txt", ref text);
+    var written: file::FileResult[usize] = file::writeAll("thrust_file_copy_source/a/b/data.txt", ref text);
     if !(written->ok) { return 2; }
 
-    var rootWritten: file::FileResult[usize] = file::writeAllText("thrust_file_copy_source/root.txt", ref text);
+    var rootWritten: file::FileResult[usize] = file::writeAll("thrust_file_copy_source/root.txt", ref text);
     if !(rootWritten->ok) { return 3; }
 
     var copied: file::FileResult[u64] = file::copyDirectoryAll("thrust_file_copy_source", "thrust_file_copy_target");
     if !(copied->ok) { return 4; }
     if copied->value != 28 { return 5; }
 
-    var read: file::FileResult[tstring::TString] = file::readAllText("thrust_file_copy_target/a/b/data.txt");
+    var read: file::FileResult[tstring::TString] = file::readAll("thrust_file_copy_target/a/b/data.txt");
     if !(read->ok) { return 6; }
 
     var readText: tstring::TString = read->value;
     if !tstring::equals(ref readText, ref text) { return 7; }
     tstring::dropTString(ref readText);
 
-    var rootRead: file::FileResult[tstring::TString] = file::readAllText("thrust_file_copy_target/root.txt");
+    var rootRead: file::FileResult[tstring::TString] = file::readAll("thrust_file_copy_target/root.txt");
     if !(rootRead->ok) { return 8; }
 
     var rootReadText: tstring::TString = rootRead->value;

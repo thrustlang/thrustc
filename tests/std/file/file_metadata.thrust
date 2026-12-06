@@ -35,7 +35,7 @@ import std::tstring;
 
 fn main() s32 @public {
     var text: tstring::TString = tstring::fromCString("metadata");
-    var written: file::FileResult[usize] = file::writeAllText("thrust_file_metadata.txt", ref text);
+    var written: file::FileResult[usize] = file::writeAll("thrust_file_metadata.txt", ref text);
     if !(written->ok) { return 1; }
 
     var metadataResult: file::FileResult[file::FileMetadata] = file::metadata("thrust_file_metadata.txt");

@@ -71,6 +71,7 @@ pub struct ParserContext<'parser> {
     current_function_name: Option<&'parser str>,
 
     has_deferred_builtins: bool,
+    has_local_deallocator_builtins: bool,
 
     diagnostician: Diagnostician,
     table: SymbolTable<'parser>,
@@ -159,13 +160,16 @@ impl<'parser> Parser<'parser> {
         }
 
         let force_deferred_builtins: bool = ctx.has_deferred_builtins();
+        let needs_deallocator_metadata: bool = ctx.has_local_deallocator_builtins();
 
         thrustc_generics_monomorphization::generics::resolve_generics(
             &mut ctx.generics_context(),
             force_deferred_builtins,
+            needs_deallocator_metadata,
         );
 
         ctx.reset_deferred_builtins();
+        ctx.reset_local_deallocator_builtins();
 
         let throwed_errors: bool = if verify {
             ctx.verify()
@@ -216,6 +220,7 @@ impl<'parser> ParserContext<'parser> {
             current_function_name: None,
 
             has_deferred_builtins: false,
+            has_local_deallocator_builtins: false,
 
             diagnostician: Diagnostician::new(file, options),
             table,
@@ -925,12 +930,27 @@ impl<'parser> ParserContext<'parser> {
     pub fn reset_deferred_builtins(&mut self) {
         self.has_deferred_builtins = false;
     }
+
+    #[inline]
+    pub fn mark_has_local_deallocator_builtin(&mut self) {
+        self.has_local_deallocator_builtins = true;
+    }
+
+    #[inline]
+    pub fn reset_local_deallocator_builtins(&mut self) {
+        self.has_local_deallocator_builtins = false;
+    }
 }
 
 impl<'parser> ParserContext<'parser> {
     #[inline]
     pub fn has_deferred_builtins(&self) -> bool {
         self.has_deferred_builtins
+    }
+
+    #[inline]
+    pub fn has_local_deallocator_builtins(&self) -> bool {
+        self.has_local_deallocator_builtins
     }
 }
 

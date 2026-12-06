@@ -35,12 +35,12 @@ import std::tstring;
 
 fn main() s32 @public {
     var text: tstring::TString = tstring::fromCString("unicode");
-    var written: file::FileResult[usize] = file::writeAllText("thrust_file_ñandú-😀.txt", ref text);
+    var written: file::FileResult[usize] = file::writeAll("thrust_file_ñandú-😀.txt", ref text);
     if !(written->ok) { return 1; }
 
     if !file::exists("thrust_file_ñandú-😀.txt") { return 2; }
 
-    var read: file::FileResult[tstring::TString] = file::readAllText("thrust_file_ñandú-😀.txt");
+    var read: file::FileResult[tstring::TString] = file::readAll("thrust_file_ñandú-😀.txt");
     if !(read->ok) { return 3; }
 
     var readText: tstring::TString = read->value;

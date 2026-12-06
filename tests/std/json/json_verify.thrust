@@ -57,10 +57,10 @@ fn main() s32 @public {
     if !(json_verify::tstringInKeyIs(ref file, root, "s", ref expectedString)) { return 8; }
     if !(json_verify::boolInIndexIs(ref file, arrayNode, 2, false)) { return 9; }
     if !(json_verify::boolInKeyIs(ref file, root, "b", true)) { return 10; }
-    if !(json_verify::nullInIndexAt(ref file, arrayNode, 3)) { return 11; }
-    if !(json_verify::nullInKeyAt(ref file, root, "z")) { return 12; }
-    if !(json_verify::kindInIndexIs(ref file, arrayNode, 0, json_value::JsonKind=>Number)) { return 13; }
-    if !(json_verify::kindInKeyIs(ref file, root, "s", json_value::JsonKind=>String)) { return 14; }
+    if !(json_verify::nullInIndexIs(ref file, arrayNode, 3)) { return 11; }
+    if !(json_verify::nullInKeyIs(ref file, root, "z")) { return 12; }
+    if !(json_verify::JsonKindInIndexIs(ref file, arrayNode, 0, json_value::JsonKind=>Number)) { return 13; }
+    if !(json_verify::JsonKindInKeyIs(ref file, root, "s", json_value::JsonKind=>String)) { return 14; }
     if !(json_verify::arrayLengthIs(ref file, arrayNode, 4)) { return 15; }
     if !(json_verify::objectLengthIs(ref file, root, 5)) { return 16; }
     if json_verify::objectLengthIs(ref file, root, 4) { return 17; }
@@ -69,8 +69,8 @@ fn main() s32 @public {
     if json_verify::boolAtIs(ref file, 1, false) { return 20; }
     if !(json_verify::kindIs(ref file, root, json_value::JsonKind=>Object)) { return 21; }
     if json_verify::kindIs(ref file, 10, json_value::JsonKind=>Object) { return 22; }
-    if !(json_verify::memberExists(ref file, root, "s")) { return 23; }
-    if json_verify::memberExists(ref file, root, "missing") { return 24; }
+    if !(json_verify::keyExists(ref file, root, "s")) { return 23; }
+    if json_verify::keyExists(ref file, root, "missing") { return 24; }
     if json_verify::numberInIndexIs(ref file, root, 0, 42.0) { return 25; }
     if json_verify::numberInKeyIs(ref file, root, "missing", 0.0) { return 26; }
 

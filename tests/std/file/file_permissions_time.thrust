@@ -35,7 +35,7 @@ import std::tstring;
 
 fn main() s32 @public {
     var text: tstring::TString = tstring::fromCString("permissions");
-    var written: file::FileResult[usize] = file::writeAllText("thrust_file_permissions.txt", ref text);
+    var written: file::FileResult[usize] = file::writeAll("thrust_file_permissions.txt", ref text);
     if !(written->ok) { return 1; }
 
     var readonly: file::FileResult[bool] = file::setReadonly("thrust_file_permissions.txt", true);

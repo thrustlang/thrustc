@@ -992,89 +992,210 @@ fn closeDescriptorPair(descriptors: ptr[s32]) void {
 
 fn spawnUnix(command: ptr[Command]) result::Result[Child, ProcessError] {
     @if(isUnix()) {
-    var child: Child = newChild();
-    var stdinPipe: array[s32; 2] = fixed[INVALID_DESCRIPTOR, INVALID_DESCRIPTOR];
-    var stdoutPipe: array[s32; 2] = fixed[INVALID_DESCRIPTOR, INVALID_DESCRIPTOR];
-    var stderrPipe: array[s32; 2] = fixed[INVALID_DESCRIPTOR, INVALID_DESCRIPTOR];
-    var errorPipe: array[s32; 2] = fixed[INVALID_DESCRIPTOR, INVALID_DESCRIPTOR];
-    var nullInput: s32 = INVALID_DESCRIPTOR;
-    var nullOutput: s32 = INVALID_DESCRIPTOR;
-    var nullError: s32 = INVALID_DESCRIPTOR;
-    var hasInputPipe: bool = command->stdinMode.kind == STDIO_PIPED;
-    var hasOutputPipe: bool = command->stdoutMode.kind == STDIO_PIPED;
-    var hasErrorPipe: bool = command->stderrMode.kind == STDIO_PIPED;
+        var child: Child = newChild();
+        var stdinPipe: array[s32; 2] = fixed[INVALID_DESCRIPTOR, INVALID_DESCRIPTOR];
+        var stdoutPipe: array[s32; 2] = fixed[INVALID_DESCRIPTOR, INVALID_DESCRIPTOR];
+        var stderrPipe: array[s32; 2] = fixed[INVALID_DESCRIPTOR, INVALID_DESCRIPTOR];
+        var errorPipe: array[s32; 2] = fixed[INVALID_DESCRIPTOR, INVALID_DESCRIPTOR];
+        var nullInput: s32 = INVALID_DESCRIPTOR;
+        var nullOutput: s32 = INVALID_DESCRIPTOR;
+        var nullError: s32 = INVALID_DESCRIPTOR;
+        var hasInputPipe: bool = command->stdinMode.kind == STDIO_PIPED;
+        var hasOutputPipe: bool = command->stdoutMode.kind == STDIO_PIPED;
+        var hasErrorPipe: bool = command->stderrMode.kind == STDIO_PIPED;
 
-    if hasInputPipe && !(createPipePair((ref stdinPipe) as ptr[s32])) {
-        return processFailure(newChild(), newProcessError(ProcessErrorKind=>PipeFailed, lastErrno()));
-    }
+        if hasInputPipe && !(createPipePair((ref stdinPipe) as ptr[s32])) {
+            return processFailure(newChild(), newProcessError(ProcessErrorKind=>PipeFailed, lastErrno()));
+        }
 
-    if hasOutputPipe && !(createPipePair((ref stdoutPipe) as ptr[s32])) {
-        closeDescriptorPair((ref stdinPipe) as ptr[s32]);
+        if hasOutputPipe && !(createPipePair((ref stdoutPipe) as ptr[s32])) {
+            closeDescriptorPair((ref stdinPipe) as ptr[s32]);
 
-        return processFailure(newChild(), newProcessError(ProcessErrorKind=>PipeFailed, lastErrno()));
-    }
+            return processFailure(newChild(), newProcessError(ProcessErrorKind=>PipeFailed, lastErrno()));
+        }
 
-    if hasErrorPipe && !(createPipePair((ref stderrPipe) as ptr[s32])) {
-        closeDescriptorPair((ref stdinPipe) as ptr[s32]);
-        closeDescriptorPair((ref stdoutPipe) as ptr[s32]);
+        if hasErrorPipe && !(createPipePair((ref stderrPipe) as ptr[s32])) {
+            closeDescriptorPair((ref stdinPipe) as ptr[s32]);
+            closeDescriptorPair((ref stdoutPipe) as ptr[s32]);
 
-        return processFailure(newChild(), newProcessError(ProcessErrorKind=>PipeFailed, lastErrno()));
-    }
+            return processFailure(newChild(), newProcessError(ProcessErrorKind=>PipeFailed, lastErrno()));
+        }
 
-    if !(createPipePair((ref errorPipe) as ptr[s32])) {
-        closeDescriptorPair((ref stdinPipe) as ptr[s32]);
-        closeDescriptorPair((ref stdoutPipe) as ptr[s32]);
-        closeDescriptorPair((ref stderrPipe) as ptr[s32]);
+        if !(createPipePair((ref errorPipe) as ptr[s32])) {
+            closeDescriptorPair((ref stdinPipe) as ptr[s32]);
+            closeDescriptorPair((ref stdoutPipe) as ptr[s32]);
+            closeDescriptorPair((ref stderrPipe) as ptr[s32]);
 
-        return processFailure(newChild(), newProcessError(ProcessErrorKind=>PipeFailed, lastErrno()));
-    }
+            return processFailure(newChild(), newProcessError(ProcessErrorKind=>PipeFailed, lastErrno()));
+        }
 
-    if command->stdinMode.kind == STDIO_NULL {
-        nullInput = cfs::openPath("/dev/null", cfs::LINUX_O_RDONLY, 0);
+        if command->stdinMode.kind == STDIO_NULL {
+            nullInput = cfs::openPath("/dev/null", cfs::LINUX_O_RDONLY, 0);
 
-        if nullInput < 0 {
+            if nullInput < 0 {
+                closeDescriptorPair((ref stdinPipe) as ptr[s32]);
+                closeDescriptorPair((ref stdoutPipe) as ptr[s32]);
+                closeDescriptorPair((ref stderrPipe) as ptr[s32]);
+                closeDescriptorPair((ref errorPipe) as ptr[s32]);
+
+                return processFailure(newChild(), newProcessError(ProcessErrorKind=>PipeFailed, lastErrno()));
+            }
+        }
+
+        if command->stdoutMode.kind == STDIO_NULL {
+            nullOutput = cfs::openPath("/dev/null", cfs::LINUX_O_RDWR, 0);
+        }
+
+        if command->stderrMode.kind == STDIO_NULL {
+            nullError = cfs::openPath("/dev/null", cfs::LINUX_O_RDWR, 0);
+        }
+
+        var argv: ptr[ptr[char]] = buildArgv(command);
+        var envp: ptr[ptr[char]] = buildEnvironment(command);
+        var workingDirectory: CString = nullptr as CString;
+
+        if command->hasWorkingDirectory {
+            workingDirectory = path::asCString(command.workingDirectory);
+        }
+
+        if argv == nullptr {
             closeDescriptorPair((ref stdinPipe) as ptr[s32]);
             closeDescriptorPair((ref stdoutPipe) as ptr[s32]);
             closeDescriptorPair((ref stderrPipe) as ptr[s32]);
             closeDescriptorPair((ref errorPipe) as ptr[s32]);
 
-            return processFailure(newChild(), newProcessError(ProcessErrorKind=>PipeFailed, lastErrno()));
+            if nullInput >= 0 { var ignoredIn: s32 = cfs::closeDescriptor(nullInput); }
+            if nullOutput >= 0 { var ignoredOut: s32 = cfs::closeDescriptor(nullOutput); }
+            if nullError >= 0 { var ignoredErr: s32 = cfs::closeDescriptor(nullError); }
+
+            return processFailure(newChild(), newProcessError(ProcessErrorKind=>OutOfMemory, 0));
         }
-    }
 
-    if command->stdoutMode.kind == STDIO_NULL {
-        nullOutput = cfs::openPath("/dev/null", cfs::LINUX_O_RDWR, 0);
-    }
+        var pid: s32 = cproc::unixFork();
 
-    if command->stderrMode.kind == STDIO_NULL {
-        nullError = cfs::openPath("/dev/null", cfs::LINUX_O_RDWR, 0);
-    }
+        if pid < 0 {
+            var codeValue: s32 = lastErrno();
 
-    var argv: ptr[ptr[char]] = buildArgv(command);
-    var envp: ptr[ptr[char]] = buildEnvironment(command);
-    var workingDirectory: CString = nullptr as CString;
+            mem::freeMemory(argv as ptr);
 
-    if command->hasWorkingDirectory {
-        workingDirectory = path::asCString(command.workingDirectory);
-    }
+            if envp != nullptr {
+                mem::freeMemory(envp as ptr);
+            }
 
-    if argv == nullptr {
-        closeDescriptorPair((ref stdinPipe) as ptr[s32]);
-        closeDescriptorPair((ref stdoutPipe) as ptr[s32]);
-        closeDescriptorPair((ref stderrPipe) as ptr[s32]);
-        closeDescriptorPair((ref errorPipe) as ptr[s32]);
+            closeDescriptorPair((ref stdinPipe) as ptr[s32]);
+            closeDescriptorPair((ref stdoutPipe) as ptr[s32]);
+            closeDescriptorPair((ref stderrPipe) as ptr[s32]);
+            closeDescriptorPair((ref errorPipe) as ptr[s32]);
+
+            if nullInput >= 0 { var ignoredIn: s32 = cfs::closeDescriptor(nullInput); }
+            if nullOutput >= 0 { var ignoredOut: s32 = cfs::closeDescriptor(nullOutput); }
+            if nullError >= 0 { var ignoredErr: s32 = cfs::closeDescriptor(nullError); }
+
+            return processFailure(newChild(), newProcessError(ProcessErrorKind=>SpawnFailed, codeValue));
+        }
+
+        if pid == 0 {
+            var closeReadError: s32 = cfs::closeDescriptor(deref errorPipe[0]);
+
+            if hasInputPipe {
+                if cproc::unixDup2(deref stdinPipe[0], cproc::POSIX_STDIN_FILENO) < 0 {
+                    var failureCode: s32 = lastErrno();
+                    var written: ssize = cfs::writeDescriptor(deref errorPipe[1], (ref failureCode) as ptr, sizeOf(s32));
+
+                    cproc::unixExit(cproc::POSIX_EXEC_FAILURE_STATUS);
+                }
+
+                var ignoredStdinChild: s32 = cfs::closeDescriptor(deref stdinPipe[0]);
+            } else if command->stdinMode.kind == STDIO_NULL {
+                if cproc::unixDup2(nullInput, cproc::POSIX_STDIN_FILENO) < 0 {
+                    var failureCode: s32 = lastErrno();
+                    var written: ssize = cfs::writeDescriptor(deref errorPipe[1], (ref failureCode) as ptr, sizeOf(s32));
+
+                    cproc::unixExit(cproc::POSIX_EXEC_FAILURE_STATUS);
+                }
+            }
+
+            if hasOutputPipe {
+                if cproc::unixDup2(deref stdoutPipe[1], cproc::POSIX_STDOUT_FILENO) < 0 {
+                    var failureCode: s32 = lastErrno();
+                    var written: ssize = cfs::writeDescriptor(deref errorPipe[1], (ref failureCode) as ptr, sizeOf(s32));
+
+                    cproc::unixExit(cproc::POSIX_EXEC_FAILURE_STATUS);
+                }
+
+                var ignoredStdoutChild: s32 = cfs::closeDescriptor(deref stdoutPipe[1]);
+            } else if command->stdoutMode.kind == STDIO_NULL {
+                if cproc::unixDup2(nullOutput, cproc::POSIX_STDOUT_FILENO) < 0 {
+                    var failureCode: s32 = lastErrno();
+                    var written: ssize = cfs::writeDescriptor(deref errorPipe[1], (ref failureCode) as ptr, sizeOf(s32));
+
+                    cproc::unixExit(cproc::POSIX_EXEC_FAILURE_STATUS);
+                }
+            }
+
+            if hasErrorPipe {
+                if cproc::unixDup2(deref stderrPipe[1], cproc::POSIX_STDERR_FILENO) < 0 {
+                    var failureCode: s32 = lastErrno();
+                    var written: ssize = cfs::writeDescriptor(deref errorPipe[1], (ref failureCode) as ptr, sizeOf(s32));
+
+                    cproc::unixExit(cproc::POSIX_EXEC_FAILURE_STATUS);
+                }
+
+                var ignoredStderrChild: s32 = cfs::closeDescriptor(deref stderrPipe[1]);
+            } else if command->stderrMode.kind == STDIO_NULL {
+                if cproc::unixDup2(nullError, cproc::POSIX_STDERR_FILENO) < 0 {
+                    var failureCode: s32 = lastErrno();
+                    var written: ssize = cfs::writeDescriptor(deref errorPipe[1], (ref failureCode) as ptr, sizeOf(s32));
+
+                    cproc::unixExit(cproc::POSIX_EXEC_FAILURE_STATUS);
+                }
+            }
+
+            if command->hasWorkingDirectory {
+                if cfs::changeDirectory(workingDirectory) != 0 {
+                    var failureCode: s32 = lastErrno();
+                    var written: ssize = cfs::writeDescriptor(deref errorPipe[1], (ref failureCode) as ptr, sizeOf(s32));
+
+                    cproc::unixExit(cproc::POSIX_EXEC_FAILURE_STATUS);
+                }
+            }
+
+            var programText: CString = tstring::toCString(command.program);
+
+            if envp == nullptr {
+                var ignoredExec: s32 = cproc::unixExecvp(programText, argv);
+            } else {
+                var ignoredExec: s32 = cproc::unixExecve(programText, argv, envp);
+            }
+
+            var failureCode: s32 = lastErrno();
+            var written: ssize = cfs::writeDescriptor(deref errorPipe[1], (ref failureCode) as ptr, sizeOf(s32));
+
+            cproc::unixExit(cproc::POSIX_EXEC_FAILURE_STATUS);
+        }
+
+        var ignoredCloseWrite: s32 = cfs::closeDescriptor(deref errorPipe[1]);
+
+        if hasInputPipe {
+            var ignoredChildRead: s32 = cfs::closeDescriptor(deref stdinPipe[0]);
+        }
+
+        if hasOutputPipe {
+            var ignoredChildWrite: s32 = cfs::closeDescriptor(deref stdoutPipe[1]);
+        }
+
+        if hasErrorPipe {
+            var ignoredChildWriteErr: s32 = cfs::closeDescriptor(deref stderrPipe[1]);
+        }
 
         if nullInput >= 0 { var ignoredIn: s32 = cfs::closeDescriptor(nullInput); }
         if nullOutput >= 0 { var ignoredOut: s32 = cfs::closeDescriptor(nullOutput); }
         if nullError >= 0 { var ignoredErr: s32 = cfs::closeDescriptor(nullError); }
 
-        return processFailure(newChild(), newProcessError(ProcessErrorKind=>OutOfMemory, 0));
-    }
+        var execError: s32 = 0;
+        var errorRead: ssize = cfs::readDescriptor(deref errorPipe[0], (ref execError) as ptr, sizeOf(s32));
 
-    var pid: s32 = cproc::unixFork();
-
-    if pid < 0 {
-        var codeValue: s32 = lastErrno();
+        var ignoredCloseRead: s32 = cfs::closeDescriptor(deref errorPipe[0]);
 
         mem::freeMemory(argv as ptr);
 
@@ -1082,158 +1203,37 @@ fn spawnUnix(command: ptr[Command]) result::Result[Child, ProcessError] {
             mem::freeMemory(envp as ptr);
         }
 
-        closeDescriptorPair((ref stdinPipe) as ptr[s32]);
-        closeDescriptorPair((ref stdoutPipe) as ptr[s32]);
-        closeDescriptorPair((ref stderrPipe) as ptr[s32]);
-        closeDescriptorPair((ref errorPipe) as ptr[s32]);
+        if errorRead == (sizeOf(s32) as ssize) {
+            var rawStatus: s32 = 0;
+            var ignoredWait: s32 = cproc::unixWaitpid(pid, ref rawStatus, 0);
 
-        if nullInput >= 0 { var ignoredIn: s32 = cfs::closeDescriptor(nullInput); }
-        if nullOutput >= 0 { var ignoredOut: s32 = cfs::closeDescriptor(nullOutput); }
-        if nullError >= 0 { var ignoredErr: s32 = cfs::closeDescriptor(nullError); }
+            closeDescriptorPair((ref stdinPipe) as ptr[s32]);
+            closeDescriptorPair((ref stdoutPipe) as ptr[s32]);
+            closeDescriptorPair((ref stderrPipe) as ptr[s32]);
 
-        return processFailure(newChild(), newProcessError(ProcessErrorKind=>SpawnFailed, codeValue));
-    }
+            return processFailure(newChild(), newProcessError(ProcessErrorKind=>ExecFailed, execError));
+        }
 
-    if pid == 0 {
-        var closeReadError: s32 = cfs::closeDescriptor(deref errorPipe[0]);
+        child->pid = pid as s64;
+        child->processId = pid as u32;
+        child->state = CHILD_RUNNING;
 
         if hasInputPipe {
-            if cproc::unixDup2(deref stdinPipe[0], cproc::POSIX_STDIN_FILENO) < 0 {
-                var failureCode: s32 = lastErrno();
-                var written: ssize = cfs::writeDescriptor(deref errorPipe[1], (ref failureCode) as ptr, sizeOf(s32));
-
-                cproc::unixExit(cproc::POSIX_EXEC_FAILURE_STATUS);
-            }
-
-            var ignoredStdinChild: s32 = cfs::closeDescriptor(deref stdinPipe[0]);
-        } else if command->stdinMode.kind == STDIO_NULL {
-            if cproc::unixDup2(nullInput, cproc::POSIX_STDIN_FILENO) < 0 {
-                var failureCode: s32 = lastErrno();
-                var written: ssize = cfs::writeDescriptor(deref errorPipe[1], (ref failureCode) as ptr, sizeOf(s32));
-
-                cproc::unixExit(cproc::POSIX_EXEC_FAILURE_STATUS);
-            }
+            child->stdin.descriptor = deref stdinPipe[1];
+            child->stdin.open = true;
         }
 
         if hasOutputPipe {
-            if cproc::unixDup2(deref stdoutPipe[1], cproc::POSIX_STDOUT_FILENO) < 0 {
-                var failureCode: s32 = lastErrno();
-                var written: ssize = cfs::writeDescriptor(deref errorPipe[1], (ref failureCode) as ptr, sizeOf(s32));
-
-                cproc::unixExit(cproc::POSIX_EXEC_FAILURE_STATUS);
-            }
-
-            var ignoredStdoutChild: s32 = cfs::closeDescriptor(deref stdoutPipe[1]);
-        } else if command->stdoutMode.kind == STDIO_NULL {
-            if cproc::unixDup2(nullOutput, cproc::POSIX_STDOUT_FILENO) < 0 {
-                var failureCode: s32 = lastErrno();
-                var written: ssize = cfs::writeDescriptor(deref errorPipe[1], (ref failureCode) as ptr, sizeOf(s32));
-
-                cproc::unixExit(cproc::POSIX_EXEC_FAILURE_STATUS);
-            }
+            child->stdout.descriptor = deref stdoutPipe[0];
+            child->stdout.open = true;
         }
 
         if hasErrorPipe {
-            if cproc::unixDup2(deref stderrPipe[1], cproc::POSIX_STDERR_FILENO) < 0 {
-                var failureCode: s32 = lastErrno();
-                var written: ssize = cfs::writeDescriptor(deref errorPipe[1], (ref failureCode) as ptr, sizeOf(s32));
-
-                cproc::unixExit(cproc::POSIX_EXEC_FAILURE_STATUS);
-            }
-
-            var ignoredStderrChild: s32 = cfs::closeDescriptor(deref stderrPipe[1]);
-        } else if command->stderrMode.kind == STDIO_NULL {
-            if cproc::unixDup2(nullError, cproc::POSIX_STDERR_FILENO) < 0 {
-                var failureCode: s32 = lastErrno();
-                var written: ssize = cfs::writeDescriptor(deref errorPipe[1], (ref failureCode) as ptr, sizeOf(s32));
-
-                cproc::unixExit(cproc::POSIX_EXEC_FAILURE_STATUS);
-            }
+            child->stderr.descriptor = deref stderrPipe[0];
+            child->stderr.open = true;
         }
 
-        if command->hasWorkingDirectory {
-            if cfs::changeDirectory(workingDirectory) != 0 {
-                var failureCode: s32 = lastErrno();
-                var written: ssize = cfs::writeDescriptor(deref errorPipe[1], (ref failureCode) as ptr, sizeOf(s32));
-
-                cproc::unixExit(cproc::POSIX_EXEC_FAILURE_STATUS);
-            }
-        }
-
-        var programText: CString = tstring::toCString(command.program);
-
-        if envp == nullptr {
-            var ignoredExec: s32 = cproc::unixExecvp(programText, argv);
-        } else {
-            var ignoredExec: s32 = cproc::unixExecve(programText, argv, envp);
-        }
-
-        var failureCode: s32 = lastErrno();
-        var written: ssize = cfs::writeDescriptor(deref errorPipe[1], (ref failureCode) as ptr, sizeOf(s32));
-
-        cproc::unixExit(cproc::POSIX_EXEC_FAILURE_STATUS);
-    }
-
-    var ignoredCloseWrite: s32 = cfs::closeDescriptor(deref errorPipe[1]);
-
-    if hasInputPipe {
-        var ignoredChildRead: s32 = cfs::closeDescriptor(deref stdinPipe[0]);
-    }
-
-    if hasOutputPipe {
-        var ignoredChildWrite: s32 = cfs::closeDescriptor(deref stdoutPipe[1]);
-    }
-
-    if hasErrorPipe {
-        var ignoredChildWriteErr: s32 = cfs::closeDescriptor(deref stderrPipe[1]);
-    }
-
-    if nullInput >= 0 { var ignoredIn: s32 = cfs::closeDescriptor(nullInput); }
-    if nullOutput >= 0 { var ignoredOut: s32 = cfs::closeDescriptor(nullOutput); }
-    if nullError >= 0 { var ignoredErr: s32 = cfs::closeDescriptor(nullError); }
-
-    var execError: s32 = 0;
-    var errorRead: ssize = cfs::readDescriptor(deref errorPipe[0], (ref execError) as ptr, sizeOf(s32));
-
-    var ignoredCloseRead: s32 = cfs::closeDescriptor(deref errorPipe[0]);
-
-    mem::freeMemory(argv as ptr);
-
-    if envp != nullptr {
-        mem::freeMemory(envp as ptr);
-    }
-
-    if errorRead == (sizeOf(s32) as ssize) {
-        var rawStatus: s32 = 0;
-        var ignoredWait: s32 = cproc::unixWaitpid(pid, ref rawStatus, 0);
-
-        closeDescriptorPair((ref stdinPipe) as ptr[s32]);
-        closeDescriptorPair((ref stdoutPipe) as ptr[s32]);
-        closeDescriptorPair((ref stderrPipe) as ptr[s32]);
-
-        return processFailure(newChild(), newProcessError(ProcessErrorKind=>ExecFailed, execError));
-    }
-
-    child->pid = pid as s64;
-    child->processId = pid as u32;
-    child->state = CHILD_RUNNING;
-
-    if hasInputPipe {
-        child->stdin.descriptor = deref stdinPipe[1];
-        child->stdin.open = true;
-    }
-
-    if hasOutputPipe {
-        child->stdout.descriptor = deref stdoutPipe[0];
-        child->stdout.open = true;
-    }
-
-    if hasErrorPipe {
-        child->stderr.descriptor = deref stderrPipe[0];
-        child->stderr.open = true;
-    }
-
-    return processSuccess(child);
+        return processSuccess(child);
     } @else {
         return processFailure(newChild(), newProcessError(ProcessErrorKind=>Unsupported, 0));
     }
@@ -1536,8 +1536,10 @@ fn spawnWindows(command: ptr[Command]) result::Result[Child, ProcessError] {
 
         if command->stdinMode.kind == STDIO_PIPED {
             if cproc::winCreatePipe(ref stdinRead, ref stdinWrite, nullptr, 0) == 0 {
+                
                 freeWideString(commandWide);
                 freeWideString(directoryWide);
+                
                 vec::dropVector[u16](ref wideEnvironment);
 
                 return processFailure(newChild(), processErrorFromWin32(cfs::getLastError() as s32));
@@ -1546,8 +1548,10 @@ fn spawnWindows(command: ptr[Command]) result::Result[Child, ProcessError] {
             if cproc::winSetHandleInformation(stdinRead, cproc::WIN_HANDLE_FLAG_INHERIT, cproc::WIN_HANDLE_FLAG_INHERIT) == 0 {
                 var ignoredRead: s32 = ct::winCloseHandle(stdinRead);
                 var ignoredWrite: s32 = ct::winCloseHandle(stdinWrite);
+                
                 freeWideString(commandWide);
                 freeWideString(directoryWide);
+                
                 vec::dropVector[u16](ref wideEnvironment);
 
                 return processFailure(newChild(), processErrorFromWin32(cfs::getLastError() as s32));
@@ -1556,8 +1560,10 @@ fn spawnWindows(command: ptr[Command]) result::Result[Child, ProcessError] {
             if cproc::winSetHandleInformation(stdinWrite, cproc::WIN_HANDLE_FLAG_INHERIT, 0) == 0 {
                 var ignoredRead: s32 = ct::winCloseHandle(stdinRead);
                 var ignoredWrite: s32 = ct::winCloseHandle(stdinWrite);
+                
                 freeWideString(commandWide);
                 freeWideString(directoryWide);
+                
                 vec::dropVector[u16](ref wideEnvironment);
 
                 return processFailure(newChild(), processErrorFromWin32(cfs::getLastError() as s32));
@@ -1575,8 +1581,10 @@ fn spawnWindows(command: ptr[Command]) result::Result[Child, ProcessError] {
         if command->stdoutMode.kind == STDIO_PIPED {
             if cproc::winCreatePipe(ref stdoutRead, ref stdoutWrite, nullptr, 0) == 0 {
                 var ignoredIn: s32 = ct::winCloseHandle(childInput);
+                
                 freeWideString(commandWide);
                 freeWideString(directoryWide);
+                
                 vec::dropVector[u16](ref wideEnvironment);
 
                 return processFailure(newChild(), processErrorFromWin32(cfs::getLastError() as s32));
@@ -1586,8 +1594,10 @@ fn spawnWindows(command: ptr[Command]) result::Result[Child, ProcessError] {
                 var ignoredRead: s32 = ct::winCloseHandle(stdoutRead);
                 var ignoredWrite: s32 = ct::winCloseHandle(stdoutWrite);
                 var ignoredIn: s32 = ct::winCloseHandle(childInput);
+                
                 freeWideString(commandWide);
                 freeWideString(directoryWide);
+
                 vec::dropVector[u16](ref wideEnvironment);
 
                 return processFailure(newChild(), processErrorFromWin32(cfs::getLastError() as s32));
@@ -1597,8 +1607,10 @@ fn spawnWindows(command: ptr[Command]) result::Result[Child, ProcessError] {
                 var ignoredRead: s32 = ct::winCloseHandle(stdoutRead);
                 var ignoredWrite: s32 = ct::winCloseHandle(stdoutWrite);
                 var ignoredIn: s32 = ct::winCloseHandle(childInput);
+                
                 freeWideString(commandWide);
                 freeWideString(directoryWide);
+
                 vec::dropVector[u16](ref wideEnvironment);
 
                 return processFailure(newChild(), processErrorFromWin32(cfs::getLastError() as s32));
@@ -1617,8 +1629,10 @@ fn spawnWindows(command: ptr[Command]) result::Result[Child, ProcessError] {
             if cproc::winCreatePipe(ref stderrRead, ref stderrWrite, nullptr, 0) == 0 {
                 var ignoredIn: s32 = ct::winCloseHandle(childInput);
                 var ignoredOut: s32 = ct::winCloseHandle(childOutput);
+
                 freeWideString(commandWide);
                 freeWideString(directoryWide);
+                
                 vec::dropVector[u16](ref wideEnvironment);
 
                 return processFailure(newChild(), processErrorFromWin32(cfs::getLastError() as s32));
@@ -1629,8 +1643,10 @@ fn spawnWindows(command: ptr[Command]) result::Result[Child, ProcessError] {
                 var ignoredWrite: s32 = ct::winCloseHandle(stderrWrite);
                 var ignoredIn: s32 = ct::winCloseHandle(childInput);
                 var ignoredOut: s32 = ct::winCloseHandle(childOutput);
+                
                 freeWideString(commandWide);
                 freeWideString(directoryWide);
+
                 vec::dropVector[u16](ref wideEnvironment);
 
                 return processFailure(newChild(), processErrorFromWin32(cfs::getLastError() as s32));

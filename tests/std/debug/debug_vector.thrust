@@ -54,7 +54,7 @@ fn main() s32 @public {
     io::flush(io::stderr);
     io::closeFile(io::stderr);
 
-    var result: file::FileResult[tstring::TString] = file::readAllText("debug_vector.out");
+    var result: file::FileResult[tstring::TString] = file::readAll("debug_vector.out");
 
     if !(result->ok) {
         vector::dropVector[s32](ref empty);

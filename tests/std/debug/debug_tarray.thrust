@@ -49,7 +49,7 @@ fn main() s32 @public {
     io::flush(io::stderr);
     io::closeFile(io::stderr);
 
-    var result: file::FileResult[tstring::TString] = file::readAllText("debug_tarray.out");
+    var result: file::FileResult[tstring::TString] = file::readAll("debug_tarray.out");
 
     if !(result->ok) {
         tarray::dropTArray[s32](ref empty);

@@ -34,13 +34,13 @@ import std::file;
 import std::tstring;
 
 fn main() s32 @public {
-    var missing: file::FileResult[tstring::TString] = file::readAllText("thrust_file_missing.txt");
+    var missing: file::FileResult[tstring::TString] = file::readAll("thrust_file_missing.txt");
     if missing->ok { return 1; }
     var missingError: file::FileError = missing->error;
     if !(missingError->kind == file::FileErrorKind=>NotFound) { return 2; }
 
     var text: tstring::TString = tstring::fromCString("x");
-    var created: file::FileResult[usize] = file::writeAllText("thrust_file_existing.txt", ref text);
+    var created: file::FileResult[usize] = file::writeAll("thrust_file_existing.txt", ref text);
     if !(created->ok) { return 3; }
 
     var options: file::OpenOptions = file::writeOptions();
@@ -54,7 +54,7 @@ fn main() s32 @public {
     var directory: file::FileResult[bool] = file::createDirectory("thrust_file_errors_dir");
     if !(directory->ok) { return 6; }
 
-    var insideWrite: file::FileResult[usize] = file::writeAllText("thrust_file_errors_dir/inside.txt", ref text);
+    var insideWrite: file::FileResult[usize] = file::writeAll("thrust_file_errors_dir/inside.txt", ref text);
     if !(insideWrite->ok) { return 7; }
 
     var nonEmpty: file::FileResult[bool] = file::removeDirectory("thrust_file_errors_dir");

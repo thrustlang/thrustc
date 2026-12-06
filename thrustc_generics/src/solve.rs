@@ -27,7 +27,7 @@ use crate::substitution::substitute;
 
 pub type TypeEnv = HashMap<String, Type>;
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct SolveResult {
     env: TypeEnv,
     return_type: Type,

@@ -179,18 +179,18 @@ fn type_hash_fingerprint(ty: &Type, output: &mut String) {
 }
 
 pub fn get_type_env_hash_fingerprint(env: &TypeEnv) -> String {
-    let mut entries: Vec<(String, String)> = env
+    let mut entries: Vec<(&str, String)> = env
         .iter()
         .map(|(hint, ty)| {
             let mut fingerprint: String = String::with_capacity(16);
 
             self::type_hash_fingerprint(ty, &mut fingerprint);
 
-            (hint.clone(), fingerprint)
+            (hint.as_str(), fingerprint)
         })
         .collect();
 
-    entries.sort_by(|left, right| left.0.cmp(&right.0));
+    entries.sort_by(|left, right| left.0.cmp(right.0));
 
     let mut output: String = String::with_capacity(16);
 
@@ -210,7 +210,11 @@ pub fn get_type_env_hash_fingerprint(env: &TypeEnv) -> String {
 // Builds the unique symbol name for a monomorphized generic instantiation from its type environment fingerprint.
 pub fn get_key(module: Option<&str>, name: &str, env: &TypeEnv) -> String {
     let module: &str = module.unwrap_or("");
-    let content: String = format!("{module}::{name}({})", self::get_type_env_hash_fingerprint(env));
+
+    let content: String = format!(
+        "{module}::{name}({})",
+        self::get_type_env_hash_fingerprint(env)
+    );
 
     format!("__generic_{}_{:x}", name, self::fnv1a(content.as_bytes()))
 }

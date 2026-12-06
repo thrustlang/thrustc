@@ -44,7 +44,7 @@ fn main() s32 @public {
     if !file::isDirectory("thrust_file_dir/a/b") { return 4; }
 
     var text: tstring::TString = tstring::fromCString("inside");
-    var written: file::FileResult[usize] = file::writeAllText("thrust_file_dir/a/b/inside.txt", ref text);
+    var written: file::FileResult[usize] = file::writeAll("thrust_file_dir/a/b/inside.txt", ref text);
     if !(written->ok) { return 5; }
 
     var entriesResult: file::FileResult[vec::Vector[file::DirectoryEntry]] = file::readDirectory("thrust_file_dir");

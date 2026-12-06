@@ -2515,7 +2515,7 @@ fn openMode(options: ptr[OpenOptions]) CString {
     return "rb";
 }
 
-fn readAllText(pathValue: CString) FileResult[tstring::TString] @public {
+fn readAll(pathValue: CString) FileResult[tstring::TString] @public {
     var result: FileResult[vec::Vector[u8]] = readAllBytes(pathValue);
 
     if !(result->ok) {
@@ -2867,7 +2867,7 @@ fn setFileError(error: ptr[FileError], kind: u32, code: s32) void @public {
     error->hasError = true;
 }
 
-fn writeAllText(pathValue: CString, text: ptr[tstring::TString]) FileResult[usize] @public {
+fn writeAll(pathValue: CString, text: ptr[tstring::TString]) FileResult[usize] @public {
     var length: usize = tstring::len(text);
 
     return writeAllBytesInnerFunctionality(pathValue, tstring::toCString(text) as ptr, length, false);
@@ -2946,8 +2946,8 @@ fn readAllBytesPath(value: ptr[path::Path]) FileResult[vec::Vector[u8]] @public 
     return readAllBytes(path::asCString(value));
 }
 
-fn readAllTextPath(value: ptr[path::Path]) FileResult[tstring::TString] @public {
-    return readAllText(path::asCString(value));
+fn readAllToPath(value: ptr[path::Path]) FileResult[tstring::TString] @public {
+    return readAll(path::asCString(value));
 }
 
 fn readDirectoryPath(value: ptr[path::Path]) FileResult[vec::Vector[DirectoryEntry]] @public {
@@ -3010,6 +3010,6 @@ fn writeAllBytesPath(value: ptr[path::Path], data: ptr, length: usize) FileResul
     return writeAllBytesInnerFunctionality(path::asCString(value), data, length, false);
 }
 
-fn writeAllTextPath(value: ptr[path::Path], text: ptr[tstring::TString]) FileResult[usize] @public {
-    return writeAllText(path::asCString(value), text);
+fn writeAllToPath(value: ptr[path::Path], text: ptr[tstring::TString]) FileResult[usize] @public {
+    return writeAll(path::asCString(value), text);
 }

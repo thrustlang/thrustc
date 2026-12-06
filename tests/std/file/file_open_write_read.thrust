@@ -36,11 +36,11 @@ import std::tstring;
 fn main() s32 @public {
     var text: tstring::TString = tstring::fromCString("hello\nworld");
 
-    var written: file::FileResult[usize] = file::writeAllText("thrust_file_text.txt", ref text);
+    var written: file::FileResult[usize] = file::writeAll("thrust_file_text.txt", ref text);
     if !(written->ok) { return 1; }
     if written->value != 11 { return 2; }
 
-    var read: file::FileResult[tstring::TString] = file::readAllText("thrust_file_text.txt");
+    var read: file::FileResult[tstring::TString] = file::readAll("thrust_file_text.txt");
     if !(read->ok) { return 3; }
 
     var readText: tstring::TString = read->value;
@@ -50,7 +50,7 @@ fn main() s32 @public {
     var appended: file::FileResult[usize] = file::appendAllText("thrust_file_text.txt", ref text);
     if !(appended->ok) { return 5; }
 
-    var readAgain: file::FileResult[tstring::TString] = file::readAllText("thrust_file_text.txt");
+    var readAgain: file::FileResult[tstring::TString] = file::readAll("thrust_file_text.txt");
     if !(readAgain->ok) { return 6; }
 
     var readAgainText: tstring::TString = readAgain->value;

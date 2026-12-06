@@ -263,6 +263,7 @@ pub fn build_function_deallocator<'parser>(
     }
 
     ctx.mark_has_deferred_builtin();
+    ctx.mark_has_local_deallocator_builtin();
 
     Ok(derived)
 }

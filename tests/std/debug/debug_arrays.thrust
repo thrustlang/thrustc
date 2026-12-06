@@ -46,7 +46,7 @@ fn main() s32 @public {
     io::flush(io::stderr);
     io::closeFile(io::stderr);
 
-    var result: file::FileResult[tstring::TString] = file::readAllText("debug_arrays.out");
+    var result: file::FileResult[tstring::TString] = file::readAll("debug_arrays.out");
 
     if !(result->ok) { return 2; }
 

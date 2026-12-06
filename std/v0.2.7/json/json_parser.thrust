@@ -330,7 +330,7 @@ fn parseNumber(parser: ptr[JsonParser], outNode: ptr[json_node::JsonNode]) bool 
 
     var rawText: CString = tstring::toCString(ref raw);
 
-    if !(json_number::isValidNumberText(rawText)) {
+    if !(json_number::isValidNumber(rawText)) {
         tstring::dropTString(ref raw);
         return failParser(parser, json_error::JsonErrorKind=>InvalidNumber);
     }

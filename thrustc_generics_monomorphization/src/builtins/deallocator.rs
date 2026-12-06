@@ -24,7 +24,6 @@ use thrustc_ast::NodeId;
 use thrustc_ast::ast_metadata::{
     CastingMetadata, FunctionParameterMetadata, ReferenceMetadata, ReferenceType,
 };
-use thrustc_attributes::traits::ThrustAttributesExtensions;
 use thrustc_code_location::Span;
 use thrustc_errors::CompilationIssue;
 use thrustc_typesystem::Type;
@@ -35,6 +34,8 @@ use thrustc_typesystem::type_modificators::{
 
 use thrustc_import::context::ImportContext;
 use thrustc_import::synthesis;
+
+use crate::metadata::DeallocatorMetadata;
 
 /*
  * Deferred value construction for the hasDeallocator/deallocatorOf pair.
@@ -47,15 +48,15 @@ use thrustc_import::synthesis;
 
 pub fn build_deallocator_value<'parser>(
     ctx: &mut ImportContext<'parser, '_>,
-    local_functions: &[Ast<'parser>],
-    ty: &Type,
+    deallocator_metadata: &[DeallocatorMetadata],
+    ty: Type,
     span: Span,
 ) -> Result<Option<(Ast<'parser>, Ast<'parser>)>, CompilationIssue> {
     let mut candidate: Option<(String, Vec<Type>)> =
-        synthesis::search_and_build_deallocator_for_type(ctx, ty, span)?;
+        synthesis::search_and_build_deallocator_for_type(ctx, &ty, span)?;
 
     if candidate.is_none() {
-        candidate = self::find_local_deallocator_candidate(ctx, local_functions, ty, span);
+        candidate = self::find_local_deallocator_candidate(ctx, deallocator_metadata, &ty, span);
     }
 
     let Some((deallocator_name, generic_args)) = candidate else {
@@ -87,7 +88,7 @@ pub fn build_deallocator_value<'parser>(
     let erased_argument: Ast<'parser> = Ast::As {
         from: std::boxed::Box::new(value_reference),
         cast: Type::Ptr {
-            subtype: Some(std::boxed::Box::new(ty.clone())),
+            subtype: Some(std::boxed::Box::new(ty)),
             address_space: None,
             span,
         },
@@ -172,24 +173,12 @@ pub fn build_deallocator_value<'parser>(
 
 pub fn find_local_deallocator_candidate<'parser>(
     ctx: &ImportContext<'parser, '_>,
-    local_functions: &[Ast<'parser>],
+    deallocator_metadata: &[DeallocatorMetadata],
     kind: &Type,
     span: Span,
 ) -> Option<(String, Vec<Type>)> {
-    for node in local_functions {
-        let Ast::Function {
-            name,
-            parameter_types,
-            attributes,
-            ..
-        } = node
-        else {
-            continue;
-        };
-
-        if !attributes.has_deallocator_attribute() {
-            continue;
-        }
+    for metadata in deallocator_metadata {
+        let parameter_types: &[Type] = metadata.get_parameter_types();
 
         if parameter_types.len() != 1 {
             continue;
@@ -204,10 +193,10 @@ pub fn find_local_deallocator_candidate<'parser>(
         };
 
         if subtype.as_ref() == kind {
-            return Some((name.clone(), Vec::new()));
+            return Some((metadata.get_name().to_string(), Vec::new()));
         }
 
-        let Some(entry) = ctx.get_symbols().get_generic_function(name) else {
+        let Some(entry) = ctx.get_symbols().get_generic_function(metadata.get_name()) else {
             continue;
         };
 
@@ -226,13 +215,15 @@ pub fn find_local_deallocator_candidate<'parser>(
             entry.has_varargs(),
             span,
         ) {
+            let mut solved_env = result.into_env();
+
             let generic_args: Vec<Type> = entry
                 .get_type_params()
                 .iter()
-                .filter_map(|parameter| result.get_env().get(parameter).cloned())
+                .filter_map(|parameter| solved_env.remove(parameter))
                 .collect();
 
-            return Some((name.clone(), generic_args));
+            return Some((metadata.get_name().to_string(), generic_args));
         }
     }
 

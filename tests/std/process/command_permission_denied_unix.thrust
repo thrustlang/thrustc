@@ -13,7 +13,7 @@ import std::file;
 fn main() s32 @public {
     @if(isUnix()) {
         var text: tstring::TString = tstring::fromCString("not executable");
-        var written: file::FileResult[usize] = file::writeAllText("thrust_process_noexec", ref text);
+        var written: file::FileResult[usize] = file::writeAll("thrust_process_noexec", ref text);
 
         tstring::dropTString(ref text);
 

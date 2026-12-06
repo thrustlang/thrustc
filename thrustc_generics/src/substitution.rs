@@ -27,6 +27,7 @@ use thrustc_ast::{
 };
 use thrustc_code_location::Span;
 use thrustc_typesystem::Type;
+use thrustc_typesystem::type_metadata::FixedArrayTypeMetadata;
 
 use crate::solve::TypeEnv;
 
@@ -77,7 +78,7 @@ pub fn substitute(ty: &Type, env: &TypeEnv) -> Type {
         } => Type::FixedArray {
             base_type: std::boxed::Box::new(self::substitute(base_type, env)),
             size: *size,
-            metadata: metadata.clone(),
+            metadata: FixedArrayTypeMetadata::new(metadata.get_address_space()),
             span: *span,
         },
         Type::Array {
@@ -120,7 +121,7 @@ pub fn substitute(ty: &Type, env: &TypeEnv) -> Type {
     }
 }
 
-pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
+pub fn substitute_ast<'ast>(node: &Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
     match node {
         Ast::CString {
             bytes,
@@ -128,10 +129,10 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::CString {
-            bytes,
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            bytes: bytes.clone(),
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::CNString {
             bytes,
@@ -139,10 +140,10 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::CNString {
-            bytes,
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            bytes: bytes.clone(),
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::Char {
             kind,
@@ -150,10 +151,10 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::Char {
-            kind: self::substitute(&kind, env),
-            byte,
-            span,
-            id,
+            kind: self::substitute(kind, env),
+            byte: *byte,
+            span: *span,
+            id: *id,
         },
         Ast::Boolean {
             kind,
@@ -161,10 +162,10 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::Boolean {
-            kind: self::substitute(&kind, env),
-            value,
-            span,
-            id,
+            kind: self::substitute(kind, env),
+            value: *value,
+            span: *span,
+            id: *id,
         },
         Ast::Integer {
             kind,
@@ -172,10 +173,10 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::Integer {
-            kind: self::substitute(&kind, env),
-            value,
-            span,
-            id,
+            kind: self::substitute(kind, env),
+            value: *value,
+            span: *span,
+            id: *id,
         },
         Ast::Float {
             kind,
@@ -183,14 +184,14 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::Float {
-            kind: self::substitute(&kind, env),
-            value,
-            span,
-            id,
+            kind: self::substitute(kind, env),
+            value: *value,
+            span: *span,
+            id: *id,
         },
         Ast::NullPtr { span, kind } => Ast::NullPtr {
-            span,
-            kind: self::substitute(&kind, env),
+            span: *span,
+            kind: self::substitute(kind, env),
         },
         Ast::GlobalAssembler {
             asm,
@@ -198,10 +199,10 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             kind,
             id,
         } => Ast::GlobalAssembler {
-            asm,
-            span,
-            kind: self::substitute(&kind, env),
-            id,
+            asm: asm.clone(),
+            span: *span,
+            kind: self::substitute(kind, env),
+            id: *id,
         },
         Ast::FixedArray {
             items,
@@ -210,9 +211,9 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             id,
         } => Ast::FixedArray {
             items: self::substitute_ast_list(items, env),
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::NativeVector {
             items,
@@ -221,9 +222,9 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             id,
         } => Ast::NativeVector {
             items: self::substitute_ast_list(items, env),
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::Array {
             items,
@@ -232,9 +233,9 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             id,
         } => Ast::Array {
             items: self::substitute_ast_list(items, env),
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::Index {
             source,
@@ -243,11 +244,11 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             kind,
             span,
         } => Ast::Index {
-            source: std::boxed::Box::new(self::substitute_ast(*source, env)),
-            index: std::boxed::Box::new(self::substitute_ast(*index, env)),
-            metadata,
-            kind: self::substitute(&kind, env),
-            span,
+            source: std::boxed::Box::new(self::substitute_ast(source.as_ref(), env)),
+            index: std::boxed::Box::new(self::substitute_ast(index.as_ref(), env)),
+            metadata: *metadata,
+            kind: self::substitute(kind, env),
+            span: *span,
         },
         Ast::Embedded {
             name,
@@ -258,11 +259,11 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             id,
         } => Ast::Embedded {
             name,
-            path,
+            path: path.clone(),
             literal,
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::Struct {
             name,
@@ -272,12 +273,12 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             attributes,
             id,
         } => Ast::Struct {
-            name,
+            name: name.clone(),
             data: self::substitute_structure_data(data, env),
-            kind: self::substitute(&kind, env),
-            span,
-            attributes,
-            id,
+            kind: self::substitute(kind, env),
+            span: *span,
+            attributes: attributes.clone(),
+            id: *id,
         },
         Ast::Constructor {
             name,
@@ -286,11 +287,11 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::Constructor {
-            name,
+            name: name.clone(),
             data: self::substitute_constructor_data(data, env),
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::Property {
             source,
@@ -300,12 +301,12 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::Property {
-            source: std::boxed::Box::new(self::substitute_ast(*source, env)),
+            source: std::boxed::Box::new(self::substitute_ast(source.as_ref(), env)),
             data: self::substitute_property_data(data, env),
-            metadata,
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            metadata: *metadata,
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::If {
             condition,
@@ -316,14 +317,15 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::If {
-            condition: std::boxed::Box::new(self::substitute_ast(*condition, env)),
-            then_branch: std::boxed::Box::new(self::substitute_ast(*then_branch, env)),
+            condition: std::boxed::Box::new(self::substitute_ast(condition.as_ref(), env)),
+            then_branch: std::boxed::Box::new(self::substitute_ast(then_branch.as_ref(), env)),
             else_if_branch: self::substitute_ast_list(else_if_branch, env),
             else_branch: else_branch
-                .map(|branch| std::boxed::Box::new(self::substitute_ast(*branch, env))),
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+                .as_deref()
+                .map(|branch| std::boxed::Box::new(self::substitute_ast(branch, env))),
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::Elif {
             condition,
@@ -332,11 +334,11 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::Elif {
-            condition: std::boxed::Box::new(self::substitute_ast(*condition, env)),
-            block: std::boxed::Box::new(self::substitute_ast(*block, env)),
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            condition: std::boxed::Box::new(self::substitute_ast(condition.as_ref(), env)),
+            block: std::boxed::Box::new(self::substitute_ast(block.as_ref(), env)),
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::Else {
             block,
@@ -344,10 +346,10 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::Else {
-            block: std::boxed::Box::new(self::substitute_ast(*block, env)),
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            block: std::boxed::Box::new(self::substitute_ast(block.as_ref(), env)),
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::CompileTimeIf {
             condition,
@@ -358,14 +360,15 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::CompileTimeIf {
-            condition: std::boxed::Box::new(self::substitute_ast(*condition, env)),
-            then_branch: std::boxed::Box::new(self::substitute_ast(*then_branch, env)),
+            condition: std::boxed::Box::new(self::substitute_ast(condition.as_ref(), env)),
+            then_branch: std::boxed::Box::new(self::substitute_ast(then_branch.as_ref(), env)),
             else_if_branch: self::substitute_ast_list(else_if_branch, env),
             else_branch: else_branch
-                .map(|branch| std::boxed::Box::new(self::substitute_ast(*branch, env))),
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+                .as_deref()
+                .map(|branch| std::boxed::Box::new(self::substitute_ast(branch, env))),
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::For {
             local,
@@ -376,13 +379,13 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::For {
-            local: std::boxed::Box::new(self::substitute_ast(*local, env)),
-            condition: std::boxed::Box::new(self::substitute_ast(*condition, env)),
-            actions: std::boxed::Box::new(self::substitute_ast(*actions, env)),
-            block: std::boxed::Box::new(self::substitute_ast(*block, env)),
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            local: std::boxed::Box::new(self::substitute_ast(local.as_ref(), env)),
+            condition: std::boxed::Box::new(self::substitute_ast(condition.as_ref(), env)),
+            actions: std::boxed::Box::new(self::substitute_ast(actions.as_ref(), env)),
+            block: std::boxed::Box::new(self::substitute_ast(block.as_ref(), env)),
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::While {
             variable,
@@ -392,12 +395,14 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::While {
-            variable: variable.map(|local| std::boxed::Box::new(self::substitute_ast(*local, env))),
-            condition: std::boxed::Box::new(self::substitute_ast(*condition, env)),
-            block: std::boxed::Box::new(self::substitute_ast(*block, env)),
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            variable: variable
+                .as_deref()
+                .map(|local| std::boxed::Box::new(self::substitute_ast(local, env))),
+            condition: std::boxed::Box::new(self::substitute_ast(condition.as_ref(), env)),
+            block: std::boxed::Box::new(self::substitute_ast(block.as_ref(), env)),
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::Loop {
             block,
@@ -405,30 +410,30 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::Loop {
-            block: std::boxed::Box::new(self::substitute_ast(*block, env)),
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            block: std::boxed::Box::new(self::substitute_ast(block.as_ref(), env)),
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::Continue { kind, span, id } => Ast::Continue {
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::Break { kind, span, id } => Ast::Break {
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::ContinueAll { kind, span, id } => Ast::ContinueAll {
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::BreakAll { kind, span, id } => Ast::BreakAll {
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::Block {
             nodes,
@@ -439,9 +444,9 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
         } => Ast::Block {
             nodes: self::substitute_ast_list(nodes, env),
             post: self::substitute_ast_list(post, env),
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::Defer {
             node,
@@ -449,10 +454,10 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::Defer {
-            node: std::boxed::Box::new(self::substitute_ast(*node, env)),
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            node: std::boxed::Box::new(self::substitute_ast(node.as_ref(), env)),
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::CustomType {
             name,
@@ -460,10 +465,10 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::CustomType {
-            name,
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            name: name.clone(),
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::Enum {
             name,
@@ -473,12 +478,12 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::Enum {
-            name,
+            name: name.clone(),
             data: self::substitute_enum_data(data, env),
-            attributes,
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            attributes: attributes.clone(),
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::EnumValue {
             name,
@@ -487,11 +492,11 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::EnumValue {
-            name,
-            value: std::boxed::Box::new(self::substitute_ast(*value, env)),
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            name: name.clone(),
+            value: std::boxed::Box::new(self::substitute_ast(value.as_ref(), env)),
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::CompilerIntrinsic {
             name,
@@ -503,19 +508,19 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::CompilerIntrinsic {
-            name,
-            external_name,
+            name: name.clone(),
+            external_name: external_name.clone(),
             parameters: self::substitute_ast_list(parameters, env),
             parameters_types: self::substitute_type_list(parameters_types, env),
-            return_type: self::substitute(&return_type, env),
-            attributes,
-            span,
-            id,
+            return_type: self::substitute(return_type, env),
+            attributes: attributes.clone(),
+            span: *span,
+            id: *id,
         },
         Ast::CompilerIntrinsicParameter { kind, span, id } => Ast::CompilerIntrinsicParameter {
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::AssemblerFunction {
             name,
@@ -532,11 +537,11 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             ascii_name,
             parameters: self::substitute_ast_list(parameters, env),
             parameters_types: self::substitute_type_list(parameters_types, env),
-            assembler,
-            return_type: self::substitute(&return_type, env),
-            attributes,
-            span,
-            id,
+            assembler: assembler.clone(),
+            return_type: self::substitute(return_type, env),
+            attributes: attributes.clone(),
+            span: *span,
+            id: *id,
         },
         Ast::AssemblerFunctionParameter {
             name,
@@ -546,10 +551,10 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             id,
         } => Ast::AssemblerFunctionParameter {
             name,
-            kind: self::substitute(&kind, env),
-            position,
-            span,
-            id,
+            kind: self::substitute(kind, env),
+            position: *position,
+            span: *span,
+            id: *id,
         },
         Ast::Function {
             name,
@@ -564,17 +569,19 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::Function {
-            name,
-            ascii_name,
-            demangling_name,
-            original_name,
+            name: name.clone(),
+            ascii_name: ascii_name.clone(),
+            demangling_name: demangling_name.clone(),
+            original_name: original_name.clone(),
             parameters: self::substitute_ast_list(parameters, env),
             parameter_types: self::substitute_type_list(parameter_types, env),
-            body: body.map(|block| std::boxed::Box::new(self::substitute_ast(*block, env))),
-            return_type: self::substitute(&return_type, env),
-            attributes,
-            span,
-            id,
+            body: body
+                .as_deref()
+                .map(|block| std::boxed::Box::new(self::substitute_ast(block, env))),
+            return_type: self::substitute(return_type, env),
+            attributes: attributes.clone(),
+            span: *span,
+            id: *id,
         },
         Ast::FunctionParameter {
             name,
@@ -585,13 +592,13 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::FunctionParameter {
-            name,
-            ascii_name,
-            kind: self::substitute(&kind, env),
-            position,
-            metadata,
-            span,
-            id,
+            name: name.clone(),
+            ascii_name: ascii_name.clone(),
+            kind: self::substitute(kind, env),
+            position: *position,
+            metadata: *metadata,
+            span: *span,
+            id: *id,
         },
         Ast::Return {
             expression,
@@ -600,10 +607,11 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             id,
         } => Ast::Return {
             expression: expression
-                .map(|value| std::boxed::Box::new(self::substitute_ast(*value, env))),
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+                .as_deref()
+                .map(|value| std::boxed::Box::new(self::substitute_ast(value, env))),
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::Static {
             name,
@@ -616,16 +624,17 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::Static {
-            name,
-            ascii_name,
-            kind: self::substitute(&kind, env),
+            name: name.clone(),
+            ascii_name: ascii_name.clone(),
+            kind: self::substitute(kind, env),
             value: value
-                .map(|initializer| std::boxed::Box::new(self::substitute_ast(*initializer, env))),
-            attributes,
-            modificators,
-            metadata,
-            span,
-            id,
+                .as_deref()
+                .map(|initializer| std::boxed::Box::new(self::substitute_ast(initializer, env))),
+            attributes: attributes.clone(),
+            modificators: modificators.clone(),
+            metadata: *metadata,
+            span: *span,
+            id: *id,
         },
         Ast::Const {
             name,
@@ -638,15 +647,15 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::Const {
-            name,
-            ascii_name,
-            kind: self::substitute(&kind, env),
-            value: std::boxed::Box::new(self::substitute_ast(*value, env)),
-            attributes,
-            modificators,
-            metadata,
-            span,
-            id,
+            name: name.clone(),
+            ascii_name: ascii_name.clone(),
+            kind: self::substitute(kind, env),
+            value: std::boxed::Box::new(self::substitute_ast(value.as_ref(), env)),
+            attributes: attributes.clone(),
+            modificators: modificators.clone(),
+            metadata: *metadata,
+            span: *span,
+            id: *id,
         },
         Ast::Var {
             name,
@@ -661,14 +670,15 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
         } => Ast::Var {
             name,
             ascii_name,
-            kind: self::substitute(&kind, env),
+            kind: self::substitute(kind, env),
             value: value
-                .map(|initializer| std::boxed::Box::new(self::substitute_ast(*initializer, env))),
-            attributes,
-            modificators,
-            metadata,
-            span,
-            id,
+                .as_deref()
+                .map(|initializer| std::boxed::Box::new(self::substitute_ast(initializer, env))),
+            attributes: attributes.clone(),
+            modificators: modificators.clone(),
+            metadata: *metadata,
+            span: *span,
+            id: *id,
         },
         Ast::Reference {
             name,
@@ -678,12 +688,12 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::Reference {
-            name,
+            name: name.clone(),
             generic_args: self::substitute_type_list(generic_args, env),
-            kind: self::substitute(&kind, env),
-            metadata,
-            span,
-            id,
+            kind: self::substitute(kind, env),
+            metadata: *metadata,
+            span: *span,
+            id: *id,
         },
         Ast::Mutation {
             source,
@@ -692,11 +702,11 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::Mutation {
-            source: std::boxed::Box::new(self::substitute_ast(*source, env)),
-            value: std::boxed::Box::new(self::substitute_ast(*value, env)),
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            source: std::boxed::Box::new(self::substitute_ast(source.as_ref(), env)),
+            value: std::boxed::Box::new(self::substitute_ast(value.as_ref(), env)),
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::Address {
             source,
@@ -705,11 +715,11 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::Address {
-            source: std::boxed::Box::new(self::substitute_ast(*source, env)),
+            source: std::boxed::Box::new(self::substitute_ast(source.as_ref(), env)),
             indexes: self::substitute_ast_list(indexes, env),
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::Write {
             source,
@@ -718,11 +728,11 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::Write {
-            source: std::boxed::Box::new(self::substitute_ast(*source, env)),
-            write_value: std::boxed::Box::new(self::substitute_ast(*write_value, env)),
-            write_type: self::substitute(&write_type, env),
-            span,
-            id,
+            source: std::boxed::Box::new(self::substitute_ast(source.as_ref(), env)),
+            write_value: std::boxed::Box::new(self::substitute_ast(write_value.as_ref(), env)),
+            write_type: self::substitute(write_type, env),
+            span: *span,
+            id: *id,
         },
         Ast::Load {
             source,
@@ -732,12 +742,12 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::Load {
-            source: std::boxed::Box::new(self::substitute_ast(*source, env)),
-            kind: self::substitute(&kind, env),
-            modificators,
-            metadata,
-            span,
-            id,
+            source: std::boxed::Box::new(self::substitute_ast(source.as_ref(), env)),
+            kind: self::substitute(kind, env),
+            modificators: modificators.clone(),
+            metadata: *metadata,
+            span: *span,
+            id: *id,
         },
         Ast::Deref {
             value,
@@ -747,12 +757,12 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::Deref {
-            value: std::boxed::Box::new(self::substitute_ast(*value, env)),
-            kind: self::substitute(&kind, env),
-            modificators,
-            metadata,
-            span,
-            id,
+            value: std::boxed::Box::new(self::substitute_ast(value.as_ref(), env)),
+            kind: self::substitute(kind, env),
+            modificators: modificators.clone(),
+            metadata: *metadata,
+            span: *span,
+            id: *id,
         },
         Ast::As {
             from,
@@ -761,11 +771,11 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::As {
-            from: std::boxed::Box::new(self::substitute_ast(*from, env)),
-            cast: self::substitute(&cast, env),
-            metadata,
-            span,
-            id,
+            from: std::boxed::Box::new(self::substitute_ast(from.as_ref(), env)),
+            cast: self::substitute(cast, env),
+            metadata: *metadata,
+            span: *span,
+            id: *id,
         },
         Ast::GetLocation {
             expr,
@@ -773,10 +783,10 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::GetLocation {
-            expr: std::boxed::Box::new(self::substitute_ast(*expr, env)),
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            expr: std::boxed::Box::new(self::substitute_ast(expr.as_ref(), env)),
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::ModuleExpression {
             data,
@@ -784,10 +794,10 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::ModuleExpression {
-            data,
+            data: data.clone(),
             values: self::substitute_module_expression_values(values, env),
-            span,
-            id,
+            span: *span,
+            id: *id,
         },
         Ast::Call {
             name,
@@ -797,12 +807,12 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::Call {
-            name,
+            name: name.clone(),
             args: self::substitute_ast_list(args, env),
             generic_args: self::substitute_type_list(generic_args, env),
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::IndirectCall {
             function,
@@ -812,12 +822,12 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::IndirectCall {
-            function: std::boxed::Box::new(self::substitute_ast(*function, env)),
-            function_type: self::substitute(&function_type, env),
+            function: std::boxed::Box::new(self::substitute_ast(function.as_ref(), env)),
+            function_type: self::substitute(function_type, env),
             args: self::substitute_ast_list(args, env),
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::AsmValue {
             assembler,
@@ -828,13 +838,13 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::AsmValue {
-            assembler,
+            assembler: assembler.clone(),
             parameters_types: self::substitute_type_list(parameters_types, env),
             args: self::substitute_ast_list(args, env),
-            kind: self::substitute(&kind, env),
-            attributes,
-            span,
-            id,
+            kind: self::substitute(kind, env),
+            attributes: attributes.clone(),
+            span: *span,
+            id: *id,
         },
         Ast::BinaryOp {
             left,
@@ -844,12 +854,12 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::BinaryOp {
-            left: std::boxed::Box::new(self::substitute_ast(*left, env)),
-            operator,
-            right: std::boxed::Box::new(self::substitute_ast(*right, env)),
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            left: std::boxed::Box::new(self::substitute_ast(left.as_ref(), env)),
+            operator: *operator,
+            right: std::boxed::Box::new(self::substitute_ast(right.as_ref(), env)),
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::UnaryOp {
             operator,
@@ -859,12 +869,12 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::UnaryOp {
-            operator,
-            kind: self::substitute(&kind, env),
-            node: std::boxed::Box::new(self::substitute_ast(*node, env)),
-            before,
-            span,
-            id,
+            operator: *operator,
+            kind: self::substitute(kind, env),
+            node: std::boxed::Box::new(self::substitute_ast(node.as_ref(), env)),
+            before: *before,
+            span: *span,
+            id: *id,
         },
         Ast::Group {
             node,
@@ -872,10 +882,10 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             span,
             id,
         } => Ast::Group {
-            node: std::boxed::Box::new(self::substitute_ast(*node, env)),
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            node: std::boxed::Box::new(self::substitute_ast(node.as_ref(), env)),
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::Builtin {
             builtin,
@@ -884,14 +894,14 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             id,
         } => Ast::Builtin {
             builtin: self::substitute_builtin(builtin, env),
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
         Ast::Import { span, kind, id } => Ast::Import {
-            span,
-            kind: self::substitute(&kind, env),
-            id,
+            span: *span,
+            kind: self::substitute(kind, env),
+            id: *id,
         },
         Ast::ImportC {
             path,
@@ -901,77 +911,77 @@ pub fn substitute_ast<'ast>(node: Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
             kind,
             id,
         } => Ast::ImportC {
-            path,
-            alias,
-            span,
-            path_span,
-            kind: self::substitute(&kind, env),
-            id,
+            path: path.clone(),
+            alias: alias.clone(),
+            span: *span,
+            path_span: *path_span,
+            kind: self::substitute(kind, env),
+            id: *id,
         },
         Ast::Unreachable { span, kind, id } => Ast::Unreachable {
-            span,
-            kind: self::substitute(&kind, env),
-            id,
+            span: *span,
+            kind: self::substitute(kind, env),
+            id: *id,
         },
         Ast::Invalid { kind, span, id } => Ast::Invalid {
-            kind: self::substitute(&kind, env),
-            span,
-            id,
+            kind: self::substitute(kind, env),
+            span: *span,
+            id: *id,
         },
     }
 }
 
-fn substitute_structure_data(data: StructureData, env: &TypeEnv) -> StructureData {
+fn substitute_structure_data(data: &StructureData, env: &TypeEnv) -> StructureData {
     let (name, fields, metadata, span) = data;
 
     let fields: Vec<(String, Type, u32, Span)> = fields
-        .into_iter()
+        .iter()
         .map(|(field_name, field_type, position, field_span)| {
             (
-                field_name,
-                self::substitute(&field_type, env),
-                position,
-                field_span,
+                field_name.clone(),
+                self::substitute(field_type, env),
+                *position,
+                *field_span,
             )
         })
         .collect();
 
-    (name, fields, metadata, span)
+    (name.clone(), fields, metadata.clone(), *span)
 }
 
 fn substitute_constructor_data<'ast>(
-    data: ConstructorData<'ast>,
+    data: &ConstructorData<'ast>,
     env: &TypeEnv,
 ) -> ConstructorData<'ast> {
-    data.into_iter()
+    data.iter()
         .map(|(field_name, expression, target_type, position)| {
             (
-                field_name,
+                field_name.clone(),
                 self::substitute_ast(expression, env),
-                self::substitute(&target_type, env),
-                position,
+                self::substitute(target_type, env),
+                *position,
             )
         })
         .collect()
 }
 
-fn substitute_property_data(data: PropertyData, env: &TypeEnv) -> PropertyData {
-    data.into_iter()
+fn substitute_property_data(data: &PropertyData, env: &TypeEnv) -> PropertyData {
+    data.iter()
         .map(|(ty, (inner_ty, index))| {
             (
-                self::substitute(&ty, env),
-                (self::substitute(&inner_ty, env), index),
+                self::substitute(ty, env),
+                (self::substitute(inner_ty, env), *index),
             )
         })
         .collect()
 }
 
-fn substitute_enum_data<'ast>(data: EnumData<'ast>, env: &TypeEnv) -> EnumData<'ast> {
-    data.into_iter()
+fn substitute_enum_data<'ast>(data: &EnumData<'ast>, env: &TypeEnv) -> EnumData<'ast> {
+    data.iter()
         .map(|(name, ty, expression)| {
             (
-                name,
-                self::substitute(&ty, env),
+                name.clone(),
+                self::substitute(ty, env),
                 self::substitute_ast(expression, env),
             )
         })
@@ -979,25 +989,26 @@ fn substitute_enum_data<'ast>(data: EnumData<'ast>, env: &TypeEnv) -> EnumData<'
 }
 
 fn substitute_module_expression_values<'ast>(
-    values: ModuleExpressionValues<'ast>,
+    values: &ModuleExpressionValues<'ast>,
     env: &TypeEnv,
 ) -> ModuleExpressionValues<'ast> {
     match values {
         ModuleExpressionValues::Call { arguments, span } => ModuleExpressionValues::Call {
             arguments: self::substitute_ast_list(arguments, env),
-            span,
+            span: *span,
         },
-        ModuleExpressionValues::Reference { name, span } => {
-            ModuleExpressionValues::Reference { name, span }
-        }
+        ModuleExpressionValues::Reference { name, span } => ModuleExpressionValues::Reference {
+            name: name.clone(),
+            span: *span,
+        },
     }
 }
 
-fn substitute_builtin<'ast>(builtin: AstBuiltin<'ast>, env: &TypeEnv) -> AstBuiltin<'ast> {
+fn substitute_builtin<'ast>(builtin: &AstBuiltin<'ast>, env: &TypeEnv) -> AstBuiltin<'ast> {
     match builtin {
         AstBuiltin::Halloc { of, span } => AstBuiltin::Halloc {
-            of: self::substitute(&of, env),
-            span,
+            of: self::substitute(of, env),
+            span: *span,
         },
         AstBuiltin::MemCpy {
             src,
@@ -1005,10 +1016,10 @@ fn substitute_builtin<'ast>(builtin: AstBuiltin<'ast>, env: &TypeEnv) -> AstBuil
             size,
             span,
         } => AstBuiltin::MemCpy {
-            src: std::boxed::Box::new(self::substitute_ast(*src, env)),
-            dst: std::boxed::Box::new(self::substitute_ast(*dst, env)),
-            size: std::boxed::Box::new(self::substitute_ast(*size, env)),
-            span,
+            src: std::boxed::Box::new(self::substitute_ast(src.as_ref(), env)),
+            dst: std::boxed::Box::new(self::substitute_ast(dst.as_ref(), env)),
+            size: std::boxed::Box::new(self::substitute_ast(size.as_ref(), env)),
+            span: *span,
         },
         AstBuiltin::MemMove {
             src,
@@ -1016,10 +1027,10 @@ fn substitute_builtin<'ast>(builtin: AstBuiltin<'ast>, env: &TypeEnv) -> AstBuil
             size,
             span,
         } => AstBuiltin::MemMove {
-            src: std::boxed::Box::new(self::substitute_ast(*src, env)),
-            dst: std::boxed::Box::new(self::substitute_ast(*dst, env)),
-            size: std::boxed::Box::new(self::substitute_ast(*size, env)),
-            span,
+            src: std::boxed::Box::new(self::substitute_ast(src.as_ref(), env)),
+            dst: std::boxed::Box::new(self::substitute_ast(dst.as_ref(), env)),
+            size: std::boxed::Box::new(self::substitute_ast(size.as_ref(), env)),
+            span: *span,
         },
         AstBuiltin::MemSet {
             dst,
@@ -1027,38 +1038,38 @@ fn substitute_builtin<'ast>(builtin: AstBuiltin<'ast>, env: &TypeEnv) -> AstBuil
             size,
             span,
         } => AstBuiltin::MemSet {
-            dst: std::boxed::Box::new(self::substitute_ast(*dst, env)),
-            new_size: std::boxed::Box::new(self::substitute_ast(*new_size, env)),
-            size: std::boxed::Box::new(self::substitute_ast(*size, env)),
-            span,
+            dst: std::boxed::Box::new(self::substitute_ast(dst.as_ref(), env)),
+            new_size: std::boxed::Box::new(self::substitute_ast(new_size.as_ref(), env)),
+            size: std::boxed::Box::new(self::substitute_ast(size.as_ref(), env)),
+            span: *span,
         },
         AstBuiltin::BitSizeOf { ty, span } => AstBuiltin::BitSizeOf {
-            ty: self::substitute(&ty, env),
-            span,
+            ty: self::substitute(ty, env),
+            span: *span,
         },
         AstBuiltin::AbiSizeOf { ty, span } => AstBuiltin::AbiSizeOf {
-            ty: self::substitute(&ty, env),
-            span,
+            ty: self::substitute(ty, env),
+            span: *span,
         },
         AstBuiltin::AbiAlignOf { ty, span } => AstBuiltin::AbiAlignOf {
-            ty: self::substitute(&ty, env),
-            span,
+            ty: self::substitute(ty, env),
+            span: *span,
         },
         AstBuiltin::ArbitraryArg { ty, span } => AstBuiltin::ArbitraryArg {
-            ty: self::substitute(&ty, env),
-            span,
+            ty: self::substitute(ty, env),
+            span: *span,
         },
-        AstBuiltin::ArbitraryArgs { span } => AstBuiltin::ArbitraryArgs { span },
+        AstBuiltin::ArbitraryArgs { span } => AstBuiltin::ArbitraryArgs { span: *span },
         AstBuiltin::AtomicRMW {
             operation,
             destination,
             value,
             span,
         } => AstBuiltin::AtomicRMW {
-            operation,
-            destination: std::boxed::Box::new(self::substitute_ast(*destination, env)),
-            value: std::boxed::Box::new(self::substitute_ast(*value, env)),
-            span,
+            operation: *operation,
+            destination: std::boxed::Box::new(self::substitute_ast(destination.as_ref(), env)),
+            value: std::boxed::Box::new(self::substitute_ast(value.as_ref(), env)),
+            span: *span,
         },
         AstBuiltin::AtomicCompareAndSwap {
             destination,
@@ -1068,37 +1079,40 @@ fn substitute_builtin<'ast>(builtin: AstBuiltin<'ast>, env: &TypeEnv) -> AstBuil
             failure,
             span,
         } => AstBuiltin::AtomicCompareAndSwap {
-            destination: std::boxed::Box::new(self::substitute_ast(*destination, env)),
-            expected: std::boxed::Box::new(self::substitute_ast(*expected, env)),
-            new_value: std::boxed::Box::new(self::substitute_ast(*new_value, env)),
-            success,
-            failure,
-            span,
+            destination: std::boxed::Box::new(self::substitute_ast(destination.as_ref(), env)),
+            expected: std::boxed::Box::new(self::substitute_ast(expected.as_ref(), env)),
+            new_value: std::boxed::Box::new(self::substitute_ast(new_value.as_ref(), env)),
+            success: *success,
+            failure: *failure,
+            span: *span,
         },
-        AstBuiltin::AtomicFence { ordering, span } => AstBuiltin::AtomicFence { ordering, span },
+        AstBuiltin::AtomicFence { ordering, span } => AstBuiltin::AtomicFence {
+            ordering: *ordering,
+            span: *span,
+        },
         AstBuiltin::HasDeallocator { ty, span } => AstBuiltin::HasDeallocator {
-            ty: self::substitute(&ty, env),
-            span,
+            ty: self::substitute(ty, env),
+            span: *span,
         },
         AstBuiltin::DeallocatorOf { ty, span } => AstBuiltin::DeallocatorOf {
-            ty: self::substitute(&ty, env),
-            span,
+            ty: self::substitute(ty, env),
+            span: *span,
         },
-        AstBuiltin::ArbitraryArgsStart { span } => AstBuiltin::ArbitraryArgsStart { span },
+        AstBuiltin::ArbitraryArgsStart { span } => AstBuiltin::ArbitraryArgsStart { span: *span },
         AstBuiltin::ArbitraryArgsCopy { source, span } => AstBuiltin::ArbitraryArgsCopy {
-            source: std::boxed::Box::new(self::substitute_ast(*source, env)),
-            span,
+            source: std::boxed::Box::new(self::substitute_ast(source.as_ref(), env)),
+            span: *span,
         },
         AstBuiltin::ArbitraryArgsEnd { list, span } => AstBuiltin::ArbitraryArgsEnd {
-            list: std::boxed::Box::new(self::substitute_ast(*list, env)),
-            span,
+            list: std::boxed::Box::new(self::substitute_ast(list.as_ref(), env)),
+            span: *span,
         },
         AstBuiltin::ArbitraryArgFrom { list, ty, span } => AstBuiltin::ArbitraryArgFrom {
-            list: std::boxed::Box::new(self::substitute_ast(*list, env)),
-            ty: self::substitute(&ty, env),
-            span,
+            list: std::boxed::Box::new(self::substitute_ast(list.as_ref(), env)),
+            ty: self::substitute(ty, env),
+            span: *span,
         },
-        AstBuiltin::ArbitraryArgsCount { span } => AstBuiltin::ArbitraryArgsCount { span },
+        AstBuiltin::ArbitraryArgsCount { span } => AstBuiltin::ArbitraryArgsCount { span: *span },
         AstBuiltin::DeferredCompileTime {
             name,
             arguments,
@@ -1106,40 +1120,37 @@ fn substitute_builtin<'ast>(builtin: AstBuiltin<'ast>, env: &TypeEnv) -> AstBuil
         } => AstBuiltin::DeferredCompileTime {
             name,
             arguments: arguments
-                .into_iter()
+                .iter()
                 .map(|argument| match argument {
                     DeferredBuiltinArgument::Type { ty, span } => DeferredBuiltinArgument::Type {
-                        ty: self::substitute(&ty, env),
-                        span,
+                        ty: self::substitute(ty, env),
+                        span: *span,
                     },
                     DeferredBuiltinArgument::Value { expression, span } => {
                         DeferredBuiltinArgument::Value {
                             expression: std::boxed::Box::new(self::substitute_ast(
-                                *expression,
+                                expression.as_ref(),
                                 env,
                             )),
-                            span,
+                            span: *span,
                         }
                     }
                 })
                 .collect(),
-            span,
+            span: *span,
         },
     }
 }
 
-fn substitute_ast_list<'ast>(nodes: Vec<Ast<'ast>>, env: &TypeEnv) -> Vec<Ast<'ast>> {
+fn substitute_ast_list<'ast>(nodes: &[Ast<'ast>], env: &TypeEnv) -> Vec<Ast<'ast>> {
     nodes
-        .into_iter()
+        .iter()
         .map(|node| self::substitute_ast(node, env))
         .collect()
 }
 
-fn substitute_type_list(types: Vec<Type>, env: &TypeEnv) -> Vec<Type> {
-    types
-        .into_iter()
-        .map(|ty| self::substitute(&ty, env))
-        .collect()
+fn substitute_type_list(types: &[Type], env: &TypeEnv) -> Vec<Type> {
+    types.iter().map(|ty| self::substitute(ty, env)).collect()
 }
 
 pub fn collect_unresolved_hints(node: &Ast<'_>, out: &mut std::collections::HashSet<String>) {

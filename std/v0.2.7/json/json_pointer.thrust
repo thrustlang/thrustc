@@ -17,6 +17,21 @@
 
 */
 
+ /*
+
+    Taken from the JSON Pointer standard, RFC 6901
+    (https://www.rfc-editor.org/rfc/rfc6901).
+
+    The module reads a written address segment by segment and descends
+    as far as it goes.
+
+    For example, in {"tienda": ["pan", {"precio": 5}]}, the address
+    "/tienda/1/precio" reaches 5 directly. An empty address, written
+    as "", covers the whole document, and one that leads nowhere
+    finds nothing.
+
+*/
+
 directive "--disable-warnings=W0015";
 directive "--disable-warnings=W0016";
 directive "--disable-warnings=W0017";

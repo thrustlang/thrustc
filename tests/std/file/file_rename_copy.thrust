@@ -35,7 +35,7 @@ import std::tstring;
 
 fn main() s32 @public {
     var text: tstring::TString = tstring::fromCString("copy me");
-    var written: file::FileResult[usize] = file::writeAllText("thrust_file_source.txt", ref text);
+    var written: file::FileResult[usize] = file::writeAll("thrust_file_source.txt", ref text);
     if !(written->ok) { return 1; }
 
     var renamed: file::FileResult[bool] = file::rename("thrust_file_source.txt", "thrust_file_renamed.txt");
@@ -47,7 +47,7 @@ fn main() s32 @public {
     if !(copied->ok) { return 5; }
     if copied->value != 7 { return 6; }
 
-    var read: file::FileResult[tstring::TString] = file::readAllText("thrust_file_copy.txt");
+    var read: file::FileResult[tstring::TString] = file::readAll("thrust_file_copy.txt");
     if !(read->ok) { return 7; }
 
     var readText: tstring::TString = read->value;

@@ -49,7 +49,7 @@ fn main() s32 @public {
     io::flush(io::stderr);
     io::closeFile(io::stderr);
 
-    var result: file::FileResult[tstring::TString] = file::readAllText("debug_scalars.out");
+    var result: file::FileResult[tstring::TString] = file::readAll("debug_scalars.out");
 
     if !(result->ok) { return 2; }
 

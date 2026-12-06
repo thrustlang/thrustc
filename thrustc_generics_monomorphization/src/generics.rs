@@ -22,7 +22,7 @@
 use std::collections::{HashMap, HashSet};
 
 use thrustc_ast::{Ast, NodeId, ast_metadata::FunctionParameterMetadata};
-use thrustc_attributes::{ThrustAttribute, ThrustAttributes};
+use thrustc_attributes::{ThrustAttribute, ThrustAttributes, traits::ThrustAttributesExtensions};
 use thrustc_code_location::Span;
 use thrustc_errors::{CompilationIssue, CompilationIssueCode};
 use thrustc_parser_table::{GenericFunction, SymbolTable};
@@ -34,6 +34,7 @@ use thrustc_typesystem::{
 };
 
 use crate::context::GenericsContext;
+use crate::metadata::DeallocatorMetadata;
 use crate::resolve::resolve_ast;
 
 pub fn parse_type_parameters<'parser>(
@@ -100,17 +101,29 @@ pub fn parse_type_parameters<'parser>(
     Ok(parameters)
 }
 
-pub fn resolve_generics<'parser>(ctx: &mut GenericsContext<'parser, '_>, force_deferred: bool) {
+pub fn resolve_generics<'parser>(
+    ctx: &mut GenericsContext<'parser, '_>,
+    force_deferred: bool,
+    needs_deallocator_metadata: bool,
+) {
     if !ctx.get_symbols().has_any_generic() && !force_deferred {
         return;
     }
 
     let existing: Vec<Ast<'parser>> = std::mem::take(ctx.get_mut_ast());
 
-    let templates: HashMap<String, Ast<'parser>> =
-        self::collect_local_generic_type_templates(ctx.get_symbols(), &existing);
+    let deallocator_metadata: Vec<DeallocatorMetadata> = if needs_deallocator_metadata {
+        self::collect_all_deallocator_metadata_from_ast(&existing)
+    } else {
+        Vec::new()
+    };
 
-    let mut memo: HashSet<String> = existing
+    ctx.set_deallocator_metadata(deallocator_metadata);
+
+    let (templates, remaining): (HashMap<String, Ast<'parser>>, Vec<Ast<'parser>>) =
+        self::split_local_generic_function_templates_from_ast(ctx.get_symbols(), existing);
+
+    let mut memo: HashSet<String> = remaining
         .iter()
         .filter_map(|node| match node {
             Ast::Function { name, .. } => Some(name.clone()),
@@ -118,40 +131,26 @@ pub fn resolve_generics<'parser>(ctx: &mut GenericsContext<'parser, '_>, force_d
         })
         .collect();
 
-    let mut output: Vec<Ast<'parser>> = Vec::with_capacity(existing.len() + 8);
+    memo.extend(templates.keys().cloned());
 
-    ctx.set_local_functions(existing.clone());
+    let mut output: Vec<Ast<'parser>> = Vec::with_capacity(remaining.len() + 8);
 
-    for node in existing {
-        let is_generic_template: bool = match &node {
-            Ast::Function { name, .. } => ctx
-                .get_symbols()
-                .get_generic_function(name)
-                .is_some_and(GenericFunction::has_local_template),
-            Ast::Struct { name, .. } => ctx.get_symbols().has_generic_struct(name),
-            Ast::CustomType { name, .. } => ctx.get_symbols().has_generic_custom_type(name),
-            _ => false,
-        };
-
-        if is_generic_template {
-            continue;
-        }
-
+    for node in remaining {
         let resolved: Ast<'parser> =
             self::resolve_ast(ctx, node, &templates, &mut memo, &mut output);
 
         output.push(resolved);
     }
 
-    let file_path: std::path::PathBuf = ctx.get_file().get_path().to_path_buf();
+    let file_path: &std::path::Path = ctx.get_file().get_path();
 
     let mut pending_iterations: usize = 0;
 
-    while thrustc_generics::has_pending_for(&file_path) && pending_iterations < 1024 {
+    while thrustc_generics::has_pending_for(file_path) && pending_iterations < 1024 {
         pending_iterations = pending_iterations.saturating_add(1);
 
         let pending: Vec<thrustc_generics::PendingInstantiation> =
-            thrustc_generics::take_pending(&file_path);
+            thrustc_generics::take_pending(file_path);
 
         if pending.is_empty() {
             break;
@@ -161,7 +160,6 @@ pub fn resolve_generics<'parser>(ctx: &mut GenericsContext<'parser, '_>, force_d
             let Some(entry) = ctx
                 .get_symbols()
                 .get_generic_function(pending.get_function())
-                .cloned()
             else {
                 continue;
             };
@@ -170,10 +168,10 @@ pub fn resolve_generics<'parser>(ctx: &mut GenericsContext<'parser, '_>, force_d
                 continue;
             }
 
-            let module_str: String = pending.get_module().to_string_lossy().to_string();
+            let module_str = pending.get_module().to_string_lossy();
 
             let key: String =
-                thrustc_generics::get_key(Some(&module_str), entry.get_name(), pending.get_env());
+                thrustc_generics::get_key(Some(module_str.as_ref()), entry.get_name(), pending.get_env());
 
             if !memo.insert(key.clone()) {
                 continue;
@@ -184,7 +182,7 @@ pub fn resolve_generics<'parser>(ctx: &mut GenericsContext<'parser, '_>, force_d
             };
 
             let mut concrete: Ast<'parser> =
-                thrustc_generics::substitute_ast(template.clone(), pending.get_env());
+                thrustc_generics::substitute_ast(template, pending.get_env());
 
             if let Ast::Function {
                 name,
@@ -193,9 +191,9 @@ pub fn resolve_generics<'parser>(ctx: &mut GenericsContext<'parser, '_>, force_d
                 ..
             } = &mut concrete
             {
-                *name = key.clone();
-                *ascii_name = key.clone();
                 *demangling_name = format!("{}.{}", ctx.get_file().get_base_name(), key);
+                *name = key.clone();
+                *ascii_name = key;
             }
 
             if let Ast::Function { original_name, .. } = &mut concrete {
@@ -218,7 +216,7 @@ pub fn add_and_check_generic_function_instantiation<'parser>(
     ctx: &mut GenericsContext<'parser, '_>,
     symbol_key: &str,
     entry: &GenericFunction,
-    env: &thrustc_generics::TypeEnv,
+    env: thrustc_generics::TypeEnv,
     key: &str,
     templates: &HashMap<String, Ast<'parser>>,
     memo: &mut HashSet<String>,
@@ -233,7 +231,7 @@ pub fn add_and_check_generic_function_instantiation<'parser>(
             return;
         };
 
-        let mut concrete: Ast<'parser> = thrustc_generics::substitute_ast(template.clone(), env);
+        let mut concrete: Ast<'parser> = thrustc_generics::substitute_ast(template, &env);
 
         if let Ast::Function {
             name,
@@ -258,12 +256,12 @@ pub fn add_and_check_generic_function_instantiation<'parser>(
         return;
     }
 
-    let return_type: Type = thrustc_generics::substitute(entry.get_return_type(), env);
+    let return_type: Type = thrustc_generics::substitute(entry.get_return_type(), &env);
 
     let parameter_types: Vec<Type> = entry
         .get_parameter_types()
         .iter()
-        .map(|parameter| thrustc_generics::substitute(parameter, env))
+        .map(|parameter| thrustc_generics::substitute(parameter, &env))
         .collect();
 
     if return_type.contains_an_unresolved_type()
@@ -341,7 +339,7 @@ pub fn add_and_check_generic_function_instantiation<'parser>(
         .get_import_origin(symbol_key)
         .map(|path| path.to_path_buf())
     {
-        thrustc_generics::record_pending(origin, entry.get_name().clone(), env.clone());
+        thrustc_generics::record_pending(origin, entry.get_name().clone(), env);
     }
 }
 
@@ -415,27 +413,64 @@ fn create_and_emit_unused_type_parameter_warnings<'parser>(
     }
 }
 
-fn collect_local_generic_type_templates<'parser>(
+fn split_local_generic_function_templates_from_ast<'parser>(
     symbols: &SymbolTable<'parser>,
-    ast: &[Ast<'parser>],
-) -> HashMap<String, Ast<'parser>> {
+    ast: Vec<Ast<'parser>>,
+) -> (HashMap<String, Ast<'parser>>, Vec<Ast<'parser>>) {
     let mut templates: HashMap<String, Ast<'parser>> = HashMap::new();
+    let mut remaining: Vec<Ast<'parser>> = Vec::with_capacity(ast.len());
 
-    for node in ast.iter() {
+    for node in ast {
         if let Ast::Function {
             name,
             body: Some(_),
             ..
-        } = node
+        } = &node
         {
             if symbols
                 .get_generic_function(name)
                 .is_some_and(GenericFunction::has_local_template)
             {
-                templates.insert(name.clone(), node.clone());
+                let function_name: String = name.clone();
+
+                templates.insert(function_name, node);
+
+                continue;
+            }
+        } else if let Ast::Struct { name, .. } = &node {
+            if symbols.has_generic_struct(name) {
+                continue;
+            }
+        } else if let Ast::CustomType { name, .. } = &node {
+            if symbols.has_generic_custom_type(name) {
+                continue;
+            }
+        }
+
+        remaining.push(node);
+    }
+
+    (templates, remaining)
+}
+
+fn collect_all_deallocator_metadata_from_ast<'parser>(
+    ast: &[Ast<'parser>],
+) -> Vec<DeallocatorMetadata> {
+    let mut metadata: Vec<DeallocatorMetadata> = Vec::new();
+
+    for node in ast.iter() {
+        if let Ast::Function {
+            name,
+            parameter_types,
+            attributes,
+            ..
+        } = node
+        {
+            if attributes.has_deallocator_attribute() {
+                metadata.push(DeallocatorMetadata::new(name.clone(), parameter_types.clone()));
             }
         }
     }
 
-    templates
+    metadata
 }

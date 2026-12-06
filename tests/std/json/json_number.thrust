@@ -47,32 +47,32 @@ fn hasFloat(text: CString) bool {
 }
 
 fn main() s32 @public {
-    if !(json_number::isValidNumberText("0")) { return 1; }
-    if !(json_number::isValidNumberText("-0")) { return 2; }
-    if !(json_number::isValidNumberText("123")) { return 3; }
-    if !(json_number::isValidNumberText("-42")) { return 4; }
-    if !(json_number::isValidNumberText("1.5")) { return 5; }
-    if !(json_number::isValidNumberText("-0.25")) { return 6; }
-    if !(json_number::isValidNumberText("1e10")) { return 7; }
-    if !(json_number::isValidNumberText("1E+10")) { return 8; }
-    if !(json_number::isValidNumberText("1e-10")) { return 9; }
-    if !(json_number::isValidNumberText("10.25e+3")) { return 10; }
+    if !(json_number::isValidNumber("0")) { return 1; }
+    if !(json_number::isValidNumber("-0")) { return 2; }
+    if !(json_number::isValidNumber("123")) { return 3; }
+    if !(json_number::isValidNumber("-42")) { return 4; }
+    if !(json_number::isValidNumber("1.5")) { return 5; }
+    if !(json_number::isValidNumber("-0.25")) { return 6; }
+    if !(json_number::isValidNumber("1e10")) { return 7; }
+    if !(json_number::isValidNumber("1E+10")) { return 8; }
+    if !(json_number::isValidNumber("1e-10")) { return 9; }
+    if !(json_number::isValidNumber("10.25e+3")) { return 10; }
 
-    if json_number::isValidNumberText("") { return 11; }
-    if json_number::isValidNumberText("-") { return 12; }
-    if json_number::isValidNumberText("+1") { return 13; }
-    if json_number::isValidNumberText("01") { return 14; }
-    if json_number::isValidNumberText("-01") { return 15; }
-    if json_number::isValidNumberText(".1") { return 16; }
-    if json_number::isValidNumberText("1.") { return 17; }
-    if json_number::isValidNumberText("1e") { return 18; }
-    if json_number::isValidNumberText("1e+") { return 19; }
-    if json_number::isValidNumberText("1e-") { return 20; }
-    if json_number::isValidNumberText("1.2.3") { return 21; }
-    if json_number::isValidNumberText("NaN") { return 22; }
-    if json_number::isValidNumberText("Infinity") { return 23; }
-    if json_number::isValidNumberText(" 1") { return 24; }
-    if json_number::isValidNumberText("1 ") { return 25; }
+    if json_number::isValidNumber("") { return 11; }
+    if json_number::isValidNumber("-") { return 12; }
+    if json_number::isValidNumber("+1") { return 13; }
+    if json_number::isValidNumber("01") { return 14; }
+    if json_number::isValidNumber("-01") { return 15; }
+    if json_number::isValidNumber(".1") { return 16; }
+    if json_number::isValidNumber("1.") { return 17; }
+    if json_number::isValidNumber("1e") { return 18; }
+    if json_number::isValidNumber("1e+") { return 19; }
+    if json_number::isValidNumber("1e-") { return 20; }
+    if json_number::isValidNumber("1.2.3") { return 21; }
+    if json_number::isValidNumber("NaN") { return 22; }
+    if json_number::isValidNumber("Infinity") { return 23; }
+    if json_number::isValidNumber(" 1") { return 24; }
+    if json_number::isValidNumber("1 ") { return 25; }
 
     var signedZero: optional::Optional[s64] = json_number::parseSigned("-0");
 

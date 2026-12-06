@@ -103,7 +103,7 @@ fn dropWebSocket(socket: ptr[WebSocket]) void @public @deallocator {
 
 fn receiveFrame(socket: ptr[WebSocket]) FrameDecodeResult @public {
     var first: array[u8; 2];
-    var got: ssize = readRaw(socket, (ref first) as ptr[u8], 2);
+    var got: ssize = readBytesInnerImplementation(socket, (ref first) as ptr[u8], 2);
 
     if got < 2 {
         return newFrameDecodeResult();
@@ -117,7 +117,7 @@ fn receiveFrame(socket: ptr[WebSocket]) FrameDecodeResult @public {
 
     if payloadLength == 126 {
         var extended: array[u8; 2];
-        got = readRaw(socket, (ref extended) as ptr[u8], 2);
+        got = readBytesInnerImplementation(socket, (ref extended) as ptr[u8], 2);
 
         if got < 2 {
             return newFrameDecodeResult();
@@ -127,7 +127,7 @@ fn receiveFrame(socket: ptr[WebSocket]) FrameDecodeResult @public {
         headerBytes = 4;
     } else if payloadLength == 127 {
         var extended: array[u8; 8];
-        got = readRaw(socket, (ref extended) as ptr[u8], 8);
+        got = readBytesInnerImplementation(socket, (ref extended) as ptr[u8], 8);
 
         if got < 8 {
             return newFrameDecodeResult();
@@ -148,7 +148,7 @@ fn receiveFrame(socket: ptr[WebSocket]) FrameDecodeResult @public {
 
     if masked {
         var maskBytes: array[u8; 4];
-        got = readRaw(socket, (ref maskBytes) as ptr[u8], 4);
+        got = readBytesInnerImplementation(socket, (ref maskBytes) as ptr[u8], 4);
 
         if got < 4 {
             return newFrameDecodeResult();
@@ -164,7 +164,7 @@ fn receiveFrame(socket: ptr[WebSocket]) FrameDecodeResult @public {
     var payload: ptr[u8] = mem::allocateMemory(payloadLength) as ptr[u8];
 
     if payloadLength > 0 {
-        got = readRaw(socket, payload, payloadLength);
+        got = readBytesInnerImplementation(socket, payload, payloadLength);
 
         if got < 0 {
             mem::freeMemory(payload as ptr);
@@ -361,7 +361,7 @@ fn handshakeServer(socket: ptr[WebSocket]) bool {
     var received: ssize = 0 as ssize;
 
     loop {
-        var current: ssize = readRaw(socket, (ref request) as ptr[u8], 2048);
+        var current: ssize = readBytesInnerImplementation(socket, (ref request) as ptr[u8], 2048);
 
         if current <= 0 {
             break;
@@ -409,7 +409,7 @@ fn handshakeServer(socket: ptr[WebSocket]) bool {
     tstring::appendCString(ref response, tstring::toCString(ref acceptText));
     tstring::appendCString(ref response, "\r\n\r\n");
 
-    var sent: bool = writeRaw(socket, tstring::toCString(ref response) as ptr[u8], tstring::len(ref response));
+    var sent: bool = writeBytesInnerImplementation(socket, tstring::toCString(ref response) as ptr[u8], tstring::len(ref response));
 
     tstring::dropTString(ref acceptText);
     tstring::dropTString(ref response);
@@ -535,7 +535,7 @@ fn handshakeClient(socket: ptr[WebSocket]) bool {
     tstring::appendCString(ref request, tstring::toCString(ref keyText));
     tstring::appendCString(ref request, "\r\nSec-WebSocket-Version: 13\r\n\r\n");
 
-    if !(writeRaw(socket, tstring::toCString(ref request) as ptr[u8], tstring::len(ref request))) {
+    if !(writeBytesInnerImplementation(socket, tstring::toCString(ref request) as ptr[u8], tstring::len(ref request))) {
         tstring::dropTString(ref keyText);
         tstring::dropTString(ref request);
 
@@ -543,7 +543,7 @@ fn handshakeClient(socket: ptr[WebSocket]) bool {
     }
 
     loop {
-        var current: ssize = readRaw(socket, ((ref response) as ptr[u8]), 2048);
+        var current: ssize = readBytesInnerImplementation(socket, ((ref response) as ptr[u8]), 2048);
 
         if current <= 0 {
             break;
@@ -567,7 +567,7 @@ fn handshakeClient(socket: ptr[WebSocket]) bool {
     return accepted;
 }
 
-fn writeRaw(socket: ptr[WebSocket], buffer: ptr[u8], length: usize) bool {
+fn writeBytesInnerImplementation(socket: ptr[WebSocket], buffer: ptr[u8], length: usize) bool {
     if length == 0 {
         return true;
     }
@@ -656,7 +656,8 @@ fn sendText(socket: ptr[WebSocket], text: CString) bool @public {
         socket->client,
         0x12345678
     );
-    var sent: bool = writeRaw(socket, encoded->data, encoded->length);
+    
+    var sent: bool = writeBytesInnerImplementation(socket, encoded->data, encoded->length);
 
     tarray::dropTArray[u8](ref encoded);
 
@@ -672,14 +673,14 @@ fn sendBinary(socket: ptr[WebSocket], data: ptr[u8], length: usize) bool @public
         socket->client,
         0x12345678
     );
-    var sent: bool = writeRaw(socket, encoded->data, encoded->length);
+    var sent: bool = writeBytesInnerImplementation(socket, encoded->data, encoded->length);
 
     tarray::dropTArray[u8](ref encoded);
 
     return sent;
 }
 
-fn readRaw(socket: ptr[WebSocket], buffer: ptr[u8], length: usize) ssize {
+fn readBytesInnerImplementation(socket: ptr[WebSocket], buffer: ptr[u8], length: usize) ssize {
     if socket->tls {
         return sslc::sslRead(socket->ssl, buffer as ptr, length as s32) as ssize;
     }
@@ -710,7 +711,7 @@ fn accept(stream: tcp::TcpStream) result::Result[WebSocket, error::Error] @publi
 
 fn sendPing(socket: ptr[WebSocket], data: ptr[u8], length: usize) bool @public {
     var encoded: tarray::TArray[u8] = encodeFrame(OPCODE_PING, true, data, length, socket->client, 0x12345678);
-    var sent: bool = writeRaw(socket, encoded->data, encoded->length);
+    var sent: bool = writeBytesInnerImplementation(socket, encoded->data, encoded->length);
 
     tarray::dropTArray[u8](ref encoded);
 
@@ -719,7 +720,7 @@ fn sendPing(socket: ptr[WebSocket], data: ptr[u8], length: usize) bool @public {
 
 fn sendClose(socket: ptr[WebSocket]) bool @public {
     var encoded: tarray::TArray[u8] = encodeFrame(OPCODE_CLOSE, true, nullptr, 0, socket->client, 0x12345678);
-    var sent: bool = writeRaw(socket, encoded->data, encoded->length);
+    var sent: bool = writeBytesInnerImplementation(socket, encoded->data, encoded->length);
 
     tarray::dropTArray[u8](ref encoded);
 

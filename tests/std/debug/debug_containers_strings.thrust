@@ -58,7 +58,7 @@ fn main() s32 @public {
     io::flush(io::stderr);
     io::closeFile(io::stderr);
 
-    var result: file::FileResult[tstring::TString] = file::readAllText("debug_containers_strings.out");
+    var result: file::FileResult[tstring::TString] = file::readAll("debug_containers_strings.out");
 
     if !(result->ok) {
         tarray::dropTArray[tstring::TString](ref values);

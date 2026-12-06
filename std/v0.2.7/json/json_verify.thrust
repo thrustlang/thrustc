@@ -162,7 +162,7 @@ fn boolInKeyIs(file: ptr[json_file::JsonFile], object: u32, key: CString, expect
     return optionalBoolEquals(ref value, expected);
 }
 
-fn nullInIndexAt(file: ptr[json_file::JsonFile], node: u32, index: usize) bool @public {
+fn nullInIndexIs(file: ptr[json_file::JsonFile], node: u32, index: usize) bool @public {
     var child: u32 = json_value::arrayGet(file, node, index);
 
     if child == json_value::JSON_NONE {
@@ -172,7 +172,7 @@ fn nullInIndexAt(file: ptr[json_file::JsonFile], node: u32, index: usize) bool @
     return json_value::isJsonNull(file, child);
 }
 
-fn nullInKeyAt(file: ptr[json_file::JsonFile], object: u32, key: CString) bool @public {
+fn nullInKeyIs(file: ptr[json_file::JsonFile], object: u32, key: CString) bool @public {
     var child: u32 = json_value::atKey(file, object, key);
 
     if child == json_value::JSON_NONE {
@@ -182,7 +182,7 @@ fn nullInKeyAt(file: ptr[json_file::JsonFile], object: u32, key: CString) bool @
     return json_value::isJsonNull(file, child);
 }
 
-fn kindInIndexIs(file: ptr[json_file::JsonFile], node: u32, index: usize, expected: u8) bool @public {
+fn JsonKindInIndexIs(file: ptr[json_file::JsonFile], node: u32, index: usize, expected: u8) bool @public {
     var child: u32 = json_value::arrayGet(file, node, index);
 
     if child == json_value::JSON_NONE {
@@ -192,7 +192,7 @@ fn kindInIndexIs(file: ptr[json_file::JsonFile], node: u32, index: usize, expect
     return json_value::kind(file, child) == expected;
 }
 
-fn kindInKeyIs(file: ptr[json_file::JsonFile], object: u32, key: CString, expected: u8) bool @public {
+fn JsonKindInKeyIs(file: ptr[json_file::JsonFile], object: u32, key: CString, expected: u8) bool @public {
     var child: u32 = json_value::atKey(file, object, key);
 
     if child == json_value::JSON_NONE {
@@ -260,7 +260,7 @@ fn boolAtIs(file: ptr[json_file::JsonFile], node: u32, expected: bool) bool @pub
     return optionalBoolEquals(ref value, expected);
 }
 
-fn memberExists(file: ptr[json_file::JsonFile], object: u32, key: CString) bool @public {
+fn keyExists(file: ptr[json_file::JsonFile], object: u32, key: CString) bool @public {
     return json_value::hasKey(file, object, key);
 }
 

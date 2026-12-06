@@ -21,6 +21,7 @@
 
 use crate::context::GenericsContext;
 use crate::generics;
+use crate::metadata::DeallocatorMetadata;
 
 use std::collections::{HashMap, HashSet};
 use thrustc_ast::{
@@ -34,7 +35,7 @@ use thrustc_compile_time::{BuiltinArgument, BuiltinValue};
 use thrustc_errors::{CompilationIssue, CompilationIssueCode};
 use thrustc_typesystem::{Type, traits::TypePointerExtensions};
 
-pub(crate) fn resolve_children<'parser>(
+pub fn resolve_children<'parser>(
     ctx: &mut GenericsContext<'parser, '_>,
     node: Ast<'parser>,
     templates: &HashMap<String, Ast<'parser>>,
@@ -929,24 +930,25 @@ pub(crate) fn resolve_children<'parser>(
         } => {
             let mut report: Option<CompilationIssue> = None;
 
-            let local_functions: Vec<Ast<'parser>> = ctx.get_local_functions().to_vec();
+            let deallocator_metadata: Vec<DeallocatorMetadata> = ctx.take_deallocator_metadata();
 
             let found: bool = {
                 let mut import_context: thrustc_import::context::ImportContext<'parser, '_> =
                     ctx.import_context();
 
-                let imported: bool = match thrustc_import::synthesis::search_and_build_deallocator_for_type(
-                    &mut import_context,
-                    &ty,
-                    span,
-                ) {
-                    Ok(found) => found.is_some(),
-                    Err(error) => {
-                        report = Some(error);
+                let imported: bool =
+                    match thrustc_import::synthesis::search_and_build_deallocator_for_type(
+                        &mut import_context,
+                        &ty,
+                        span,
+                    ) {
+                        Ok(found) => found.is_some(),
+                        Err(error) => {
+                            report = Some(error);
 
-                        false
-                    }
-                };
+                            false
+                        }
+                    };
 
                 let synthesized: Vec<Ast<'parser>> = std::mem::take(import_context.get_mut_ast());
 
@@ -957,12 +959,14 @@ pub(crate) fn resolve_children<'parser>(
                 imported
                     || crate::builtins::deallocator::find_local_deallocator_candidate(
                         &import_context,
-                        &local_functions,
+                        &deallocator_metadata,
                         &ty,
                         span,
                     )
                     .is_some()
             };
+
+            ctx.set_deallocator_metadata(deallocator_metadata);
 
             if let Some(error) = report {
                 ctx.add_error_report(error);
@@ -977,7 +981,7 @@ pub(crate) fn resolve_children<'parser>(
         } => {
             let mut report: Option<CompilationIssue> = None;
 
-            let local_functions: Vec<Ast<'parser>> = ctx.get_local_functions().to_vec();
+            let deallocator_metadata: Vec<DeallocatorMetadata> = ctx.take_deallocator_metadata();
 
             let built: Option<(Ast<'parser>, Ast<'parser>)> = {
                 let mut import_context: thrustc_import::context::ImportContext<'parser, '_> =
@@ -986,8 +990,8 @@ pub(crate) fn resolve_children<'parser>(
                 let built: Option<(Ast<'parser>, Ast<'parser>)> =
                     match crate::builtins::deallocator::build_deallocator_value(
                         &mut import_context,
-                        &local_functions,
-                        &ty,
+                        &deallocator_metadata,
+                        ty,
                         span,
                     ) {
                         Ok(built) => built,
@@ -1007,6 +1011,8 @@ pub(crate) fn resolve_children<'parser>(
                 built
             };
 
+            ctx.set_deallocator_metadata(deallocator_metadata);
+
             if let Some(error) = report {
                 ctx.add_error_report(error);
             }
@@ -1023,14 +1029,14 @@ pub(crate) fn resolve_children<'parser>(
                 return Ast::invalid_ast(span);
             };
 
-            let wrapper_name: String = match &wrapper {
-                Ast::Function { name, .. } => name.clone(),
-                _ => String::new(),
+            let wrapper_name: &str = match &wrapper {
+                Ast::Function { name, .. } => name.as_str(),
+                _ => "",
             };
 
-            let already_synthesized: bool = output
-                .iter()
-                .any(|node| matches!(node, Ast::Function { name, .. } if *name == wrapper_name));
+            let already_synthesized: bool = output.iter().any(
+                |node| matches!(node, Ast::Function { name, .. } if name.as_str() == wrapper_name),
+            );
 
             if !already_synthesized {
                 let resolved: Ast<'parser> =
@@ -1073,7 +1079,7 @@ pub(crate) fn resolve_children<'parser>(
     }
 }
 
-pub(crate) fn resolve_ast<'parser>(
+pub fn resolve_ast<'parser>(
     ctx: &mut GenericsContext<'parser, '_>,
     node: Ast<'parser>,
     templates: &HashMap<String, Ast<'parser>>,
@@ -1097,10 +1103,8 @@ pub(crate) fn resolve_ast<'parser>(
                 })
                 .collect();
 
-            let result: Option<Result<(thrustc_generics::SolveResult, String), CompilationIssue>> = ctx
-                .get_symbols()
-                .get_generic_function(&name)
-                .map(|entry| {
+            let result: Option<Result<(thrustc_generics::SolveResult, String), CompilationIssue>> =
+                ctx.get_symbols().get_generic_function(&name).map(|entry| {
                     thrustc_generics::solve_generic_call(
                         entry.get_type_params(),
                         &generic_args,
@@ -1115,32 +1119,32 @@ pub(crate) fn resolve_ast<'parser>(
 
             let result: Result<(thrustc_generics::SolveResult, String), CompilationIssue> =
                 match result {
-                Some(result) => result,
-                None => {
-                    return Ast::Call {
-                        name,
-                        args: self::resolve_node_ast_list(ctx, args, templates, memo, output),
-                        generic_args,
-                        kind,
-                        span,
-                        id,
-                    };
-                }
-            };
+                    Some(result) => result,
+                    None => {
+                        return Ast::Call {
+                            name,
+                            args: self::resolve_node_ast_list(ctx, args, templates, memo, output),
+                            generic_args,
+                            kind,
+                            span,
+                            id,
+                        };
+                    }
+                };
 
             match result {
                 Ok((result, entry_name)) => {
                     let (env, return_type): (thrustc_generics::TypeEnv, Type) = result.into_parts();
-                    let origin: Option<String> = ctx
+
+                    let origin: Option<std::borrow::Cow<'_, str>> = ctx
                         .get_symbols()
                         .get_import_origin(&name)
-                        .map(|path| path.to_string_lossy().to_string());
+                        .map(|path| path.to_string_lossy());
 
                     let key: String =
                         thrustc_generics::get_key(origin.as_deref(), &entry_name, &env);
 
-                    let Some(entry) = ctx.get_symbols().get_generic_function(&name).cloned()
-                    else {
+                    let Some(entry) = ctx.get_symbols().get_generic_function(&name).cloned() else {
                         return Ast::Call {
                             name,
                             args: self::resolve_node_ast_list(ctx, args, templates, memo, output),
@@ -1152,7 +1156,7 @@ pub(crate) fn resolve_ast<'parser>(
                     };
 
                     generics::add_and_check_generic_function_instantiation(
-                        ctx, &name, &entry, &env, &key, templates, memo, output,
+                        ctx, &name, &entry, env, &key, templates, memo, output,
                     );
 
                     Ast::Call {
@@ -1185,14 +1189,12 @@ pub(crate) fn resolve_ast<'parser>(
         } if !generic_args.is_empty() => {
             let env: Result<(thrustc_generics::TypeEnv, String), CompilationIssue> =
                 match ctx.get_symbols().get_generic_function(&name) {
-                    Some(entry) => {
-                        thrustc_generics::solve_explicit_generic_arguments_only(
-                            entry.get_type_params(),
-                            &generic_args,
-                            span,
-                        )
-                        .map(|env| (env, entry.get_name().clone()))
-                    }
+                    Some(entry) => thrustc_generics::solve_explicit_generic_arguments_only(
+                        entry.get_type_params(),
+                        &generic_args,
+                        span,
+                    )
+                    .map(|env| (env, entry.get_name().clone())),
                     None => Err(CompilationIssue::Error(
                         CompilationIssueCode::E0028,
                         format!("'{}' not found.", name),
@@ -1211,10 +1213,10 @@ pub(crate) fn resolve_ast<'parser>(
                 }
             };
 
-            let origin: Option<String> = ctx
+            let origin: Option<std::borrow::Cow<'_, str>> = ctx
                 .get_symbols()
                 .get_import_origin(&name)
-                .map(|path| path.to_string_lossy().to_string());
+                .map(|path| path.to_string_lossy());
 
             let key: String = thrustc_generics::get_key(origin.as_deref(), &entry_name, &env);
 
@@ -1230,14 +1232,16 @@ pub(crate) fn resolve_ast<'parser>(
                 return Ast::invalid_ast(span);
             };
 
+            let resolved_kind: Type = thrustc_generics::substitute(&kind, &env);
+
             generics::add_and_check_generic_function_instantiation(
-                ctx, &name, &entry, &env, &key, templates, memo, output,
+                ctx, &name, &entry, env, &key, templates, memo, output,
             );
 
             Ast::Reference {
                 name: key,
                 generic_args: Vec::with_capacity(0),
-                kind: thrustc_generics::substitute(&kind, &env),
+                kind: resolved_kind,
                 metadata,
                 span,
                 id,
@@ -1295,7 +1299,7 @@ pub(crate) fn resolve_ast<'parser>(
     }
 }
 
-pub(crate) fn resolve_builtin<'parser>(
+pub fn resolve_builtin<'parser>(
     ctx: &mut GenericsContext<'parser, '_>,
     builtin: AstBuiltin<'parser>,
     templates: &HashMap<String, Ast<'parser>>,
@@ -1416,7 +1420,7 @@ pub(crate) fn resolve_builtin<'parser>(
     }
 }
 
-pub(crate) fn resolve_constructor_data<'parser>(
+pub fn resolve_constructor_data<'parser>(
     ctx: &mut GenericsContext<'parser, '_>,
     data: ConstructorData<'parser>,
     templates: &HashMap<String, Ast<'parser>>,
@@ -1435,7 +1439,7 @@ pub(crate) fn resolve_constructor_data<'parser>(
         .collect()
 }
 
-pub(crate) fn resolve_enum_data<'parser>(
+pub fn resolve_enum_data<'parser>(
     ctx: &mut GenericsContext<'parser, '_>,
     data: EnumData<'parser>,
     templates: &HashMap<String, Ast<'parser>>,
@@ -1453,7 +1457,7 @@ pub(crate) fn resolve_enum_data<'parser>(
         .collect()
 }
 
-pub(crate) fn resolve_module_expression_values<'parser>(
+pub fn resolve_module_expression_values<'parser>(
     ctx: &mut GenericsContext<'parser, '_>,
     values: ModuleExpressionValues<'parser>,
     templates: &HashMap<String, Ast<'parser>>,
@@ -1471,7 +1475,7 @@ pub(crate) fn resolve_module_expression_values<'parser>(
     }
 }
 
-pub(crate) fn resolve_node_ast_list<'parser>(
+pub fn resolve_node_ast_list<'parser>(
     ctx: &mut GenericsContext<'parser, '_>,
     nodes: Vec<Ast<'parser>>,
     templates: &HashMap<String, Ast<'parser>>,

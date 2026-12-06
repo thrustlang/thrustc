@@ -39,13 +39,13 @@ fn main() s32 @public {
     var pathValue: path::Path = path::fromCString("thrust_file_path_variant.txt");
     var text: tstring::TString = tstring::fromCString("variant");
 
-    var written: file::FileResult[usize] = file::writeAllTextPath(ref pathValue, ref text);
+    var written: file::FileResult[usize] = file::writeAllToPath(ref pathValue, ref text);
     if !(written->ok) { return 1; }
 
     var metadata: file::FileResult[file::FileMetadata] = file::metadataPath(ref pathValue);
     if !(metadata->ok) { return 2; }
 
-    var read: file::FileResult[tstring::TString] = file::readAllTextPath(ref pathValue);
+    var read: file::FileResult[tstring::TString] = file::readAllToPath(ref pathValue);
     if !(read->ok) { return 3; }
 
     var readText: tstring::TString = read->value;

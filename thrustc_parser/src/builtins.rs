@@ -872,6 +872,7 @@ pub fn build_deallocator_of<'parser>(
     };
 
     ctx.mark_has_deferred_builtin();
+    ctx.mark_has_local_deallocator_builtin();
 
     Ok(Ast::Builtin {
         builtin: AstBuiltin::DeallocatorOf { ty, span },
@@ -940,6 +941,7 @@ pub fn build_has_deallocator<'parser>(
     )?;
 
     ctx.mark_has_deferred_builtin();
+    ctx.mark_has_local_deallocator_builtin();
 
     Ok(Ast::Builtin {
         builtin: AstBuiltin::HasDeallocator { ty, span },
