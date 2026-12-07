@@ -1,0 +1,31 @@
+import std::collections::vector as vec;
+import std::net::httpx;
+import std::tstring;
+
+fn main() s32 @public {
+    var raw: array[char] = "DELETE /item HTTP/1.1\r\nHost: example.com\r\n\r\n";
+    var parsed := httpx::parseHttpRequest((deref raw) as ptr[u8], 50);
+
+    if !(parsed->ok) {
+        return parsed->error.kind as s32;
+    }
+
+    var methodValue: tstring::TString = parsed->value.request.method;
+
+    if tstring::len(ref methodValue) != 6 {
+        return 2;
+    }
+
+    var targetValue: tstring::TString = parsed->value.request.target;
+
+    if tstring::len(ref targetValue) != 5 {
+        return 3;
+    }
+
+    var versionValue: tstring::TString = parsed->value.request.version;
+
+    if tstring::len(ref versionValue) != 8 {
+        return 4;
+    }
+    return 0;
+}

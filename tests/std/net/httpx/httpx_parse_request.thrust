@@ -1,0 +1,26 @@
+import std::cstring;
+import std::net::httpx;
+import std::tstring;
+
+fn main() s32 @public {
+    var raw: array[char] = "GET /hello HTTP/1.1\r\nHost: example.com\r\n\r\n";
+    var search := cstring::indexOfRange((deref raw) as ptr[char], 42, "GET" as ptr[char], 3);
+
+    if !(search->found) {
+        return 99;
+    }
+
+    var parsed := httpx::parseHttpRequest((deref raw) as ptr[u8], 42);
+
+    if !(parsed->ok) {
+        return parsed->error.kind as s32;
+    }
+
+    var method: tstring::TString = parsed->value.request.method;
+
+    if tstring::len(ref method) != 3 {
+        return 2;
+    }
+
+    return 0;
+}

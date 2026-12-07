@@ -72,7 +72,7 @@ fn main() s32 @public {
 
     if copied != 5 { return 33; }
     if cstring::len((ref buffer) as CString) != 5 { return 34; }
-    if !cstring::isTerminated((ref buffer) as ptr[char], 8) { return 35; }
+    if !cstring::isNullTerminatedBeforeEnd((ref buffer) as ptr[char], 8) { return 35; }
 
     var pushed: usize = cstring::pushAt((ref buffer) as ptr[char], 8, 2, "p!" as ptr[char]);
 
@@ -100,12 +100,12 @@ fn main() s32 @public {
     raw[2] = 'c';
     raw[3] = 'd';
 
-    if cstring::isTerminated((ref raw) as ptr[char], 4) { return 44; }
-    if cstring::ensureTerminated((ref raw) as ptr[char], 4) { return 45; }
-    if !cstring::isTerminated((ref raw) as ptr[char], 4) { return 46; }
+    if cstring::isNullTerminatedBeforeEnd((ref raw) as ptr[char], 4) { return 44; }
+    if cstring::endItWithNullByteWithoutMoreCapacity((ref raw) as ptr[char], 4) { return 45; }
+    if !cstring::isNullTerminatedBeforeEnd((ref raw) as ptr[char], 4) { return 46; }
     if cstring::len((ref raw) as CString) != 3 { return 47; }
 
-    cstring::terminateAt((ref raw) as ptr[char], 1);
+    cstring::setNullTerminator((ref raw) as ptr[char], 1);
 
     if cstring::len((ref raw) as CString) != 1 { return 48; }
     if !cstring::equals("a", (ref raw) as CString) { return 49; }

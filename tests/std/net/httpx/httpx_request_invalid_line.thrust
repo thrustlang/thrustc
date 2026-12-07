@@ -1,0 +1,13 @@
+import std::collections::vector as vec;
+import std::net::httpx;
+import std::tstring;
+
+fn main() s32 @public {
+    var raw: array[char] = "GET / HTTP/1.1 extra\r\nHost: x\r\n\r\n";
+    var parsed := httpx::parseHttpRequest((deref raw) as ptr[u8], 37);
+
+    if parsed->ok {
+        return 1;
+    }
+    return 0;
+}

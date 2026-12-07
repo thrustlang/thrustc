@@ -1,0 +1,33 @@
+import std::collections::vector as vec;
+import std::cstring;
+import std::net::httpx;
+
+fn main() s32 @public {
+    var request: httpx::HttpRequest = httpx::newHttpRequest("POST", "/echo");
+    var payload: array[u8; 3] = fixed[97, 98, 99];
+
+    request->body = vec::collect[u8]((ref payload) as ptr[u8], 3);
+
+    var serialized := httpx::serializeHttpRequest(ref request);
+
+    if !(serialized->ok) {
+        return serialized->error.kind as s32;
+    }
+
+    var output: vec::Vector[u8] = serialized->value;
+    var data: ptr[u8] = vec::getDataPointer[u8](ref output);
+    var length: usize = vec::getLength[u8](ref output);
+    var search := cstring::indexOfRange(data as ptr[char], length, "POST" as ptr[char], 4);
+
+    if !(search->found) {
+        return 2;
+    }
+
+    var contentLength := cstring::indexOfRange(data as ptr[char], length, "Content-Length: 3" as ptr[char], 17);
+
+    if !(contentLength->found) {
+        return 3;
+    }
+
+    return 0;
+}

@@ -1,0 +1,34 @@
+import std::collections::vector as vec;
+import std::net::httpx;
+import std::tstring;
+
+fn main() s32 @public {
+    var payload: array[u8; 5] = fixed[104, 101, 108, 108, 111];
+    var encoded := httpx::encodeHttpChunkedBody((ref payload) as ptr[u8], 5, 2);
+
+    if !(encoded->ok) {
+        return encoded->error.kind as s32;
+    }
+
+    var body: vec::Vector[u8] = encoded->value;
+
+    if vec::getLength[u8](ref body) <= 5 {
+        return 2;
+    }
+
+    var bodyData: ptr[u8] = vec::getDataPointer[u8](ref body);
+    var options: httpx::HttpOptions = httpx::newHttpOptions();
+    var decoded := httpx::decodeHttpChunkedBody(bodyData, vec::getLength[u8](ref body), ref options);
+
+    if !(decoded->ok) {
+        return 3;
+    }
+
+    var decodedValue: httpx::HttpChunkedParse = decoded->value;
+    var decodedBody: vec::Vector[u8] = decodedValue->body;
+
+    if vec::getLength[u8](ref decodedBody) != 5 {
+        return 4;
+    }
+    return 0;
+}

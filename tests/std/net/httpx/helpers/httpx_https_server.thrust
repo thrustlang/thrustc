@@ -1,0 +1,130 @@
+import std::collections::vector as vec;
+import std::mem;
+import std::net::httpx;
+import std::threads;
+
+struct HttpsServerContext {
+    server: httpx::HttpServer,
+    count: u32,
+    chunked: bool
+}
+
+fn serve(argument: ptr) s32 {
+    var context: ptr[HttpsServerContext] = argument as ptr[HttpsServerContext];
+    var server: httpx::HttpServer = context->server;
+    var index: u32 = 0;
+
+    while index < context->count {
+        var accepted := httpx::acceptHttpConnection(ref server);
+
+        if !(accepted->ok) {
+            httpx::closeHttpServer(ref server);
+            mem::freeMemory(context as ptr);
+
+            return 1;
+        }
+
+        var connection: httpx::HttpConnection = accepted->value;
+        var request := httpx::readHttpRequest(ref connection);
+
+        if !(request->ok) {
+            httpx::closeHttpConnection(ref connection);
+            httpx::dropHttpConnection(ref connection);
+            httpx::closeHttpServer(ref server);
+            mem::freeMemory(context as ptr);
+
+            return 2;
+        }
+
+        var requestValue: httpx::HttpRequest = request->value;
+        var requestBody: vec::Vector[u8] = requestValue->body;
+        var requestBodyLength: usize = vec::getLength[u8](ref requestBody);
+        var bodySource: ptr[u8] = "hello" as ptr[u8];
+        var bodyLength: usize = 5;
+
+        if requestBodyLength > 0 {
+            bodySource = vec::getDataPointer[u8](ref requestBody);
+            bodyLength = requestBodyLength;
+        }
+
+        var response: httpx::HttpResponse = httpx::newHttpResponse(200);
+
+        if context->chunked {
+            var encoded := httpx::encodeHttpChunkedBody(bodySource, bodyLength, 3);
+
+            if !(encoded->ok) {
+                httpx::dropHttpResponse(ref response);
+                httpx::dropHttpRequest(ref requestValue);
+                httpx::closeHttpConnection(ref connection);
+                httpx::dropHttpConnection(ref connection);
+                httpx::closeHttpServer(ref server);
+                mem::freeMemory(context as ptr);
+
+                return 3;
+            }
+
+            response->body = encoded->value;
+            httpx::addHttpHeader(response.headers, "Transfer-Encoding", "chunked");
+        } else {
+            response->body = vec::collect[u8](bodySource, bodyLength);
+        }
+
+        var written := httpx::writeHttpResponse(ref connection, ref response);
+
+        httpx::dropHttpResponse(ref response);
+        httpx::dropHttpRequest(ref requestValue);
+        httpx::closeHttpConnection(ref connection);
+        httpx::dropHttpConnection(ref connection);
+
+        if !(written->ok) {
+            httpx::closeHttpServer(ref server);
+            mem::freeMemory(context as ptr);
+
+            return 3;
+        }
+
+        index = index + 1;
+    }
+
+    httpx::closeHttpServer(ref server);
+    mem::freeMemory(context as ptr);
+
+    return 0;
+}
+
+fn startHttpsServer(portOutput: ptr[u16], handleOutput: ptr[threads::JoinHandle[s32]], count: u32, chunked: bool) bool @public {
+    var serverResult := httpx::listenHttps("127.0.0.1", 0, "cert.pem", "key.pem", httpx::newHttpOptions());
+
+    if !(serverResult->ok) {
+        return false;
+    }
+
+    var server: httpx::HttpServer = serverResult->value;
+    var portResult := httpx::httpServerPort(ref server);
+
+    if !(portResult->ok) {
+        httpx::closeHttpServer(ref server);
+
+        return false;
+    }
+
+    var context: ptr[HttpsServerContext] = mem::allocateMemory(sizeOf(HttpsServerContext)) as ptr[HttpsServerContext];
+
+    context->server = server;
+    context->count = count;
+    context->chunked = chunked;
+    portOutput[0] = portResult->value;
+
+    var spawned := threads::spawn(serve, context as ptr);
+
+    if !(spawned->ok) {
+        httpx::closeHttpServer(ref server);
+        mem::freeMemory(context as ptr);
+
+        return false;
+    }
+
+    handleOutput[0] = spawned->value;
+
+    return true;
+}

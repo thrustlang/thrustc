@@ -1,0 +1,19 @@
+import std::collections::vector as vec;
+import std::net::httpx;
+import std::tstring;
+
+fn main() s32 @public {
+    var raw: array[char] = "POST /x HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc";
+    var parsed := httpx::parseHttpRequest((deref raw) as ptr[u8], 45);
+
+    if !(parsed->ok) {
+        return parsed->error.kind as s32;
+    }
+
+    var body: vec::Vector[u8] = parsed->value.request.body;
+
+    if vec::getLength[u8](ref body) != 3 {
+        return 2;
+    }
+    return 0;
+}

@@ -1,0 +1,59 @@
+import "helpers/tls_echo.thrust";
+import "../helpers/tls_fixture.thrust";
+
+import std::net::tls;
+import std::threads;
+
+fn main() s32 @public {
+    tls_fixture::writeFiles();
+
+    var port: u16 = 0;
+    var server: threads::JoinHandle[s32];
+
+    if !(tls_echo::startTlsEchoServer(ref port, ref server, 2, "cert.pem", "key.pem")) {
+        return 1;
+    }
+
+    var index: usize = 0;
+
+    while index < 2 {
+        var connected := tls::connectTls("127.0.0.1", port, "127.0.0.1", "cert.pem", true, 5000);
+
+        if !(connected->ok) {
+            return 2;
+        }
+
+        var connection: tls::TlsConnection = connected->value;
+        var payload: array[u8; 1] = fixed[65];
+        var written := tls::writeTls(ref connection, (ref payload) as ptr[u8], 1);
+
+        if !(written->ok) {
+            tls::dropTlsConnection(ref connection);
+            return 3;
+        }
+
+        var received: array[u8; 1];
+        var read := tls::readTls(ref connection, (ref received) as ptr[u8], 1);
+
+        if !(read->ok) {
+            tls::dropTlsConnection(ref connection);
+            return 4;
+        }
+
+        if read->value != 1 || (deref received[0]) != 65 {
+            tls::dropTlsConnection(ref connection);
+            return 5;
+        }
+
+        tls::dropTlsConnection(ref connection);
+        index = index + 1;
+    }
+
+    var joined := threads::join(ref server);
+
+    if joined->value != 0 {
+        return 6;
+    }
+
+    return 0;
+}

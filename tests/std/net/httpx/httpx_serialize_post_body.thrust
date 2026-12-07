@@ -1,0 +1,23 @@
+import std::collections::vector as vec;
+import std::net::httpx;
+import std::tstring;
+
+fn main() s32 @public {
+    var request: httpx::HttpRequest = httpx::newHttpRequest("POST", "/");
+    var payload: array[u8; 3] = fixed[97, 98, 99];
+
+    request->body = vec::collect[u8]((ref payload) as ptr[u8], 3);
+
+    var serialized := httpx::serializeHttpRequest(ref request);
+
+    if !(serialized->ok) {
+        return serialized->error.kind as s32;
+    }
+
+    var output: vec::Vector[u8] = serialized->value;
+
+    if vec::getLength[u8](ref output) < 40 {
+        return 2;
+    }
+    return 0;
+}

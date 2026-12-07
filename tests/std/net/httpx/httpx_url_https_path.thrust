@@ -1,0 +1,22 @@
+import std::collections::vector as vec;
+import std::net::httpx;
+import std::tstring;
+
+fn main() s32 @public {
+    var parsed := httpx::parseHttpUrl("https://example.com/secure");
+
+    if !(parsed->ok) {
+        return parsed->error.kind as s32;
+    }
+
+    if parsed->value->port != 443 {
+        return 2;
+    }
+
+    var path: tstring::TString = parsed->value.path;
+
+    if tstring::len(ref path) != 7 {
+        return 3;
+    }
+    return 0;
+}

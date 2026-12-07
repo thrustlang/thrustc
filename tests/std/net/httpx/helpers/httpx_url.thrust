@@ -1,0 +1,42 @@
+import std::tstring;
+
+fn appendPort(text: ptr[tstring::TString], port: u16) void @public {
+    if port == 0 {
+        tstring::pushUnicodeCodePoint(text, '0' as u32);
+
+        return;
+    }
+
+    var digits: array[u8; 5];
+    var count: usize = 0;
+    var remaining: u16 = port;
+
+    while remaining > 0 {
+        digits[count] = ('0' as u8) + (remaining % 10) as u8;
+        remaining = remaining / 10;
+        count = count + 1;
+    }
+
+    while count > 0 {
+        count = count - 1;
+        tstring::pushUnicodeCodePoint(text, (deref digits[count]) as u32);
+    }
+}
+
+fn buildUrl(port: u16) tstring::TString @public {
+    var url: tstring::TString = tstring::fromCString("http://127.0.0.1:");
+
+    appendPort(ref url, port);
+    tstring::appendCString(ref url, "/");
+
+    return url;
+}
+
+fn buildHttpsUrl(port: u16) tstring::TString @public {
+    var url: tstring::TString = tstring::fromCString("https://127.0.0.1:");
+
+    appendPort(ref url, port);
+    tstring::appendCString(ref url, "/");
+
+    return url;
+}

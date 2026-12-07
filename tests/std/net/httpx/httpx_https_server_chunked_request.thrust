@@ -1,0 +1,61 @@
+import "helpers/httpx_https_server.thrust";
+import "helpers/httpx_url.thrust";
+import "../helpers/tls_fixture.thrust";
+
+import std::collections::vector as vec;
+import std::net::httpx;
+import std::threads;
+import std::tstring;
+
+fn main() s32 @public {
+    tls_fixture::writeFiles();
+
+    var port: u16 = 0;
+    var server: threads::JoinHandle[s32];
+
+    if !(httpx_https_server::startHttpsServer(ref port, ref server, 1, false)) {
+        return 1;
+    }
+
+    var options: httpx::HttpOptions = httpx::newHttpOptions();
+
+    options->tls.caFile = "cert.pem";
+
+    var url: tstring::TString = httpx_url::buildHttpsUrl(port);
+    var payload: array[u8; 5] = fixed[104, 101, 108, 108, 111];
+    var encoded := httpx::encodeHttpChunkedBody((ref payload) as ptr[u8], 5, 3);
+
+    if !(encoded->ok) {
+        tstring::dropTString(ref url);
+        return 2;
+    }
+
+    var request: httpx::HttpRequest = httpx::newHttpRequest("POST", "/");
+
+    request->body = encoded->value;
+    httpx::addHttpHeader(request.headers, "Transfer-Encoding", "chunked");
+
+    var response := httpx::sendHttpRequestUrl(tstring::toCString(ref url), ref request, options);
+
+    httpx::dropHttpRequest(ref request);
+    tstring::dropTString(ref url);
+
+    if !(response->ok) {
+        return 3;
+    }
+
+    var responseValue: httpx::HttpResponse = response->value;
+    var body: vec::Vector[u8] = responseValue->body;
+
+    if responseValue->status != 200 || vec::getLength[u8](ref body) != 5 {
+        return 4;
+    }
+
+    var joined := threads::join(ref server);
+
+    if joined->value != 0 {
+        return 5;
+    }
+
+    return 0;
+}

@@ -1,0 +1,32 @@
+import std::collections::vector as vec;
+import std::net::httpx;
+import std::tstring;
+
+fn main() s32 @public {
+    var parsed := httpx::parseHttpUrl("http://example.com/a?x=1");
+
+    if !(parsed->ok) {
+        return parsed->error.kind as s32;
+    }
+
+    if parsed->value->port != 80 {
+        return 2;
+    }
+
+    var path: tstring::TString = parsed->value.path;
+
+    if tstring::len(ref path) != 2 {
+        return 3;
+    }
+
+    if !(parsed->value->hasQuery) {
+        return 4;
+    }
+
+    var query: tstring::TString = parsed->value.query;
+
+    if tstring::len(ref query) != 3 {
+        return 5;
+    }
+    return 0;
+}

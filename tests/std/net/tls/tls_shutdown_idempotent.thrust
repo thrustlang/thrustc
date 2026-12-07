@@ -1,0 +1,20 @@
+import std::net::tcp;
+import std::net::tls;
+
+fn main() s32 @public {
+    var connection: tls::TlsConnection = tls::newTlsConnection(tcp::newTcpStream(tcp::INVALID_HANDLE), nullptr, false);
+
+    tls::closeTls(ref connection);
+    tls::closeTls(ref connection);
+    tls::dropTlsConnection(ref connection);
+
+    if connection->ssl != nullptr {
+        return 1;
+    }
+
+    if connection->active {
+        return 2;
+    }
+
+    return 0;
+}

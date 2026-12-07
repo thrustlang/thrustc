@@ -1,0 +1,19 @@
+import std::collections::vector as vec;
+import std::net::httpx;
+import std::tstring;
+
+fn main() s32 @public {
+    var raw: array[char] = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n";
+    var parsed := httpx::parseHttpResponse((deref raw) as ptr[u8], 38);
+
+    if !(parsed->ok) {
+        return parsed->error.kind as s32;
+    }
+
+    var reason: tstring::TString = parsed->value.response.reason;
+
+    if tstring::len(ref reason) != 2 {
+        return 2;
+    }
+    return 0;
+}

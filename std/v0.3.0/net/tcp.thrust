@@ -69,6 +69,239 @@ fn dropTcpStream(stream: ptr[TcpStream]) void @public @deallocator {
     stream->handle = INVALID_HANDLE;
 }
 
+fn connectWithTimeout(host: CString, port: u16, timeoutMs: u32) result::Result[TcpStream, error::Error] @public {
+    socket::initSocket();
+
+    var service: array[char; 6];
+    var serviceLength: usize = 0;
+    var remaining: u32 = port as u32;
+
+    if remaining == 0 {
+        service[0] = '0';
+        serviceLength = 1;
+    } else {
+        var digits: array[char; 5];
+        var count: usize = 0;
+
+        while remaining > 0 {
+            digits[count] = (('0' as u8) + (remaining % 10) as u8) as char;
+            remaining = remaining / 10;
+            count = count + 1;
+        }
+
+        while count > 0 {
+            count = count - 1;
+            service[serviceLength] = deref digits[count];
+            serviceLength = serviceLength + 1;
+        }
+    }
+
+    service[serviceLength] = '\0';
+
+    var addresses: ptr = nullptr;
+    var status: s32 = 0;
+
+    @if(isWindows()) {
+        var hints: c::WinAddrInfo = new c::WinAddrInfo {
+            flags: 0,
+            family: c::AF_INET,
+            socktype: c::SOCK_STREAM,
+            protocol: c::IPPROTO_TCP,
+            addrlen: 0,
+            canonname: nullptr as CString,
+            socketAddress: nullptr,
+            next: nullptr
+        };
+
+        status = c::winGetAddrInfo(host, (ref service) as CString, (ref hints) as ptr, ref addresses);
+    } @else {
+        var hints: c::UnixAddrInfo = new c::UnixAddrInfo {
+            flags: 0,
+            family: c::AF_INET,
+            socktype: c::SOCK_STREAM,
+            protocol: c::IPPROTO_TCP,
+            addrlen: 0,
+            socketAddress: nullptr,
+            canonname: nullptr as CString,
+            next: nullptr
+        };
+
+        status = c::unixGetAddrInfo(host, (ref service) as CString, (ref hints) as ptr, ref addresses);
+    }
+
+    if status != 0 {
+        return failure(newTcpStream(INVALID_HANDLE), status);
+    }
+
+    var current: ptr = addresses;
+    var lastCode: s32 = -1;
+
+    while current != nullptr {
+        var handle: s64 = INVALID_HANDLE;
+        var socketAddressValue: ptr = nullptr;
+        var socketAddressValueLength: u32 = 0;
+
+        @if(isWindows()) {
+            var info: ptr[c::WinAddrInfo] = current as ptr[c::WinAddrInfo];
+
+            socketAddressValue = info->socketAddress;
+            socketAddressValueLength = info->addrlen as u32;
+
+            var raw: usize = c::winSocket(c::AF_INET, c::SOCK_STREAM, c::IPPROTO_TCP);
+
+            if raw == (0xFFFFFFFFFFFFFFFF as usize) {
+                lastCode = c::winGetLastError();
+                current = info->next;
+                continue;
+            }
+
+            handle = raw as s64;
+
+            var mode: u32 = 1;
+
+            c::winIoctlSocket(raw, c::FIONBIO, ref mode);
+            status = c::winConnect(raw, socketAddressValue, socketAddressValueLength as s32);
+        } @else {
+            var info: ptr[c::UnixAddrInfo] = current as ptr[c::UnixAddrInfo];
+
+            socketAddressValue = info->socketAddress;
+            socketAddressValueLength = info->addrlen;
+
+            var raw: s32 = c::unixSocket(c::AF_INET, c::SOCK_STREAM, c::IPPROTO_TCP);
+
+            if raw < 0 {
+                lastCode = socket::lastErrorCode();
+                current = info->next;
+                continue;
+            }
+
+            handle = raw as s64;
+
+            var flags: s32 = c::unixFcntl(raw, c::F_GETFL, 0);
+
+            c::unixFcntl(raw, c::F_SETFL, flags | c::UNIX_O_NONBLOCK);
+            status = c::unixConnect(raw, socketAddressValue, socketAddressValueLength);
+        }
+
+        if status != 0 {
+            var code: s32 = socket::lastErrorCode();
+            var pending: bool = false;
+
+            @if(isWindows()) {
+                pending = code == c::WSAEWOULDBLOCK;
+            } @else {
+                pending = code == c::UNIX_EINPROGRESS;
+            }
+
+            if !pending {
+                socket::closeHandle(handle);
+                lastCode = code;
+                current = current as ptr;
+
+                @if(isWindows()) {
+                    var failedInfo: ptr[c::WinAddrInfo] = current as ptr[c::WinAddrInfo];
+                    current = failedInfo->next;
+                } @else {
+                    var failedInfo: ptr[c::UnixAddrInfo] = current as ptr[c::UnixAddrInfo];
+                    current = failedInfo->next;
+                }
+
+                continue;
+            }
+
+            var pollStatus: s32 = 0;
+
+            @if(isWindows()) {
+                var descriptor: c::WinPollFd = new c::WinPollFd {
+                    fd: handle as usize,
+                    events: 0x10,
+                    revents: 0
+                };
+
+                pollStatus = c::winPoll((ref descriptor) as ptr, 1, timeoutMs as s32);
+            } @else {
+                var descriptor: c::PollFd = new c::PollFd {
+                    fd: handle as s32,
+                    events: 4,
+                    revents: 0
+                };
+
+                pollStatus = c::unixPoll((ref descriptor) as ptr, 1, timeoutMs as s32);
+            }
+
+            if pollStatus <= 0 {
+                socket::closeHandle(handle);
+                lastCode = socket::lastErrorCode();
+                current = current as ptr;
+
+                @if(isWindows()) {
+                    var timeoutInfo: ptr[c::WinAddrInfo] = current as ptr[c::WinAddrInfo];
+                    current = timeoutInfo->next;
+                } @else {
+                    var timeoutInfo: ptr[c::UnixAddrInfo] = current as ptr[c::UnixAddrInfo];
+                    current = timeoutInfo->next;
+                }
+
+                continue;
+            }
+
+            var socketError: s32 = 0;
+
+            @if(isWindows()) {
+                var errorLength: s32 = 4;
+
+                c::winGetSockOpt(handle as usize, c::SOL_SOCKET, c::WIN_SO_ERROR, (ref socketError) as ptr, ref errorLength);
+            } @else {
+                var errorLength: u32 = 4;
+
+                c::unixGetSockOpt(handle as s32, c::SOL_SOCKET, c::UNIX_SO_ERROR, (ref socketError) as ptr, ref errorLength);
+            }
+
+            if socketError != 0 {
+                socket::closeHandle(handle);
+                lastCode = socketError;
+                current = current as ptr;
+
+                @if(isWindows()) {
+                    var errorInfo: ptr[c::WinAddrInfo] = current as ptr[c::WinAddrInfo];
+                    current = errorInfo->next;
+                } @else {
+                    var errorInfo: ptr[c::UnixAddrInfo] = current as ptr[c::UnixAddrInfo];
+                    current = errorInfo->next;
+                }
+
+                continue;
+            }
+        }
+
+        @if(isWindows()) {
+            var mode: u32 = 0;
+
+            c::winIoctlSocket(handle as usize, c::FIONBIO, ref mode);
+        } @else {
+            var flags: s32 = c::unixFcntl(handle as s32, c::F_GETFL, 0);
+
+            c::unixFcntl(handle as s32, c::F_SETFL, flags & (~c::UNIX_O_NONBLOCK));
+        }
+
+        @if(isWindows()) {
+            c::winFreeAddrInfo(addresses);
+        } @else {
+            c::unixFreeAddrInfo(addresses);
+        }
+
+        return error::ok(newTcpStream(handle));
+    }
+
+    @if(isWindows()) {
+        c::winFreeAddrInfo(addresses);
+    } @else {
+        c::unixFreeAddrInfo(addresses);
+    }
+
+    return failure(newTcpStream(INVALID_HANDLE), lastCode);
+}
+
 fn listen(host: CString, port: u16) result::Result[TcpListener, error::Error] @public {
     socket::initSocket();
 
@@ -206,6 +439,70 @@ fn writeAllBytes(stream: ptr[TcpStream], buffer: ptr[u8], length: usize) result:
     return error::ok(written);
 }
 
+fn setReadTimeout(stream: ptr[TcpStream], timeoutMs: u32) result::Result[bool, error::Error] @public {
+    var seconds: s64 = (timeoutMs / 1000) as s64;
+    var microseconds: s64 = ((timeoutMs % 1000) * 1000) as s64;
+    var status: s32 = 0;
+
+    @if(isWindows()) {
+        var value: c::WinTimeval = new c::WinTimeval {
+            seconds: seconds as s32,
+            microseconds: microseconds as s32
+        };
+
+        status = c::winSetSockOpt(stream->handle as usize, c::SOL_SOCKET, c::WIN_SO_RCVTIMEO, (ref value) as ptr, sizeOf(c::WinTimeval) as s32);
+    } @else {
+        var value: c::UnixTimeval = new c::UnixTimeval {
+            seconds: seconds,
+            microseconds: microseconds
+        };
+
+        @if(isLinux()) {
+            status = c::unixSetSockOpt(stream->handle as s32, c::SOL_SOCKET, c::SO_RCVTIMEO, (ref value) as ptr, sizeOf(c::UnixTimeval) as u32);
+        } @else {
+            status = c::unixSetSockOpt(stream->handle as s32, c::SOL_SOCKET, c::WIN_SO_RCVTIMEO, (ref value) as ptr, sizeOf(c::UnixTimeval) as u32);
+        }
+    }
+
+    if status != 0 {
+        return failure(false, socket::lastErrorCode());
+    }
+
+    return error::ok(true);
+}
+
+fn setWriteTimeout(stream: ptr[TcpStream], timeoutMs: u32) result::Result[bool, error::Error] @public {
+    var seconds: s64 = (timeoutMs / 1000) as s64;
+    var microseconds: s64 = ((timeoutMs % 1000) * 1000) as s64;
+    var status: s32 = 0;
+
+    @if(isWindows()) {
+        var value: c::WinTimeval = new c::WinTimeval {
+            seconds: seconds as s32,
+            microseconds: microseconds as s32
+        };
+
+        status = c::winSetSockOpt(stream->handle as usize, c::SOL_SOCKET, c::WIN_SO_SNDTIMEO, (ref value) as ptr, sizeOf(c::WinTimeval) as s32);
+    } @else {
+        var value: c::UnixTimeval = new c::UnixTimeval {
+            seconds: seconds,
+            microseconds: microseconds
+        };
+
+        @if(isLinux()) {
+            status = c::unixSetSockOpt(stream->handle as s32, c::SOL_SOCKET, c::SO_SNDTIMEO, (ref value) as ptr, sizeOf(c::UnixTimeval) as u32);
+        } @else {
+            status = c::unixSetSockOpt(stream->handle as s32, c::SOL_SOCKET, c::WIN_SO_SNDTIMEO, (ref value) as ptr, sizeOf(c::UnixTimeval) as u32);
+        }
+    }
+
+    if status != 0 {
+        return failure(false, socket::lastErrorCode());
+    }
+
+    return error::ok(true);
+}
+
 fn localPort(listener: ptr[TcpListener]) result::Result[u16, error::Error] @public {
     var rawSockaddr: ptr = mem::allocateInitializedMemory(16, sizeOf(u8));
     var winLength: s32 = 16;
@@ -233,27 +530,6 @@ fn localPort(listener: ptr[TcpListener]) result::Result[u16, error::Error] @publ
     return error::ok(port);
 }
 
-fn setNoDelay(stream: ptr[TcpStream], enabled: bool) result::Result[bool, error::Error] @public {
-    var value: s32 = 0;
-    var status: s32 = 0;
-
-    if enabled {
-        value = 1;
-    }
-
-    @if(isWindows()) {
-        status = c::winSetSockOpt(stream->handle as usize, c::IPPROTO_TCP, c::TCP_NODELAY, (ref value) as ptr, 4);
-    } @else {
-        status = c::unixSetSockOpt(stream->handle as s32, c::IPPROTO_TCP, c::TCP_NODELAY, (ref value) as ptr, 4);
-    }
-
-    if status != 0 {
-        return failure(false, socket::lastErrorCode());
-    }
-
-    return error::ok(true);
-}
-
 fn accept(listener: ptr[TcpListener]) result::Result[TcpStream, error::Error] @public {
     var sockaddr: ptr = mem::allocateInitializedMemory(16, sizeOf(u8));
     var winLength: s32 = 16;
@@ -273,6 +549,27 @@ fn accept(listener: ptr[TcpListener]) result::Result[TcpStream, error::Error] @p
     }
 
     return error::ok(newTcpStream(accepted as s64));
+}
+
+fn setNoDelay(stream: ptr[TcpStream], enabled: bool) result::Result[bool, error::Error] @public {
+    var value: s32 = 0;
+    var status: s32 = 0;
+
+    if enabled {
+        value = 1;
+    }
+
+    @if(isWindows()) {
+        status = c::winSetSockOpt(stream->handle as usize, c::IPPROTO_TCP, c::TCP_NODELAY, (ref value) as ptr, 4);
+    } @else {
+        status = c::unixSetSockOpt(stream->handle as s32, c::IPPROTO_TCP, c::TCP_NODELAY, (ref value) as ptr, 4);
+    }
+
+    if status != 0 {
+        return failure(false, socket::lastErrorCode());
+    }
+
+    return error::ok(true);
 }
 
 fn read(stream: ptr[TcpStream], buffer: ptr[u8], length: usize) result::Result[usize, error::Error] @public {

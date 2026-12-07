@@ -1,0 +1,127 @@
+import "helpers/httpx_url.thrust";
+
+import std::mem;
+import std::net::httpx;
+import std::threads;
+import std::tstring;
+
+fn serve(argument: ptr) s32 {
+    var server: httpx::HttpServer = (argument as ptr[httpx::HttpServer])->[0];
+    var count: usize = 0;
+
+    while count < 4 {
+        var accepted := httpx::acceptHttpConnection(ref server);
+
+        if !(accepted->ok) {
+            httpx::closeHttpServer(ref server);
+            mem::freeMemory(argument);
+
+            return 1;
+        }
+
+        var connection: httpx::HttpConnection = accepted->value;
+        var request := httpx::readHttpRequest(ref connection);
+
+        if !(request->ok) {
+            httpx::closeHttpConnection(ref connection);
+            httpx::dropHttpConnection(ref connection);
+            httpx::closeHttpServer(ref server);
+            mem::freeMemory(argument);
+
+            return 2;
+        }
+
+        var response: httpx::HttpResponse = httpx::newHttpResponse(200);
+        var written := httpx::writeHttpResponse(ref connection, ref response);
+        var requestValue: httpx::HttpRequest = request->value;
+
+        httpx::dropHttpResponse(ref response);
+        httpx::dropHttpRequest(ref requestValue);
+        httpx::closeHttpConnection(ref connection);
+        httpx::dropHttpConnection(ref connection);
+
+        if !(written->ok) {
+            return 3;
+        }
+
+        count = count + 1;
+    }
+
+    httpx::closeHttpServer(ref server);
+    mem::freeMemory(argument);
+
+    return 0;
+}
+
+fn main() s32 @public {
+    var options: httpx::HttpOptions = httpx::newHttpOptions();
+    var serverResult := httpx::listenHttp("127.0.0.1", 0, options);
+
+    if !(serverResult->ok) {
+        return 1;
+    }
+
+    var server: httpx::HttpServer = serverResult->value;
+    var portResult := httpx::httpServerPort(ref server);
+
+    if !(portResult->ok) {
+        return 2;
+    }
+
+    var serverPointer: ptr[httpx::HttpServer] = mem::allocateMemory(sizeOf(httpx::HttpServer)) as ptr[httpx::HttpServer];
+
+    serverPointer->[0] = server;
+
+    var spawned := threads::spawn(serve, serverPointer as ptr);
+
+    if !(spawned->ok) {
+        return 3;
+    }
+
+    var handle: threads::JoinHandle[s32] = spawned->value;
+    var url: tstring::TString = httpx_url::buildUrl(portResult->value);
+    var payload: array[u8; 3] = fixed[97, 98, 99];
+    var postResponse := httpx::post(tstring::toCString(ref url), (ref payload) as ptr[u8], 3, "text/plain", options);
+    var putResponse := httpx::put(tstring::toCString(ref url), (ref payload) as ptr[u8], 3, "text/plain", options);
+    var patchResponse := httpx::patch(tstring::toCString(ref url), (ref payload) as ptr[u8], 3, "text/plain", options);
+    var deleteResponse := httpx::delete(tstring::toCString(ref url), options);
+
+    if !(postResponse->ok) {
+        return 4;
+    }
+
+    if !(putResponse->ok) {
+        return 5;
+    }
+
+    if !(patchResponse->ok) {
+        return 6;
+    }
+
+    if !(deleteResponse->ok) {
+        return 7;
+    }
+
+    var postValue: httpx::HttpResponse = postResponse->value;
+    var putValue: httpx::HttpResponse = putResponse->value;
+    var patchValue: httpx::HttpResponse = patchResponse->value;
+    var deleteValue: httpx::HttpResponse = deleteResponse->value;
+
+    if postValue->status != 200 || putValue->status != 200 || patchValue->status != 200 || deleteValue->status != 200 {
+        return 8;
+    }
+
+    tstring::dropTString(ref url);
+
+    var joined: threads::ThreadResult[s32] = threads::join(ref handle);
+
+    if !(joined->ok) {
+        return 9;
+    }
+
+    if joined->value != 0 {
+        return 10;
+    }
+
+    return 0;
+}

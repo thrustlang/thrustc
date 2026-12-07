@@ -1,0 +1,25 @@
+import std::collections::vector as vec;
+import std::net::httpx;
+
+fn main() s32 @public {
+    var raw: array[char] = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n";
+    var parsed := httpx::parseHttpResponse((deref raw) as ptr[u8], 62);
+
+    if !(parsed->ok) {
+        return parsed->error.kind as s32;
+    }
+
+    var body: vec::Vector[u8] = parsed->value.response.body;
+
+    if vec::getLength[u8](ref body) != 5 {
+        return 2;
+    }
+
+    var data: ptr[u8] = vec::getDataPointer[u8](ref body);
+
+    if data->[0] != ('h' as u8) || data->[4] != ('o' as u8) {
+        return 3;
+    }
+
+    return 0;
+}

@@ -1,0 +1,40 @@
+import std::collections::vector as vec;
+import std::net::httpx;
+import std::tstring;
+
+fn main() s32 @public {
+    var payload: array[u8; 4] = fixed[0, 1, 2, 255];
+    var file: array[u8; 64];
+    var prefix: array[char] = "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n";
+
+    var index: usize = 0;
+
+    while prefix->[index] != '\0' {
+        file[index] = prefix->[index] as u8;
+        index = index + 1;
+    }
+
+    var bodyIndex: usize = 0;
+
+    while bodyIndex < 4 {
+        file[index + bodyIndex] = payload->[bodyIndex];
+        bodyIndex = bodyIndex + 1;
+    }
+
+    var parsed := httpx::parseHttpResponse((ref file) as ptr[u8], index + 4);
+
+    if !(parsed->ok) {
+        return parsed->error.kind as s32;
+    }
+
+    var body: vec::Vector[u8] = parsed->value->response.body;
+
+    if vec::getLength[u8](ref body) != 4 {
+        return 2;
+    }
+
+    if vec::getDataPointer[u8](ref body)->[3] != 255 {
+        return 3;
+    }
+    return 0;
+}

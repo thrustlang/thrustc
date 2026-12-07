@@ -1,0 +1,17 @@
+import std::collections::vector as vec;
+import std::net::httpx;
+import std::tstring;
+
+fn main() s32 @public {
+    var raw: array[char] = "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n";
+    var parsed := httpx::parseHttpResponse((deref raw) as ptr[u8], 45);
+
+    if !(parsed->ok) {
+        return parsed->error.kind as s32;
+    }
+
+    if parsed->value->response->status != 403 {
+        return 2;
+    }
+    return 0;
+}

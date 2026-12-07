@@ -1,0 +1,19 @@
+import std::collections::vector as vec;
+import std::net::httpx;
+import std::tstring;
+
+fn main() s32 @public {
+    var raw: array[char] = "GET / HTTP/1.1\r\nHost: example.com\r\n\r\n";
+    var parsed := httpx::parseHttpRequest((deref raw) as ptr[u8], 42);
+
+    if !(parsed->ok) {
+        return parsed->error.kind as s32;
+    }
+
+    var headers: httpx::HttpHeaderList = parsed->value.request.headers;
+
+    if httpx::headerCount(ref headers) != 1 {
+        return 2;
+    }
+    return 0;
+}

@@ -19,7 +19,7 @@
 
  /*
 
-    MD5 turns any message into a fixed 16-byte fingerprint, following
+    MD5 turns any message into a fixed 16-byte hash, following
     RFC 1321.
 
     The first part is the state: four 32-bit words with fixed starting
@@ -35,13 +35,13 @@
     The third part pads the tail: one 0x80 byte, zeros, and the
     original length in bits stored in the last 8 bytes. The padded
     block is mixed in like any other, then the four state words are
-    written out as the 16-byte fingerprint, least significant byte
+    written out as the 16-byte hash, least significant byte
     first.
 
     The fourth part streams. A context holds the state, the pending
     bytes and the total length. Each update call fills the pending
     buffer and mixes full blocks as they complete. Finish applies the
-    padding, mixes the last block and writes the fingerprint.
+    padding, mixes the last block and writes the hash.
 
     Digest helpers hash a buffer or a C string in one call. Reset
     restores the starting values so a context can be reused.

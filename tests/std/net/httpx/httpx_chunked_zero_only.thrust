@@ -1,0 +1,19 @@
+import std::collections::vector as vec;
+import std::net::httpx;
+import std::tstring;
+
+fn main() s32 @public {
+    var raw: array[char] = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n";
+    var parsed := httpx::parseHttpResponse((deref raw) as ptr[u8], 70);
+
+    if !(parsed->ok) {
+        return parsed->error.kind as s32;
+    }
+
+    var body: vec::Vector[u8] = parsed->value->response.body;
+
+    if vec::getLength[u8](ref body) != 0 {
+        return 2;
+    }
+    return 0;
+}

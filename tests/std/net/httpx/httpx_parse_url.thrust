@@ -1,0 +1,38 @@
+import std::net::httpx;
+import std::tstring;
+
+fn main() s32 @public {
+    var parsed := httpx::parseHttpUrl("http://example.com:8080/a?b=c");
+
+    if !(parsed->ok) {
+        return parsed->error.kind as s32;
+    }
+
+    if parsed->value->port != 8080 {
+        return 2;
+    }
+
+    if !(parsed->value->hasQuery) {
+        return 3;
+    }
+
+    var host: tstring::TString = parsed->value.host;
+
+    if tstring::len(ref host) != 11 {
+        return 4;
+    }
+
+    var path: tstring::TString = parsed->value.path;
+
+    if tstring::len(ref path) != 2 {
+        return 5;
+    }
+
+    var query: tstring::TString = parsed->value.query;
+
+    if tstring::len(ref query) != 3 {
+        return 6;
+    }
+
+    return 0;
+}

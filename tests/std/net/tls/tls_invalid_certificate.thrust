@@ -1,0 +1,16 @@
+import "../helpers/tls_fixture.thrust";
+
+import std::net::tls;
+
+fn main() s32 @public {
+    tls_fixture::writeFiles();
+
+    var context := tls::createServerContext("missing-cert.pem", "key.pem");
+
+    if context->ok {
+        tls::dropServerContext(context->value);
+        return 1;
+    }
+
+    return 0;
+}

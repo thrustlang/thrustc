@@ -1,0 +1,113 @@
+import "helpers/httpx_url.thrust";
+
+import std::collections::vector as vec;
+import std::mem;
+import std::net::httpx;
+import std::threads;
+import std::tstring;
+
+fn serve(argument: ptr) s32 {
+    var server: httpx::HttpServer = (argument as ptr[httpx::HttpServer])->[0];
+    var accepted := httpx::acceptHttpConnection(ref server);
+
+    if !(accepted->ok) {
+        httpx::closeHttpServer(ref server);
+        mem::freeMemory(argument);
+
+        return 1;
+    }
+
+    var connection: httpx::HttpConnection = accepted->value;
+    var request := httpx::readHttpRequest(ref connection);
+
+    if !(request->ok) {
+        httpx::closeHttpConnection(ref connection);
+        httpx::dropHttpConnection(ref connection);
+        httpx::closeHttpServer(ref server);
+        mem::freeMemory(argument);
+
+        return 2;
+    }
+
+    var response: httpx::HttpResponse = httpx::newHttpResponse(200);
+    var payload: array[u8; 5] = fixed[104, 101, 108, 108, 111];
+
+    response->body = vec::collect[u8]((ref payload) as ptr[u8], 5);
+
+    var written := httpx::writeHttpResponse(ref connection, ref response);
+
+    httpx::dropHttpResponse(ref response);
+    httpx::closeHttpConnection(ref connection);
+    httpx::dropHttpConnection(ref connection);
+    httpx::closeHttpServer(ref server);
+    mem::freeMemory(argument);
+
+    if !(written->ok) {
+        return 3;
+    }
+
+    return 0;
+}
+
+fn main() s32 @public {
+    var serverResult := httpx::listenHttp("127.0.0.1", 0, httpx::newHttpOptions());
+
+    if !(serverResult->ok) {
+        return 1;
+    }
+
+    var server: httpx::HttpServer = serverResult->value;
+    var portResult := httpx::httpServerPort(ref server);
+
+    if !(portResult->ok) {
+        return 2;
+    }
+
+    var serverPointer: ptr[httpx::HttpServer] = mem::allocateMemory(sizeOf(httpx::HttpServer)) as ptr[httpx::HttpServer];
+
+    serverPointer->[0] = server;
+
+    var spawned := threads::spawn(serve, serverPointer as ptr);
+
+    if !(spawned->ok) {
+        return 3;
+    }
+
+    var handle: threads::JoinHandle[s32] = spawned->value;
+    var url: tstring::TString = httpx_url::buildUrl(portResult->value);
+    var response := httpx::get(tstring::toCString(ref url), httpx::newHttpOptions());
+
+    tstring::dropTString(ref url);
+
+    if !(response->ok) {
+        return 4;
+    }
+
+    var responseValue: httpx::HttpResponse = response->value;
+
+    if responseValue->status != 200 {
+        return 5;
+    }
+
+    var body: vec::Vector[u8] = responseValue->body;
+
+    if vec::getLength[u8](ref body) != 5 {
+        return 6;
+    }
+
+    if vec::getDataPointer[u8](ref body)->[0] != 104 {
+        return 7;
+    }
+
+    var joined: threads::ThreadResult[s32] = threads::join(ref handle);
+
+    if !(joined->ok) {
+        return 8;
+    }
+
+    if joined->value != 0 {
+        return 9;
+    }
+
+    return 0;
+}

@@ -1,0 +1,313 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::error;
+import std::ffi::c::openssl as sslc;
+import std::net::tcp;
+import std::result;
+
+struct TlsConnection @public {
+    stream: tcp::TcpStream,
+    ssl: ptr,
+    active: bool
+}
+
+fn newTlsConnection(stream: tcp::TcpStream, ssl: ptr, active: bool) TlsConnection @public {
+    return new TlsConnection {
+        stream: stream,
+        ssl: ssl,
+        active: active
+    };
+}
+
+fn dropTlsConnection(connection: ptr[TlsConnection]) void @public @deallocator {
+    closeTls(connection);
+
+    var stream: tcp::TcpStream = connection->stream;
+
+    tcp::closeStream(ref stream);
+
+    connection->stream = tcp::newTcpStream(tcp::INVALID_HANDLE);
+}
+
+fn dropServerContext(context: ptr) void @public {
+    if context != nullptr {
+        sslc::sslCtxFree(context);
+    }
+}
+
+fn connectTls(host: CString, port: u16, serverName: CString, caFile: CString, verifyPeer: bool, timeoutMs: u32) result::Result[TlsConnection, error::Error] @public {
+    var connected: result::Result[tcp::TcpStream, error::Error] = tcp::connectWithTimeout(host, port, timeoutMs);
+
+    if !(connected->ok) {
+        return error::err[TlsConnection](newTlsConnection(tcp::newTcpStream(tcp::INVALID_HANDLE), nullptr, false), connected->error);
+    }
+
+    var stream: tcp::TcpStream = connected->value;
+
+    tcp::setReadTimeout(ref stream, timeoutMs);
+    tcp::setWriteTimeout(ref stream, timeoutMs);
+
+    var context: ptr = sslc::sslCtxNew(sslc::tlsClientMethod());
+
+    if context == nullptr {
+        tcp::closeStream(ref stream);
+
+        return failure(newTlsConnection(tcp::newTcpStream(tcp::INVALID_HANDLE), nullptr, false), -1);
+    }
+
+    sslc::sslCtxCtrl(context, sslc::SSL_CTRL_SET_MIN_PROTO_VERSION, sslc::TLS1_2_VERSION, nullptr);
+
+    if verifyPeer {
+        sslc::sslCtxSetVerify(context, sslc::SSL_VERIFY_PEER, nullptr);
+
+        if (caFile as ptr[char]) != nullptr {
+            if sslc::sslCtxLoadVerifyLocations(context, caFile, nullptr as CString) != 1 {
+                sslc::sslCtxFree(context);
+                tcp::closeStream(ref stream);
+
+                return failure(newTlsConnection(tcp::newTcpStream(tcp::INVALID_HANDLE), nullptr, false), -1);
+            }
+        } else if sslc::sslCtxSetDefaultVerifyPaths(context) != 1 {
+            sslc::sslCtxFree(context);
+            tcp::closeStream(ref stream);
+
+            return failure(newTlsConnection(tcp::newTcpStream(tcp::INVALID_HANDLE), nullptr, false), -1);
+        }
+    } else {
+        sslc::sslCtxSetVerify(context, sslc::SSL_VERIFY_NONE, nullptr);
+    }
+
+    var ssl: ptr = sslc::sslNew(context);
+
+    sslc::sslCtxFree(context);
+
+    if ssl == nullptr {
+        tcp::closeStream(ref stream);
+
+        return failure(newTlsConnection(tcp::newTcpStream(tcp::INVALID_HANDLE), nullptr, false), -1);
+    }
+
+    if (serverName as ptr[char]) != nullptr {
+        sslc::sslCtrl(ssl, sslc::SSL_CTRL_SET_TLSEXT_HOSTNAME, sslc::TLS_EXT_NAMETYPE_HOST_NAME, serverName as ptr);
+
+        if verifyPeer {
+            if isIpv4Address(serverName) {
+                sslc::x509VerifyParamSet1IpAsc(sslc::sslGet0Param(ssl), serverName);
+            } else {
+                sslc::sslSet1Host(ssl, serverName);
+            }
+        }
+    }
+
+    if sslc::sslSetFd(ssl, stream->handle as s32) != 1 {
+        sslc::sslFree(ssl);
+        tcp::closeStream(ref stream);
+
+        return failure(newTlsConnection(tcp::newTcpStream(tcp::INVALID_HANDLE), nullptr, false), -1);
+    }
+
+    var status: s32 = sslc::sslConnect(ssl);
+
+    if status != 1 {
+        var code: s32 = sslc::sslGetError(ssl, status);
+
+        sslc::sslFree(ssl);
+        tcp::closeStream(ref stream);
+
+        return failure(newTlsConnection(tcp::newTcpStream(tcp::INVALID_HANDLE), nullptr, false), code);
+    }
+
+    if verifyPeer && sslc::sslGetVerifyResult(ssl) != sslc::X509_V_OK {
+        var code: s32 = sslc::sslGetVerifyResult(ssl) as s32;
+
+        sslc::sslFree(ssl);
+        tcp::closeStream(ref stream);
+
+        return failure(newTlsConnection(tcp::newTcpStream(tcp::INVALID_HANDLE), nullptr, false), code);
+    }
+
+    return error::ok(newTlsConnection(stream, ssl, true));
+}
+
+fn acceptTlsWithContext(stream: tcp::TcpStream, context: ptr, timeoutMs: u32) result::Result[TlsConnection, error::Error] @public {
+    var streamCopy: tcp::TcpStream = stream;
+
+    tcp::setReadTimeout(ref streamCopy, timeoutMs);
+    tcp::setWriteTimeout(ref streamCopy, timeoutMs);
+
+    var ssl: ptr = sslc::sslNew(context);
+
+    if ssl == nullptr {
+        tcp::closeStream(ref streamCopy);
+
+        return failure(newTlsConnection(tcp::newTcpStream(tcp::INVALID_HANDLE), nullptr, false), -1);
+    }
+
+    if sslc::sslSetFd(ssl, stream->handle as s32) != 1 {
+        sslc::sslFree(ssl);
+        tcp::closeStream(ref streamCopy);
+
+        return failure(newTlsConnection(tcp::newTcpStream(tcp::INVALID_HANDLE), nullptr, false), -1);
+    }
+
+    var status: s32 = sslc::sslAccept(ssl);
+
+    if status != 1 {
+        var code: s32 = sslc::sslGetError(ssl, status);
+
+        sslc::sslFree(ssl);
+        tcp::closeStream(ref streamCopy);
+
+        return failure(newTlsConnection(tcp::newTcpStream(tcp::INVALID_HANDLE), nullptr, false), code);
+    }
+
+    return error::ok(newTlsConnection(stream, ssl, true));
+}
+
+fn isIpv4Address(text: CString) bool {
+    var index: usize = 0;
+    var dots: usize = 0;
+    var digits: usize = 0;
+    var part: u32 = 0;
+
+    while text->[index] != '\0' {
+        var value: char = text->[index];
+
+        if value == '.' {
+            if digits == 0 || part > 255 {
+                return false;
+            }
+
+            dots = dots + 1;
+            digits = 0;
+            part = 0;
+        } else if value >= '0' && value <= '9' {
+            part = (part * 10) + ((value as u32) - ('0' as u32));
+            digits = digits + 1;
+
+            if digits > 3 {
+                return false;
+            }
+        } else {
+            return false;
+        }
+
+        index = index + 1;
+    }
+
+    return dots == 3 && digits > 0 && part <= 255;
+}
+
+fn createServerContext(certificate: CString, privateKey: CString) result::Result[ptr, error::Error] @public {
+    var context: ptr = sslc::sslCtxNew(sslc::tlsServerMethod());
+
+    if context == nullptr {
+        return failure(nullptr, -1);
+    }
+
+    sslc::sslCtxCtrl(context, sslc::SSL_CTRL_SET_MIN_PROTO_VERSION, sslc::TLS1_2_VERSION, nullptr);
+
+    if sslc::sslCtxUseCertificateFile(context, certificate, sslc::SSL_FILETYPE_PEM) != 1
+        || sslc::sslCtxUsePrivateKeyFile(context, privateKey, sslc::SSL_FILETYPE_PEM) != 1
+        || sslc::sslCtxCheckPrivateKey(context) != 1 {
+        sslc::sslCtxFree(context);
+
+        return failure(nullptr, -1);
+    }
+
+    return error::ok(context);
+}
+
+fn readTls(connection: ptr[TlsConnection], buffer: ptr[u8], length: usize) result::Result[usize, error::Error] @public {
+    if length == 0 {
+        return error::ok(0);
+    }
+
+    var status: s32 = sslc::sslRead(connection->ssl, buffer as ptr, length as s32);
+
+    if status > 0 {
+        return error::ok(status as usize);
+    }
+
+    var code: s32 = sslc::sslGetError(connection->ssl, status);
+
+    if code == sslc::SSL_ERROR_ZERO_RETURN {
+        return error::ok(0);
+    }
+
+    return failure(0, code);
+}
+
+fn acceptServerTls(stream: tcp::TcpStream, certificate: CString, privateKey: CString, timeoutMs: u32) result::Result[TlsConnection, error::Error] @public {
+    var contextResult: result::Result[ptr, error::Error] = createServerContext(certificate, privateKey);
+
+    if !(contextResult->ok) {
+        var streamCopy: tcp::TcpStream = stream;
+
+        tcp::closeStream(ref streamCopy);
+
+        return error::err[TlsConnection](newTlsConnection(tcp::newTcpStream(tcp::INVALID_HANDLE), nullptr, false), contextResult->error);
+    }
+
+    var accepted: result::Result[TlsConnection, error::Error] = acceptTlsWithContext(stream, contextResult->value, timeoutMs);
+
+    dropServerContext(contextResult->value);
+
+    return accepted;
+}
+
+fn writeTls(connection: ptr[TlsConnection], buffer: ptr[u8], length: usize) result::Result[usize, error::Error] @public {
+    var written: usize = 0;
+
+    while written < length {
+        var status: s32 = sslc::sslWrite(connection->ssl, (ref buffer[written]) as ptr, (length - written) as s32);
+
+        if status <= 0 {
+            var code: s32 = sslc::sslGetError(connection->ssl, status);
+
+            return failure(written, code);
+        }
+
+        written = written + (status as usize);
+    }
+
+    return error::ok(written);
+}
+
+fn closeTls(connection: ptr[TlsConnection]) void @public {
+    if connection->ssl != nullptr {
+        sslc::sslSetQuietShutdown(connection->ssl, 1);
+        sslc::sslFree(connection->ssl);
+    }
+
+    connection->ssl = nullptr;
+    connection->active = false;
+}
+
+fn failure [T] (value: T, code: s32) result::Result[T, error::Error] {
+    return error::err[T](value, error::withCode(error::ErrorKind=>Protocol, code));
+}

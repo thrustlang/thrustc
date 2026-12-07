@@ -118,7 +118,7 @@ fn insertAt [T] (vector: ptr[Vector[T]], index: usize, value: T) void @public {
     vector->length = vector->length + 1;
 }
 
-fn ensureCapacity [T] (vector: ptr[Vector[T]], minimum: usize) void @public {
+fn ensureCapacity [T] (vector: ptr[Vector[T]], minimum: usize) void {
     if minimum > vector->capacity {
         var newCapacity: usize = vector->capacity;
 

@@ -330,7 +330,7 @@ fn equalsAt(value: ptr[char], offset: usize, other: ptr[char], length: usize) bo
     return true;
 }
 
-fn ensureTerminated(value: ptr[char], capacity: usize) bool @public {
+fn endItWithNullByteWithoutMoreCapacity(value: ptr[char], capacity: usize) bool @public {
     if capacity == 0 {
         return false;
     }
@@ -374,7 +374,7 @@ fn len(value: CString) usize @public {
     return index;
 }
 
-fn isTerminated(value: ptr[char], capacity: usize) bool @public {
+fn isNullTerminatedBeforeEnd(value: ptr[char], capacity: usize) bool @public {
     if capacity == 0 {
         return false;
     }
@@ -437,7 +437,7 @@ fn contains(value: CString, needle: CString) bool @public {
     return indexOf(value, needle)->found;
 }
 
-fn terminateAt(destination: ptr[char], index: usize) void @public {
+fn setNullTerminator(destination: ptr[char], index: usize) void @public {
     destination->[index] = '\0';
 }
 

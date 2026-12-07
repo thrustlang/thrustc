@@ -45,7 +45,7 @@ fn randomU64() u64 @public {
         value = 0;
     }
 
-    ensureRandomInitialized();
+    ensureIfRandomIsInitializedCorrectly();
 
     randomState = splitMix64(randomState + randomCounter);
     randomCounter = randomCounter + 0x9E3779B97F4A7C15;
@@ -72,7 +72,7 @@ fn fillRandomBytes(buffer: ptr, length: usize) void @public {
     }
 }
 
-fn ensureRandomInitialized() void {
+fn ensureIfRandomIsInitializedCorrectly() void {
     if !randomInitialized {
         var timer: s64 = 0;
         var now: s64 = c::time(ref timer);

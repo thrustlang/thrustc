@@ -1,0 +1,51 @@
+import "helpers/httpx_https_server.thrust";
+import "helpers/httpx_url.thrust";
+import "../helpers/tls_fixture.thrust";
+
+import std::net::httpx;
+import std::threads;
+import std::tstring;
+
+fn main() s32 @public {
+    tls_fixture::writeFiles();
+
+    var port: u16 = 0;
+    var server: threads::JoinHandle[s32];
+
+    if !(httpx_https_server::startHttpsServer(ref port, ref server, 2, false)) {
+        return 1;
+    }
+
+    var options: httpx::HttpOptions = httpx::newHttpOptions();
+
+    options->tls.caFile = "cert.pem";
+
+    var url: tstring::TString = httpx_url::buildHttpsUrl(port);
+    var first := httpx::get(tstring::toCString(ref url), options);
+    var second := httpx::get(tstring::toCString(ref url), options);
+
+    tstring::dropTString(ref url);
+
+    if !(first->ok) {
+        return 2;
+    }
+
+    if !(second->ok) {
+        return 3;
+    }
+
+    var firstValue: httpx::HttpResponse = first->value;
+    var secondValue: httpx::HttpResponse = second->value;
+
+    if firstValue->status != 200 || secondValue->status != 200 {
+        return 4;
+    }
+
+    var joined := threads::join(ref server);
+
+    if joined->value != 0 {
+        return 5;
+    }
+
+    return 0;
+}

@@ -1,0 +1,58 @@
+import "helpers/httpx_https_server.thrust";
+import "helpers/httpx_url.thrust";
+import "../helpers/tls_fixture.thrust";
+
+import std::net::httpx;
+import std::threads;
+import std::tstring;
+
+fn main() s32 @public {
+    tls_fixture::writeFiles();
+
+    var port: u16 = 0;
+    var server: threads::JoinHandle[s32];
+
+    if !(httpx_https_server::startHttpsServer(ref port, ref server, 3, false)) {
+        return 1;
+    }
+
+    var options: httpx::HttpOptions = httpx::newHttpOptions();
+
+    options->tls.caFile = "cert.pem";
+
+    var url: tstring::TString = httpx_url::buildHttpsUrl(port);
+    var payload: array[u8; 3] = fixed[97, 98, 99];
+    var putResponse := httpx::put(tstring::toCString(ref url), (ref payload) as ptr[u8], 3, "text/plain", options);
+    var patchResponse := httpx::patch(tstring::toCString(ref url), (ref payload) as ptr[u8], 3, "text/plain", options);
+    var deleteResponse := httpx::delete(tstring::toCString(ref url), options);
+
+    tstring::dropTString(ref url);
+
+    if !(putResponse->ok) {
+        return 2;
+    }
+
+    if !(patchResponse->ok) {
+        return 3;
+    }
+
+    if !(deleteResponse->ok) {
+        return 4;
+    }
+
+    var putValue: httpx::HttpResponse = putResponse->value;
+    var patchValue: httpx::HttpResponse = patchResponse->value;
+    var deleteValue: httpx::HttpResponse = deleteResponse->value;
+
+    if putValue->status != 200 || patchValue->status != 200 || deleteValue->status != 200 {
+        return 5;
+    }
+
+    var joined := threads::join(ref server);
+
+    if joined->value != 0 {
+        return 6;
+    }
+
+    return 0;
+}

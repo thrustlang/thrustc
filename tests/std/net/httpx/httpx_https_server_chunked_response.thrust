@@ -1,0 +1,47 @@
+import "helpers/httpx_https_server.thrust";
+import "helpers/httpx_url.thrust";
+import "../helpers/tls_fixture.thrust";
+
+import std::collections::vector as vec;
+import std::net::httpx;
+import std::threads;
+import std::tstring;
+
+fn main() s32 @public {
+    tls_fixture::writeFiles();
+
+    var port: u16 = 0;
+    var server: threads::JoinHandle[s32];
+
+    if !(httpx_https_server::startHttpsServer(ref port, ref server, 1, true)) {
+        return 1;
+    }
+
+    var options: httpx::HttpOptions = httpx::newHttpOptions();
+
+    options->tls.caFile = "cert.pem";
+
+    var url: tstring::TString = httpx_url::buildHttpsUrl(port);
+    var response := httpx::get(tstring::toCString(ref url), options);
+
+    tstring::dropTString(ref url);
+
+    if !(response->ok) {
+        return 2;
+    }
+
+    var responseValue: httpx::HttpResponse = response->value;
+    var body: vec::Vector[u8] = responseValue->body;
+
+    if responseValue->status != 200 || vec::getLength[u8](ref body) != 5 {
+        return 3;
+    }
+
+    var joined := threads::join(ref server);
+
+    if joined->value != 0 {
+        return 4;
+    }
+
+    return 0;
+}

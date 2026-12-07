@@ -1,0 +1,29 @@
+import "helpers/tls_echo.thrust";
+import "../helpers/tls_fixture.thrust";
+
+import std::net::tls;
+import std::threads;
+
+fn main() s32 @public {
+    tls_fixture::writeFiles();
+
+    var port: u16 = 0;
+    var server: threads::JoinHandle[s32];
+
+    if !(tls_echo::startTlsEchoServer(ref port, ref server, 1, "cert.pem", "key.pem")) {
+        return 1;
+    }
+
+    var connected := tls::connectTls("127.0.0.1", port, "localhost", "cert.pem", true, 5000);
+
+    if connected->ok {
+        var connection: tls::TlsConnection = connected->value;
+
+        tls::dropTlsConnection(ref connection);
+        return 2;
+    }
+
+    threads::join(ref server);
+
+    return 0;
+}
