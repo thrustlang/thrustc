@@ -41,8 +41,12 @@ use crate::registry::{ModuleRegistry, SharedModuleRegistry};
 
 // SIMD std modules use NativeVector, native[...] and @simd, so they need unstable mode.
 // The ARC runtime uses atomic builtins, so it needs unstable mode too.
-const UNSTABLE_STD_MODULES: &[&[&str]] =
-    &[&["simd"], &["intrinsics", "x86_64", "simd"], &["rt", "arc"], &["threads"]];
+const UNSTABLE_STD_MODULES: &[&[&str]] = &[
+    &["simd"],
+    &["intrinsics", "x86_64", "simd"],
+    &["rt", "arc"],
+    &["threads"],
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StdModuleError {
@@ -89,10 +93,10 @@ pub fn find_std_module(
         STD_BUILDING_STATE.with(|cell| cell.borrow().as_ref().cloned());
 
     if let Some(state) = building_state {
-        return self::find_std_module_building(&state, relative, options);
+        return self::find_std_module_while_building_std_itself(&state, relative, options);
     }
 
-    self::ensure_built(options).map_err(|_| StdModuleError::NotFound)?;
+    self::ensure_whole_std_is_built(options).map_err(|_| StdModuleError::NotFound)?;
 
     STD_LIBRARY.with(|cell| {
         let slot: std::cell::Ref<'_, Option<StdLibrary>> = cell.borrow();
@@ -120,7 +124,9 @@ pub fn find_std_module(
             vec![module.clone()]
         } else {
             let mut leaves: Vec<Module> = Vec::new();
-            self::collect_compileable(&module, &mut leaves);
+
+            self::collect_compileable_folder_import(&module, &mut leaves);
+
             leaves
         };
 
@@ -138,7 +144,7 @@ pub fn find_std_module(
     })
 }
 
-fn find_std_module_building(
+fn find_std_module_while_building_std_itself(
     state: &Rc<BuildingStd>,
     relative: &[String],
     options: &CompilerOptions,
@@ -162,7 +168,9 @@ fn find_std_module_building(
     let file_path: PathBuf =
         self::resolve_std_path(state, relative).map_err(|_| StdModuleError::NotFound)?;
     let module: Module =
-        self::ensure_parsed(state, &file_path, options).map_err(|_| StdModuleError::NotFound)?;
+        self::ensure_std_is_parsed_one_time_without_recursion(state, &file_path, options)
+            .map_err(|_| StdModuleError::NotFound)?;
+
     self::attach_into_root(state, &file_path, module.clone())
         .map_err(|_| StdModuleError::NotFound)?;
 
@@ -198,7 +206,7 @@ fn resolve_std_path(state: &Rc<BuildingStd>, relative: &[String]) -> Result<Path
     Err(())
 }
 
-fn ensure_parsed(
+fn ensure_std_is_parsed_one_time_without_recursion(
     state: &Rc<BuildingStd>,
     file_path: &Path,
     options: &CompilerOptions,
@@ -264,13 +272,13 @@ fn attach_into_root(state: &Rc<BuildingStd>, file_path: &Path, module: Module) -
     Ok(())
 }
 
-fn collect_compileable(module: &Module, out: &mut Vec<Module>) {
+fn collect_compileable_folder_import(module: &Module, out: &mut Vec<Module>) {
     if module.get_path().is_file() {
         out.push(module.clone());
     }
 
     for submodule in module.get_submodules() {
-        self::collect_compileable(submodule, out);
+        self::collect_compileable_folder_import(submodule, out);
     }
 }
 
@@ -291,7 +299,7 @@ pub fn has_imported_std() -> bool {
     })
 }
 
-fn ensure_built(options: &CompilerOptions) -> Result<(), ()> {
+fn ensure_whole_std_is_built(options: &CompilerOptions) -> Result<(), ()> {
     STD_LIBRARY.with(|cell| {
         let mut slot: std::cell::RefMut<'_, Option<StdLibrary>> = cell.borrow_mut();
 
@@ -417,7 +425,8 @@ fn walk_and_attach(
         if path.is_dir() {
             self::walk_and_attach(state, &path, options)?;
         } else if self::is_thrust_file(&path) {
-            let module: Module = self::ensure_parsed(state, &path, options)?;
+            let module: Module =
+                self::ensure_std_is_parsed_one_time_without_recursion(state, &path, options)?;
             self::attach_into_root(state, &path, module)?;
         }
     }
