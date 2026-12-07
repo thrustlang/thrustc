@@ -21,11 +21,11 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use crate::macro_error::MacroLimit;
-use crate::macro_token::MacroToken;
-use crate::macros::MacroVariadic;
 use crate::macro_parser::MacroParser;
+use crate::macro_token::MacroToken;
 use crate::macro_token::MacroTokenOrigin;
 use crate::macros::MacroKind;
+use crate::macros::MacroVariadic;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MacroFunctionLikeKind {
@@ -207,10 +207,7 @@ impl MacroTable {
     }
 
     #[inline]
-    pub fn get_body_macro_tokens(
-        &self,
-        macro_name: &str,
-    ) -> Option<Vec<MacroToken>> {
+    pub fn get_body_macro_tokens(&self, macro_name: &str) -> Option<Vec<MacroToken>> {
         self.statement_macro_definitions
             .iter()
             .find(|entry| entry.get_name() == macro_name)
@@ -236,10 +233,7 @@ impl MacroTable {
     }
 
     #[inline]
-    pub fn get_object_macro_definition(
-        &self,
-        macro_name: &str,
-    ) -> Option<Vec<MacroToken>> {
+    pub fn get_object_macro_definition(&self, macro_name: &str) -> Option<Vec<MacroToken>> {
         self.object_macro_definitions.get(macro_name).cloned()
     }
 }
@@ -280,13 +274,9 @@ impl MacroTable {
         for (definition, macro_name, kind) in items.iter() {
             let mut function_like_kind: MacroFunctionLikeKind = match kind {
                 MacroKind::Object => continue,
-                MacroKind::PureFunction { .. } => {
-                    MacroFunctionLikeKind::PureFunction
-                }
+                MacroKind::PureFunction { .. } => MacroFunctionLikeKind::PureFunction,
                 MacroKind::Statement { .. } => MacroFunctionLikeKind::Statement,
-                MacroKind::Unsupported(limit) => {
-                    MacroFunctionLikeKind::Unsupported(*limit)
-                }
+                MacroKind::Unsupported(limit) => MacroFunctionLikeKind::Unsupported(*limit),
             };
 
             let (parameters, variadic, body): (
@@ -331,9 +321,8 @@ impl MacroTable {
                 let lexemes: Vec<String> = crate::macro_token::texts(&parse_body);
 
                 if crate::macro_parser::MacroParser::parse(&lexemes).is_err() {
-                    function_like_kind = MacroFunctionLikeKind::Unsupported(
-                        MacroLimit::ExpressionMalformed,
-                    );
+                    function_like_kind =
+                        MacroFunctionLikeKind::Unsupported(MacroLimit::ExpressionMalformed);
                 }
             }
 
@@ -362,10 +351,7 @@ impl MacroTable {
     }
 
     #[inline]
-    pub fn register_statement_macros(
-        &mut self,
-        items: &[(clang::Entity<'_>, String, MacroKind)],
-    ) {
+    pub fn register_statement_macros(&mut self, items: &[(clang::Entity<'_>, String, MacroKind)]) {
         for (definition, macro_name, kind) in items.iter() {
             if let MacroKind::Statement {
                 parameters,
@@ -398,11 +384,7 @@ impl MacroTable {
     }
 
     #[inline]
-    pub fn register_object_macro(
-        &mut self,
-        macro_name: String,
-        body: Vec<MacroToken>,
-    ) {
+    pub fn register_object_macro(&mut self, macro_name: String, body: Vec<MacroToken>) {
         self.object_macro_definitions.insert(macro_name, body);
     }
 }
