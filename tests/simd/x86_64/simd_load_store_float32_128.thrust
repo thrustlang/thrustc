@@ -1,0 +1,26 @@
+// test-requires: x86_64 sse2
+// test-cpu-features: +sse2
+
+import std::simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var source: array[f32; 5] = fixed[0.5, 1.5, 2.5, 3.5, 4.5];
+    var loaded: simd::F32x4 = simd::loadUnaligned4[f32]((ref source[1]) as ptr);
+    var expected: simd::F32x4 = native[1.5, 2.5, 3.5, 4.5];
+    if !(loaded == expected) { return 1; }
+
+    var target: array[f32; 4];
+    var storedTarget: ptr[f32] = target as ptr[f32];
+    simd::storeUnaligned4[f32]((ref target) as ptr, loaded);
+    var index: usize = 0;
+    while index < 4 {
+        if storedTarget->[index] != (index as f32) + 1.5 { return 2; }
+        index = index + 1;
+    }
+
+    var left: simd::F32x4 = native[1.0, 2.0, 3.0, 4.0];
+    var right: simd::F32x4 = native[1.0, 9.0, 3.0, 0.0];
+    var mask: simd::F32x4 = simd::maskEqualFloat4[f32, u32](left, right);
+    if simd::moveMaskFloat4[f32, u32](mask) != 0x5 { return 3; }
+    return 0;
+}

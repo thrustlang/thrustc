@@ -24,14 +24,37 @@ directive "--disable-warnings=W0020";
 directive "--disable-warnings=W0028";
 directive "--disable-warnings=W0030";
 
-struct S8OverflowResult @public { value: s8, overflow: bool }
-struct S16OverflowResult @public { value: s16, overflow: bool }
-struct S32OverflowResult @public { value: s32, overflow: bool }
-struct S64OverflowResult @public { value: s64, overflow: bool }
-struct U8OverflowResult @public { value: u8, overflow: bool }
-struct U16OverflowResult @public { value: u16, overflow: bool }
-struct U32OverflowResult @public { value: u32, overflow: bool }
-struct U64OverflowResult @public { value: u64, overflow: bool }
+struct S8OverflowResult @public { 
+    value: s8, overflow: bool 
+}
+
+struct S16OverflowResult @public { 
+    value: s16, overflow: bool 
+}
+
+struct S32OverflowResult @public { 
+    value: s32, overflow: bool 
+}
+
+struct S64OverflowResult @public { 
+    value: s64, overflow: bool 
+}
+
+struct U8OverflowResult @public { 
+    value: u8, overflow: bool 
+}
+
+struct U16OverflowResult @public { 
+    value: u16, overflow: bool 
+}
+
+struct U32OverflowResult @public { 
+    value: u32, overflow: bool 
+}
+
+struct U64OverflowResult @public { 
+    value: u64, overflow: bool 
+}
 
 intrinsic("llvm.sadd.with.overflow.i8") signedAddWithOverflowS8(left: s8, right: s8) S8OverflowResult @public;
 intrinsic("llvm.sadd.with.overflow.i16") signedAddWithOverflowS16(left: s16, right: s16) S16OverflowResult @public;
@@ -179,10 +202,27 @@ fn absolute [T] (value: T) T @public {
     @else if(isSameType(T, s64)) { return absS64(value, false) as T; }
 }
 
-fn wrappingAddS32(left: s32, right: s32) s32 @public { return signedAddWithOverflowS32(left, right)->value; }
-fn wrappingAddU32(left: u32, right: u32) u32 @public { return unsignedAddWithOverflowU32(left, right)->value; }
-fn wrappingSubS32(left: s32, right: s32) s32 @public { return signedSubWithOverflowS32(left, right)->value; }
-fn wrappingSubU32(left: u32, right: u32) u32 @public { return unsignedSubWithOverflowU32(left, right)->value; }
-fn wrappingMulS32(left: s32, right: s32) s32 @public { return signedMulWithOverflowS32(left, right)->value; }
-fn wrappingMulU32(left: u32, right: u32) u32 @public { return unsignedMulWithOverflowU32(left, right)->value; }
+fn wrappingAddS32(left: s32, right: s32) s32 @public { 
+    return signedAddWithOverflowS32(left, right)->value; 
+}
+
+fn wrappingAddU32(left: u32, right: u32) u32 @public { 
+    return unsignedAddWithOverflowU32(left, right)->value; 
+}
+
+fn wrappingSubS32(left: s32, right: s32) s32 @public { 
+    return signedSubWithOverflowS32(left, right)->value;
+ }
+
+fn wrappingSubU32(left: u32, right: u32) u32 @public {
+     return unsignedSubWithOverflowU32(left, right)->value; 
+}
+
+fn wrappingMulS32(left: s32, right: s32) s32 @public { 
+    return signedMulWithOverflowS32(left, right)->value; 
+}
+
+fn wrappingMulU32(left: u32, right: u32) u32 @public { 
+    return unsignedMulWithOverflowU32(left, right)->value; 
+}
 

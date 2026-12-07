@@ -1,0 +1,24 @@
+// test-requires: x86_64 sse2
+// test-cpu-features: +sse2
+
+import std::simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var u8Value: simd::U8x16 = native[1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4];
+    if simd::reduceAdd16[u8](u8Value) != 40 { return 1; }
+    if simd::reduceMin16[u8](u8Value) != 1 { return 2; }
+    if simd::reduceMax16[u8](u8Value) != 4 { return 3; }
+    var s16Value: simd::S16x8 = native[1, 2, 3, 4, 1, 2, 3, 4];
+    if simd::reduceAdd8[s16](s16Value) != 20 { return 1; }
+    if simd::reduceMin8[s16](s16Value) != 1 { return 2; }
+    if simd::reduceMax8[s16](s16Value) != 4 { return 3; }
+    var u32Value: simd::U32x4 = native[1, 2, 3, 4];
+    if simd::reduceAdd4[u32](u32Value) != 10 { return 1; }
+    if simd::reduceMin4[u32](u32Value) != 1 { return 2; }
+    if simd::reduceMax4[u32](u32Value) != 4 { return 3; }
+    var s64Value: simd::S64x2 = native[1, 2];
+    if simd::reduceAdd2[s64](s64Value) != 3 { return 1; }
+    if simd::reduceMin2[s64](s64Value) != 1 { return 2; }
+    if simd::reduceMax2[s64](s64Value) != 2 { return 3; }
+    return 0;
+}

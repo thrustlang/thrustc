@@ -1,0 +1,18 @@
+// test-requires: x86_64 sse2
+// test-cpu-features: +sse2
+
+import std::simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var s8Left: simd::S8x16 = native[120, -120, 100, -100, 120, -120, 100, -100, 120, -120, 100, -100, 120, -120, 100, -100];
+    var s8Right: simd::S8x16 = native[10, -10, 100, -100, 10, -10, 100, -100, 10, -10, 100, -100, 10, -10, 100, -100];
+    var s8Add: simd::S8x16 = simd::saturatingAddSigned16[s8](s8Left, s8Right);
+    var s8Sub: simd::S8x16 = simd::saturatingSubSigned16[s8](s8Left, s8Right);
+    if s8Add[0] != 127 || s8Add[1] != -128 || s8Sub[0] != 110 { return 1; }
+
+    var s16Left: simd::S16x8 = native[32000, -32000, 32000, -32000, 32000, -32000, 32000, -32000];
+    var s16Right: simd::S16x8 = native[1000, -1000, 1000, -1000, 1000, -1000, 1000, -1000];
+    var s16Add: simd::S16x8 = simd::saturatingAddSigned8[s16](s16Left, s16Right);
+    if s16Add[0] != 32767 || s16Add[1] != -32768 { return 2; }
+    return 0;
+}

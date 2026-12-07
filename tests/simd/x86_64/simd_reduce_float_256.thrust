@@ -1,0 +1,17 @@
+// test-requires: x86_64 avx
+// test-cpu-features: +avx
+
+import std::simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var f32Value: simd::F32x8 = native[1.0, 2.0, 3.0, 4.0, 1.0, 2.0, 3.0, 4.0];
+    if simd::reduceAdd8[f32](f32Value) != 20.0 { return 1; }
+    if simd::reduceMin8[f32](f32Value) != 1.0 { return 2; }
+    if simd::reduceMax8[f32](f32Value) != 4.0 { return 3; }
+
+    var f64Value: simd::F64x4 = native[1.5, 2.5, 1.5, 2.5];
+    if simd::reduceAdd4[f64](f64Value) != 8.0 { return 4; }
+    if simd::reduceMin4[f64](f64Value) != 1.5 { return 5; }
+    if simd::reduceMax4[f64](f64Value) != 2.5 { return 6; }
+    return 0;
+}

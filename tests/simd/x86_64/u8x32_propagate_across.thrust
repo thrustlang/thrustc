@@ -1,0 +1,15 @@
+// test-requires: x86_64 avx
+// test-cpu-features: +avx
+
+import std::simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var actual: simd::U8x32 = simd::propagateAcrossPackedUnsignedInt8x32(201);
+    var expected: simd::U8x32 = native[201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201];
+
+    if !(actual == expected) {
+        return 1;
+    }
+
+    return 0;
+}

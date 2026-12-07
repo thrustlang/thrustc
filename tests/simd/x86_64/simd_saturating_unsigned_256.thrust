@@ -1,0 +1,18 @@
+// test-requires: x86_64 avx
+// test-cpu-features: +avx
+
+import std::simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var u8Left: simd::U8x32 = native[250, 10, 200, 0, 250, 10, 200, 0, 250, 10, 200, 0, 250, 10, 200, 0, 250, 10, 200, 0, 250, 10, 200, 0, 250, 10, 200, 0, 250, 10, 200, 0];
+    var u8Right: simd::U8x32 = native[10, 10, 100, 0, 10, 10, 100, 0, 10, 10, 100, 0, 10, 10, 100, 0, 10, 10, 100, 0, 10, 10, 100, 0, 10, 10, 100, 0, 10, 10, 100, 0];
+    var u8Add: simd::U8x32 = simd::saturatingAddUnsigned32[u8](u8Left, u8Right);
+    var u8Sub: simd::U8x32 = simd::saturatingSubUnsigned32[u8](u8Left, u8Right);
+    if u8Add[0] != 255 || u8Add[1] != 20 || u8Sub[1] != 0 { return 1; }
+
+    var u16Left: simd::U16x16 = native[65000, 10, 65000, 10, 65000, 10, 65000, 10, 65000, 10, 65000, 10, 65000, 10, 65000, 10];
+    var u16Right: simd::U16x16 = native[1000, 10, 1000, 10, 1000, 10, 1000, 10, 1000, 10, 1000, 10, 1000, 10, 1000, 10];
+    var u16Add: simd::U16x16 = simd::saturatingAddUnsigned16[u16](u16Left, u16Right);
+    if u16Add[0] != 65535 || u16Add[1] != 20 { return 2; }
+    return 0;
+}

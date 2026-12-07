@@ -1,0 +1,21 @@
+// test-requires: x86_64 sse4.1
+// test-cpu-features: +sse4.1
+
+import std::simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var value: simd::F32x4 = native[1.2, -1.8, 2.5, -2.5];
+    var floors: simd::F32x4 = simd::floor4[f32](value);
+    var ceils: simd::F32x4 = simd::ceiling4[f32](value);
+    var truncs: simd::F32x4 = simd::truncate4[f32](value);
+    var rounds: simd::F32x4 = simd::round4[f32](value);
+    if floors[0] != 1.0 || floors[1] != -2.0 {{ return 1; }}
+    if ceils[0] != 2.0 || ceils[1] != -1.0 {{ return 2; }}
+    if truncs[0] != 1.0 || truncs[1] != -1.0 {{ return 3; }}
+    if rounds[2] != 3.0 || rounds[3] != -3.0 {{ return 4; }}
+
+    var wide: simd::F32x8 = native[1.2, -1.8, 2.5, -2.5, 3.2, -3.8, 4.5, -4.5];
+    var wideFloors: simd::F32x8 = simd::floor8[f32](wide);
+    if wideFloors[0] != 1.0 || wideFloors[7] != -5.0 {{ return 5; }}
+    return 0;
+}

@@ -1,0 +1,19 @@
+// test-requires: x86_64 sse2
+// test-cpu-features: +sse2
+
+import std::simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var left: simd::U8x16 = native[1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4];
+    var right: simd::U8x16 = native[1, 9, 3, 0, 1, 9, 3, 0, 1, 9, 3, 0, 1, 9, 3, 0];
+    var mask: simd::U8x16 = simd::maskEqual16[u8](left, right);
+    var selected: simd::U8x16 = simd::select16[u8](mask, left, right);
+    if selected[0] != 1 || selected[1] != 9 || selected[2] != 3 || selected[3] != 0 { return 1; }
+
+    var fLeft: simd::F32x4 = native[1.0, 2.0, 3.0, 4.0];
+    var fRight: simd::F32x4 = native[1.0, 9.0, 3.0, 0.0];
+    var fMask: simd::F32x4 = simd::maskEqualFloat4[f32, u32](fLeft, fRight);
+    var fSelected: simd::F32x4 = simd::selectFloat4[f32, u32](fMask, fLeft, fRight);
+    if fSelected[0] != 1.0 || fSelected[1] != 9.0 { return 2; }
+    return 0;
+}

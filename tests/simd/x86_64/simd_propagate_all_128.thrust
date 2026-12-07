@@ -1,0 +1,38 @@
+// test-requires: x86_64 sse2
+// test-cpu-features: +sse2
+
+import std::simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var u8Value: simd::U8x16 = simd::propagateAcross16[u8](7);
+    var u8Expected: simd::U8x16 = native[7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7];
+    if !(u8Value == u8Expected) { return 2; }
+    var u16Value: simd::U16x8 = simd::propagateAcross8[u16](300);
+    var u16Expected: simd::U16x8 = native[300, 300, 300, 300, 300, 300, 300, 300];
+    if !(u16Value == u16Expected) { return 5; }
+    var u32Value: simd::U32x4 = simd::propagateAcross4[u32](70000);
+    var u32Expected: simd::U32x4 = native[70000, 70000, 70000, 70000];
+    if !(u32Value == u32Expected) { return 8; }
+    var u64Value: simd::U64x2 = simd::propagateAcross2[u64](9000000000);
+    var u64Expected: simd::U64x2 = native[9000000000, 9000000000];
+    if !(u64Value == u64Expected) { return 11; }
+    var s8Value: simd::S8x16 = simd::propagateAcross16[s8](-9);
+    var s8Expected: simd::S8x16 = native[-9, -9, -9, -9, -9, -9, -9, -9, -9, -9, -9, -9, -9, -9, -9, -9];
+    if !(s8Value == s8Expected) { return 14; }
+    var s16Value: simd::S16x8 = simd::propagateAcross8[s16](-300);
+    var s16Expected: simd::S16x8 = native[-300, -300, -300, -300, -300, -300, -300, -300];
+    if !(s16Value == s16Expected) { return 17; }
+    var s32Value: simd::S32x4 = simd::propagateAcross4[s32](-70000);
+    var s32Expected: simd::S32x4 = native[-70000, -70000, -70000, -70000];
+    if !(s32Value == s32Expected) { return 20; }
+    var s64Value: simd::S64x2 = simd::propagateAcross2[s64](-9000000000);
+    var s64Expected: simd::S64x2 = native[-9000000000, -9000000000];
+    if !(s64Value == s64Expected) { return 23; }
+    var f32Value: simd::F32x4 = simd::propagateAcross4[f32](1.5);
+    var f32Expected: simd::F32x4 = native[1.5, 1.5, 1.5, 1.5];
+    if !(f32Value == f32Expected) { return 26; }
+    var f64Value: simd::F64x2 = simd::propagateAcross2[f64](2.5);
+    var f64Expected: simd::F64x2 = native[2.5, 2.5];
+    if !(f64Value == f64Expected) { return 29; }
+    return 0;
+}

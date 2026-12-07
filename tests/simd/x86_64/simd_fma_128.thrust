@@ -1,0 +1,19 @@
+// test-requires: x86_64 sse2 fma
+// test-cpu-features: +sse2,+fma
+
+import std::simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var left: simd::F32x4 = native[1.0, 2.0, 3.0, 4.0];
+    var right: simd::F32x4 = native[2.0, 2.0, 2.0, 2.0];
+    var addend: simd::F32x4 = native[1.0, 1.0, 1.0, 1.0];
+    var result: simd::F32x4 = simd::fma4[f32](left, right, addend);
+    if result[0] != 3.0 || result[3] != 9.0 { return 1; }
+
+    var dLeft: simd::F64x2 = native[1.5, 2.5];
+    var dRight: simd::F64x2 = native[2.0, 2.0];
+    var dAdd: simd::F64x2 = native[1.0, 1.0];
+    var dResult: simd::F64x2 = simd::fma2[f64](dLeft, dRight, dAdd);
+    if dResult[0] != 4.0 || dResult[1] != 6.0 { return 2; }
+    return 0;
+}

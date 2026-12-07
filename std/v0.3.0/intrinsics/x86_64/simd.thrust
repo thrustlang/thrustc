@@ -139,6 +139,10 @@ intrinsic("llvm.smax.v8i64") maxS64x8Native(left: S64x8, right: S64x8) S64x8 @pu
 intrinsic("llvm.abs.v8i64") absS64x8Native(value: S64x8, poison: bool) S64x8 @public @simd;
 intrinsic("llvm.umin.v8i64") minU64x8Native(left: U64x8, right: U64x8) U64x8 @public @simd;
 intrinsic("llvm.umax.v8i64") maxU64x8Native(left: U64x8, right: U64x8) U64x8 @public @simd;
+intrinsic("llvm.x86.sse3.ldu.dq") loadUnalignedU8x16Native(data: ptr) U8x16 @public @simd;
+intrinsic("llvm.x86.avx.ldu.dq.256") loadUnalignedU8x32Native(data: ptr) U8x32 @public @simd;
+intrinsic("llvm.x86.sse2.pmovmskb.128") moveMaskU8x16Native(value: U8x16) u32 @public @simd;
+intrinsic("llvm.x86.avx2.pmovmskb") moveMaskU8x32Native(value: U8x32) u32 @public @simd;
 
 // Wrappers
 

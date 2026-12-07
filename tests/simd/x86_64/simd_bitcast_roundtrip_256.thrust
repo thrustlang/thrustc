@@ -1,0 +1,22 @@
+// test-requires: x86_64 avx
+// test-cpu-features: +avx
+
+import std::simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var f32Value: simd::F32x8 = native[1.5, 2.5, 3.5, 4.5, 1.5, 2.5, 3.5, 4.5];
+    var u32Value: simd::U32x8 = simd::bitcast8[f32, u32](f32Value);
+    var f32Back: simd::F32x8 = simd::bitcast8[u32, f32](u32Value);
+    if !(f32Back == f32Value) { return 1; }
+
+    var f64Value: simd::F64x4 = native[1.25, 2.25, 1.25, 2.25];
+    var u64Value: simd::U64x4 = simd::bitcast4[f64, u64](f64Value);
+    var f64Back: simd::F64x4 = simd::bitcast4[u64, f64](u64Value);
+    if !(f64Back == f64Value) { return 2; }
+
+    var s8Value: simd::S8x32 = native[-1, 2, -3, 4, -1, 2, -3, 4, -1, 2, -3, 4, -1, 2, -3, 4, -1, 2, -3, 4, -1, 2, -3, 4, -1, 2, -3, 4, -1, 2, -3, 4];
+    var u8Value: simd::U8x32 = simd::bitcast32[s8, u8](s8Value);
+    var s8Back: simd::S8x32 = simd::bitcast32[u8, s8](u8Value);
+    if !(s8Back == s8Value) { return 3; }
+    return 0;
+}

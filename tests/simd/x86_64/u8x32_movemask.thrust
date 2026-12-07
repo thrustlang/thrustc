@@ -1,0 +1,15 @@
+// test-requires: x86_64 avx2
+// test-cpu-features: +avx,+avx2
+
+import std::simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var value: simd::U8x32 = native[128, 0, 0, 0, 0, 0, 0, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128];
+    var mask: u32 = simd::moveMaskPackedUnsignedInt8x32(value);
+
+    if mask != 0x80000081 {
+        return 1;
+    }
+
+    return 0;
+}

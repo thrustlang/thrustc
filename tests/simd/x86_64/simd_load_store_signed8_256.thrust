@@ -1,0 +1,25 @@
+// test-requires: x86_64 avx
+// test-cpu-features: +avx
+
+import std::simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var source: array[u8; 33] = fixed[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
+    var loaded: simd::U8x32 = simd::loadUnaligned32[u8]((ref source[1]) as ptr);
+    var expected: simd::U8x32 = native[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
+    if !(loaded == expected) { return 1; }
+
+    var target: array[u8; 32];
+    var storedTarget: ptr[u8] = target as ptr[u8];
+    simd::storeUnaligned32[u8]((ref target) as ptr, loaded);
+    var index: usize = 0;
+    while index < 32 {
+        if storedTarget->[index] != (index + 1) as u8 { return 2; }
+        index = index + 1;
+    }
+
+    var signed: simd::S8x32 = simd::loadUnaligned32[s8]((ref source[1]) as ptr);
+    var signedExpected: simd::S8x32 = native[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
+    if !(signed == signedExpected) { return 3; }
+    return 0;
+}

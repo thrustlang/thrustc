@@ -197,6 +197,26 @@ fn build_promotion_type_attribute<'parser>(
     Ok(promote_types)
 }
 
+fn build_runtime_dealloc_attribute<'parser>(
+    parser: &mut ModuleParser<'parser>,
+) -> Result<Vec<String>, ()> {
+    parser.consume(TokenType::LParen)?;
+
+    let first_tk: &Token = parser.consume(TokenType::Identifier)?;
+
+    let mut access: Vec<String> = vec![first_tk.get_lexeme().to_string()];
+
+    while parser.match_token(TokenType::ColonColon)? {
+        let part_tk: &Token = parser.consume(TokenType::Identifier)?;
+
+        access.push(part_tk.get_lexeme().to_string());
+    }
+
+    parser.consume(TokenType::RParen)?;
+
+    Ok(access)
+}
+
 fn build_align_attribute<'parser>(parser: &mut ModuleParser<'parser>) -> Result<u64, ()> {
     parser.consume(TokenType::LParen)?;
 
@@ -259,24 +279,4 @@ fn build_call_convention_attribute(parser: &mut ModuleParser) -> Result<String, 
     parser.consume(TokenType::RParen)?;
 
     Ok(name)
-}
-
-fn build_runtime_dealloc_attribute<'parser>(
-    parser: &mut ModuleParser<'parser>,
-) -> Result<Vec<String>, ()> {
-    parser.consume(TokenType::LParen)?;
-
-    let first_tk: &Token = parser.consume(TokenType::Identifier)?;
-
-    let mut access: Vec<String> = vec![first_tk.get_lexeme().to_string()];
-
-    while parser.match_token(TokenType::ColonColon)? {
-        let part_tk: &Token = parser.consume(TokenType::Identifier)?;
-
-        access.push(part_tk.get_lexeme().to_string());
-    }
-
-    parser.consume(TokenType::RParen)?;
-
-    Ok(access)
 }

@@ -1,0 +1,17 @@
+// test-requires: x86_64 sse2
+// test-cpu-features: +sse2
+
+import std::simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var u8Left: simd::U8x16 = native[10, 20, 30, 40, 10, 20, 30, 40, 10, 20, 30, 40, 10, 20, 30, 40];
+    var u8Right: simd::U8x16 = native[20, 30, 40, 50, 20, 30, 40, 50, 20, 30, 40, 50, 20, 30, 40, 50];
+    var u8Average: simd::U8x16 = simd::averageUnsigned16[u8](u8Left, u8Right);
+    if u8Average[0] != 15 || u8Average[1] != 25 { return 1; }
+
+    var u16Left: simd::U16x8 = native[1000, 2000, 1000, 2000, 1000, 2000, 1000, 2000];
+    var u16Right: simd::U16x8 = native[3000, 4000, 3000, 4000, 3000, 4000, 3000, 4000];
+    var high: simd::U16x8 = simd::multiplyHighUnsigned8[u16](u16Left, u16Right);
+    if high[0] != 45 || high[1] != 122 { return 2; }
+    return 0;
+}

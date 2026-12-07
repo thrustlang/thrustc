@@ -1,0 +1,31 @@
+// test-requires: x86_64 avx2
+// test-cpu-features: +avx,+avx2
+
+import std::simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var left: simd::U8x32 = native[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
+    var right: simd::U8x32 = native[1, 2, 3, 0, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 0];
+    var equalMask: simd::U8x32 = simd::maskEqualPackedUnsignedInt8x32(left, right);
+    var notEqualMask: simd::U8x32 = simd::maskNotEqualPackedUnsignedInt8x32(left, right);
+    var expectedEqual: simd::U8x32 = native[255, 255, 255, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 0];
+    var expectedNotEqual: simd::U8x32 = native[0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255];
+
+    if !(equalMask == expectedEqual) {
+        return 1;
+    }
+
+    if !(notEqualMask == expectedNotEqual) {
+        return 2;
+    }
+
+    if simd::moveMaskPackedUnsignedInt8x32(equalMask) != 0x7FFFFFF7 {
+        return 3;
+    }
+
+    if simd::moveMaskPackedUnsignedInt8x32(notEqualMask) != 0x80000008 {
+        return 4;
+    }
+
+    return 0;
+}

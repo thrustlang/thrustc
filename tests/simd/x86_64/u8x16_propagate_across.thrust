@@ -1,0 +1,15 @@
+// test-requires: x86_64 sse2
+// test-cpu-features: +sse2
+
+import std::simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var actual: simd::U8x16 = simd::propagateAcrossPackedUnsignedInt8x16(171);
+    var expected: simd::U8x16 = native[171, 171, 171, 171, 171, 171, 171, 171, 171, 171, 171, 171, 171, 171, 171, 171];
+
+    if !(actual == expected) {
+        return 1;
+    }
+
+    return 0;
+}

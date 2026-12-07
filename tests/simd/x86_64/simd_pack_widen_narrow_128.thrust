@@ -1,0 +1,22 @@
+// test-requires: x86_64 sse2
+// test-cpu-features: +sse2
+
+import std::simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var s16Left: simd::S16x8 = native[100, 200, 300, -300, 127, -128, 0, 1];
+    var s16Right: simd::S16x8 = native[1000, -1000, 32767, -32768, 5, 6, 7, 8];
+    var packedSigned: simd::S8x16 = simd::packSignedInt16x8ToInt8x16(s16Left, s16Right);
+    if packedSigned[0] != 100 || packedSigned[1] != 127 || packedSigned[8] != 127 || packedSigned[9] != -128 {{ return 1; }}
+
+    var u16Left: simd::U16x8 = native[0, 1, 2, 3, 4, 5, 6, 7];
+    var u16Right: simd::U16x8 = native[8, 9, 10, 11, 12, 13, 14, 300];
+    var packedUnsigned: simd::U8x16 = simd::packUnsignedInt16x8ToUint8x16(u16Left, u16Right);
+    if packedUnsigned[0] != 0 || packedUnsigned[15] != 255 {{ return 2; }}
+
+    var wide: simd::U16x16 = simd::convert16[u8, u16](simd::propagateAcross16[u8](7));
+    if wide[0] != 7 || wide[15] != 7 {{ return 3; }}
+    var narrow: simd::U8x16 = simd::convert16[u16, u8](wide);
+    if narrow[0] != 7 || narrow[15] != 7 {{ return 4; }}
+    return 0;
+}

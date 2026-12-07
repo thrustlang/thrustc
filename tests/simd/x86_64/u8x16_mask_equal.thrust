@@ -1,0 +1,31 @@
+// test-requires: x86_64 sse2
+// test-cpu-features: +sse2
+
+import std::simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var left: simd::U8x16 = native[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+    var right: simd::U8x16 = native[1, 2, 3, 0, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+    var equalMask: simd::U8x16 = simd::maskEqualPackedUnsignedInt8x16(left, right);
+    var notEqualMask: simd::U8x16 = simd::maskNotEqualPackedUnsignedInt8x16(left, right);
+    var expectedEqual: simd::U8x16 = native[255, 255, 255, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255];
+    var expectedNotEqual: simd::U8x16 = native[0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+    if !(equalMask == expectedEqual) {
+        return 1;
+    }
+
+    if !(notEqualMask == expectedNotEqual) {
+        return 2;
+    }
+
+    if simd::moveMaskPackedUnsignedInt8x16(equalMask) != 0xFFF7 {
+        return 3;
+    }
+
+    if simd::moveMaskPackedUnsignedInt8x16(notEqualMask) != 0x0008 {
+        return 4;
+    }
+
+    return 0;
+}

@@ -1,0 +1,27 @@
+// test-requires: x86_64 avx
+// test-cpu-features: +avx
+
+import std::simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var s8Left: simd::S8x32 = native[1, -2, 3, -4, 1, -2, 3, -4, 1, -2, 3, -4, 1, -2, 3, -4, 1, -2, 3, -4, 1, -2, 3, -4, 1, -2, 3, -4, 1, -2, 3, -4];
+    var s8Right: simd::S8x32 = native[1, 2, -3, -4, 1, 2, -3, -4, 1, 2, -3, -4, 1, 2, -3, -4, 1, 2, -3, -4, 1, 2, -3, -4, 1, 2, -3, -4, 1, 2, -3, -4];
+    var s8Mask: simd::S8x32 = simd::maskGreaterThan32[s8](s8Left, s8Right);
+    if simd::moveMask32[s8](s8Mask) != 0x44444444 { return 1; }
+
+    var s16Left: simd::S16x16 = native[1, -2, 3, -4, 1, -2, 3, -4, 1, -2, 3, -4, 1, -2, 3, -4];
+    var s16Right: simd::S16x16 = native[1, 2, -3, -4, 1, 2, -3, -4, 1, 2, -3, -4, 1, 2, -3, -4];
+    var s16Mask: simd::S16x16 = simd::maskLessThan16[s16](s16Left, s16Right);
+    if simd::moveMask16[s16](s16Mask) != 0x2222 { return 2; }
+
+    var s32Left: simd::S32x8 = native[1, -2, 3, -4, 1, -2, 3, -4];
+    var s32Right: simd::S32x8 = native[1, 2, -3, -4, 1, 2, -3, -4];
+    var s32Mask: simd::S32x8 = simd::maskGreaterOrEqual8[s32](s32Left, s32Right);
+    if simd::moveMask8[s32](s32Mask) != 0xDD { return 3; }
+
+    var s64Left: simd::S64x4 = native[-1, 2, -1, 2];
+    var s64Right: simd::S64x4 = native[1, -2, 1, -2];
+    var s64Mask: simd::S64x4 = simd::maskLessOrEqual4[s64](s64Left, s64Right);
+    if simd::moveMask4[s64](s64Mask) != 5 { return 4; }
+    return 0;
+}

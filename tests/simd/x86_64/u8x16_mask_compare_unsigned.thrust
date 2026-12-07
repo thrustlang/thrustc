@@ -1,0 +1,35 @@
+// test-requires: x86_64 sse2
+// test-cpu-features: +sse2
+
+import std::simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var left: simd::U8x16 = native[0, 1, 127, 128, 255, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 200];
+    var right: simd::U8x16 = native[0, 0, 200, 200, 10, 9, 19, 29, 39, 49, 59, 69, 79, 89, 99, 199];
+    var greater: simd::U8x16 = simd::maskGreaterThanPackedUnsignedInt8x16(left, right);
+    var greaterOrEqual: simd::U8x16 = simd::maskGreaterOrEqualPackedUnsignedInt8x16(left, right);
+    var less: simd::U8x16 = simd::maskLessThanPackedUnsignedInt8x16(left, right);
+    var lessOrEqual: simd::U8x16 = simd::maskLessOrEqualPackedUnsignedInt8x16(left, right);
+    var expectedGreater: simd::U8x16 = native[0, 255, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255];
+    var expectedGreaterOrEqual: simd::U8x16 = native[255, 255, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255];
+    var expectedLess: simd::U8x16 = native[0, 0, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    var expectedLessOrEqual: simd::U8x16 = native[255, 0, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+    if !(greater == expectedGreater) {
+        return 1;
+    }
+
+    if !(greaterOrEqual == expectedGreaterOrEqual) {
+        return 2;
+    }
+
+    if !(less == expectedLess) {
+        return 3;
+    }
+
+    if !(lessOrEqual == expectedLessOrEqual) {
+        return 4;
+    }
+
+    return 0;
+}

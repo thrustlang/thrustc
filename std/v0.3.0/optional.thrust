@@ -91,6 +91,7 @@ fn ptrOrNull [T] (optional: ptr[Optional[ptr[T]]]) ptr[T] @public {
 
     return nullptr;
 }
+
 fn set [T] (optional: ptr[Optional[T]], value: T) void @public {
     optional->value = value;
     optional->hasValue = true;

@@ -1,0 +1,22 @@
+// test-requires: x86_64 avx
+// test-cpu-features: +avx
+
+import std::simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var s16Left: simd::S16x16 = native[100, 200, 300, -300, 127, -128, 0, 1, 100, 200, 300, -300, 127, -128, 0, 1];
+    var s16Right: simd::S16x16 = native[1000, -1000, 32767, -32768, 5, 6, 7, 8, 1000, -1000, 32767, -32768, 5, 6, 7, 8];
+    var packedSigned: simd::S8x32 = simd::packSignedInt16x16ToInt8x32(s16Left, s16Right);
+    if packedSigned[0] != 100 || packedSigned[1] != 127 || packedSigned[16] != 127 || packedSigned[17] != -128 {{ return 1; }}
+
+    var u16Left: simd::U16x16 = native[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+    var u16Right: simd::U16x16 = native[16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 300];
+    var packedUnsigned: simd::U8x32 = simd::packUnsignedInt16x16ToUint8x32(u16Left, u16Right);
+    if packedUnsigned[0] != 0 || packedUnsigned[31] != 255 {{ return 2; }}
+
+    var wide: simd::U16x32 = simd::convert32[u8, u16](simd::propagateAcross32[u8](7));
+    if wide[0] != 7 || wide[31] != 7 {{ return 3; }}
+    var narrow: simd::U8x32 = simd::convert32[u16, u8](wide);
+    if narrow[0] != 7 || narrow[31] != 7 {{ return 4; }}
+    return 0;
+}

@@ -1,0 +1,25 @@
+// test-requires: x86_64 sse2
+// test-cpu-features: +sse2
+
+import std::simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var source: array[u16; 9] = fixed[0, 1, 2, 3, 4, 5, 6, 7, 8];
+    var loaded: simd::U16x8 = simd::loadUnaligned8[u16]((ref source[1]) as ptr);
+    var expected: simd::U16x8 = native[1, 2, 3, 4, 5, 6, 7, 8];
+    if !(loaded == expected) { return 1; }
+
+    var target: array[u16; 8];
+    var storedTarget: ptr[u16] = target as ptr[u16];
+    simd::storeUnaligned8[u16]((ref target) as ptr, loaded);
+    var index: usize = 0;
+    while index < 8 {
+        if storedTarget->[index] != (index + 1) as u16 { return 2; }
+        index = index + 1;
+    }
+
+    var signed: simd::S16x8 = simd::loadUnaligned8[s16]((ref source[1]) as ptr);
+    var signedExpected: simd::S16x8 = native[1, 2, 3, 4, 5, 6, 7, 8];
+    if !(signed == signedExpected) { return 3; }
+    return 0;
+}
