@@ -106,131 +106,132 @@
 <a href=#106 id=106 data-nosnippet>106</a>        .get_mut_loop_context()
 <a href=#107 id=107 data-nosnippet>107</a>        .add_break_branch(exit);
 <a href=#108 id=108 data-nosnippet>108</a>
-<a href=#109 id=109 data-nosnippet>109</a>    codegen.codegen_block(block);
+<a href=#109 id=109 data-nosnippet>109</a>    <span class="kw">let </span>start_rt_depth: usize = codegen.get_context().rt_scope_depth();
 <a href=#110 id=110 data-nosnippet>110</a>
-<a href=#111 id=111 data-nosnippet>111</a>    <span class="kw">if </span>codegen
+<a href=#111 id=111 data-nosnippet>111</a>    codegen
 <a href=#112 id=112 data-nosnippet>112</a>        .get_mut_context()
-<a href=#113 id=113 data-nosnippet>113</a>        .get_last_builder_block(block_span)
-<a href=#114 id=114 data-nosnippet>114</a>        .get_terminator()
-<a href=#115 id=115 data-nosnippet>115</a>        .is_none()
-<a href=#116 id=116 data-nosnippet>116</a>    {
-<a href=#117 id=117 data-nosnippet>117</a>        llvm_builder
-<a href=#118 id=118 data-nosnippet>118</a>            .build_unconditional_branch(cond)
-<a href=#119 id=119 data-nosnippet>119</a>            .unwrap_or_else(|<span class="kw">_</span>| {
-<a href=#120 id=120 data-nosnippet>120</a>                abort::abort_codegen(
-<a href=#121 id=121 data-nosnippet>121</a>                    codegen.get_mut_context(),
-<a href=#122 id=122 data-nosnippet>122</a>                    <span class="string">"Failed to compile while loop body terminator to comparison!"</span>,
-<a href=#123 id=123 data-nosnippet>123</a>                    condition.get_code_location(),
-<a href=#124 id=124 data-nosnippet>124</a>                    std::path::PathBuf::from(<span class="macro">file!</span>()),
-<a href=#125 id=125 data-nosnippet>125</a>                    <span class="macro">line!</span>(),
-<a href=#126 id=126 data-nosnippet>126</a>                )
-<a href=#127 id=127 data-nosnippet>127</a>            });
-<a href=#128 id=128 data-nosnippet>128</a>    }
-<a href=#129 id=129 data-nosnippet>129</a>
-<a href=#130 id=130 data-nosnippet>130</a>    llvm_builder.position_at_end(exit);
-<a href=#131 id=131 data-nosnippet>131</a>
-<a href=#132 id=132 data-nosnippet>132</a>    <span class="kw">if </span>codegen.get_context().get_loop_ctx().get_branch_depth() == <span class="number">0 </span>{
-<a href=#133 id=133 data-nosnippet>133</a>        codegen
-<a href=#134 id=134 data-nosnippet>134</a>            .get_mut_context()
-<a href=#135 id=135 data-nosnippet>135</a>            .get_mut_loop_context()
-<a href=#136 id=136 data-nosnippet>136</a>            .pop_superior_branch();
-<a href=#137 id=137 data-nosnippet>137</a>    }
+<a href=#113 id=113 data-nosnippet>113</a>        .get_mut_loop_context()
+<a href=#114 id=114 data-nosnippet>114</a>        .add_rt_depth(start_rt_depth);
+<a href=#115 id=115 data-nosnippet>115</a>
+<a href=#116 id=116 data-nosnippet>116</a>    codegen.codegen_block(block);
+<a href=#117 id=117 data-nosnippet>117</a>
+<a href=#118 id=118 data-nosnippet>118</a>    <span class="kw">if </span>codegen
+<a href=#119 id=119 data-nosnippet>119</a>        .get_mut_context()
+<a href=#120 id=120 data-nosnippet>120</a>        .get_last_builder_block(block_span)
+<a href=#121 id=121 data-nosnippet>121</a>        .get_terminator()
+<a href=#122 id=122 data-nosnippet>122</a>        .is_none()
+<a href=#123 id=123 data-nosnippet>123</a>    {
+<a href=#124 id=124 data-nosnippet>124</a>        llvm_builder
+<a href=#125 id=125 data-nosnippet>125</a>            .build_unconditional_branch(cond)
+<a href=#126 id=126 data-nosnippet>126</a>            .unwrap_or_else(|<span class="kw">_</span>| {
+<a href=#127 id=127 data-nosnippet>127</a>                abort::abort_codegen(
+<a href=#128 id=128 data-nosnippet>128</a>                    codegen.get_mut_context(),
+<a href=#129 id=129 data-nosnippet>129</a>                    <span class="string">"Failed to compile while loop body terminator to comparison!"</span>,
+<a href=#130 id=130 data-nosnippet>130</a>                    condition.get_code_location(),
+<a href=#131 id=131 data-nosnippet>131</a>                    std::path::PathBuf::from(<span class="macro">file!</span>()),
+<a href=#132 id=132 data-nosnippet>132</a>                    <span class="macro">line!</span>(),
+<a href=#133 id=133 data-nosnippet>133</a>                )
+<a href=#134 id=134 data-nosnippet>134</a>            });
+<a href=#135 id=135 data-nosnippet>135</a>    }
+<a href=#136 id=136 data-nosnippet>136</a>
+<a href=#137 id=137 data-nosnippet>137</a>    llvm_builder.position_at_end(exit);
 <a href=#138 id=138 data-nosnippet>138</a>
-<a href=#139 id=139 data-nosnippet>139</a>    codegen.get_mut_context().get_mut_loop_context().pop();
-<a href=#140 id=140 data-nosnippet>140</a>
-<a href=#141 id=141 data-nosnippet>141</a>    codegen.get_mut_context().end_scope();
-<a href=#142 id=142 data-nosnippet>142</a>}
-<a href=#143 id=143 data-nosnippet>143</a>
-<a href=#144 id=144 data-nosnippet>144</a><span class="kw">fn </span>short_circuit_comparison&lt;<span class="lifetime">'ctx</span>&gt;(
-<a href=#145 id=145 data-nosnippet>145</a>    codegen: <span class="kw-2">&amp;mut </span>LLVMCodegen&lt;<span class="lifetime">'_</span>, <span class="lifetime">'ctx</span>&gt;,
-<a href=#146 id=146 data-nosnippet>146</a>    condition: <span class="kw-2">&amp;</span><span class="lifetime">'ctx </span>Ast&lt;<span class="lifetime">'ctx</span>&gt;,
-<a href=#147 id=147 data-nosnippet>147</a>    target_body: BasicBlock&lt;<span class="lifetime">'ctx</span>&gt;,
-<a href=#148 id=148 data-nosnippet>148</a>    target_exit: BasicBlock&lt;<span class="lifetime">'ctx</span>&gt;,
-<a href=#149 id=149 data-nosnippet>149</a>    llvm_function: FunctionValue&lt;<span class="lifetime">'ctx</span>&gt;,
-<a href=#150 id=150 data-nosnippet>150</a>) {
-<a href=#151 id=151 data-nosnippet>151</a>    <span class="kw">let </span>llvm_builder: <span class="kw-2">&amp;</span>Builder&lt;<span class="lifetime">'_</span>&gt; = codegen.get_context().get_llvm_builder();
-<a href=#152 id=152 data-nosnippet>152</a>
-<a href=#153 id=153 data-nosnippet>153</a>    <span class="kw">if let </span>Ast::Group { node, .. } = condition {
-<a href=#154 id=154 data-nosnippet>154</a>        <span class="self">self</span>::short_circuit_comparison(codegen, node, target_body, target_exit, llvm_function);
-<a href=#155 id=155 data-nosnippet>155</a>        <span class="kw">return</span>;
-<a href=#156 id=156 data-nosnippet>156</a>    }
-<a href=#157 id=157 data-nosnippet>157</a>
-<a href=#158 id=158 data-nosnippet>158</a>    <span class="kw">if let </span>Ast::UnaryOp { operator, node, .. } = condition {
-<a href=#159 id=159 data-nosnippet>159</a>        <span class="kw">if </span><span class="kw-2">*</span>operator == TokenType::Bang &amp;&amp; node.get_type_for_llvm().is_bool_type() {
-<a href=#160 id=160 data-nosnippet>160</a>            <span class="self">self</span>::short_circuit_comparison(
-<a href=#161 id=161 data-nosnippet>161</a>                codegen,
-<a href=#162 id=162 data-nosnippet>162</a>                node,
-<a href=#163 id=163 data-nosnippet>163</a>                target_exit,
-<a href=#164 id=164 data-nosnippet>164</a>                target_body,
-<a href=#165 id=165 data-nosnippet>165</a>                llvm_function,
-<a href=#166 id=166 data-nosnippet>166</a>            );
-<a href=#167 id=167 data-nosnippet>167</a>
-<a href=#168 id=168 data-nosnippet>168</a>            <span class="kw">return</span>;
-<a href=#169 id=169 data-nosnippet>169</a>        }
-<a href=#170 id=170 data-nosnippet>170</a>    }
-<a href=#171 id=171 data-nosnippet>171</a>
-<a href=#172 id=172 data-nosnippet>172</a>    <span class="kw">if let </span>Ast::BinaryOp {
-<a href=#173 id=173 data-nosnippet>173</a>        left,
-<a href=#174 id=174 data-nosnippet>174</a>        right,
-<a href=#175 id=175 data-nosnippet>175</a>        operator,
-<a href=#176 id=176 data-nosnippet>176</a>        ..
-<a href=#177 id=177 data-nosnippet>177</a>    } = condition
-<a href=#178 id=178 data-nosnippet>178</a>    {
-<a href=#179 id=179 data-nosnippet>179</a>        <span class="kw">if </span><span class="kw-2">*</span>operator == TokenType::And {
-<a href=#180 id=180 data-nosnippet>180</a>            <span class="kw">let </span>next_cond_block: BasicBlock&lt;<span class="lifetime">'_</span>&gt; =
-<a href=#181 id=181 data-nosnippet>181</a>                block::append_block(codegen.get_context(), llvm_function);
-<a href=#182 id=182 data-nosnippet>182</a>
-<a href=#183 id=183 data-nosnippet>183</a>            <span class="self">self</span>::short_circuit_comparison(
-<a href=#184 id=184 data-nosnippet>184</a>                codegen,
-<a href=#185 id=185 data-nosnippet>185</a>                left,
-<a href=#186 id=186 data-nosnippet>186</a>                next_cond_block,
-<a href=#187 id=187 data-nosnippet>187</a>                target_exit,
-<a href=#188 id=188 data-nosnippet>188</a>                llvm_function,
-<a href=#189 id=189 data-nosnippet>189</a>            );
-<a href=#190 id=190 data-nosnippet>190</a>
-<a href=#191 id=191 data-nosnippet>191</a>            llvm_builder.position_at_end(next_cond_block);
-<a href=#192 id=192 data-nosnippet>192</a>
-<a href=#193 id=193 data-nosnippet>193</a>            <span class="self">self</span>::short_circuit_comparison(codegen, right, target_body, target_exit, llvm_function);
-<a href=#194 id=194 data-nosnippet>194</a>
-<a href=#195 id=195 data-nosnippet>195</a>            <span class="kw">return</span>;
-<a href=#196 id=196 data-nosnippet>196</a>        }
-<a href=#197 id=197 data-nosnippet>197</a>
-<a href=#198 id=198 data-nosnippet>198</a>        <span class="kw">if </span><span class="kw-2">*</span>operator == TokenType::Or {
-<a href=#199 id=199 data-nosnippet>199</a>            <span class="kw">let </span>next_cond_block: BasicBlock&lt;<span class="lifetime">'_</span>&gt; =
-<a href=#200 id=200 data-nosnippet>200</a>                block::append_block(codegen.get_context(), llvm_function);
-<a href=#201 id=201 data-nosnippet>201</a>
-<a href=#202 id=202 data-nosnippet>202</a>            <span class="self">self</span>::short_circuit_comparison(
-<a href=#203 id=203 data-nosnippet>203</a>                codegen,
-<a href=#204 id=204 data-nosnippet>204</a>                left,
-<a href=#205 id=205 data-nosnippet>205</a>                target_body,
-<a href=#206 id=206 data-nosnippet>206</a>                next_cond_block,
-<a href=#207 id=207 data-nosnippet>207</a>                llvm_function,
-<a href=#208 id=208 data-nosnippet>208</a>            );
-<a href=#209 id=209 data-nosnippet>209</a>
-<a href=#210 id=210 data-nosnippet>210</a>            llvm_builder.position_at_end(next_cond_block);
-<a href=#211 id=211 data-nosnippet>211</a>
-<a href=#212 id=212 data-nosnippet>212</a>            <span class="self">self</span>::short_circuit_comparison(codegen, right, target_body, target_exit, llvm_function);
-<a href=#213 id=213 data-nosnippet>213</a>
-<a href=#214 id=214 data-nosnippet>214</a>            <span class="kw">return</span>;
-<a href=#215 id=215 data-nosnippet>215</a>        }
-<a href=#216 id=216 data-nosnippet>216</a>    }
-<a href=#217 id=217 data-nosnippet>217</a>
-<a href=#218 id=218 data-nosnippet>218</a>    <span class="kw">let </span>condition_type: <span class="kw-2">&amp;</span>Type = condition.get_type_for_llvm();
-<a href=#219 id=219 data-nosnippet>219</a>
-<a href=#220 id=220 data-nosnippet>220</a>    <span class="kw">let </span>comparison: IntValue&lt;<span class="lifetime">'_</span>&gt; =
-<a href=#221 id=221 data-nosnippet>221</a>        codegen::compile_as_value(codegen.get_mut_context(), condition, <span class="prelude-val">Some</span>(condition_type))
-<a href=#222 id=222 data-nosnippet>222</a>            .into_int_value();
-<a href=#223 id=223 data-nosnippet>223</a>
-<a href=#224 id=224 data-nosnippet>224</a>    llvm_builder
-<a href=#225 id=225 data-nosnippet>225</a>        .build_conditional_branch(comparison, target_body, target_exit)
-<a href=#226 id=226 data-nosnippet>226</a>        .unwrap_or_else(|<span class="kw">_</span>| {
-<a href=#227 id=227 data-nosnippet>227</a>            abort::abort_codegen(
-<a href=#228 id=228 data-nosnippet>228</a>                codegen.get_mut_context(),
-<a href=#229 id=229 data-nosnippet>229</a>                <span class="string">"Failed to compile for loop comparison to body!"</span>,
-<a href=#230 id=230 data-nosnippet>230</a>                condition.get_code_location(),
-<a href=#231 id=231 data-nosnippet>231</a>                std::path::PathBuf::from(<span class="macro">file!</span>()),
-<a href=#232 id=232 data-nosnippet>232</a>                <span class="macro">line!</span>(),
-<a href=#233 id=233 data-nosnippet>233</a>            )
-<a href=#234 id=234 data-nosnippet>234</a>        });
-<a href=#235 id=235 data-nosnippet>235</a>}
+<a href=#139 id=139 data-nosnippet>139</a>    <span class="kw">if </span>codegen.get_context().get_loop_ctx().get_branch_depth() == <span class="number">0 </span>{
+<a href=#140 id=140 data-nosnippet>140</a>        codegen
+<a href=#141 id=141 data-nosnippet>141</a>            .get_mut_context()
+<a href=#142 id=142 data-nosnippet>142</a>            .get_mut_loop_context()
+<a href=#143 id=143 data-nosnippet>143</a>            .pop_superior_branch();
+<a href=#144 id=144 data-nosnippet>144</a>    }
+<a href=#145 id=145 data-nosnippet>145</a>
+<a href=#146 id=146 data-nosnippet>146</a>    codegen.get_mut_context().get_mut_loop_context().pop();
+<a href=#147 id=147 data-nosnippet>147</a>
+<a href=#148 id=148 data-nosnippet>148</a>    codegen.get_mut_context().end_scope();
+<a href=#149 id=149 data-nosnippet>149</a>}
+<a href=#150 id=150 data-nosnippet>150</a>
+<a href=#151 id=151 data-nosnippet>151</a><span class="kw">fn </span>short_circuit_comparison&lt;<span class="lifetime">'ctx</span>&gt;(
+<a href=#152 id=152 data-nosnippet>152</a>    codegen: <span class="kw-2">&amp;mut </span>LLVMCodegen&lt;<span class="lifetime">'_</span>, <span class="lifetime">'ctx</span>&gt;,
+<a href=#153 id=153 data-nosnippet>153</a>    condition: <span class="kw-2">&amp;</span><span class="lifetime">'ctx </span>Ast&lt;<span class="lifetime">'ctx</span>&gt;,
+<a href=#154 id=154 data-nosnippet>154</a>    target_body: BasicBlock&lt;<span class="lifetime">'ctx</span>&gt;,
+<a href=#155 id=155 data-nosnippet>155</a>    target_exit: BasicBlock&lt;<span class="lifetime">'ctx</span>&gt;,
+<a href=#156 id=156 data-nosnippet>156</a>    llvm_function: FunctionValue&lt;<span class="lifetime">'ctx</span>&gt;,
+<a href=#157 id=157 data-nosnippet>157</a>) {
+<a href=#158 id=158 data-nosnippet>158</a>    <span class="kw">let </span>llvm_builder: <span class="kw-2">&amp;</span>Builder&lt;<span class="lifetime">'_</span>&gt; = codegen.get_context().get_llvm_builder();
+<a href=#159 id=159 data-nosnippet>159</a>
+<a href=#160 id=160 data-nosnippet>160</a>    <span class="kw">if let </span>Ast::Group { node, .. } = condition {
+<a href=#161 id=161 data-nosnippet>161</a>        <span class="self">self</span>::short_circuit_comparison(codegen, node, target_body, target_exit, llvm_function);
+<a href=#162 id=162 data-nosnippet>162</a>        <span class="kw">return</span>;
+<a href=#163 id=163 data-nosnippet>163</a>    }
+<a href=#164 id=164 data-nosnippet>164</a>
+<a href=#165 id=165 data-nosnippet>165</a>    <span class="kw">if let </span>Ast::UnaryOp { operator, node, .. } = condition {
+<a href=#166 id=166 data-nosnippet>166</a>        <span class="kw">if </span><span class="kw-2">*</span>operator == TokenType::Bang &amp;&amp; node.get_type_for_llvm().is_bool_type() {
+<a href=#167 id=167 data-nosnippet>167</a>            <span class="self">self</span>::short_circuit_comparison(codegen, node, target_exit, target_body, llvm_function);
+<a href=#168 id=168 data-nosnippet>168</a>
+<a href=#169 id=169 data-nosnippet>169</a>            <span class="kw">return</span>;
+<a href=#170 id=170 data-nosnippet>170</a>        }
+<a href=#171 id=171 data-nosnippet>171</a>    }
+<a href=#172 id=172 data-nosnippet>172</a>
+<a href=#173 id=173 data-nosnippet>173</a>    <span class="kw">if let </span>Ast::BinaryOp {
+<a href=#174 id=174 data-nosnippet>174</a>        left,
+<a href=#175 id=175 data-nosnippet>175</a>        right,
+<a href=#176 id=176 data-nosnippet>176</a>        operator,
+<a href=#177 id=177 data-nosnippet>177</a>        ..
+<a href=#178 id=178 data-nosnippet>178</a>    } = condition
+<a href=#179 id=179 data-nosnippet>179</a>    {
+<a href=#180 id=180 data-nosnippet>180</a>        <span class="kw">if </span><span class="kw-2">*</span>operator == TokenType::And {
+<a href=#181 id=181 data-nosnippet>181</a>            <span class="kw">let </span>next_cond_block: BasicBlock&lt;<span class="lifetime">'_</span>&gt; =
+<a href=#182 id=182 data-nosnippet>182</a>                block::append_block(codegen.get_context(), llvm_function);
+<a href=#183 id=183 data-nosnippet>183</a>
+<a href=#184 id=184 data-nosnippet>184</a>            <span class="self">self</span>::short_circuit_comparison(
+<a href=#185 id=185 data-nosnippet>185</a>                codegen,
+<a href=#186 id=186 data-nosnippet>186</a>                left,
+<a href=#187 id=187 data-nosnippet>187</a>                next_cond_block,
+<a href=#188 id=188 data-nosnippet>188</a>                target_exit,
+<a href=#189 id=189 data-nosnippet>189</a>                llvm_function,
+<a href=#190 id=190 data-nosnippet>190</a>            );
+<a href=#191 id=191 data-nosnippet>191</a>
+<a href=#192 id=192 data-nosnippet>192</a>            llvm_builder.position_at_end(next_cond_block);
+<a href=#193 id=193 data-nosnippet>193</a>
+<a href=#194 id=194 data-nosnippet>194</a>            <span class="self">self</span>::short_circuit_comparison(codegen, right, target_body, target_exit, llvm_function);
+<a href=#195 id=195 data-nosnippet>195</a>
+<a href=#196 id=196 data-nosnippet>196</a>            <span class="kw">return</span>;
+<a href=#197 id=197 data-nosnippet>197</a>        }
+<a href=#198 id=198 data-nosnippet>198</a>
+<a href=#199 id=199 data-nosnippet>199</a>        <span class="kw">if </span><span class="kw-2">*</span>operator == TokenType::Or {
+<a href=#200 id=200 data-nosnippet>200</a>            <span class="kw">let </span>next_cond_block: BasicBlock&lt;<span class="lifetime">'_</span>&gt; =
+<a href=#201 id=201 data-nosnippet>201</a>                block::append_block(codegen.get_context(), llvm_function);
+<a href=#202 id=202 data-nosnippet>202</a>
+<a href=#203 id=203 data-nosnippet>203</a>            <span class="self">self</span>::short_circuit_comparison(
+<a href=#204 id=204 data-nosnippet>204</a>                codegen,
+<a href=#205 id=205 data-nosnippet>205</a>                left,
+<a href=#206 id=206 data-nosnippet>206</a>                target_body,
+<a href=#207 id=207 data-nosnippet>207</a>                next_cond_block,
+<a href=#208 id=208 data-nosnippet>208</a>                llvm_function,
+<a href=#209 id=209 data-nosnippet>209</a>            );
+<a href=#210 id=210 data-nosnippet>210</a>
+<a href=#211 id=211 data-nosnippet>211</a>            llvm_builder.position_at_end(next_cond_block);
+<a href=#212 id=212 data-nosnippet>212</a>
+<a href=#213 id=213 data-nosnippet>213</a>            <span class="self">self</span>::short_circuit_comparison(codegen, right, target_body, target_exit, llvm_function);
+<a href=#214 id=214 data-nosnippet>214</a>
+<a href=#215 id=215 data-nosnippet>215</a>            <span class="kw">return</span>;
+<a href=#216 id=216 data-nosnippet>216</a>        }
+<a href=#217 id=217 data-nosnippet>217</a>    }
+<a href=#218 id=218 data-nosnippet>218</a>
+<a href=#219 id=219 data-nosnippet>219</a>    <span class="kw">let </span>condition_type: <span class="kw-2">&amp;</span>Type = condition.get_type_for_llvm();
+<a href=#220 id=220 data-nosnippet>220</a>
+<a href=#221 id=221 data-nosnippet>221</a>    <span class="kw">let </span>comparison: IntValue&lt;<span class="lifetime">'_</span>&gt; =
+<a href=#222 id=222 data-nosnippet>222</a>        codegen::compile_as_value(codegen.get_mut_context(), condition, <span class="prelude-val">Some</span>(condition_type))
+<a href=#223 id=223 data-nosnippet>223</a>            .into_int_value();
+<a href=#224 id=224 data-nosnippet>224</a>
+<a href=#225 id=225 data-nosnippet>225</a>    llvm_builder
+<a href=#226 id=226 data-nosnippet>226</a>        .build_conditional_branch(comparison, target_body, target_exit)
+<a href=#227 id=227 data-nosnippet>227</a>        .unwrap_or_else(|<span class="kw">_</span>| {
+<a href=#228 id=228 data-nosnippet>228</a>            abort::abort_codegen(
+<a href=#229 id=229 data-nosnippet>229</a>                codegen.get_mut_context(),
+<a href=#230 id=230 data-nosnippet>230</a>                <span class="string">"Failed to compile for loop comparison to body!"</span>,
+<a href=#231 id=231 data-nosnippet>231</a>                condition.get_code_location(),
+<a href=#232 id=232 data-nosnippet>232</a>                std::path::PathBuf::from(<span class="macro">file!</span>()),
+<a href=#233 id=233 data-nosnippet>233</a>                <span class="macro">line!</span>(),
+<a href=#234 id=234 data-nosnippet>234</a>            )
+<a href=#235 id=235 data-nosnippet>235</a>        });
+<a href=#236 id=236 data-nosnippet>236</a>}
 </code></pre></div></section></main></body></html>

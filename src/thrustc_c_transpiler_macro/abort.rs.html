@@ -30,16 +30,15 @@
 <a href=#30 id=30 data-nosnippet>30</a>        line: u32,
 <a href=#31 id=31 data-nosnippet>31</a>    ) -&gt; ! {
 <a href=#32 id=32 data-nosnippet>32</a>        <span class="macro">eprintln!</span>(<span class="string">"MACRO EXPANSION ABORT - {message}"</span>);
-<a href=#33 id=33 data-nosnippet>33</a>
-<a href=#34 id=34 data-nosnippet>34</a>        <span class="macro">eprintln!</span>(<span class="string">"  --&gt; {span:?} at {}:{line}"</span>, file.display());
-<a href=#35 id=35 data-nosnippet>35</a>
-<a href=#36 id=36 data-nosnippet>36</a>        <span class="kw">let </span>expansion_stack: <span class="kw-2">&amp;</span>[String] = <span class="self">self</span>.get_expansion_stack();
-<a href=#37 id=37 data-nosnippet>37</a>
-<a href=#38 id=38 data-nosnippet>38</a>        <span class="kw">if </span>!expansion_stack.is_empty() {
-<a href=#39 id=39 data-nosnippet>39</a>            <span class="macro">eprintln!</span>(<span class="string">"  expansion: {}"</span>, expansion_stack.join(<span class="string">" -&gt; "</span>));
-<a href=#40 id=40 data-nosnippet>40</a>        }
-<a href=#41 id=41 data-nosnippet>41</a>
-<a href=#42 id=42 data-nosnippet>42</a>        std::process::exit(thrustc_constants::FAILURE_CODE);
-<a href=#43 id=43 data-nosnippet>43</a>    }
-<a href=#44 id=44 data-nosnippet>44</a>}
+<a href=#33 id=33 data-nosnippet>33</a>        <span class="macro">eprintln!</span>(<span class="string">"  --&gt; {span:?} at {}:{line}"</span>, file.display());
+<a href=#34 id=34 data-nosnippet>34</a>
+<a href=#35 id=35 data-nosnippet>35</a>        <span class="kw">let </span>expansion_stack: <span class="kw-2">&amp;</span>[String] = <span class="self">self</span>.get_expansion_stack();
+<a href=#36 id=36 data-nosnippet>36</a>
+<a href=#37 id=37 data-nosnippet>37</a>        <span class="kw">if </span>!expansion_stack.is_empty() {
+<a href=#38 id=38 data-nosnippet>38</a>            <span class="macro">eprintln!</span>(<span class="string">"  expansion: {}"</span>, expansion_stack.join(<span class="string">" -&gt; "</span>));
+<a href=#39 id=39 data-nosnippet>39</a>        }
+<a href=#40 id=40 data-nosnippet>40</a>
+<a href=#41 id=41 data-nosnippet>41</a>        std::process::exit(thrustc_constants::FAILURE_CODE);
+<a href=#42 id=42 data-nosnippet>42</a>    }
+<a href=#43 id=43 data-nosnippet>43</a>}
 </code></pre></div></section></main></body></html>

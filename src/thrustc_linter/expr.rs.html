@@ -17,10 +17,10 @@
 <a href=#17 id=17 data-nosnippet>17</a>
 <a href=#18 id=18 data-nosnippet>18</a>*/
 <a href=#19 id=19 data-nosnippet>19</a>
-<a href=#20 id=20 data-nosnippet>20</a></span><span class="kw">use </span>thrustc_ast::{ast_builtins::AstBuiltin, traits::AstCodeLocation, Ast};
+<a href=#20 id=20 data-nosnippet>20</a></span><span class="kw">use </span>thrustc_ast::{Ast, ast_builtins::AstBuiltin, traits::AstCodeLocation};
 <a href=#21 id=21 data-nosnippet>21</a><span class="kw">use </span>thrustc_code_location::Span;
 <a href=#22 id=22 data-nosnippet>22</a><span class="kw">use </span>thrustc_errors::{CompilationIssue, CompilationIssueCode, CompilationPosition};
-<a href=#23 id=23 data-nosnippet>23</a><span class="kw">use </span>thrustc_token_type::{traits::TokenTypeExtensions, TokenType};
+<a href=#23 id=23 data-nosnippet>23</a><span class="kw">use </span>thrustc_token_type::{TokenType, traits::TokenTypeExtensions};
 <a href=#24 id=24 data-nosnippet>24</a><span class="kw">use </span>thrustc_typesystem::Type;
 <a href=#25 id=25 data-nosnippet>25</a>
 <a href=#26 id=26 data-nosnippet>26</a><span class="kw">use </span><span class="kw">crate</span>::Linter;
@@ -241,23 +241,23 @@
 <a href=#241 id=241 data-nosnippet>241</a>                linter.analyze_expr(size);
 <a href=#242 id=242 data-nosnippet>242</a>            }
 <a href=#243 id=243 data-nosnippet>243</a>            AstBuiltin::AtomicRMW {
-<a href=#244 id=244 data-nosnippet>244</a>                destination,
-<a href=#245 id=245 data-nosnippet>245</a>                value,
-<a href=#246 id=246 data-nosnippet>246</a>                ..
-<a href=#247 id=247 data-nosnippet>247</a>            } =&gt; {
-<a href=#248 id=248 data-nosnippet>248</a>                linter.analyze_expr(destination);
-<a href=#249 id=249 data-nosnippet>249</a>                linter.analyze_expr(value);
-<a href=#250 id=250 data-nosnippet>250</a>            }
-<a href=#251 id=251 data-nosnippet>251</a>            AstBuiltin::AtomicCompareAndSwap {
-<a href=#252 id=252 data-nosnippet>252</a>                destination,
-<a href=#253 id=253 data-nosnippet>253</a>                expected,
-<a href=#254 id=254 data-nosnippet>254</a>                new_value,
-<a href=#255 id=255 data-nosnippet>255</a>                ..
-<a href=#256 id=256 data-nosnippet>256</a>            } =&gt; {
-<a href=#257 id=257 data-nosnippet>257</a>                linter.analyze_expr(destination);
-<a href=#258 id=258 data-nosnippet>258</a>                linter.analyze_expr(expected);
-<a href=#259 id=259 data-nosnippet>259</a>                linter.analyze_expr(new_value);
-<a href=#260 id=260 data-nosnippet>260</a>            }
+<a href=#244 id=244 data-nosnippet>244</a>                destination, value, ..
+<a href=#245 id=245 data-nosnippet>245</a>            } =&gt; {
+<a href=#246 id=246 data-nosnippet>246</a>                linter.analyze_expr(destination);
+<a href=#247 id=247 data-nosnippet>247</a>                linter.analyze_expr(value);
+<a href=#248 id=248 data-nosnippet>248</a>            }
+<a href=#249 id=249 data-nosnippet>249</a>            AstBuiltin::AtomicCompareAndSwap {
+<a href=#250 id=250 data-nosnippet>250</a>                destination,
+<a href=#251 id=251 data-nosnippet>251</a>                expected,
+<a href=#252 id=252 data-nosnippet>252</a>                new_value,
+<a href=#253 id=253 data-nosnippet>253</a>                ..
+<a href=#254 id=254 data-nosnippet>254</a>            } =&gt; {
+<a href=#255 id=255 data-nosnippet>255</a>                linter.analyze_expr(destination);
+<a href=#256 id=256 data-nosnippet>256</a>                linter.analyze_expr(expected);
+<a href=#257 id=257 data-nosnippet>257</a>                linter.analyze_expr(new_value);
+<a href=#258 id=258 data-nosnippet>258</a>            }
+<a href=#259 id=259 data-nosnippet>259</a>            AstBuiltin::AtomicFence { .. } =&gt; (),
+<a href=#260 id=260 data-nosnippet>260</a>            AstBuiltin::HasDeallocator { .. } | AstBuiltin::DeallocatorOf { .. } =&gt; (),
 <a href=#261 id=261 data-nosnippet>261</a>            AstBuiltin::ArbitraryArgsCopy { source, .. } =&gt; {
 <a href=#262 id=262 data-nosnippet>262</a>                linter.analyze_expr(source);
 <a href=#263 id=263 data-nosnippet>263</a>            }

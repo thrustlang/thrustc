@@ -90,7 +90,7 @@
 <a href=#90 id=90 data-nosnippet>90</a>        variant: Variant,
 <a href=#91 id=91 data-nosnippet>91</a>    ) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span><span class="lifetime">'parser </span>Signature&gt; {
 <a href=#92 id=92 data-nosnippet>92</a>        <span class="self">self</span>.find_symbol(access, name, variant)
-<a href=#93 id=93 data-nosnippet>93</a>            .map(|symbol| <span class="kw-2">&amp;</span>symbol.signature)
+<a href=#93 id=93 data-nosnippet>93</a>            .map(|symbol| symbol.get_signature())
 <a href=#94 id=94 data-nosnippet>94</a>    }
 <a href=#95 id=95 data-nosnippet>95</a>}
 </code></pre></div></section></main></body></html>

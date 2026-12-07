@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"mod":["abort","context","generics"]};
+window.SIDEBAR_ITEMS = {"mod":["abort","builtins","context","generics","metadata","resolve"]};

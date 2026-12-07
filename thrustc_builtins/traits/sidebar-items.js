@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["BuiltinParameter"],"struct":["BuiltinFunctionSignature"],"trait":["CompileTimeBuiltinFunction"]};
+window.SIDEBAR_ITEMS = {"enum":["BuiltinKind","BuiltinParameter"],"struct":["BuiltinFunctionSignature"],"trait":["CompileTimeBuiltinFunction"]};

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["resolve_ast","resolve_builtin","resolve_children","resolve_constructor_data","resolve_enum_data","resolve_module_expression_values","resolve_node_ast_list"]};

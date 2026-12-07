@@ -1158,4 +1158,15 @@
 <a href=#1158 id=1158 data-nosnippet>1158</a>
 <a href=#1159 id=1159 data-nosnippet>1159</a>    std::process::exit(<span class="number">1</span>)
 <a href=#1160 id=1160 data-nosnippet>1160</a>}
+<a href=#1161 id=1161 data-nosnippet>1161</a>
+<a href=#1162 id=1162 data-nosnippet>1162</a><span class="kw">pub fn </span>print_host_cpu_features() -&gt; ! {
+<a href=#1163 id=1163 data-nosnippet>1163</a>    <span class="kw">let </span>features: String = TargetMachine::get_host_cpu_features().to_string();
+<a href=#1164 id=1164 data-nosnippet>1164</a>
+<a href=#1165 id=1165 data-nosnippet>1165</a>    thrustc_logging::write(
+<a href=#1166 id=1166 data-nosnippet>1166</a>        thrustc_logging::OutputIn::Stdout,
+<a href=#1167 id=1167 data-nosnippet>1167</a>        features.trim(),
+<a href=#1168 id=1168 data-nosnippet>1168</a>    );
+<a href=#1169 id=1169 data-nosnippet>1169</a>
+<a href=#1170 id=1170 data-nosnippet>1170</a>    std::process::exit(<span class="number">0</span>)
+<a href=#1171 id=1171 data-nosnippet>1171</a>}
 </code></pre></div></section></main></body></html>

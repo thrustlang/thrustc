@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["build_import_options","emit_import_diagnostics","emit_imported_symbols","parse_import_c","parse_import_request","synthesize_imported_header"],"struct":["ImportC"]};
+window.SIDEBAR_ITEMS = {"fn":["add_import_diagnostics","add_imported_symbols_to_module","build_import_options","parse_import_c","parse_import_c_request","synthesize_imported_header"],"struct":["ImportC"]};

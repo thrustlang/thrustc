@@ -78,7 +78,7 @@
 <a href=#78 id=78 data-nosnippet>78</a>}
 <a href=#79 id=79 data-nosnippet>79</a>
 <a href=#80 id=80 data-nosnippet>80</a><span class="kw">impl </span>BuiltinRegistry {
-<a href=#81 id=81 data-nosnippet>81</a>    <span class="kw">pub fn </span>evaluate&lt;<span class="lifetime">'builtin</span>&gt;(
+<a href=#81 id=81 data-nosnippet>81</a>    <span class="kw">pub fn </span>evaluate_function_to_ast_node&lt;<span class="lifetime">'builtin</span>&gt;(
 <a href=#82 id=82 data-nosnippet>82</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
 <a href=#83 id=83 data-nosnippet>83</a>        name: <span class="kw-2">&amp;</span>str,
 <a href=#84 id=84 data-nosnippet>84</a>        args: <span class="kw-2">&amp;</span>[BuiltinArgument],
@@ -128,7 +128,7 @@
 <a href=#128 id=128 data-nosnippet>128</a>        ))
 <a href=#129 id=129 data-nosnippet>129</a>    }
 <a href=#130 id=130 data-nosnippet>130</a>
-<a href=#131 id=131 data-nosnippet>131</a>    <span class="kw">pub fn </span>evaluate_function(
+<a href=#131 id=131 data-nosnippet>131</a>    <span class="kw">pub fn </span>evaluate_function_to_builtin_value(
 <a href=#132 id=132 data-nosnippet>132</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
 <a href=#133 id=133 data-nosnippet>133</a>        name: <span class="kw-2">&amp;</span>str,
 <a href=#134 id=134 data-nosnippet>134</a>        args: <span class="kw-2">&amp;</span>[BuiltinArgument],

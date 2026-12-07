@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["read_message","run"]};
+window.SIDEBAR_ITEMS = {"fn":["read_message_event","run"]};

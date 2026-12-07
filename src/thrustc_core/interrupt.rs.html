@@ -32,7 +32,7 @@
 <a href=#32 id=32 data-nosnippet>32</a>    file: <span class="kw-2">&amp;</span>CompilationUnit,
 <a href=#33 id=33 data-nosnippet>33</a>    file_time: std::time::Instant,
 <a href=#34 id=34 data-nosnippet>34</a>) -&gt; <span class="prelude-ty">Result</span>&lt;(), ()&gt; {
-<a href=#35 id=35 data-nosnippet>35</a>    compiler.update_thrustc_time(file_time.elapsed());
+<a href=#35 id=35 data-nosnippet>35</a>    compiler.finish_file_times(file_time);
 <a href=#36 id=36 data-nosnippet>36</a>
 <a href=#37 id=37 data-nosnippet>37</a>    <span class="kw">if </span>!compiler.get_compilation_options().quiet() {
 <a href=#38 id=38 data-nosnippet>38</a>        thrustc_logging::write(
@@ -55,7 +55,7 @@
 <a href=#55 id=55 data-nosnippet>55</a>    file: <span class="kw-2">&amp;</span>CompilationUnit,
 <a href=#56 id=56 data-nosnippet>56</a>    file_time: std::time::Instant,
 <a href=#57 id=57 data-nosnippet>57</a>) -&gt; <span class="prelude-ty">Result</span>&lt;either::Either&lt;MemoryBuffer, ()&gt;, ()&gt; {
-<a href=#58 id=58 data-nosnippet>58</a>    compiler.update_thrustc_time(file_time.elapsed());
+<a href=#58 id=58 data-nosnippet>58</a>    compiler.finish_file_times(file_time);
 <a href=#59 id=59 data-nosnippet>59</a>
 <a href=#60 id=60 data-nosnippet>60</a>    <span class="kw">if </span>!compiler.get_compilation_options().quiet() {
 <a href=#61 id=61 data-nosnippet>61</a>        thrustc_logging::write(
@@ -82,7 +82,7 @@
 <a href=#82 id=82 data-nosnippet>82</a>) -&gt; <span class="prelude-ty">Result</span>&lt;(), ()&gt; {
 <a href=#83 id=83 data-nosnippet>83</a>    thrustc_logging::print_error(log_type, msg);
 <a href=#84 id=84 data-nosnippet>84</a>
-<a href=#85 id=85 data-nosnippet>85</a>    compiler.update_thrustc_time(file_time.elapsed());
+<a href=#85 id=85 data-nosnippet>85</a>    compiler.finish_file_times(file_time);
 <a href=#86 id=86 data-nosnippet>86</a>
 <a href=#87 id=87 data-nosnippet>87</a>    <span class="kw">if </span>!compiler.get_compilation_options().quiet() {
 <a href=#88 id=88 data-nosnippet>88</a>        thrustc_logging::write(

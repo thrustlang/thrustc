@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["check_simd_usage_issue","unsupported_variadic_simd_issue_from_ast"],"trait":["SimdAst"]};

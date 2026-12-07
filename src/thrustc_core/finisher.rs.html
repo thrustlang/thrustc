@@ -38,7 +38,7 @@
 <a href=#38 id=38 data-nosnippet>38</a>    file_time: std::time::Instant,
 <a href=#39 id=39 data-nosnippet>39</a>    file: <span class="kw-2">&amp;</span>CompilationUnit,
 <a href=#40 id=40 data-nosnippet>40</a>) -&gt; <span class="prelude-ty">Result</span>&lt;(), ()&gt; {
-<a href=#41 id=41 data-nosnippet>41</a>    compiler.thrustc_time = compiler.thrustc_time.saturating_add(file_time.elapsed());
+<a href=#41 id=41 data-nosnippet>41</a>    compiler.finish_file_times(file_time);
 <a href=#42 id=42 data-nosnippet>42</a>
 <a href=#43 id=43 data-nosnippet>43</a>    <span class="kw">if </span>!compiler.get_compilation_options().quiet() {
 <a href=#44 id=44 data-nosnippet>44</a>        thrustc_logging::write(
@@ -61,7 +61,7 @@
 <a href=#61 id=61 data-nosnippet>61</a>    file_time: std::time::Instant,
 <a href=#62 id=62 data-nosnippet>62</a>    file: <span class="kw-2">&amp;</span>CompilationUnit,
 <a href=#63 id=63 data-nosnippet>63</a>) -&gt; <span class="prelude-ty">Result</span>&lt;either::Either&lt;MemoryBuffer, ()&gt;, ()&gt; {
-<a href=#64 id=64 data-nosnippet>64</a>    compiler.thrustc_time = compiler.thrustc_time.saturating_add(file_time.elapsed());
+<a href=#64 id=64 data-nosnippet>64</a>    compiler.finish_file_times(file_time);
 <a href=#65 id=65 data-nosnippet>65</a>
 <a href=#66 id=66 data-nosnippet>66</a>    <span class="kw">if </span>!compiler.get_compilation_options().quiet() {
 <a href=#67 id=67 data-nosnippet>67</a>        thrustc_logging::write(

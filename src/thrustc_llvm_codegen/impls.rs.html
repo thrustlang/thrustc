@@ -20,7 +20,7 @@
 <a href=#20 id=20 data-nosnippet>20</a></span><span class="kw">use </span>inkwell::values::FunctionValue;
 <a href=#21 id=21 data-nosnippet>21</a>
 <a href=#22 id=22 data-nosnippet>22</a><span class="kw">use </span>thrustc_ast::Ast;
-<a href=#23 id=23 data-nosnippet>23</a><span class="kw">use </span>thrustc_ast_external::{ExternalSignature, ExternalSymbol};
+<a href=#23 id=23 data-nosnippet>23</a><span class="kw">use </span>thrustc_ast_external::ExternalSymbolSignature;
 <a href=#24 id=24 data-nosnippet>24</a><span class="kw">use </span>thrustc_code_location::Span;
 <a href=#25 id=25 data-nosnippet>25</a><span class="kw">use </span>thrustc_llvm_abi::LLVMABIConfiguration;
 <a href=#26 id=26 data-nosnippet>26</a><span class="kw">use </span>thrustc_llvm_attributes::LLVMAttributes;
@@ -77,17 +77,17 @@
 <a href=#77 id=77 data-nosnippet>77</a>
 <a href=#78 id=78 data-nosnippet>78</a>            <span class="comment">// Expressions
 <a href=#79 id=79 data-nosnippet>79</a>            </span>Ast::ModuleExpression { data, .. } =&gt; {
-<a href=#80 id=80 data-nosnippet>80</a>                <span class="kw">let </span>ExternalSymbol { signature, .. } = data;
+<a href=#80 id=80 data-nosnippet>80</a>                <span class="kw">let </span>signature: <span class="kw-2">&amp;</span>ExternalSymbolSignature = data.get_signature();
 <a href=#81 id=81 data-nosnippet>81</a>
 <a href=#82 id=82 data-nosnippet>82</a>                <span class="kw">match </span>signature {
-<a href=#83 id=83 data-nosnippet>83</a>                    ExternalSignature::Constant { kind, .. } =&gt; kind,
-<a href=#84 id=84 data-nosnippet>84</a>                    ExternalSignature::CustomType { kind, .. } =&gt; kind,
-<a href=#85 id=85 data-nosnippet>85</a>                    ExternalSignature::Function { kind, .. } =&gt; kind,
-<a href=#86 id=86 data-nosnippet>86</a>                    ExternalSignature::CompilerIntrinsic { kind, .. } =&gt; kind,
-<a href=#87 id=87 data-nosnippet>87</a>                    ExternalSignature::Struct { kind, .. } =&gt; kind,
-<a href=#88 id=88 data-nosnippet>88</a>                    ExternalSignature::Enum { kind, .. } =&gt; kind,
-<a href=#89 id=89 data-nosnippet>89</a>                    ExternalSignature::Static { kind, .. } =&gt; kind,
-<a href=#90 id=90 data-nosnippet>90</a>                    ExternalSignature::Unavailable { kind, .. } =&gt; kind,
+<a href=#83 id=83 data-nosnippet>83</a>                    ExternalSymbolSignature::Constant { kind, .. } =&gt; kind,
+<a href=#84 id=84 data-nosnippet>84</a>                    ExternalSymbolSignature::CustomType { kind, .. } =&gt; kind,
+<a href=#85 id=85 data-nosnippet>85</a>                    ExternalSymbolSignature::Function { kind, .. } =&gt; kind,
+<a href=#86 id=86 data-nosnippet>86</a>                    ExternalSymbolSignature::CompilerIntrinsic { kind, .. } =&gt; kind,
+<a href=#87 id=87 data-nosnippet>87</a>                    ExternalSymbolSignature::Struct { kind, .. } =&gt; kind,
+<a href=#88 id=88 data-nosnippet>88</a>                    ExternalSymbolSignature::Enum { kind, .. } =&gt; kind,
+<a href=#89 id=89 data-nosnippet>89</a>                    ExternalSymbolSignature::Static { kind, .. } =&gt; kind,
+<a href=#90 id=90 data-nosnippet>90</a>                    ExternalSymbolSignature::Unavailable { kind, .. } =&gt; kind,
 <a href=#91 id=91 data-nosnippet>91</a>                }
 <a href=#92 id=92 data-nosnippet>92</a>            }
 <a href=#93 id=93 data-nosnippet>93</a>            Ast::Call { kind, .. } =&gt; kind,

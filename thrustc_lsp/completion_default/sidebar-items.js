@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["push_attributes","push_builtins","push_expression_keywords","push_item","push_keywords","push_statement_keywords","push_statement_templates","push_symbol","push_top_level_keywords","push_top_level_templates","push_types"]};

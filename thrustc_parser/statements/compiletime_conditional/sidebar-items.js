@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["CompileTimeCondition"],"fn":["build_compiletime_conditional","evaluate_condition","parse_branch","parse_branch_discarded","parse_deferred_compiletime_conditional"]};
+window.SIDEBAR_ITEMS = {"enum":["CompileTimeCondition"],"fn":["build_compiletime_conditional","evaluate_condition","parse_branch","parse_deferred_compiletime_conditional","parse_discarded_branch","skip_branch_tokens","skip_condition_expression","skip_conditional_branch"]};

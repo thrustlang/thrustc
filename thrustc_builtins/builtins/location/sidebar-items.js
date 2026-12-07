@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["cstring_type"],"struct":["CurrentFuncName","File","FileLine"]};
+window.SIDEBAR_ITEMS = {"fn":["cstring_type"],"struct":["CurrentCallLocation","CurrentFuncName","CurrentModulePath","File","FileLine"]};

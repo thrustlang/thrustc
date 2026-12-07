@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"struct":["FixedArraySize","IsFixedArrayOfSize","IsPtrLike","IsSameType"]};
+window.SIDEBAR_ITEMS = {"fn":["write_indent","write_literal","write_type_info","write_value"],"struct":["FixedArraySize","IsFixedArrayOfSize","IsPtrLike","IsSameType","IsStructTypeFromModule","TypeInfo"]};

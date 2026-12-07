@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"struct":["CompilerVersion","DebugBuild"]};
+window.SIDEBAR_ITEMS = {"struct":["CompilerVersion","IsDebugBuild"]};

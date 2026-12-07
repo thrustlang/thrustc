@@ -339,7 +339,7 @@
 <a href=#339 id=339 data-nosnippet>339</a>
 <a href=#340 id=340 data-nosnippet>340</a>    <span class="kw">let </span>value: BuiltinValue = ctx
 <a href=#341 id=341 data-nosnippet>341</a>        .get_builtins()
-<a href=#342 id=342 data-nosnippet>342</a>        .evaluate_function(name, <span class="kw-2">&amp;</span>args, span, <span class="prelude-val">None</span>, ctx.get_options(), ctx.get_file())
+<a href=#342 id=342 data-nosnippet>342</a>        .evaluate_function_to_builtin_value(name, <span class="kw-2">&amp;</span>args, span, <span class="prelude-val">None</span>, ctx.get_options(), ctx.get_file())
 <a href=#343 id=343 data-nosnippet>343</a>        .map_err(|<span class="kw">_</span>| ())<span class="question-mark">?</span>;
 <a href=#344 id=344 data-nosnippet>344</a>
 <a href=#345 id=345 data-nosnippet>345</a>    <span class="prelude-val">Ok</span>(value.to_ast(signature.get_return_type().clone(), span))
@@ -359,7 +359,7 @@
 <a href=#359 id=359 data-nosnippet>359</a>        kind,
 <a href=#360 id=360 data-nosnippet>360</a>        value: <span class="prelude-val">Some</span>(value),
 <a href=#361 id=361 data-nosnippet>361</a>        ..
-<a href=#362 id=362 data-nosnippet>362</a>    } = <span class="kw-2">&amp;</span>symbol.signature
+<a href=#362 id=362 data-nosnippet>362</a>    } = symbol.get_signature()
 <a href=#363 id=363 data-nosnippet>363</a>    <span class="kw">else </span>{
 <a href=#364 id=364 data-nosnippet>364</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(());
 <a href=#365 id=365 data-nosnippet>365</a>    };
@@ -387,7 +387,7 @@
 <a href=#387 id=387 data-nosnippet>387</a>        kind,
 <a href=#388 id=388 data-nosnippet>388</a>        value: <span class="prelude-val">Some</span>(value),
 <a href=#389 id=389 data-nosnippet>389</a>        ..
-<a href=#390 id=390 data-nosnippet>390</a>    } = <span class="kw-2">&amp;</span>symbol.signature
+<a href=#390 id=390 data-nosnippet>390</a>    } = symbol.get_signature()
 <a href=#391 id=391 data-nosnippet>391</a>    <span class="kw">else </span>{
 <a href=#392 id=392 data-nosnippet>392</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(());
 <a href=#393 id=393 data-nosnippet>393</a>    };

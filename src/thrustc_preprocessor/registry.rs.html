@@ -57,7 +57,7 @@
 <a href=#57 id=57 data-nosnippet>57</a>
 <a href=#58 id=58 data-nosnippet>58</a><span class="kw">impl </span>ModuleRegistry {
 <a href=#59 id=59 data-nosnippet>59</a>    <span class="attr">#[inline]
-<a href=#60 id=60 data-nosnippet>60</a>    </span><span class="kw">pub fn </span>find(<span class="kw-2">&amp;</span><span class="self">self</span>, name: <span class="kw-2">&amp;</span>str) -&gt; <span class="prelude-ty">Option</span>&lt;Rc&lt;Module&gt;&gt; {
+<a href=#60 id=60 data-nosnippet>60</a>    </span><span class="kw">pub fn </span>find_module(<span class="kw-2">&amp;</span><span class="self">self</span>, name: <span class="kw-2">&amp;</span>str) -&gt; <span class="prelude-ty">Option</span>&lt;Rc&lt;Module&gt;&gt; {
 <a href=#61 id=61 data-nosnippet>61</a>        <span class="self">self</span>.modules.get(name).and_then(|modules| {
 <a href=#62 id=62 data-nosnippet>62</a>            modules
 <a href=#63 id=63 data-nosnippet>63</a>                .iter()
@@ -87,7 +87,7 @@
 <a href=#87 id=87 data-nosnippet>87</a>
 <a href=#88 id=88 data-nosnippet>88</a>        <span class="kw">let </span>first: <span class="kw-2">&amp;</span>String = access.first()<span class="question-mark">?</span>;
 <a href=#89 id=89 data-nosnippet>89</a>
-<a href=#90 id=90 data-nosnippet>90</a>        <span class="kw">let </span>module: Rc&lt;Module&gt; = <span class="self">self</span>.find(first)<span class="question-mark">?</span>;
+<a href=#90 id=90 data-nosnippet>90</a>        <span class="kw">let </span>module: Rc&lt;Module&gt; = <span class="self">self</span>.find_module(first)<span class="question-mark">?</span>;
 <a href=#91 id=91 data-nosnippet>91</a>
 <a href=#92 id=92 data-nosnippet>92</a>        <span class="kw">if </span>access.len() == <span class="number">1 </span>{
 <a href=#93 id=93 data-nosnippet>93</a>            <span class="kw">return </span><span class="prelude-val">Some</span>(module);

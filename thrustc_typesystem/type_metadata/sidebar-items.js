@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"struct":["ArrayTypeMetadata","FixedArrayTypeMetadata","StructTypeMetadata"]};
+window.SIDEBAR_ITEMS = {"struct":["ArrayTypeMetadata","FixedArrayTypeMetadata","StructTypeMetadata","StructTypeOrigin"]};

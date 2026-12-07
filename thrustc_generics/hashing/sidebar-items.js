@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["fnv1a","instantiation_key","type_env_fingerprint","type_fingerprint"]};
+window.SIDEBAR_ITEMS = {"fn":["fnv1a","get_key","get_type_env_hash_fingerprint","type_hash_fingerprint"]};

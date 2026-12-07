@@ -23,13 +23,13 @@
 <a href=#23 id=23 data-nosnippet>23</a><span class="kw">mod </span>solve;
 <a href=#24 id=24 data-nosnippet>24</a><span class="kw">mod </span>substitution;
 <a href=#25 id=25 data-nosnippet>25</a>
-<a href=#26 id=26 data-nosnippet>26</a><span class="kw">pub use </span><span class="self">self</span>::hashing::instantiation_key;
+<a href=#26 id=26 data-nosnippet>26</a><span class="kw">pub use </span><span class="self">self</span>::hashing::get_key;
 <a href=#27 id=27 data-nosnippet>27</a><span class="kw">pub use </span><span class="self">self</span>::pending::{
 <a href=#28 id=28 data-nosnippet>28</a>    PendingInstantiation, has_pending_for, has_pending_instantiations, pending_module_paths,
 <a href=#29 id=29 data-nosnippet>29</a>    record_pending, reset_pending_instantiations, take_pending,
 <a href=#30 id=30 data-nosnippet>30</a>};
 <a href=#31 id=31 data-nosnippet>31</a><span class="kw">pub use </span><span class="self">self</span>::scope::GenericScope;
-<a href=#32 id=32 data-nosnippet>32</a><span class="kw">pub use </span><span class="self">self</span>::solve::{SolveResult, TypeEnv, solve};
+<a href=#32 id=32 data-nosnippet>32</a><span class="kw">pub use </span><span class="self">self</span>::solve::{SolveResult, TypeEnv, solve_generic_call, solve_explicit_generic_arguments_only};
 <a href=#33 id=33 data-nosnippet>33</a><span class="kw">pub use </span><span class="self">self</span>::substitution::{
 <a href=#34 id=34 data-nosnippet>34</a>    collect_unresolved_hints, collect_unresolved_type_hints, substitute, substitute_ast,
 <a href=#35 id=35 data-nosnippet>35</a>};

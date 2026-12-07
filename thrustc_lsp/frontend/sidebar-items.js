@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["compilation_issue_to_diagnostic","diagnostics"]};
+window.SIDEBAR_ITEMS = {"fn":["compilation_issue_to_editor_diagnostic","diagnostics","extract_and_reinterpret_unstable_std_import_issues"]};

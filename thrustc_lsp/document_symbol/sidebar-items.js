@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["document_symbols","symbol_to_document_symbol"]};
+window.SIDEBAR_ITEMS = {"fn":["document_symbols","language_symbol_to_document_symbol"]};

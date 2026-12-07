@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["solve","unify"],"struct":["SolveResult"],"type":["TypeEnv"]};
+window.SIDEBAR_ITEMS = {"fn":["solve_explicit_generic_arguments_only","solve_generic_call","unify"],"struct":["SolveResult"],"type":["TypeEnv"]};

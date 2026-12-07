@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["UNKNOWN_TYPE_ID"],"static":["TYPE_ID_COUNTER","TYPE_ID_STRUCT_TYPE_REGISTRY"],"struct":["TypeIdGenerator"]};

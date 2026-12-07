@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["ExternalSignature","ExternalVariant"],"struct":["ExternalSymbol"]};
+window.SIDEBAR_ITEMS = {"enum":["ExternalSymbolSignature","ExternalSymbolVariant"],"struct":["ExternalSymbol"]};

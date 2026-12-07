@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["import_macros"]};
+window.SIDEBAR_ITEMS = {"fn":["import_macros","try_to_evaluate_macro_constant","try_to_parse_char_literal","try_to_parse_float_literal","try_to_parse_integer_literal","try_to_parse_min_expression","try_to_parse_string_literal"]};

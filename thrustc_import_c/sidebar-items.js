@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"mod":["clang_decl_index","context","diagnostics","import","model","options","parse","record_layout","type_map"]};
+window.SIDEBAR_ITEMS = {"mod":["context","decl_index","diagnostics","import","model","options","parse","struct_layout","type_map"]};

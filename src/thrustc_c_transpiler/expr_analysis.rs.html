@@ -92,63 +92,64 @@
 <a href=#92 id=92 data-nosnippet>92</a>    resolved
 <a href=#93 id=93 data-nosnippet>93</a>}
 <a href=#94 id=94 data-nosnippet>94</a>
-<a href=#95 id=95 data-nosnippet>95</a><span class="kw">pub fn </span>analyze_nested_scalar_array_type(ty: <span class="kw-2">&amp;</span>clang::Type&lt;<span class="lifetime">'_</span>&gt;) -&gt; <span class="prelude-ty">Option</span>&lt;(bool, Vec&lt;usize&gt;)&gt; {
-<a href=#96 id=96 data-nosnippet>96</a>    <span class="kw">let </span>canonical: clang::Type&lt;<span class="lifetime">'_</span>&gt; = ty.get_canonical_type();
-<a href=#97 id=97 data-nosnippet>97</a>
-<a href=#98 id=98 data-nosnippet>98</a>    <span class="kw">let </span>(pointer_root, <span class="kw-2">mut </span>current): (bool, clang::Type&lt;<span class="lifetime">'_</span>&gt;) =
-<a href=#99 id=99 data-nosnippet>99</a>        <span class="kw">if </span>canonical.get_kind() == clang::TypeKind::Pointer {
-<a href=#100 id=100 data-nosnippet>100</a>            (<span class="bool-val">true</span>, canonical.get_pointee_type()<span class="question-mark">?</span>.get_canonical_type())
-<a href=#101 id=101 data-nosnippet>101</a>        } <span class="kw">else </span>{
-<a href=#102 id=102 data-nosnippet>102</a>            (<span class="bool-val">false</span>, canonical)
-<a href=#103 id=103 data-nosnippet>103</a>        };
-<a href=#104 id=104 data-nosnippet>104</a>
-<a href=#105 id=105 data-nosnippet>105</a>    <span class="kw">let </span><span class="kw-2">mut </span>extents: Vec&lt;usize&gt; = Vec::new();
-<a href=#106 id=106 data-nosnippet>106</a>
-<a href=#107 id=107 data-nosnippet>107</a>    <span class="kw">while </span><span class="macro">matches!</span>(
-<a href=#108 id=108 data-nosnippet>108</a>        current.get_kind(),
-<a href=#109 id=109 data-nosnippet>109</a>        clang::TypeKind::ConstantArray | clang::TypeKind::IncompleteArray
-<a href=#110 id=110 data-nosnippet>110</a>    ) {
-<a href=#111 id=111 data-nosnippet>111</a>        <span class="kw">let </span>size: usize = current.get_size()<span class="question-mark">?</span>;
-<a href=#112 id=112 data-nosnippet>112</a>
-<a href=#113 id=113 data-nosnippet>113</a>        extents.push(size);
-<a href=#114 id=114 data-nosnippet>114</a>        current = current.get_element_type()<span class="question-mark">?</span>.get_canonical_type();
-<a href=#115 id=115 data-nosnippet>115</a>    }
-<a href=#116 id=116 data-nosnippet>116</a>
-<a href=#117 id=117 data-nosnippet>117</a>    <span class="kw">if </span>extents.is_empty()
-<a href=#118 id=118 data-nosnippet>118</a>        || <span class="macro">matches!</span>(
-<a href=#119 id=119 data-nosnippet>119</a>            current.get_kind(),
-<a href=#120 id=120 data-nosnippet>120</a>            clang::TypeKind::ConstantArray
-<a href=#121 id=121 data-nosnippet>121</a>                | clang::TypeKind::IncompleteArray
-<a href=#122 id=122 data-nosnippet>122</a>                | clang::TypeKind::Record
-<a href=#123 id=123 data-nosnippet>123</a>        )
-<a href=#124 id=124 data-nosnippet>124</a>    {
-<a href=#125 id=125 data-nosnippet>125</a>        <span class="kw">return </span><span class="prelude-val">None</span>;
-<a href=#126 id=126 data-nosnippet>126</a>    }
-<a href=#127 id=127 data-nosnippet>127</a>
-<a href=#128 id=128 data-nosnippet>128</a>    <span class="prelude-val">Some</span>((pointer_root, extents))
-<a href=#129 id=129 data-nosnippet>129</a>}
-<a href=#130 id=130 data-nosnippet>130</a>
-<a href=#131 id=131 data-nosnippet>131</a><span class="kw">pub fn </span>clean_expression_wrappers&lt;<span class="lifetime">'clang</span>&gt;(entity: <span class="kw-2">&amp;</span>clang::Entity&lt;<span class="lifetime">'clang</span>&gt;) -&gt; clang::Entity&lt;<span class="lifetime">'clang</span>&gt; {
-<a href=#132 id=132 data-nosnippet>132</a>    <span class="kw">let </span><span class="kw-2">mut </span>probe: clang::Entity&lt;<span class="lifetime">'clang</span>&gt; = <span class="kw-2">*</span>entity;
-<a href=#133 id=133 data-nosnippet>133</a>
-<a href=#134 id=134 data-nosnippet>134</a>    <span class="kw">loop </span>{
-<a href=#135 id=135 data-nosnippet>135</a>        <span class="kw">if </span>!<span class="macro">matches!</span>(
-<a href=#136 id=136 data-nosnippet>136</a>            probe.get_kind(),
-<a href=#137 id=137 data-nosnippet>137</a>            clang::EntityKind::ParenExpr | clang::EntityKind::UnexposedExpr
-<a href=#138 id=138 data-nosnippet>138</a>        ) {
-<a href=#139 id=139 data-nosnippet>139</a>            <span class="kw">break</span>;
-<a href=#140 id=140 data-nosnippet>140</a>        }
-<a href=#141 id=141 data-nosnippet>141</a>
-<a href=#142 id=142 data-nosnippet>142</a>        <span class="kw">let </span>children: Vec&lt;clang::Entity&lt;<span class="lifetime">'clang</span>&gt;&gt; = probe.get_children();
-<a href=#143 id=143 data-nosnippet>143</a>
-<a href=#144 id=144 data-nosnippet>144</a>        <span class="kw">if </span>children.len() != <span class="number">1 </span>|| !<span class="kw">crate</span>::clang_util::is_supported_expr_kind(children[<span class="number">0</span>].get_kind())
-<a href=#145 id=145 data-nosnippet>145</a>        {
-<a href=#146 id=146 data-nosnippet>146</a>            <span class="kw">break</span>;
-<a href=#147 id=147 data-nosnippet>147</a>        }
-<a href=#148 id=148 data-nosnippet>148</a>
-<a href=#149 id=149 data-nosnippet>149</a>        probe = children[<span class="number">0</span>];
-<a href=#150 id=150 data-nosnippet>150</a>    }
-<a href=#151 id=151 data-nosnippet>151</a>
-<a href=#152 id=152 data-nosnippet>152</a>    probe
-<a href=#153 id=153 data-nosnippet>153</a>}
+<a href=#95 id=95 data-nosnippet>95</a><span class="comment">// scalar constant nested array is like: [{123, 123, 123, 123}, {123, 123, 123, 123}}
+<a href=#96 id=96 data-nosnippet>96</a></span><span class="kw">pub fn </span>analyze_nested_scalar_array_type(ty: <span class="kw-2">&amp;</span>clang::Type&lt;<span class="lifetime">'_</span>&gt;) -&gt; <span class="prelude-ty">Option</span>&lt;(bool, Vec&lt;usize&gt;)&gt; {
+<a href=#97 id=97 data-nosnippet>97</a>    <span class="kw">let </span>canonical: clang::Type&lt;<span class="lifetime">'_</span>&gt; = ty.get_canonical_type();
+<a href=#98 id=98 data-nosnippet>98</a>
+<a href=#99 id=99 data-nosnippet>99</a>    <span class="kw">let </span>(pointer_root, <span class="kw-2">mut </span>current): (bool, clang::Type&lt;<span class="lifetime">'_</span>&gt;) =
+<a href=#100 id=100 data-nosnippet>100</a>        <span class="kw">if </span>canonical.get_kind() == clang::TypeKind::Pointer {
+<a href=#101 id=101 data-nosnippet>101</a>            (<span class="bool-val">true</span>, canonical.get_pointee_type()<span class="question-mark">?</span>.get_canonical_type())
+<a href=#102 id=102 data-nosnippet>102</a>        } <span class="kw">else </span>{
+<a href=#103 id=103 data-nosnippet>103</a>            (<span class="bool-val">false</span>, canonical)
+<a href=#104 id=104 data-nosnippet>104</a>        };
+<a href=#105 id=105 data-nosnippet>105</a>
+<a href=#106 id=106 data-nosnippet>106</a>    <span class="kw">let </span><span class="kw-2">mut </span>extents: Vec&lt;usize&gt; = Vec::new();
+<a href=#107 id=107 data-nosnippet>107</a>
+<a href=#108 id=108 data-nosnippet>108</a>    <span class="kw">while </span><span class="macro">matches!</span>(
+<a href=#109 id=109 data-nosnippet>109</a>        current.get_kind(),
+<a href=#110 id=110 data-nosnippet>110</a>        clang::TypeKind::ConstantArray | clang::TypeKind::IncompleteArray
+<a href=#111 id=111 data-nosnippet>111</a>    ) {
+<a href=#112 id=112 data-nosnippet>112</a>        <span class="kw">let </span>size: usize = current.get_size()<span class="question-mark">?</span>;
+<a href=#113 id=113 data-nosnippet>113</a>
+<a href=#114 id=114 data-nosnippet>114</a>        extents.push(size);
+<a href=#115 id=115 data-nosnippet>115</a>        current = current.get_element_type()<span class="question-mark">?</span>.get_canonical_type();
+<a href=#116 id=116 data-nosnippet>116</a>    }
+<a href=#117 id=117 data-nosnippet>117</a>
+<a href=#118 id=118 data-nosnippet>118</a>    <span class="kw">if </span>extents.is_empty()
+<a href=#119 id=119 data-nosnippet>119</a>        || <span class="macro">matches!</span>(
+<a href=#120 id=120 data-nosnippet>120</a>            current.get_kind(),
+<a href=#121 id=121 data-nosnippet>121</a>            clang::TypeKind::ConstantArray
+<a href=#122 id=122 data-nosnippet>122</a>                | clang::TypeKind::IncompleteArray
+<a href=#123 id=123 data-nosnippet>123</a>                | clang::TypeKind::Record
+<a href=#124 id=124 data-nosnippet>124</a>        )
+<a href=#125 id=125 data-nosnippet>125</a>    {
+<a href=#126 id=126 data-nosnippet>126</a>        <span class="kw">return </span><span class="prelude-val">None</span>;
+<a href=#127 id=127 data-nosnippet>127</a>    }
+<a href=#128 id=128 data-nosnippet>128</a>
+<a href=#129 id=129 data-nosnippet>129</a>    <span class="prelude-val">Some</span>((pointer_root, extents))
+<a href=#130 id=130 data-nosnippet>130</a>}
+<a href=#131 id=131 data-nosnippet>131</a>
+<a href=#132 id=132 data-nosnippet>132</a><span class="kw">pub fn </span>clean_expression_wrappers&lt;<span class="lifetime">'clang</span>&gt;(entity: <span class="kw-2">&amp;</span>clang::Entity&lt;<span class="lifetime">'clang</span>&gt;) -&gt; clang::Entity&lt;<span class="lifetime">'clang</span>&gt; {
+<a href=#133 id=133 data-nosnippet>133</a>    <span class="kw">let </span><span class="kw-2">mut </span>probe: clang::Entity&lt;<span class="lifetime">'clang</span>&gt; = <span class="kw-2">*</span>entity;
+<a href=#134 id=134 data-nosnippet>134</a>
+<a href=#135 id=135 data-nosnippet>135</a>    <span class="kw">loop </span>{
+<a href=#136 id=136 data-nosnippet>136</a>        <span class="kw">if </span>!<span class="macro">matches!</span>(
+<a href=#137 id=137 data-nosnippet>137</a>            probe.get_kind(),
+<a href=#138 id=138 data-nosnippet>138</a>            clang::EntityKind::ParenExpr | clang::EntityKind::UnexposedExpr
+<a href=#139 id=139 data-nosnippet>139</a>        ) {
+<a href=#140 id=140 data-nosnippet>140</a>            <span class="kw">break</span>;
+<a href=#141 id=141 data-nosnippet>141</a>        }
+<a href=#142 id=142 data-nosnippet>142</a>
+<a href=#143 id=143 data-nosnippet>143</a>        <span class="kw">let </span>children: Vec&lt;clang::Entity&lt;<span class="lifetime">'clang</span>&gt;&gt; = probe.get_children();
+<a href=#144 id=144 data-nosnippet>144</a>
+<a href=#145 id=145 data-nosnippet>145</a>        <span class="kw">if </span>children.len() != <span class="number">1 </span>|| !<span class="kw">crate</span>::clang_util::is_supported_expr_kind(children[<span class="number">0</span>].get_kind())
+<a href=#146 id=146 data-nosnippet>146</a>        {
+<a href=#147 id=147 data-nosnippet>147</a>            <span class="kw">break</span>;
+<a href=#148 id=148 data-nosnippet>148</a>        }
+<a href=#149 id=149 data-nosnippet>149</a>
+<a href=#150 id=150 data-nosnippet>150</a>        probe = children[<span class="number">0</span>];
+<a href=#151 id=151 data-nosnippet>151</a>    }
+<a href=#152 id=152 data-nosnippet>152</a>
+<a href=#153 id=153 data-nosnippet>153</a>    probe
+<a href=#154 id=154 data-nosnippet>154</a>}
 </code></pre></div></section></main></body></html>

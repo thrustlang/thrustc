@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["RtRuntime"],"fn":["declare_release_function","emit_release_function_call","is_runtime_dealloction_type"]};

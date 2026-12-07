@@ -178,7 +178,7 @@
 <a href=#178 id=178 data-nosnippet>178</a>
 <a href=#179 id=179 data-nosnippet>179</a>    <span class="kw">if let </span><span class="prelude-val">Some</span>(Signature::CustomType {
 <a href=#180 id=180 data-nosnippet>180</a>        kind, type_params, ..
-<a href=#181 id=181 data-nosnippet>181</a>    }) = symbol.as_ref().map(|symbol| <span class="kw-2">&amp;</span>symbol.signature)
+<a href=#181 id=181 data-nosnippet>181</a>    }) = symbol.as_ref().map(|symbol| symbol.get_signature())
 <a href=#182 id=182 data-nosnippet>182</a>    {
 <a href=#183 id=183 data-nosnippet>183</a>        <span class="kw">return </span><span class="self">self</span>::finish_resolved_type(ctx, type_params.as_deref(), kind.clone(), span);
 <a href=#184 id=184 data-nosnippet>184</a>    }
@@ -187,7 +187,7 @@
 <a href=#187 id=187 data-nosnippet>187</a>
 <a href=#188 id=188 data-nosnippet>188</a>    <span class="kw">if let </span><span class="prelude-val">Some</span>(Signature::Struct {
 <a href=#189 id=189 data-nosnippet>189</a>        kind, type_params, ..
-<a href=#190 id=190 data-nosnippet>190</a>    }) = symbol.as_ref().map(|symbol| <span class="kw-2">&amp;</span>symbol.signature)
+<a href=#190 id=190 data-nosnippet>190</a>    }) = symbol.as_ref().map(|symbol| symbol.get_signature())
 <a href=#191 id=191 data-nosnippet>191</a>    {
 <a href=#192 id=192 data-nosnippet>192</a>        <span class="kw">return </span><span class="self">self</span>::finish_resolved_type(ctx, type_params.as_deref(), kind.clone(), span);
 <a href=#193 id=193 data-nosnippet>193</a>    }

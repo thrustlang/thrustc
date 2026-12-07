@@ -57,18 +57,18 @@
 <a href=#57 id=57 data-nosnippet>57</a>
 <a href=#58 id=58 data-nosnippet>58</a>    ctx.consume(TokenType::SemiColon)<span class="question-mark">?</span>;
 <a href=#59 id=59 data-nosnippet>59</a>
-<a href=#60 id=60 data-nosnippet>60</a>    <span class="kw">let </span>symbol: Symbol = Symbol {
+<a href=#60 id=60 data-nosnippet>60</a>    <span class="kw">let </span>symbol: Symbol = Symbol::new(
 <a href=#61 id=61 data-nosnippet>61</a>        name,
-<a href=#62 id=62 data-nosnippet>62</a>        signature: Signature::CustomType {
+<a href=#62 id=62 data-nosnippet>62</a>        Signature::CustomType {
 <a href=#63 id=63 data-nosnippet>63</a>            kind: r#type,
 <a href=#64 id=64 data-nosnippet>64</a>            invalid_kind: Type::Void { span },
 <a href=#65 id=65 data-nosnippet>65</a>            type_params,
 <a href=#66 id=66 data-nosnippet>66</a>            attributes,
 <a href=#67 id=67 data-nosnippet>67</a>            span,
 <a href=#68 id=68 data-nosnippet>68</a>        },
-<a href=#69 id=69 data-nosnippet>69</a>        variant: Variant::CustomType,
+<a href=#69 id=69 data-nosnippet>69</a>        Variant::CustomType,
 <a href=#70 id=70 data-nosnippet>70</a>        public,
-<a href=#71 id=71 data-nosnippet>71</a>    };
+<a href=#71 id=71 data-nosnippet>71</a>    );
 <a href=#72 id=72 data-nosnippet>72</a>
 <a href=#73 id=73 data-nosnippet>73</a>    <span class="prelude-val">Ok</span>(symbol)
 <a href=#74 id=74 data-nosnippet>74</a>}

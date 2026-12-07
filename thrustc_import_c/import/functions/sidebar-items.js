@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["import_functions"]};
+window.SIDEBAR_ITEMS = {"fn":["import_functions","lower_function_parameters","lower_single_parameter"]};

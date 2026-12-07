@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["collect_declaration_index"],"struct":["ClangDeclIndex"]};

@@ -25,7 +25,7 @@
 <a href=#25 id=25 data-nosnippet>25</a><span class="kw">use </span>thrustc_typesystem::type_metadata::FixedArrayTypeMetadata;
 <a href=#26 id=26 data-nosnippet>26</a>
 <a href=#27 id=27 data-nosnippet>27</a><span class="kw">use </span><span class="kw">crate</span>::diagnostics::{CImportDiagnostic, CImportDiagnosticKind};
-<a href=#28 id=28 data-nosnippet>28</a><span class="kw">use </span><span class="kw">crate</span>::record_layout::{<span class="self">self</span>, StructCache};
+<a href=#28 id=28 data-nosnippet>28</a><span class="kw">use </span><span class="kw">crate</span>::struct_layout::{<span class="self">self</span>, StructCache};
 <a href=#29 id=29 data-nosnippet>29</a>
 <a href=#30 id=30 data-nosnippet>30</a><span class="kw">pub fn </span>map_type&lt;<span class="lifetime">'clang</span>&gt;(
 <a href=#31 id=31 data-nosnippet>31</a>    ty: <span class="kw-2">&amp;</span>clang::Type&lt;<span class="lifetime">'clang</span>&gt;,
@@ -108,7 +108,7 @@
 <a href=#108 id=108 data-nosnippet>108</a>                    };
 <a href=#109 id=109 data-nosnippet>109</a>
 <a href=#110 id=110 data-nosnippet>110</a>                    <span class="kw">if </span>decl.get_kind() == clang::EntityKind::StructDecl {
-<a href=#111 id=111 data-nosnippet>111</a>                        <span class="kw">if let </span><span class="prelude-val">Ok</span>((<span class="kw">_</span>, struct_ty)) = <span class="kw">crate</span>::record_layout::build_struct(
+<a href=#111 id=111 data-nosnippet>111</a>                        <span class="kw">if let </span><span class="prelude-val">Ok</span>((<span class="kw">_</span>, struct_ty)) = <span class="kw">crate</span>::struct_layout::build_struct(
 <a href=#112 id=112 data-nosnippet>112</a>                            <span class="kw-2">&amp;</span>decl,
 <a href=#113 id=113 data-nosnippet>113</a>                            span,
 <a href=#114 id=114 data-nosnippet>114</a>                            struct_cache,
@@ -204,7 +204,7 @@
 <a href=#204 id=204 data-nosnippet>204</a>                ));
 <a href=#205 id=205 data-nosnippet>205</a>            }
 <a href=#206 id=206 data-nosnippet>206</a>
-<a href=#207 id=207 data-nosnippet>207</a>            <span class="kw">let </span>(<span class="kw">_</span>, ty) = record_layout::build_struct(<span class="kw-2">&amp;</span>decl, span, struct_cache, diagnostics)<span class="question-mark">?</span>;
+<a href=#207 id=207 data-nosnippet>207</a>            <span class="kw">let </span>(<span class="kw">_</span>, ty) = struct_layout::build_struct(<span class="kw-2">&amp;</span>decl, span, struct_cache, diagnostics)<span class="question-mark">?</span>;
 <a href=#208 id=208 data-nosnippet>208</a>
 <a href=#209 id=209 data-nosnippet>209</a>            ty
 <a href=#210 id=210 data-nosnippet>210</a>        }

@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["generate_atomicrmw","generate_cmpxchg"]};
+window.SIDEBAR_ITEMS = {"fn":["generate_atomicrmw","generate_cmpxchg","generate_fence"]};

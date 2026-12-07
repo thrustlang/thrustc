@@ -95,67 +95,67 @@
 <a href=#95 id=95 data-nosnippet>95</a>        <span class="prelude-val">Err</span>(error) =&gt; {
 <a href=#96 id=96 data-nosnippet>96</a>            <span class="kw">if let </span><span class="prelude-val">Some</span>((access, imported_symbol)) =
 <a href=#97 id=97 data-nosnippet>97</a>                <span class="kw">crate</span>::macro_imports::find_symbol(ctx, name, span)<span class="question-mark">?
-<a href=#98 id=98 data-nosnippet>98</a>                </span>&amp;&amp; imported_symbol.variant == Variant::Enum
+<a href=#98 id=98 data-nosnippet>98</a>                </span>&amp;&amp; <span class="kw-2">*</span>imported_symbol.get_variant() == Variant::Enum
 <a href=#99 id=99 data-nosnippet>99</a>            {
-<a href=#100 id=100 data-nosnippet>100</a>                <span class="kw">let </span>_qualified_enum: String =
-<a href=#101 id=101 data-nosnippet>101</a>                    thrustc_import::synthesis::ensure_qualified_enum(
-<a href=#102 id=102 data-nosnippet>102</a>                        <span class="kw-2">&amp;mut </span>ctx.import_context(),
-<a href=#103 id=103 data-nosnippet>103</a>                        <span class="kw-2">&amp;</span>access,
-<a href=#104 id=104 data-nosnippet>104</a>                        <span class="kw-2">&amp;</span>imported_symbol.name,
-<a href=#105 id=105 data-nosnippet>105</a>                        span,
-<a href=#106 id=106 data-nosnippet>106</a>                    )<span class="question-mark">?</span>;
-<a href=#107 id=107 data-nosnippet>107</a>
-<a href=#108 id=108 data-nosnippet>108</a>                <span class="kw">let </span><span class="prelude-val">Some</span>(Signature::Enum { fields, .. }) =
-<a href=#109 id=109 data-nosnippet>109</a>                    thrustc_import::synthesis::resolve_signature(
-<a href=#110 id=110 data-nosnippet>110</a>                        <span class="kw-2">&amp;</span>ctx.import_context(),
-<a href=#111 id=111 data-nosnippet>111</a>                        <span class="kw-2">&amp;</span>access,
-<a href=#112 id=112 data-nosnippet>112</a>                        <span class="kw-2">&amp;</span>imported_symbol.name,
-<a href=#113 id=113 data-nosnippet>113</a>                        Variant::Enum,
-<a href=#114 id=114 data-nosnippet>114</a>                    )
-<a href=#115 id=115 data-nosnippet>115</a>                    .cloned()
-<a href=#116 id=116 data-nosnippet>116</a>                <span class="kw">else </span>{
-<a href=#117 id=117 data-nosnippet>117</a>                    <span class="kw">return </span><span class="prelude-val">Err</span>(CompilationIssue::Error(
-<a href=#118 id=118 data-nosnippet>118</a>                        CompilationIssueCode::E0028,
-<a href=#119 id=119 data-nosnippet>119</a>                        <span class="macro">format!</span>(
-<a href=#120 id=120 data-nosnippet>120</a>                            <span class="string">"'{}::{}' was not resolved."</span>,
-<a href=#121 id=121 data-nosnippet>121</a>                            access.join(<span class="string">"::"</span>),
-<a href=#122 id=122 data-nosnippet>122</a>                            imported_symbol.name
-<a href=#123 id=123 data-nosnippet>123</a>                        ),
-<a href=#124 id=124 data-nosnippet>124</a>                        <span class="string">"The imported enum is unavailable."</span>.into(),
-<a href=#125 id=125 data-nosnippet>125</a>                        <span class="prelude-val">None</span>,
-<a href=#126 id=126 data-nosnippet>126</a>                        span,
-<a href=#127 id=127 data-nosnippet>127</a>                    ));
-<a href=#128 id=128 data-nosnippet>128</a>                };
-<a href=#129 id=129 data-nosnippet>129</a>
-<a href=#130 id=130 data-nosnippet>130</a>                <span class="kw">let </span>field_name: <span class="kw-2">&amp;</span>str = field_tk.get_lexeme();
-<a href=#131 id=131 data-nosnippet>131</a>
-<a href=#132 id=132 data-nosnippet>132</a>                <span class="kw">return match </span>fields
-<a href=#133 id=133 data-nosnippet>133</a>                    .iter()
-<a href=#134 id=134 data-nosnippet>134</a>                    .find(|(candidate, ..)| candidate == field_name)
-<a href=#135 id=135 data-nosnippet>135</a>                {
-<a href=#136 id=136 data-nosnippet>136</a>                    <span class="prelude-val">Some</span>((<span class="kw">_</span>, field_type, <span class="prelude-val">Some</span>(value), <span class="kw">_</span>)) =&gt; <span class="prelude-val">Ok</span>(Ast::EnumValue {
-<a href=#137 id=137 data-nosnippet>137</a>                        name: <span class="macro">format!</span>(
-<a href=#138 id=138 data-nosnippet>138</a>                            <span class="string">"{}::{}::{}"</span>,
-<a href=#139 id=139 data-nosnippet>139</a>                            access.join(<span class="string">"::"</span>),
-<a href=#140 id=140 data-nosnippet>140</a>                            imported_symbol.name,
-<a href=#141 id=141 data-nosnippet>141</a>                            field_name
-<a href=#142 id=142 data-nosnippet>142</a>                        ),
-<a href=#143 id=143 data-nosnippet>143</a>                        value: Box::new(value.to_ast(field_type.clone(), field_span)),
-<a href=#144 id=144 data-nosnippet>144</a>                        kind: field_type.clone(),
-<a href=#145 id=145 data-nosnippet>145</a>                        span,
-<a href=#146 id=146 data-nosnippet>146</a>                        id: NodeId::new(),
-<a href=#147 id=147 data-nosnippet>147</a>                    }),
-<a href=#148 id=148 data-nosnippet>148</a>                    <span class="kw">_ </span>=&gt; <span class="prelude-val">Err</span>(CompilationIssue::Error(
-<a href=#149 id=149 data-nosnippet>149</a>                        CompilationIssueCode::E0028,
-<a href=#150 id=150 data-nosnippet>150</a>                        <span class="string">"Unknown field."</span>.into(),
-<a href=#151 id=151 data-nosnippet>151</a>                        <span class="string">"You should make sure that it exist in the enum definition."</span>.into(),
-<a href=#152 id=152 data-nosnippet>152</a>                        <span class="prelude-val">None</span>,
-<a href=#153 id=153 data-nosnippet>153</a>                        field_span,
-<a href=#154 id=154 data-nosnippet>154</a>                    )),
-<a href=#155 id=155 data-nosnippet>155</a>                };
-<a href=#156 id=156 data-nosnippet>156</a>            }
-<a href=#157 id=157 data-nosnippet>157</a>
-<a href=#158 id=158 data-nosnippet>158</a>            ctx.add_error_report(error);
+<a href=#100 id=100 data-nosnippet>100</a>                <span class="kw">let </span>_qualified_enum: String = thrustc_import::synthesis::build_qualified_enum(
+<a href=#101 id=101 data-nosnippet>101</a>                    <span class="kw-2">&amp;mut </span>ctx.import_context(),
+<a href=#102 id=102 data-nosnippet>102</a>                    <span class="kw-2">&amp;</span>access,
+<a href=#103 id=103 data-nosnippet>103</a>                    imported_symbol.get_name(),
+<a href=#104 id=104 data-nosnippet>104</a>                    span,
+<a href=#105 id=105 data-nosnippet>105</a>                )<span class="question-mark">?</span>;
+<a href=#106 id=106 data-nosnippet>106</a>
+<a href=#107 id=107 data-nosnippet>107</a>                <span class="kw">let </span><span class="prelude-val">Some</span>(Signature::Enum { fields, .. }) =
+<a href=#108 id=108 data-nosnippet>108</a>                    thrustc_import::synthesis::resolve_signature(
+<a href=#109 id=109 data-nosnippet>109</a>                        <span class="kw-2">&amp;</span>ctx.import_context(),
+<a href=#110 id=110 data-nosnippet>110</a>                        <span class="kw-2">&amp;</span>access,
+<a href=#111 id=111 data-nosnippet>111</a>                        imported_symbol.get_name(),
+<a href=#112 id=112 data-nosnippet>112</a>                        Variant::Enum,
+<a href=#113 id=113 data-nosnippet>113</a>                    )
+<a href=#114 id=114 data-nosnippet>114</a>                    .cloned()
+<a href=#115 id=115 data-nosnippet>115</a>                <span class="kw">else </span>{
+<a href=#116 id=116 data-nosnippet>116</a>                    <span class="kw">return </span><span class="prelude-val">Err</span>(CompilationIssue::Error(
+<a href=#117 id=117 data-nosnippet>117</a>                        CompilationIssueCode::E0028,
+<a href=#118 id=118 data-nosnippet>118</a>                        <span class="macro">format!</span>(
+<a href=#119 id=119 data-nosnippet>119</a>                            <span class="string">"'{}::{}' was not resolved."</span>,
+<a href=#120 id=120 data-nosnippet>120</a>                            access.join(<span class="string">"::"</span>),
+<a href=#121 id=121 data-nosnippet>121</a>                            imported_symbol.get_name()
+<a href=#122 id=122 data-nosnippet>122</a>                        ),
+<a href=#123 id=123 data-nosnippet>123</a>                        <span class="string">"The imported enum is unavailable."</span>.into(),
+<a href=#124 id=124 data-nosnippet>124</a>                        <span class="prelude-val">None</span>,
+<a href=#125 id=125 data-nosnippet>125</a>                        span,
+<a href=#126 id=126 data-nosnippet>126</a>                    ));
+<a href=#127 id=127 data-nosnippet>127</a>                };
+<a href=#128 id=128 data-nosnippet>128</a>
+<a href=#129 id=129 data-nosnippet>129</a>                <span class="kw">let </span>field_name: <span class="kw-2">&amp;</span>str = field_tk.get_lexeme();
+<a href=#130 id=130 data-nosnippet>130</a>
+<a href=#131 id=131 data-nosnippet>131</a>                <span class="kw">return match </span>fields
+<a href=#132 id=132 data-nosnippet>132</a>                    .iter()
+<a href=#133 id=133 data-nosnippet>133</a>                    .find(|(candidate, ..)| candidate == field_name)
+<a href=#134 id=134 data-nosnippet>134</a>                {
+<a href=#135 id=135 data-nosnippet>135</a>                    <span class="prelude-val">Some</span>((<span class="kw">_</span>, field_type, <span class="prelude-val">Some</span>(value), <span class="kw">_</span>)) =&gt; <span class="prelude-val">Ok</span>(Ast::EnumValue {
+<a href=#136 id=136 data-nosnippet>136</a>                        name: <span class="macro">format!</span>(
+<a href=#137 id=137 data-nosnippet>137</a>                            <span class="string">"{}::{}::{}"</span>,
+<a href=#138 id=138 data-nosnippet>138</a>                            access.join(<span class="string">"::"</span>),
+<a href=#139 id=139 data-nosnippet>139</a>                            imported_symbol.get_name(),
+<a href=#140 id=140 data-nosnippet>140</a>                            field_name
+<a href=#141 id=141 data-nosnippet>141</a>                        ),
+<a href=#142 id=142 data-nosnippet>142</a>                        value: Box::new(value.to_ast(field_type.clone(), field_span)),
+<a href=#143 id=143 data-nosnippet>143</a>                        kind: field_type.clone(),
+<a href=#144 id=144 data-nosnippet>144</a>                        span,
+<a href=#145 id=145 data-nosnippet>145</a>                        id: NodeId::new(),
+<a href=#146 id=146 data-nosnippet>146</a>                    }),
+<a href=#147 id=147 data-nosnippet>147</a>                    <span class="kw">_ </span>=&gt; <span class="prelude-val">Err</span>(CompilationIssue::Error(
+<a href=#148 id=148 data-nosnippet>148</a>                        CompilationIssueCode::E0028,
+<a href=#149 id=149 data-nosnippet>149</a>                        <span class="string">"Unknown field."</span>.into(),
+<a href=#150 id=150 data-nosnippet>150</a>                        <span class="string">"You should make sure that it exist in the enum definition."</span>.into(),
+<a href=#151 id=151 data-nosnippet>151</a>                        <span class="prelude-val">None</span>,
+<a href=#152 id=152 data-nosnippet>152</a>                        field_span,
+<a href=#153 id=153 data-nosnippet>153</a>                    )),
+<a href=#154 id=154 data-nosnippet>154</a>                };
+<a href=#155 id=155 data-nosnippet>155</a>            }
+<a href=#156 id=156 data-nosnippet>156</a>
+<a href=#157 id=157 data-nosnippet>157</a>            ctx.add_error_report(error);
+<a href=#158 id=158 data-nosnippet>158</a>
 <a href=#159 id=159 data-nosnippet>159</a>            <span class="prelude-val">Ok</span>(Ast::invalid_ast(span))
 <a href=#160 id=160 data-nosnippet>160</a>        }
 <a href=#161 id=161 data-nosnippet>161</a>    }

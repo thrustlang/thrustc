@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"struct":["DeclaratorShape","MacroParser"],"type":["MacroMultiDeclEntry","MacroSplittedDecl"]};
+window.SIDEBAR_ITEMS = {"constant":["MACRO_PARSE_DEPTH_LIMIT"],"struct":["DeclaratorShape","MacroParser"],"type":["MacroMultiDeclEntry","MacroSplittedDecl"]};

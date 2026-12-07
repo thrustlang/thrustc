@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["build_variable_stmt","ensure_deallocator"]};
+window.SIDEBAR_ITEMS = {"fn":["build_variable_stmt","exist_or_add_deallocator_function_for_type"]};

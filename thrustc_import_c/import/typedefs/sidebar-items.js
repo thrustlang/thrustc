@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["import_typedefs"]};
+window.SIDEBAR_ITEMS = {"fn":["import_typedefs","lower_pointer_typedef","lower_record_typedef"]};

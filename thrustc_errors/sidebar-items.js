@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["CompilationIssue","CompilationIssueCode","CompilationPosition"],"fn":["filter_warnings"],"struct":["COMPILATION_ISSUE_CODE_EXPLANATIONS"]};
+window.SIDEBAR_ITEMS = {"enum":["CompilationIssue","CompilationIssueCode","CompilationPosition"],"fn":["filter_warnings"],"mod":["simd"],"struct":["COMPILATION_ISSUE_CODE_EXPLANATIONS"]};
