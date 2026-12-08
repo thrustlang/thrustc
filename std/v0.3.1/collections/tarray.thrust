@@ -1,0 +1,203 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0020";
+
+import std::mem;
+import std::optional;
+
+struct TArray [T] @public {
+    data: ptr[T],
+    length: usize
+}
+
+struct TArrayIterator [T] @public {
+    data: ptr[T],
+    length: usize,
+    index: usize
+}
+
+fn newTArray [T] () TArray[T] @public {
+    return new TArray[T] {
+        data: nullptr,
+        length: 0
+    };
+}
+
+fn fromPointer [T] (data: ptr[T], length: usize) TArray[T] @public {
+    if length == 0 {
+        return new TArray[T] {
+            data: nullptr,
+            length: 0
+        };
+    }
+
+    var copy: ptr[T] = (mem::allocateMemory(sizeOf(T) * length)) as ptr[T];
+
+    mem::copyMemory(copy as ptr, data as ptr, sizeOf(T) * length);
+
+    return new TArray[T] {
+        data: copy,
+        length: length
+    };
+}
+
+fn fromFixedArray [T] (data: ptr[T], length: usize) TArray[T] @public {
+    return fromPointer[T](data, length);
+}
+
+fn dropTArray [T] (value: ptr[TArray[T]]) void @public @deallocator {
+    if value->data != nullptr {
+        mem::freeMemory(value->data as ptr);
+    }
+
+    value->data = nullptr;
+    value->length = 0;
+}
+
+fn copyTArray [T] (value: ptr[TArray[T]]) TArray[T] @public {
+    return fromPointer[T](value->data, value->length);
+}
+
+fn filter [T] (value: ptr[TArray[T]], predicate: Fn[T] -> bool) TArray[T] @public {
+    var sourceData: ptr[T] = value->data;
+    var sourceLength: usize = value->length;
+
+    if sourceLength == 0 {
+        return newTArray[T]();
+    }
+
+    var resultData: ptr[T] = (mem::allocateMemory(sizeOf(T) * sourceLength)) as ptr[T];
+    var resultLength: usize = 0;
+    var index: usize = 0;
+
+    while index < sourceLength {
+        var element: T = sourceData->[index];
+
+        if predicate(element) {
+            resultData[resultLength] = element;
+            resultLength = resultLength + 1;
+        }
+
+        index = index + 1;
+    }
+
+    if resultLength == 0 {
+        mem::freeMemory(resultData as ptr);
+        return newTArray[T]();
+    }
+
+    if resultLength < sourceLength {
+        resultData = (mem::reallocateMemory(resultData as ptr, sizeOf(T) * resultLength)) as ptr[T];
+    }
+
+    return new TArray[T] {
+        data: resultData,
+        length: resultLength
+    };
+}
+
+fn map [T, U] (value: ptr[TArray[T]], mapper: Fn[T] -> U) TArray[U] @public {
+    var sourceLength: usize = value->length;
+
+    if sourceLength == 0 {
+        return newTArray[U]();
+    }
+
+    var resultData: ptr[U] = (mem::allocateMemory(sizeOf(U) * sourceLength)) as ptr[U];
+    var index: usize = 0;
+
+    while index < sourceLength {
+        resultData[index] = mapper(value->data->[index]);
+        index = index + 1;
+    }
+
+    return new TArray[U] {
+        data: resultData,
+        length: sourceLength
+    };
+}
+
+fn forEach [T] (value: ptr[TArray[T]], action: Fn[const ptr[T], ptr, usize] -> void) void @public @arbitraryArgs {
+    var count: usize = arbitraryArgsCount();
+    var original: ptr = arbitraryArgs();
+    var index: usize = 0;
+
+    while index < value->length {
+        var copy: ptr = arbitraryArgsCopy(original);
+
+        action(value->data[index] as const ptr[T], copy, count);
+
+        arbitraryArgsEnd(copy);
+
+        index = index + 1;
+    }
+}
+
+fn next [T] (iterator: ptr[TArrayIterator[T]]) optional::Optional[T] @public {
+    if iterator->index >= iterator->length {
+        return optional::none[T]();
+    }
+
+    var value: T = iterator->data->[iterator->index];
+
+    iterator->index = iterator->index + 1;
+
+    return optional::some[T](value);
+}
+
+fn iter [T] (value: ptr[TArray[T]]) TArrayIterator[T] @public {
+    return new TArrayIterator[T] {
+        data: value->data,
+        length: value->length,
+        index: 0
+    };
+}
+
+fn getDataPointer [T] (value: ptr[TArray[T]]) const ptr[T] @public {
+    return value->data as const ptr[T];
+}
+
+fn at [T] (value: ptr[TArray[T]], index: usize) T @public {
+    return value->data->[index];
+}
+
+fn get [T] (value: ptr[TArray[T]], index: usize) T @public {
+    return value->data->[index];
+}
+
+fn front [T] (value: ptr[TArray[T]]) T @public {
+    return value->data->[0];
+}
+
+fn back [T] (value: ptr[TArray[T]]) T @public {
+    return value->data->[value->length - 1];
+}
+
+fn isEmpty [T] (value: ptr[TArray[T]]) bool @public {
+    return value->length == 0;
+}
+
+fn getLength [T] (value: ptr[TArray[T]]) usize @public {
+    return value->length;
+}
+
+fn len [T] (value: ptr[TArray[T]]) usize @public {
+    return value->length;
+}

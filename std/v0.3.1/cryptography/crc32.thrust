@@ -1,0 +1,72 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+ /*
+
+    CRC-32/ISO-HDLC, the checksum used by Ethernet, zip, PNG and others.
+    It reads the input as one long bit string and divides it by a fixed
+    number, keeping the remainder. That remainder is the checksum, so any
+    flipped bit changes it and comparing checksums tells you whether the
+    data arrived intact. It catches accidents in transit, not tampering.
+    For tampering use a hash like SHA-256.
+    This file uses the standard parameters: polynomial 0xEDB88320, start
+    value 0xFFFFFFFF and a final flip of 0xFFFFFFFF, computed byte by byte.
+    Parameter source: https://reveng.sourceforge.io/crc-catalogue/all.htm
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::cstring;
+
+const IEEE_POLYNOMIAL: u32 @public = 0xEDB88320;
+
+fn ieee(data: ptr[u8], length: usize) u32 @public {
+    var crc: u32 = 0xFFFFFFFF;
+    var index: usize = 0;
+
+    while index < length {
+        crc = crc ^ (data->[index] as u32);
+
+        var bit: usize = 0;
+
+        while bit < 8 {
+            if (crc & 1) != 0 {
+                crc = (crc >> 1) ^ IEEE_POLYNOMIAL;
+            } else {
+                crc = crc >> 1;
+            }
+
+            bit = bit + 1;
+        }
+
+        index = index + 1;
+    }
+
+    return crc ^ 0xFFFFFFFF;
+}
+
+fn ieeeCString(text: CString) u32 @public {
+    return ieee(text as ptr[u8], cstring::length(text));
+}

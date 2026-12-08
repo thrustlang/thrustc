@@ -1,0 +1,115 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+ /*
+
+    HMAC-SHA1 stamps a message with a secret key, following RFC 2104.
+    Only someone holding the key can produce a matching stamp, so equal
+    stamps prove the message came from a key holder and nobody changed
+    it in transit.
+
+    The first part prepares the key. It must fill exactly one 64-byte
+    block. A key longer than the block is hashed down to 20 bytes
+    first. A shorter key is copied as is and the rest of the block
+    stays zero.
+
+    The second part builds two pads from that block, byte by byte.
+    Each key byte is mixed with 0x36 for the inner pad and with 0x5C
+    for the outer pad.
+
+    The third part runs the first hash pass in two feeds. The inner
+    pad goes in first, then the message itself. SHA-1 digests the
+    stream and returns a 20-byte inner digest.
+
+    The fourth part runs the second pass, also in two feeds. The outer
+    pad goes in first, then the inner digest from the previous pass.
+    That final digest is the 20-byte stamp written to the output. The
+    hash is fed four times in total: inner pad, message, outer pad,
+    inner digest.
+
+    The fifth part frees the three temporary buffers: the key block
+    and both pads.
+
+    This file follows RFC 2104 over SHA-1 with a 64-byte block.
+    Definition source: https://datatracker.ietf.org/doc/html/rfc2104
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::cstring;
+import std::cryptography::sha1;
+import std::mem;
+
+fn sha1Into(key: ptr[u8], keyLength: usize, data: ptr[u8], dataLength: usize, output: ptr[u8]) void @public {
+    var keyBlock: ptr[u8] = mem::allocateInitializedMemory(sha1::BLOCK_SIZE, sizeOf(u8)) as ptr[u8];
+    var innerPad: ptr[u8] = mem::allocateMemory(sha1::BLOCK_SIZE) as ptr[u8];
+    var outerPad: ptr[u8] = mem::allocateMemory(sha1::BLOCK_SIZE) as ptr[u8];
+    var innerDigest: array[u8; 20];
+    var index: usize = 0;
+
+    if keyLength > sha1::BLOCK_SIZE {
+        var hashedKey: array[u8; 20] = sha1::digest(key, keyLength);
+
+        mem::copyMemory(keyBlock as ptr, (ref hashedKey) as ptr, 20);
+    } else if keyLength > 0 {
+        mem::copyMemory(keyBlock as ptr, key as ptr, keyLength);
+    }
+
+    while index < sha1::BLOCK_SIZE {
+        innerPad[index] = keyBlock->[index] ^ 0x36;
+        outerPad[index] = keyBlock->[index] ^ 0x5C;
+        index = index + 1;
+    }
+
+    var inner: sha1::Sha1 = sha1::newSha1();
+
+    sha1::update(ref inner, innerPad, sha1::BLOCK_SIZE);
+    sha1::update(ref inner, data, dataLength);
+    sha1::finish(ref inner, (ref innerDigest) as ptr[u8]);
+    sha1::dropSha1(ref inner);
+
+    var outer: sha1::Sha1 = sha1::newSha1();
+
+    sha1::update(ref outer, outerPad, sha1::BLOCK_SIZE);
+    sha1::update(ref outer, (ref innerDigest) as ptr[u8], 20);
+    sha1::finish(ref outer, output);
+    sha1::dropSha1(ref outer);
+
+    mem::freeMemory(keyBlock as ptr);
+    mem::freeMemory(innerPad as ptr);
+    mem::freeMemory(outerPad as ptr);
+}
+
+fn sha1(key: ptr[u8], keyLength: usize, data: ptr[u8], dataLength: usize) array[u8; 20] @public {
+    var result: array[u8; 20];
+
+    sha1Into(key, keyLength, data, dataLength, (ref result) as ptr[u8]);
+
+    return result;
+}
+
+fn sha1CString(key: CString, data: CString) array[u8; 20] @public {
+    return sha1(key as ptr[u8], cstring::length(key), data as ptr[u8], cstring::length(data));
+}

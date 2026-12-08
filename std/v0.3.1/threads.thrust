@@ -1,0 +1,479 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0005";
+directive "--disable-warnings=W0010";
+directive "--disable-warnings=W0011";
+directive "--disable-warnings=W0013";
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0021";
+directive "--disable-warnings=W0024";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::cstring;
+import std::mem;
+import std::time;
+import std::ffi::c::threads as ct;
+
+const THREAD_ACTIVE: u32 = 0;
+const THREAD_JOINED: u32 = 1;
+const THREAD_FORGOTTEN: u32 = 2;
+
+const WIN_INFINITE: u32 = 0xFFFFFFFF;
+const WIN_STACK_SIZE_PARAM_IS_A_RESERVATION: u32 = 0x00010000;
+
+enum ThreadErrorKind @public {
+    None: u32 = 0;
+    SpawnFailed: u32 = 1;
+    JoinFailed: u32 = 2;
+    ForgetFailed: u32 = 3;
+    InvalidHandle: u32 = 4;
+    AlreadyJoined: u32 = 5;
+    AlreadyForgotten: u32 = 6;
+}
+
+struct ThreadError @public {
+    kind: u32,
+    code: s32,
+    hasError: bool
+}
+
+struct ThreadResult [T] @public {
+    value: T,
+    error: ThreadError,
+    ok: bool
+}
+
+struct ThreadId @public {
+    raw: ptr,
+    numeric: u32
+}
+
+struct Thread @public {
+    id: ThreadId
+}
+
+struct ThreadContext [T] {
+    entry: Fn[ptr] -> T,
+    argument: ptr,
+    result: T,
+    name: CString,
+    refs: u32
+}
+
+struct JoinHandle [T] @public {
+    handle: ptr,
+    numericHandle: u32,
+    context: ptr[ThreadContext[T]],
+    id: ThreadId,
+    state: u32
+}
+
+struct ThreadBuilder @public {
+    stackSize: usize,
+    name: CString
+}
+
+fn newThreadError(kind: u32, code: s32) ThreadError @public {
+    return new ThreadError {
+        kind: kind,
+        code: code,
+        hasError: kind != ThreadErrorKind=>None
+    };
+}
+
+fn newThreadResult [T] (value: T, error: ThreadError, ok: bool) ThreadResult[T] @public {
+    return new ThreadResult[T] {
+        value: value,
+        error: error,
+        ok: ok
+    };
+}
+
+fn newThreadBuilder() ThreadBuilder @public {
+    return new ThreadBuilder {
+        stackSize: 0,
+        name: nullptr as CString
+    };
+}
+
+fn withStackSize(builder: ptr[ThreadBuilder], size: usize) void @public {
+    builder->stackSize = size;
+}
+
+fn withName(builder: ptr[ThreadBuilder], name: CString) void @public {
+    builder->name = name;
+}
+
+fn build [T] (builder: ptr[ThreadBuilder], entry: Fn[ptr] -> T, argument: ptr) ThreadResult[JoinHandle[T]] @public {
+    var failedHandle: JoinHandle[T];
+    var context: ptr[ThreadContext[T]] = mem::allocateInitializedMemory(1, sizeOf(ThreadContext[T])) as ptr[ThreadContext[T]];
+
+    context->entry = entry;
+    context->argument = argument;
+    context->refs = 2;
+
+    if (builder->name as ptr[char]) != nullptr {
+        var nameLength: usize = cstring::length(builder->name);
+        var namePointer: ptr[char] = mem::allocateMemory(nameLength + 1) as ptr[char];
+
+        cstring::copy(namePointer, nameLength + 1, builder->name as ptr[char]);
+
+        context->name = namePointer as CString;
+    }
+
+    var handle: ptr = nullptr;
+    var numericHandle: u32 = 0;
+    var threadId: ThreadId = new ThreadId { raw: nullptr, numeric: 0 };
+    var status: s32 = 0;
+
+    @if(isUnix()) {
+        var attr: ct::PthreadAttr;
+        var attrPointer: ptr[ct::PthreadAttr] = nullptr;
+
+        if builder->stackSize > 0 {
+            ct::pthreadAttrInit(ref attr);
+            ct::pthreadAttrSetStackSize(ref attr, builder->stackSize);
+
+            attrPointer = ref attr;
+        }
+
+        @if(isSolaris() || isAix()) {
+            var rawHandle: u32 = 0;
+
+            status = ct::pthreadCreate32(ref rawHandle, attrPointer, threadEntryUnix[T], context as ptr);
+
+            numericHandle = rawHandle;
+        } @else {
+            var rawHandle: ptr = nullptr;
+
+            status = ct::pthreadCreatePtr(ref rawHandle, attrPointer, threadEntryUnix[T], context as ptr);
+
+            handle = rawHandle;
+        }
+
+        if builder->stackSize > 0 {
+            ct::pthreadAttrDestroy(ref attr);
+        }
+
+        @if(isSolaris() || isAix()) {
+            threadId = new ThreadId { raw: nullptr, numeric: numericHandle };
+        } @else {
+            threadId = new ThreadId { raw: handle, numeric: 0 };
+        }
+    } @else if(isWindows()) {
+        var rawHandle: ptr = nullptr;
+        var rawThreadId: u32 = 0;
+        var flags: u32 = 0;
+
+        if builder->stackSize > 0 {
+            flags = WIN_STACK_SIZE_PARAM_IS_A_RESERVATION;
+        }
+
+        rawHandle = ct::winCreateThread(nullptr, builder->stackSize, threadEntryWindows[T], context as ptr, flags, ref rawThreadId);
+
+        if rawHandle == nullptr {
+            status = ct::winGetLastError() as s32;
+        } else {
+            handle = rawHandle;
+            threadId = new ThreadId { raw: nullptr, numeric: rawThreadId };
+        }
+    } @else {
+        compileError("threads::build requires a Unix-like system or Windows");
+    }
+
+    if status != 0 {
+        if (context->name as ptr[char]) != nullptr {
+            mem::freeMemory(context->name as ptr);
+        }
+
+        mem::freeMemory(context as ptr);
+
+        return newThreadResult[JoinHandle[T]](
+            failedHandle,
+            newThreadError(ThreadErrorKind=>SpawnFailed, status),
+            false
+        );
+    }
+
+    var thread: JoinHandle[T] = new JoinHandle[T] {
+        handle: handle,
+        numericHandle: numericHandle,
+        context: context,
+        id: threadId,
+        state: THREAD_ACTIVE
+    };
+
+    return newThreadResult[JoinHandle[T]](
+        thread,
+        newThreadError(ThreadErrorKind=>None, 0),
+        true
+    );
+}
+
+fn join [T] (handle: ptr[JoinHandle[T]]) ThreadResult[T] @public {
+    var empty: T;
+
+    if handle->state == THREAD_JOINED {
+        return newThreadResult[T](
+            empty,
+            newThreadError(ThreadErrorKind=>AlreadyJoined, 0),
+            false
+        );
+    }
+
+    if handle->state == THREAD_FORGOTTEN {
+        return newThreadResult[T](
+            empty,
+            newThreadError(ThreadErrorKind=>AlreadyForgotten, 0),
+            false
+        );
+    }
+
+    if handle->state != THREAD_ACTIVE || handle->context == nullptr {
+        return newThreadResult[T](
+            empty,
+            newThreadError(ThreadErrorKind=>InvalidHandle, 0),
+            false
+        );
+    }
+
+    var status: s32 = 0;
+
+    @if(isSolaris() || isAix()) {
+        status = ct::pthreadJoin32(handle->numericHandle, nullptr);
+    } @else if(isUnix()) {
+        status = ct::pthreadJoinPtr(handle->handle, nullptr);
+    } @else if(isWindows()) {
+        var waitStatus: u32 = ct::winWaitForSingleObject(handle->handle, WIN_INFINITE);
+
+        if waitStatus != 0 {
+            status = waitStatus as s32;
+        } else {
+            ct::winCloseHandle(handle->handle);
+        }
+    } @else {
+        compileError("threads::join requires a Unix-like system or Windows");
+    }
+
+    if status != 0 {
+        return newThreadResult[T](
+            empty,
+            newThreadError(ThreadErrorKind=>JoinFailed, status),
+            false
+        );
+    }
+
+    var context: ptr[ThreadContext[T]] = handle->context;
+    var value: T = context->result;
+
+    releaseThreadContext[T](context);
+
+    handle->context = nullptr;
+    handle->state = THREAD_JOINED;
+
+    return newThreadResult[T](
+        value,
+        newThreadError(ThreadErrorKind=>None, 0),
+        true
+    );
+}
+
+fn forget [T] (handle: ptr[JoinHandle[T]]) ThreadResult[bool] @public {
+    if handle->state == THREAD_JOINED {
+        return newThreadResult[bool](
+            false,
+            newThreadError(ThreadErrorKind=>AlreadyJoined, 0),
+            false
+        );
+    }
+
+    if handle->state == THREAD_FORGOTTEN {
+        return newThreadResult[bool](
+            false,
+            newThreadError(ThreadErrorKind=>AlreadyForgotten, 0),
+            false
+        );
+    }
+
+    if handle->state != THREAD_ACTIVE || handle->context == nullptr {
+        return newThreadResult[bool](
+            false,
+            newThreadError(ThreadErrorKind=>InvalidHandle, 0),
+            false
+        );
+    }
+
+    var status: s32 = 0;
+
+    @if(isSolaris() || isAix()) {
+        status = ct::pthreadForget32(handle->numericHandle);
+    } @else if(isUnix()) {
+        status = ct::pthreadForgetPtr(handle->handle);
+    } @else if(isWindows()) {
+        if ct::winCloseHandle(handle->handle) == 0 {
+            status = ct::winGetLastError() as s32;
+        }
+    } @else {
+        compileError("threads::forget requires a Unix-like system or Windows");
+    }
+
+    if status != 0 {
+        return newThreadResult[bool](
+            false,
+            newThreadError(ThreadErrorKind=>ForgetFailed, status),
+            false
+        );
+    }
+
+    releaseThreadContext[T](handle->context);
+
+    handle->context = nullptr;
+    handle->state = THREAD_FORGOTTEN;
+
+    return newThreadResult[bool](
+        true,
+        newThreadError(ThreadErrorKind=>None, 0),
+        true
+    );
+}
+
+fn releaseThreadContext [T] (context: ptr[ThreadContext[T]]) void {
+    var atomicRelax slot: ptr[ThreadContext[T]] = context;
+    var previous: u32 = atomicSubtract(slot->refs, 1);
+
+    if previous == 1 {
+        if (context->name as ptr[char]) != nullptr {
+            mem::freeMemory(context->name as ptr);
+        }
+
+        mem::freeMemory(context as ptr);
+    }
+}
+
+fn currentId() ThreadId @public {
+    @if(isSolaris() || isAix()) {
+        return new ThreadId { raw: nullptr, numeric: ct::pthreadSelf32() };
+    } @else if(isUnix()) {
+        return new ThreadId { raw: ct::pthreadSelfPtr(), numeric: 0 };
+    } @else if(isWindows()) {
+        return new ThreadId { raw: nullptr, numeric: ct::winGetCurrentThreadId() };
+    } @else {
+        compileError("threads::currentId requires a Unix-like system or Windows");
+    }
+}
+
+fn threadIdEqual(left: ThreadId, right: ThreadId) bool @public {
+    @if(isSolaris() || isAix()) {
+        return ct::pthreadEqual32(left->numeric, right->numeric) != 0;
+    } @else if(isUnix()) {
+        return ct::pthreadEqualPtr(left->raw, right->raw) != 0;
+    } @else if(isWindows()) {
+        return left->numeric == right->numeric;
+    } @else {
+        return false;
+    }
+}
+
+fn yieldThread() void @public {
+    @if(isNetBSD()) {
+        var ignored: s32 = ct::schedYieldNetBSD();
+    } @else if(isUnix()) {
+        var ignored: s32 = ct::schedYield();
+    } @else if(isWindows()) {
+        var ignored: s32 = ct::winSwitchToThread();
+    } @else {
+        compileError("threads::yieldThread requires a Unix-like system or Windows");
+    }
+}
+
+fn threadRun [T] (argument: ptr) void {
+    var context: ptr[ThreadContext[T]] = argument as ptr[ThreadContext[T]];
+
+    if (context->name as ptr[char]) != nullptr {
+        setCurrentThreadName(context->name);
+    }
+
+    context->result = (context->entry)(context->argument);
+
+    releaseThreadContext[T](context);
+}
+
+fn handleName [T] (handle: ptr[JoinHandle[T]]) CString @public {
+    if handle->state != THREAD_ACTIVE || handle->context == nullptr {
+        return nullptr as CString;
+    }
+
+    var context: ptr[ThreadContext[T]] = handle->context;
+    var name: CString = context->name;
+
+    return name;
+}
+
+fn setCurrentThreadName(name: CString) s32 @public {
+    @if(isLinux() || isAndroid()) {
+        return ct::pthreadSetNameThread(ct::pthreadSelfPtr(), name);
+    } @else if(isDarwin() || isIOS()) {
+        return ct::pthreadSetNameCurrent(name);
+    } @else {
+        return 0;
+    }
+}
+
+fn spawn [T] (entry: Fn[ptr] -> T, argument: ptr) ThreadResult[JoinHandle[T]] @public {
+    var builder: ThreadBuilder = newThreadBuilder();
+
+    return build[T](ref builder, entry, argument);
+}
+
+fn threadEntryUnix [T] (argument: ptr) ptr @convention("C") {
+    threadRun[T](argument);
+
+    return nullptr;
+}
+
+fn threadEntryWindows [T] (argument: ptr) u32 @convention("C") {
+    threadRun[T](argument);
+
+    return 0;
+}
+
+fn isActive [T] (handle: ptr[JoinHandle[T]]) bool @public {
+    return handle->state == THREAD_ACTIVE;
+}
+
+fn isJoined [T] (handle: ptr[JoinHandle[T]]) bool @public {
+    return handle->state == THREAD_JOINED;
+}
+
+fn isForgotten [T] (handle: ptr[JoinHandle[T]]) bool @public {
+    return handle->state == THREAD_FORGOTTEN;
+}
+
+fn current() Thread @public {
+    return new Thread { id: currentId() };
+}
+
+fn sleep(duration: time::Duration) void @public {
+    time::sleep(duration);
+}

@@ -1,0 +1,1816 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::collections::vector as vec;
+import std::cstring;
+import std::error;
+import std::int;
+import std::mem;
+import std::net::tcp;
+import std::net::tls;
+import std::result;
+import std::tstring;
+
+const HTTP_VERSION_10: CString @public = "HTTP/1.0";
+const HTTP_VERSION_11: CString @public = "HTTP/1.1";
+
+const HTTP_METHOD_GET: CString @public = "GET";
+const HTTP_METHOD_HEAD: CString @public = "HEAD";
+const HTTP_METHOD_POST: CString @public = "POST";
+const HTTP_METHOD_PUT: CString @public = "PUT";
+const HTTP_METHOD_DELETE: CString @public = "DELETE";
+const HTTP_METHOD_PATCH: CString @public = "PATCH";
+const HTTP_METHOD_OPTIONS: CString @public = "OPTIONS";
+
+const HTTP_HEADER_HOST: CString @public = "Host";
+const HTTP_HEADER_CONTENT_LENGTH: CString @public = "Content-Length";
+const HTTP_HEADER_TRANSFER_ENCODING: CString @public = "Transfer-Encoding";
+const HTTP_HEADER_CONNECTION: CString @public = "Connection";
+
+const HTTPX_NO_HEADER: ssize @public = -1;
+const HTTPX_DEFAULT_MAX_START_LINE: usize @public = 8192;
+const HTTPX_DEFAULT_MAX_HEADER_BYTES: usize @public = 65536;
+const HTTPX_DEFAULT_MAX_HEADERS: usize @public = 128;
+const HTTPX_DEFAULT_MAX_BODY_BYTES: usize @public = 16777216;
+const HTTPX_DEFAULT_MAX_CHUNK_LINE: usize @public = 128;
+const HTTPX_DEFAULT_MAX_CHUNK_BYTES: usize @public = 8388608;
+const HTTPX_DEFAULT_CONNECT_TIMEOUT_MS: u32 @public = 5000;
+const HTTPX_DEFAULT_READ_TIMEOUT_MS: u32 @public = 5000;
+const HTTPX_DEFAULT_WRITE_TIMEOUT_MS: u32 @public = 5000;
+
+struct HttpError @public {
+    kind: u32,
+    code: s32,
+    offset: usize,
+    hasError: bool
+}
+
+struct HttpHeader @public {
+    name: tstring::TString,
+    value: tstring::TString
+}
+
+type HttpHeaderList @public = vec::Vector[HttpHeader];
+
+struct HttpTlsOptions @public {
+    caFile: CString,
+    serverName: CString,
+    verifyPeer: bool,
+    minVersion: u16
+}
+
+struct HttpOptions @public {
+    maxStartLine: usize,
+    maxHeaderBytes: usize,
+    maxHeaders: usize,
+    maxBodyBytes: usize,
+    maxChunkLine: usize,
+    maxChunkBytes: usize,
+    connectTimeoutMs: u32,
+    readTimeoutMs: u32,
+    writeTimeoutMs: u32,
+    tls: HttpTlsOptions
+}
+
+struct HttpUrl @public {
+    scheme: tstring::TString,
+    host: tstring::TString,
+    port: u16,
+    path: tstring::TString,
+    query: tstring::TString,
+    hasQuery: bool,
+    fragment: tstring::TString,
+    hasFragment: bool
+}
+
+struct HttpRequest @public {
+    method: tstring::TString,
+    target: tstring::TString,
+    version: tstring::TString,
+    headers: HttpHeaderList,
+    body: vec::Vector[u8],
+    keepAlive: bool
+}
+
+struct HttpResponse @public {
+    version: tstring::TString,
+    status: u16,
+    reason: tstring::TString,
+    headers: HttpHeaderList,
+    body: vec::Vector[u8],
+    keepAlive: bool
+}
+
+struct HttpRequestParse @public {
+    request: HttpRequest,
+    consumed: usize
+}
+
+struct HttpResponseParse @public {
+    response: HttpResponse,
+    consumed: usize
+}
+
+struct HttpChunkedParse @public {
+    body: vec::Vector[u8],
+    consumed: usize
+}
+
+struct HttpConnection @public {
+    stream: tcp::TcpStream,
+    ssl: ptr,
+    tls: bool,
+    buffer: vec::Vector[u8],
+    readOffset: usize,
+    options: HttpOptions,
+    closed: bool
+}
+
+struct HttpServer @public {
+    listener: tcp::TcpListener,
+    options: HttpOptions,
+    tlsContext: ptr,
+    tls: bool
+}
+
+fn newHttpError() HttpError @public {
+    return new HttpError {
+        kind: error::ErrorKind=>None,
+        code: 0,
+        offset: 0,
+        hasError: false
+    };
+}
+
+fn newHttpHeader(name: CString, value: CString) HttpHeader @public {
+    return new HttpHeader {
+        name: tstring::fromCString(name),
+        value: tstring::fromCString(value)
+    };
+}
+
+fn newHttpHeaderList() HttpHeaderList @public {
+    return vec::newVector[HttpHeader]();
+}
+
+fn newHttpTlsOptions() HttpTlsOptions @public {
+    return new HttpTlsOptions {
+        caFile: nullptr as CString,
+        serverName: nullptr as CString,
+        verifyPeer: true,
+        minVersion: 0x0303
+    };
+}
+
+fn newHttpOptions() HttpOptions @public {
+    return new HttpOptions {
+        maxStartLine: HTTPX_DEFAULT_MAX_START_LINE,
+        maxHeaderBytes: HTTPX_DEFAULT_MAX_HEADER_BYTES,
+        maxHeaders: HTTPX_DEFAULT_MAX_HEADERS,
+        maxBodyBytes: HTTPX_DEFAULT_MAX_BODY_BYTES,
+        maxChunkLine: HTTPX_DEFAULT_MAX_CHUNK_LINE,
+        maxChunkBytes: HTTPX_DEFAULT_MAX_CHUNK_BYTES,
+        connectTimeoutMs: HTTPX_DEFAULT_CONNECT_TIMEOUT_MS,
+        readTimeoutMs: HTTPX_DEFAULT_READ_TIMEOUT_MS,
+        writeTimeoutMs: HTTPX_DEFAULT_WRITE_TIMEOUT_MS,
+        tls: newHttpTlsOptions()
+    };
+}
+
+fn newHttpUrl() HttpUrl @public {
+    return new HttpUrl {
+        scheme: tstring::newTString(),
+        host: tstring::newTString(),
+        port: 0,
+        path: tstring::newTString(),
+        query: tstring::newTString(),
+        hasQuery: false,
+        fragment: tstring::newTString(),
+        hasFragment: false
+    };
+}
+
+fn newHttpRequestEmpty() HttpRequest @public {
+    return new HttpRequest {
+        method: tstring::newTString(),
+        target: tstring::newTString(),
+        version: tstring::fromCString(HTTP_VERSION_11),
+        headers: vec::newVector[HttpHeader](),
+        body: vec::newVector[u8](),
+        keepAlive: true
+    };
+}
+
+fn newHttpRequest(method: CString, target: CString) HttpRequest @public {
+    var request: HttpRequest = newHttpRequestEmpty();
+
+    request->method = tstring::fromCString(method);
+    request->target = tstring::fromCString(target);
+
+    return request;
+}
+
+fn newHttpRequestParse() HttpRequestParse @public {
+    return new HttpRequestParse {
+        request: newHttpRequestEmpty(),
+        consumed: 0
+    };
+}
+
+fn newHttpResponseEmpty() HttpResponse @public {
+    return new HttpResponse {
+        version: tstring::fromCString(HTTP_VERSION_11),
+        status: 0,
+        reason: tstring::newTString(),
+        headers: vec::newVector[HttpHeader](),
+        body: vec::newVector[u8](),
+        keepAlive: true
+    };
+}
+
+fn newHttpResponse(status: u16) HttpResponse @public {
+    var response: HttpResponse = newHttpResponseEmpty();
+
+    response->status = status;
+
+    return response;
+}
+
+fn newHttpResponseParse() HttpResponseParse @public {
+    return new HttpResponseParse {
+        response: newHttpResponseEmpty(),
+        consumed: 0
+    };
+}
+
+fn newHttpChunkedParse() HttpChunkedParse @public {
+    return new HttpChunkedParse {
+        body: vec::newVector[u8](),
+        consumed: 0
+    };
+}
+
+fn newHttpConnection() HttpConnection @public {
+    return new HttpConnection {
+        stream: tcp::newTcpStream(tcp::INVALID_HANDLE),
+        ssl: nullptr,
+        tls: false,
+        buffer: vec::newVector[u8](),
+        readOffset: 0,
+        options: newHttpOptions(),
+        closed: true
+    };
+}
+
+fn newHttpServer() HttpServer @public {
+    return new HttpServer {
+        listener: tcp::newTcpListener(tcp::INVALID_HANDLE),
+        options: newHttpOptions(),
+        tlsContext: nullptr,
+        tls: false
+    };
+}
+
+fn dropHttpHeader(header: ptr[HttpHeader]) void @public @deallocator {
+    tstring::dropTString(header.name);
+    tstring::dropTString(header.value);
+}
+
+fn dropHttpHeaders(headers: ptr[HttpHeaderList]) void @public @deallocator {
+    var data: ptr[HttpHeader] = vec::getDataPointer[HttpHeader](headers);
+    var index: usize = 0;
+
+    while index < vec::getLength[HttpHeader](headers) {
+        var current: HttpHeader = data->[index];
+
+        dropHttpHeader(ref current);
+
+        index = index + 1;
+    }
+
+    vec::dropVector[HttpHeader](headers);
+}
+
+fn dropHttpUrl(url: ptr[HttpUrl]) void @public @deallocator {
+    tstring::dropTString(url.scheme);
+    tstring::dropTString(url.host);
+    tstring::dropTString(url.path);
+    tstring::dropTString(url.query);
+    tstring::dropTString(url.fragment);
+}
+
+fn dropHttpRequest(request: ptr[HttpRequest]) void @public @deallocator {
+    tstring::dropTString(request.method);
+    tstring::dropTString(request.target);
+    tstring::dropTString(request.version);
+    dropHttpHeaders(request.headers);
+    vec::dropVector[u8](request.body);
+}
+
+fn dropHttpRequestParse(parsed: ptr[HttpRequestParse]) void @public @deallocator {
+    dropHttpRequest(parsed.request);
+}
+
+fn dropHttpResponse(response: ptr[HttpResponse]) void @public @deallocator {
+    tstring::dropTString(response.version);
+    tstring::dropTString(response.reason);
+    dropHttpHeaders(response.headers);
+    vec::dropVector[u8](response.body);
+}
+
+fn dropHttpResponseParse(parsed: ptr[HttpResponseParse]) void @public @deallocator {
+    dropHttpResponse(parsed.response);
+}
+
+fn dropHttpChunkedParse(parsed: ptr[HttpChunkedParse]) void @public @deallocator {
+    vec::dropVector[u8](parsed.body);
+}
+
+fn dropHttpConnection(connection: ptr[HttpConnection]) void @public @deallocator {
+    if connection->ssl != nullptr {
+        var tlsConnection: tls::TlsConnection = tls::newTlsConnection(connection->stream, connection->ssl, true);
+
+        tls::closeTls(ref tlsConnection);
+
+        connection->ssl = nullptr;
+    }
+
+    if !(connection->closed) {
+        tcp::closeStream(connection.stream);
+    }
+
+    vec::dropVector[u8](connection.buffer);
+
+    connection->closed = true;
+    connection->tls = false;
+    connection->readOffset = 0;
+}
+
+fn dropHttpServer(server: ptr[HttpServer]) void @public @deallocator {
+    tcp::closeListener(server.listener);
+
+    if server->tlsContext != nullptr {
+        tls::dropServerContext(server->tlsContext);
+        server->tlsContext = nullptr;
+    }
+
+    server->tls = false;
+}
+
+fn dropTStringVector(items: ptr[vec::Vector[tstring::TString]]) void {
+    var index: usize = 0;
+
+    while index < vec::getLength[tstring::TString](items) {
+        var item: tstring::TString = vec::at[tstring::TString](items, index);
+
+        tstring::dropTString(ref item);
+
+        index = index + 1;
+    }
+
+    vec::dropVector[tstring::TString](items);
+}
+
+fn parseHttpResponse(data: ptr[u8], length: usize) result::Result[HttpResponseParse, HttpError] @public {
+    var parsed: HttpResponseParse = newHttpResponseParse();
+    var headerEnd: cstring::SearchResult = cstring::indexOfRange(data as ptr[char], length, "\r\n\r\n" as ptr[char], 4);
+
+    if !(headerEnd->found) {
+        dropHttpResponseParse(ref parsed);
+
+        return httpErr(parsed, httpErrorWithCode(error::ErrorKind=>UnexpectedEof, 0, length));
+    }
+
+    var headLength: usize = headerEnd->index + 4;
+    var lineEnd: cstring::SearchResult = cstring::indexOfRange(data as ptr[char], headLength, "\r\n" as ptr[char], 2);
+
+    if !(lineEnd->found) {
+        dropHttpResponseParse(ref parsed);
+
+        return httpErr(parsed, httpErrorWithCode(error::ErrorKind=>Protocol, 0, 0));
+    }
+
+    var statusLine: tstring::TString = copySpan(data, 0, lineEnd->index);
+    var parts: vec::Vector[tstring::TString] = tstring::splitWhitespace(ref statusLine);
+
+    if vec::getLength[tstring::TString](ref parts) < 2 {
+        dropTStringVector(ref parts);
+        tstring::dropTString(ref statusLine);
+        dropHttpResponseParse(ref parsed);
+
+        return httpErr(parsed, httpErrorWithCode(error::ErrorKind=>Protocol, 0, 0));
+    }
+
+    var version: tstring::TString = vec::at[tstring::TString](ref parts, 0);
+
+    parsed->response->version = tstring::copy(ref version);
+
+    var statusText: tstring::TString = vec::at[tstring::TString](ref parts, 1);
+
+    if tstring::len(ref statusText) != 3 {
+        dropTStringVector(ref parts);
+        tstring::dropTString(ref statusLine);
+        dropHttpResponseParse(ref parsed);
+
+        return httpErr(parsed, httpErrorWithCode(error::ErrorKind=>Protocol, 0, 0));
+    }
+
+    parsed->response->status = parseStatus(ref statusText);
+
+    if vec::getLength[tstring::TString](ref parts) > 2 {
+        var reason: tstring::TString = vec::at[tstring::TString](ref parts, 2);
+
+        parsed->response->reason = tstring::copy(ref reason);
+    }
+
+    dropTStringVector(ref parts);
+    tstring::dropTString(ref statusLine);
+
+    var headerBlock: tstring::TString = copySpan(data, lineEnd->index + 2, headLength - lineEnd->index - 4);
+    var lines: vec::Vector[tstring::TString] = tstring::splitLines(ref headerBlock);
+    var index: usize = 0;
+
+    while index < vec::getLength[tstring::TString](ref lines) {
+        var line: tstring::TString = vec::at[tstring::TString](ref lines, index);
+        var colon: cstring::SearchResult = cstring::indexOfChar(tstring::toCString(ref line), ':');
+
+        if colon->found {
+            var rawName: tstring::TString = tstring::substring(ref line, 0, colon->index);
+            var rawValue: tstring::TString = tstring::substring(ref line, colon->index + 1, tstring::len(ref line));
+            var name: tstring::TString = tstring::trim(ref rawName);
+            var value: tstring::TString = tstring::trim(ref rawValue);
+
+            tstring::dropTString(ref rawName);
+            tstring::dropTString(ref rawValue);
+
+            var responseHeaders: HttpHeaderList = parsed->response.headers;
+
+            vec::push[HttpHeader](ref responseHeaders, new HttpHeader {
+                name: name,
+                value: value
+            });
+
+            parsed->response.headers = responseHeaders;
+        }
+
+        tstring::dropTString(ref line);
+
+        index = index + 1;
+    }
+
+    vec::dropVector[tstring::TString](ref lines);
+    tstring::dropTString(ref headerBlock);
+
+    var responseHeaders: HttpHeaderList = parsed->response.headers;
+    var contentLength: usize = 0;
+    var hasContentLength: bool = parseContentLength(ref responseHeaders, ref contentLength);
+    var isChunked: bool = headerValueContainsToken(ref responseHeaders, HTTP_HEADER_TRANSFER_ENCODING, "chunked");
+
+    if isChunked {
+        var options: HttpOptions = newHttpOptions();
+        var chunked: result::Result[HttpChunkedParse, HttpError] = decodeHttpChunkedBody((ref data[headLength]) as ptr[u8], length - headLength, ref options);
+
+        if !(chunked->ok) {
+            dropHttpResponseParse(ref parsed);
+
+            return httpErr(parsed, chunked->error);
+        }
+
+        parsed->response->body = chunked->value.body;
+        parsed->consumed = headLength + chunked->value.consumed;
+    } else if hasContentLength {
+        if contentLength > length - headLength {
+            dropHttpResponseParse(ref parsed);
+
+            return httpErr(parsed, httpErrorWithCode(error::ErrorKind=>UnexpectedEof, 0, length));
+        }
+
+        parsed->response->body = vec::collect[u8]((ref data[headLength]) as ptr[u8], contentLength);
+        parsed->consumed = headLength + contentLength;
+    } else {
+        parsed->response->body = vec::collect[u8]((ref data[headLength]) as ptr[u8], length - headLength);
+        parsed->consumed = length;
+    }
+
+    parsed->response->keepAlive = headerValueContainsToken(ref responseHeaders, HTTP_HEADER_CONNECTION, "close") == false;
+
+    var responseVersion: tstring::TString = parsed->response.version;
+
+    if cstring::equals(tstring::toCString(ref responseVersion), HTTP_VERSION_10) {
+        parsed->response->keepAlive = headerValueContainsToken(ref responseHeaders, HTTP_HEADER_CONNECTION, "keep-alive");
+    }
+
+    return httpOk(parsed);
+}
+
+fn parseHttpRequest(data: ptr[u8], length: usize) result::Result[HttpRequestParse, HttpError] @public {
+    var parsed: HttpRequestParse = newHttpRequestParse();
+    var headerEnd: cstring::SearchResult = cstring::indexOfRange(data as ptr[char], length, "\r\n\r\n" as ptr[char], 4);
+
+    if !(headerEnd->found) {
+        dropHttpRequestParse(ref parsed);
+
+        return httpErr(parsed, httpErrorWithCode(error::ErrorKind=>UnexpectedEof, 0, length));
+    }
+
+    var headLength: usize = headerEnd->index + 4;
+    var lineEnd: cstring::SearchResult = cstring::indexOfRange(data as ptr[char], headLength, "\r\n" as ptr[char], 2);
+
+    if !(lineEnd->found) {
+        dropHttpRequestParse(ref parsed);
+
+        return httpErr(parsed, httpErrorWithCode(error::ErrorKind=>Protocol, 0, 0));
+    }
+
+    var requestLine: tstring::TString = copySpan(data, 0, lineEnd->index);
+    var parts: vec::Vector[tstring::TString] = tstring::splitWhitespace(ref requestLine);
+
+    if vec::getLength[tstring::TString](ref parts) != 3 {
+        dropTStringVector(ref parts);
+        tstring::dropTString(ref requestLine);
+        dropHttpRequestParse(ref parsed);
+
+        return httpErr(parsed, httpErrorWithCode(error::ErrorKind=>Protocol, 0, 0));
+    }
+
+    var method: tstring::TString = vec::at[tstring::TString](ref parts, 0);
+    var target: tstring::TString = vec::at[tstring::TString](ref parts, 1);
+    var version: tstring::TString = vec::at[tstring::TString](ref parts, 2);
+
+    parsed->request->method = tstring::copy(ref method);
+    parsed->request->target = tstring::copy(ref target);
+    parsed->request->version = tstring::copy(ref version);
+
+    dropTStringVector(ref parts);
+    tstring::dropTString(ref requestLine);
+
+    var headerBlock: tstring::TString = copySpan(data, lineEnd->index + 2, headLength - lineEnd->index - 4);
+    var lines: vec::Vector[tstring::TString] = tstring::splitLines(ref headerBlock);
+    var index: usize = 0;
+
+    while index < vec::getLength[tstring::TString](ref lines) {
+        var line: tstring::TString = vec::at[tstring::TString](ref lines, index);
+        var colon: cstring::SearchResult = cstring::indexOfChar(tstring::toCString(ref line), ':');
+
+        if colon->found {
+            var rawName: tstring::TString = tstring::substring(ref line, 0, colon->index);
+            var rawValue: tstring::TString = tstring::substring(ref line, colon->index + 1, tstring::len(ref line));
+            var name: tstring::TString = tstring::trim(ref rawName);
+            var value: tstring::TString = tstring::trim(ref rawValue);
+
+            tstring::dropTString(ref rawName);
+            tstring::dropTString(ref rawValue);
+
+            var requestHeaders: HttpHeaderList = parsed->request.headers;
+
+            vec::push[HttpHeader](ref requestHeaders, new HttpHeader {
+                name: name,
+                value: value
+            });
+
+            parsed->request.headers = requestHeaders;
+        }
+
+        tstring::dropTString(ref line);
+
+        index = index + 1;
+    }
+
+    vec::dropVector[tstring::TString](ref lines);
+    tstring::dropTString(ref headerBlock);
+
+    var requestHeaders: HttpHeaderList = parsed->request.headers;
+    var contentLength: usize = 0;
+    var hasContentLength: bool = parseContentLength(ref requestHeaders, ref contentLength);
+    var isChunked: bool = headerValueContainsToken(ref requestHeaders, HTTP_HEADER_TRANSFER_ENCODING, "chunked");
+
+    if isChunked {
+        var options: HttpOptions = newHttpOptions();
+        var chunked: result::Result[HttpChunkedParse, HttpError] = decodeHttpChunkedBody((ref data[headLength]) as ptr[u8], length - headLength, ref options);
+
+        if !(chunked->ok) {
+            dropHttpRequestParse(ref parsed);
+
+            return httpErr(parsed, chunked->error);
+        }
+
+        parsed->request->body = chunked->value.body;
+        parsed->consumed = headLength + chunked->value.consumed;
+    } else if hasContentLength {
+        if contentLength > length - headLength {
+            dropHttpRequestParse(ref parsed);
+
+            return httpErr(parsed, httpErrorWithCode(error::ErrorKind=>UnexpectedEof, 0, length));
+        }
+
+        parsed->request->body = vec::collect[u8]((ref data[headLength]) as ptr[u8], contentLength);
+        parsed->consumed = headLength + contentLength;
+    } else {
+        parsed->consumed = headLength;
+    }
+
+    parsed->request->keepAlive = headerValueContainsToken(ref requestHeaders, HTTP_HEADER_CONNECTION, "close") == false;
+
+    var requestVersion: tstring::TString = parsed->request.version;
+
+    if cstring::equals(tstring::toCString(ref requestVersion), HTTP_VERSION_10) {
+        parsed->request->keepAlive = headerValueContainsToken(ref requestHeaders, HTTP_HEADER_CONNECTION, "keep-alive");
+    }
+
+    return httpOk(parsed);
+}
+
+fn parseHttpUrl(text: CString) result::Result[HttpUrl, HttpError] @public {
+    var url: HttpUrl = newHttpUrl();
+    var input: tstring::TString = tstring::fromCString(text);
+    var schemeEnd: cstring::SearchResult = cstring::indexOf(tstring::toCString(ref input), "://");
+
+    if !(schemeEnd->found) {
+        tstring::dropTString(ref input);
+        dropHttpUrl(ref url);
+
+        return httpErr(url, httpErrorWithCode(error::ErrorKind=>Parse, 0, 0));
+    }
+
+    url->scheme = tstring::substring(ref input, 0, schemeEnd->index);
+
+    var authorityStart: usize = schemeEnd->index + 3;
+    var rest: tstring::TString = tstring::substring(ref input, authorityStart, tstring::len(ref input));
+    var pathSearch: cstring::SearchResult = cstring::indexOf(tstring::toCString(ref rest), "/");
+    var authorityEnd: usize = tstring::len(ref input);
+
+    if pathSearch->found {
+        authorityEnd = authorityStart + pathSearch->index;
+    }
+
+    var authority: tstring::TString = tstring::substring(ref input, authorityStart, authorityEnd);
+    var portSearch: cstring::SearchResult = cstring::lastIndexOfChar(tstring::toCString(ref authority), ':');
+
+    if portSearch->found {
+        url->host = tstring::substring(ref authority, 0, portSearch->index);
+        var portText: tstring::TString = tstring::substring(ref authority, portSearch->index + 1, tstring::len(ref authority));
+        var portValue: usize = 0;
+
+        if parseUnsignedDecimal(ref portText, ref portValue) {
+            url->port = portValue as u16;
+        }
+
+        tstring::dropTString(ref portText);
+    } else {
+        url->host = tstring::copy(ref authority);
+    }
+
+    if url->port == 0 {
+        if cstring::equals(tstring::toCString(url.scheme), "https") {
+            url->port = 443;
+        } else {
+            url->port = 80;
+        }
+    }
+
+    if pathSearch->found {
+        var target: tstring::TString = tstring::substring(ref input, authorityEnd, tstring::len(ref input));
+        var querySearch: cstring::SearchResult = cstring::indexOfChar(tstring::toCString(ref target), '?');
+
+        if querySearch->found {
+            url->path = tstring::substring(ref target, 0, querySearch->index);
+            url->query = tstring::substring(ref target, querySearch->index + 1, tstring::len(ref target));
+            url->hasQuery = true;
+        } else {
+            url->path = tstring::copy(ref target);
+        }
+
+        tstring::dropTString(ref target);
+    } else {
+        url->path = tstring::fromCString("/");
+    }
+
+    tstring::dropTString(ref authority);
+    tstring::dropTString(ref rest);
+    tstring::dropTString(ref input);
+
+    return httpOk(url);
+}
+
+fn decodeHttpChunkedBody(data: ptr[u8], length: usize, options: ptr[HttpOptions]) result::Result[HttpChunkedParse, HttpError] @public {
+    var parsed: HttpChunkedParse = newHttpChunkedParse();
+    var offset: usize = 0;
+    var total: usize = 0;
+
+    while offset < length {
+        var chunkSize: usize = 0;
+        var lineConsumed: usize = 0;
+
+        if !parseHexSize((ref data[offset]) as ptr[u8], length - offset, ref chunkSize, ref lineConsumed) {
+            dropHttpChunkedParse(ref parsed);
+
+            return httpErr(parsed, httpErrorWithCode(error::ErrorKind=>Protocol, 0, offset));
+        }
+
+        offset = offset + lineConsumed;
+
+        if chunkSize == 0 {
+            var trailerEnd: cstring::SearchResult = cstring::indexOfRange((ref data[offset]) as ptr[char], length - offset, "\r\n" as ptr[char], 2);
+
+            if trailerEnd->found {
+                parsed->consumed = offset + trailerEnd->index + 2;
+            } else {
+                parsed->consumed = offset;
+            }
+
+            return httpOk(parsed);
+        }
+
+        if chunkSize > options->maxChunkBytes || total > options->maxBodyBytes - chunkSize {
+            dropHttpChunkedParse(ref parsed);
+
+            return httpErr(parsed, httpErrorWithCode(error::ErrorKind=>Protocol, 0, offset));
+        }
+
+        if offset + chunkSize + 2 > length {
+            dropHttpChunkedParse(ref parsed);
+
+            return httpErr(parsed, httpErrorWithCode(error::ErrorKind=>UnexpectedEof, 0, offset));
+        }
+
+        var index: usize = 0;
+
+        while index < chunkSize {
+            vec::push[u8](parsed.body, data->[offset + index]);
+
+            index = index + 1;
+        }
+
+        offset = offset + chunkSize;
+
+        if data->[offset] != ('\r' as u8) || data->[offset + 1] != ('\n' as u8) {
+            dropHttpChunkedParse(ref parsed);
+
+            return httpErr(parsed, httpErrorWithCode(error::ErrorKind=>Protocol, 0, offset));
+        }
+
+        offset = offset + 2;
+        total = total + chunkSize;
+    }
+
+    dropHttpChunkedParse(ref parsed);
+
+    return httpErr(parsed, httpErrorWithCode(error::ErrorKind=>UnexpectedEof, 0, offset));
+}
+
+fn parseHexSize(data: ptr[u8], length: usize, outValue: ptr[usize], outConsumed: ptr[usize]) bool {
+    var value: u64 = 0;
+    var index: usize = 0;
+    var hasDigit: bool = false;
+
+    while index < length {
+        var character: u8 = data->[index];
+        var digit: u8 = 0;
+        var valid: bool = false;
+
+        if character >= ('0' as u8) && character <= ('9' as u8) {
+            digit = character - ('0' as u8);
+            valid = true;
+        } else if character >= ('a' as u8) && character <= ('f' as u8) {
+            digit = character - ('a' as u8) + 10;
+            valid = true;
+        } else if character >= ('A' as u8) && character <= ('F' as u8) {
+            digit = character - ('A' as u8) + 10;
+            valid = true;
+        }
+
+        if !valid {
+            break;
+        }
+
+        hasDigit = true;
+        value = value * 16 + (digit as u64);
+        index = index + 1;
+    }
+
+    if !hasDigit {
+        return false;
+    }
+
+    if index < length && data->[index] == (';' as u8) {
+        var extensionEnd: cstring::SearchResult = cstring::indexOfRange((ref data[index]) as ptr[char], length - index, "\r\n" as ptr[char], 2);
+
+        if !(extensionEnd->found) {
+            return false;
+        }
+
+        outValue->[0] = value as usize;
+        outConsumed->[0] = index + extensionEnd->index + 2;
+
+        return true;
+    }
+
+    if index + 1 >= length || data->[index] != ('\r' as u8) || data->[index + 1] != ('\n' as u8) {
+        return false;
+    }
+
+    outValue->[0] = value as usize;
+    outConsumed->[0] = index + 2;
+
+    return true;
+}
+
+fn sendHttpRequestUrl(url: CString, request: ptr[HttpRequest], options: HttpOptions) result::Result[HttpResponse, HttpError] @public {
+    var parsed: result::Result[HttpUrl, HttpError] = parseHttpUrl(url);
+
+    if !(parsed->ok) {
+        return httpErr(newHttpResponseEmpty(), parsed->error);
+    }
+
+    var target: result::Result[tstring::TString, HttpError] = httpUrlRequestTarget(parsed.value);
+
+    if target->ok {
+        tstring::dropTString(request.target);
+        request->target = target->value;
+    }
+
+    var authority: result::Result[tstring::TString, HttpError] = httpUrlAuthority(parsed.value);
+
+    if authority->ok && findHeaderIndex(request.headers, HTTP_HEADER_HOST) == HTTPX_NO_HEADER {
+        var authorityText: tstring::TString = authority->value;
+
+        addHttpHeader(request.headers, HTTP_HEADER_HOST, tstring::toCString(ref authorityText));
+        tstring::dropTString(ref authorityText);
+    } else if authority->ok {
+        tstring::dropTString(authority.value);
+    }
+
+    var scheme: tstring::TString = parsed->value.scheme;
+    var isHttp: bool = cstring::equals(tstring::toCString(ref scheme), "http");
+    var isHttps: bool = cstring::equals(tstring::toCString(ref scheme), "https");
+
+    if !isHttp && !isHttps {
+        dropHttpUrl(parsed.value);
+
+        return httpErr(newHttpResponseEmpty(), httpErrorWithCode(error::ErrorKind=>Unsupported, 0, 0));
+    }
+
+    var host: tstring::TString = parsed->value.host;
+    var response: result::Result[HttpResponse, HttpError] = httpErr(newHttpResponseEmpty(), newHttpError());
+
+    if isHttps {
+        var serverName: CString = options.tls.serverName;
+
+        if (serverName as ptr[char]) == nullptr {
+            serverName = tstring::toCString(ref host);
+        }
+
+        response = sendHttpsRequest(tstring::toCString(ref host), parsed->value.port, serverName, request, options);
+    } else {
+        response = sendHttpRequest(tstring::toCString(ref host), parsed->value.port, request, options);
+    }
+
+    dropHttpUrl(parsed.value);
+
+    return response;
+}
+
+fn connectHttpUrl(url: CString, options: HttpOptions) result::Result[HttpConnection, HttpError] @public {
+    var parsed: result::Result[HttpUrl, HttpError] = parseHttpUrl(url);
+
+    if !(parsed->ok) {
+        return httpErr(newHttpConnection(), parsed->error);
+    }
+
+    var scheme: tstring::TString = parsed->value.scheme;
+    var isHttp: bool = cstring::equals(tstring::toCString(ref scheme), "http");
+    var isHttps: bool = cstring::equals(tstring::toCString(ref scheme), "https");
+
+    if !isHttp && !isHttps {
+        dropHttpUrl(parsed.value);
+
+        return httpErr(newHttpConnection(), httpErrorWithCode(error::ErrorKind=>Unsupported, 0, 0));
+    }
+
+    var host: tstring::TString = parsed->value.host;
+    var connection: result::Result[HttpConnection, HttpError] = httpErr(newHttpConnection(), newHttpError());
+
+    if isHttps {
+        var serverName: CString = options.tls.serverName;
+
+        if (serverName as ptr[char]) == nullptr {
+            serverName = tstring::toCString(ref host);
+        }
+
+        connection = connectHttps(tstring::toCString(ref host), parsed->value.port, serverName, options);
+    } else {
+        connection = connectHttp(tstring::toCString(ref host), parsed->value.port, options);
+    }
+
+    dropHttpUrl(parsed.value);
+
+    return connection;
+}
+
+fn acceptHttpConnection(server: ptr[HttpServer]) result::Result[HttpConnection, HttpError] @public {
+    var connection: HttpConnection = newHttpConnection();
+    var accepted: result::Result[tcp::TcpStream, error::Error] = tcp::accept(server.listener);
+
+    if !(accepted->ok) {
+        return httpErr(connection, httpErrorWithCode(error::ErrorKind=>Network, accepted->error->code, 0));
+    }
+
+    if server->tls {
+        var acceptedTls: result::Result[tls::TlsConnection, error::Error] = tls::acceptTlsWithContext(accepted->value, server->tlsContext, server->options.readTimeoutMs);
+
+        if !(acceptedTls->ok) {
+            return httpErr(connection, httpErrorWithCode(error::ErrorKind=>Network, acceptedTls->error->code, 0));
+        }
+
+        var tlsConnection: tls::TlsConnection = acceptedTls->value;
+
+        connection->stream = tlsConnection->stream;
+        connection->ssl = tlsConnection->ssl;
+        connection->tls = true;
+    } else {
+        connection->stream = accepted->value;
+    }
+
+    connection->options = server->options;
+    connection->closed = false;
+
+    tcp::setReadTimeout(connection.stream, server->options.readTimeoutMs);
+    tcp::setWriteTimeout(connection.stream, server->options.writeTimeoutMs);
+
+    return httpOk(connection);
+}
+
+fn parseUnsignedDecimal(text: ptr[tstring::TString], outValue: ptr[usize]) bool {
+    var length: usize = tstring::len(text);
+
+    if length == 0 {
+        return false;
+    }
+
+    var value: u64 = 0;
+    var index: usize = 0;
+
+    while index < length {
+        var character: char = tstring::get(text, index);
+
+        if character < '0' || character > '9' {
+            return false;
+        }
+
+        var digit: u64 = ((character as u8) - ('0' as u8)) as u64;
+
+        if value > (int::U64_MAX - digit) / 10 {
+            return false;
+        }
+
+        value = value * 10 + digit;
+
+        index = index + 1;
+    }
+
+    outValue->[0] = value as usize;
+
+    return true;
+}
+
+fn serializeHttpResponse(response: ptr[HttpResponse]) result::Result[vec::Vector[u8], HttpError] @public {
+    var output: vec::Vector[u8] = vec::newVector[u8]();
+
+    appendTString(ref output, response.version);
+    appendByte(ref output, ' ' as u8);
+    appendDecimalValue(ref output, response->status as usize);
+    appendByte(ref output, ' ' as u8);
+
+    if tstring::len(response.reason) > 0 {
+        appendTString(ref output, response.reason);
+    }
+
+    appendBytes(ref output, "\r\n" as ptr[u8], 2);
+
+    appendHeaders(ref output, response.headers);
+
+    if vec::getLength[u8](response.body) > 0 && findHeaderIndex(response.headers, HTTP_HEADER_CONTENT_LENGTH) == HTTPX_NO_HEADER {
+        appendCString(ref output, HTTP_HEADER_CONTENT_LENGTH);
+        appendBytes(ref output, ": " as ptr[u8], 2);
+        appendDecimalValue(ref output, vec::getLength[u8](response.body));
+        appendBytes(ref output, "\r\n" as ptr[u8], 2);
+    }
+
+    appendBytes(ref output, "\r\n" as ptr[u8], 2);
+
+    if vec::getLength[u8](response.body) > 0 {
+        appendBytes(ref output, vec::getDataPointer[u8](response.body), vec::getLength[u8](response.body));
+    }
+
+    return httpOk(output);
+}
+
+fn appendHexValue(target: ptr[vec::Vector[u8]], value: usize) void {
+    if value == 0 {
+        appendByte(target, '0' as u8);
+
+        return;
+    }
+
+    var digits: array[u8; 32];
+    var index: usize = 0;
+    var current: usize = value;
+
+    while current > 0 {
+        var digit: u8 = (current % 16) as u8;
+
+        if digit < 10 {
+            digits[index] = ('0' as u8) + digit;
+        } else {
+            digits[index] = ('a' as u8) + digit - 10;
+        }
+
+        current = current / 16;
+        index = index + 1;
+    }
+
+    while index > 0 {
+        index = index - 1;
+        appendByte(target, deref digits[index]);
+    }
+}
+
+fn headerNameEquals(data: ptr[u8], start: usize, length: usize, name: CString) bool {
+    if cstring::length(name) != length {
+        return false;
+    }
+
+    var index: usize = 0;
+
+    while index < length {
+        var left: u8 = data->[start + index];
+        var right: u8 = name->[index] as u8;
+
+        if left >= ('A' as u8) && left <= ('Z' as u8) {
+            left = left + 32;
+        }
+
+        if right >= ('A' as u8) && right <= ('Z' as u8) {
+            right = right + 32;
+        }
+
+        if left != right {
+            return false;
+        }
+
+        index = index + 1;
+    }
+
+    return true;
+}
+
+fn encodeHttpChunkedBody(data: ptr[u8], length: usize, chunkSize: usize) result::Result[vec::Vector[u8], HttpError] @public {
+    var encoded: vec::Vector[u8] = vec::newVector[u8]();
+    var offset: usize = 0;
+
+    if chunkSize == 0 {
+        return httpErr(encoded, httpErrorWithCode(error::ErrorKind=>Protocol, 0, 0));
+    }
+
+    while offset < length {
+        var current: usize = chunkSize;
+
+        if current > length - offset {
+            current = length - offset;
+        }
+
+        appendHexValue(ref encoded, current);
+        appendBytes(ref encoded, "\r\n" as ptr[u8], 2);
+        appendBytes(ref encoded, (ref data[offset]) as ptr[u8], current);
+        appendBytes(ref encoded, "\r\n" as ptr[u8], 2);
+
+        offset = offset + current;
+    }
+
+    appendBytes(ref encoded, "0\r\n\r\n" as ptr[u8], 5);
+
+    return httpOk(encoded);
+}
+
+fn serializeHttpRequest(request: ptr[HttpRequest]) result::Result[vec::Vector[u8], HttpError] @public {
+    var output: vec::Vector[u8] = vec::newVector[u8]();
+
+    appendTString(ref output, request.method);
+    appendByte(ref output, ' ' as u8);
+    appendTString(ref output, request.target);
+    appendByte(ref output, ' ' as u8);
+    appendTString(ref output, request.version);
+    appendBytes(ref output, "\r\n" as ptr[u8], 2);
+
+    appendHeaders(ref output, request.headers);
+
+    if vec::getLength[u8](request.body) > 0 && findHeaderIndex(request.headers, HTTP_HEADER_CONTENT_LENGTH) == HTTPX_NO_HEADER {
+        appendCString(ref output, HTTP_HEADER_CONTENT_LENGTH);
+        appendBytes(ref output, ": " as ptr[u8], 2);
+        appendDecimalValue(ref output, vec::getLength[u8](request.body));
+        appendBytes(ref output, "\r\n" as ptr[u8], 2);
+    }
+
+    appendBytes(ref output, "\r\n" as ptr[u8], 2);
+
+    if vec::getLength[u8](request.body) > 0 {
+        appendBytes(ref output, vec::getDataPointer[u8](request.body), vec::getLength[u8](request.body));
+    }
+
+    return httpOk(output);
+}
+
+fn parseBufferedRequest(connection: ptr[HttpConnection]) result::Result[HttpRequestParse, HttpError] {
+    var parsed: result::Result[HttpRequestParse, HttpError] = httpOk(newHttpRequestParse());
+
+    loop {
+        var available: usize = vec::getLength[u8](connection.buffer) - connection->readOffset;
+
+        if available > 0 {
+            parsed = parseHttpRequest((ref vec::getDataPointer[u8](connection.buffer)[connection->readOffset]) as ptr[u8], available);
+
+            if parsed->ok || parsed->error->kind != error::ErrorKind=>UnexpectedEof {
+                return parsed;
+            }
+
+            var failed: HttpRequestParse = parsed->value;
+
+            dropHttpRequestParse(ref failed);
+        }
+
+        var read: ssize = readMore(connection);
+
+        if read <= 0 {
+            return httpErr(newHttpRequestParse(), httpErrorWithCode(error::ErrorKind=>UnexpectedEof, 0, available));
+        }
+    }
+}
+
+fn parseBufferedResponse(connection: ptr[HttpConnection]) result::Result[HttpResponseParse, HttpError] {
+    var parsed: result::Result[HttpResponseParse, HttpError] = httpOk(newHttpResponseParse());
+
+    loop {
+        var available: usize = vec::getLength[u8](connection.buffer) - connection->readOffset;
+
+        if available > 0 {
+            parsed = parseHttpResponse((ref vec::getDataPointer[u8](connection.buffer)[connection->readOffset]) as ptr[u8], available);
+
+            if parsed->ok || parsed->error->kind != error::ErrorKind=>UnexpectedEof {
+                return parsed;
+            }
+
+            var failed: HttpResponseParse = parsed->value;
+
+            dropHttpResponseParse(ref failed);
+        }
+
+        var read: ssize = readMore(connection);
+
+        if read <= 0 {
+            return httpErr(newHttpResponseParse(), httpErrorWithCode(error::ErrorKind=>UnexpectedEof, 0, available));
+        }
+    }
+}
+
+fn sendHttpRequest(host: CString, port: u16, request: ptr[HttpRequest], options: HttpOptions) result::Result[HttpResponse, HttpError] @public {
+    var connected: result::Result[HttpConnection, HttpError] = connectHttp(host, port, options);
+
+    if !(connected->ok) {
+        return httpErr(newHttpResponseEmpty(), connected->error);
+    }
+
+    var connection: HttpConnection = connected->value;
+    var written: result::Result[usize, HttpError] = writeHttpRequest(ref connection, request);
+
+    if !(written->ok) {
+        closeHttpConnection(ref connection);
+        dropHttpConnection(ref connection);
+
+        return httpErr(newHttpResponseEmpty(), written->error);
+    }
+
+    var response: result::Result[HttpResponse, HttpError] = readHttpResponse(ref connection);
+
+    closeHttpConnection(ref connection);
+    dropHttpConnection(ref connection);
+
+    return response;
+}
+
+fn sendHttpsRequest(host: CString, port: u16, serverName: CString, request: ptr[HttpRequest], options: HttpOptions) result::Result[HttpResponse, HttpError] @public {
+    var connected: result::Result[HttpConnection, HttpError] = connectHttps(host, port, serverName, options);
+
+    if !(connected->ok) {
+        return httpErr(newHttpResponseEmpty(), connected->error);
+    }
+
+    var connection: HttpConnection = connected->value;
+    var written: result::Result[usize, HttpError] = writeHttpRequest(ref connection, request);
+
+    if !(written->ok) {
+        closeHttpConnection(ref connection);
+        dropHttpConnection(ref connection);
+
+        return httpErr(newHttpResponseEmpty(), written->error);
+    }
+
+    var response: result::Result[HttpResponse, HttpError] = readHttpResponse(ref connection);
+
+    closeHttpConnection(ref connection);
+    dropHttpConnection(ref connection);
+
+    return response;
+}
+
+fn listenHttps(host: CString, port: u16, certificate: CString, privateKey: CString, options: HttpOptions) result::Result[HttpServer, HttpError] @public {
+    var server: HttpServer = newHttpServer();
+    var context: result::Result[ptr, error::Error] = tls::createServerContext(certificate, privateKey);
+
+    if !(context->ok) {
+        return httpErr(server, httpErrorWithCode(error::ErrorKind=>Protocol, context->error->code, 0));
+    }
+
+    var listener: result::Result[tcp::TcpListener, error::Error] = tcp::listen(host, port);
+
+    if !(listener->ok) {
+        tls::dropServerContext(context->value);
+
+        return httpErr(server, httpErrorWithCode(error::ErrorKind=>Network, listener->error->code, 0));
+    }
+
+    server->listener = listener->value;
+    server->options = options;
+    server->tlsContext = context->value;
+    server->tls = true;
+
+    return httpOk(server);
+}
+
+fn appendDecimalToTString(target: ptr[tstring::TString], value: usize) void {
+    if value == 0 {
+        tstring::pushUnicodeCodePoint(target, '0' as u32);
+
+        return;
+    }
+
+    var digits: array[u8; 32];
+    var index: usize = 0;
+    var current: usize = value;
+
+    while current > 0 {
+        digits[index] = ('0' as u8) + (current % 10) as u8;
+        current = current / 10;
+        index = index + 1;
+    }
+
+    while index > 0 {
+        index = index - 1;
+        tstring::pushUnicodeCodePoint(target, (deref digits[index]) as u32);
+    }
+}
+
+fn appendDecimalValue(target: ptr[vec::Vector[u8]], value: usize) void {
+    if value == 0 {
+        appendByte(target, '0' as u8);
+
+        return;
+    }
+
+    var digits: array[u8; 32];
+    var index: usize = 0;
+    var current: usize = value;
+
+    while current > 0 {
+        digits[index] = ('0' as u8) + (current % 10) as u8;
+        current = current / 10;
+        index = index + 1;
+    }
+
+    while index > 0 {
+        index = index - 1;
+        appendByte(target, deref digits[index]);
+    }
+}
+
+fn httpUrlAuthority(url: ptr[HttpUrl]) result::Result[tstring::TString, HttpError] @public {
+    var authority: tstring::TString = tstring::copy(url.host);
+    var scheme: tstring::TString = url->scheme;
+    var isHttps: bool = cstring::equals(tstring::toCString(ref scheme), "https");
+    var isDefaultPort: bool = false;
+
+    if isHttps {
+        isDefaultPort = url->port == 443;
+    } else {
+        isDefaultPort = url->port == 80;
+    }
+
+    if !isDefaultPort {
+        tstring::appendCString(ref authority, ":");
+        appendDecimalToTString(ref authority, url->port as usize);
+    }
+
+    return httpOk(authority);
+}
+
+fn connectHttps(host: CString, port: u16, serverName: CString, options: HttpOptions) result::Result[HttpConnection, HttpError] @public {
+    var connection: HttpConnection = newHttpConnection();
+    var connected: result::Result[tls::TlsConnection, error::Error] = tls::connectTls(host, port, serverName, options.tls.caFile, options.tls.verifyPeer, options.connectTimeoutMs);
+
+    if !(connected->ok) {
+        return httpErr(connection, httpErrorWithCode(error::ErrorKind=>Network, connected->error->code, 0));
+    }
+
+    var tlsConnection: tls::TlsConnection = connected->value;
+
+    connection->stream = tlsConnection->stream;
+    connection->ssl = tlsConnection->ssl;
+    connection->tls = true;
+    connection->options = options;
+    connection->closed = false;
+
+    return httpOk(connection);
+}
+
+fn headerValueContainsToken(headers: ptr[HttpHeaderList], name: CString, token: CString) bool {
+    var data: ptr[HttpHeader] = vec::getDataPointer[HttpHeader](headers);
+    var index: usize = 0;
+
+    while index < vec::getLength[HttpHeader](headers) {
+        var current: HttpHeader = data->[index];
+
+        if headerNameEquals(tstring::toCString(current.name) as ptr[u8], 0, tstring::len(current.name), name) {
+            if containsToken(tstring::toCString(current.value), token) {
+                return true;
+            }
+        }
+
+        index = index + 1;
+    }
+
+    return false;
+}
+
+fn writeHttpRequest(connection: ptr[HttpConnection], request: ptr[HttpRequest]) result::Result[usize, HttpError] @public {
+    var serialized: result::Result[vec::Vector[u8], HttpError] = serializeHttpRequest(request);
+
+    if !(serialized->ok) {
+        return httpErr(0, serialized->error);
+    }
+
+    var serializedValue: vec::Vector[u8] = serialized->value;
+    var written: result::Result[usize, error::Error] = writeConnection(connection, vec::getDataPointer[u8](ref serializedValue), vec::getLength[u8](ref serializedValue));
+
+    vec::dropVector[u8](ref serializedValue);
+
+    if !(written->ok) {
+        return httpErr(written->value, httpErrorWithCode(error::ErrorKind=>Network, written->error->code, 0));
+    }
+
+    return httpOk(written->value);
+}
+
+fn writeHttpResponse(connection: ptr[HttpConnection], response: ptr[HttpResponse]) result::Result[usize, HttpError] @public {
+    var serialized: result::Result[vec::Vector[u8], HttpError] = serializeHttpResponse(response);
+
+    if !(serialized->ok) {
+        return httpErr(0, serialized->error);
+    }
+
+    var serializedValue: vec::Vector[u8] = serialized->value;
+    var written: result::Result[usize, error::Error] = writeConnection(connection, vec::getDataPointer[u8](ref serializedValue), vec::getLength[u8](ref serializedValue));
+
+    vec::dropVector[u8](ref serializedValue);
+
+    if !(written->ok) {
+        return httpErr(written->value, httpErrorWithCode(error::ErrorKind=>Network, written->error->code, 0));
+    }
+
+    return httpOk(written->value);
+}
+
+fn closeHttpConnection(connection: ptr[HttpConnection]) result::Result[bool, HttpError] @public {
+    if connection->ssl != nullptr {
+        var tlsConnection: tls::TlsConnection = tls::newTlsConnection(connection->stream, connection->ssl, true);
+
+        tls::closeTls(ref tlsConnection);
+
+        connection->ssl = nullptr;
+        connection->tls = false;
+    }
+
+    if !(connection->closed) {
+        tcp::closeStream(connection.stream);
+        connection->closed = true;
+    }
+
+    return httpOk(true);
+}
+
+fn connectHttp(host: CString, port: u16, options: HttpOptions) result::Result[HttpConnection, HttpError] @public {
+    var connection: HttpConnection = newHttpConnection();
+    var connected: result::Result[tcp::TcpStream, error::Error] = tcp::connectWithTimeout(host, port, options.connectTimeoutMs);
+
+    if !(connected->ok) {
+        return httpErr(connection, httpErrorWithCode(error::ErrorKind=>Network, connected->error->code, 0));
+    }
+
+    connection->stream = connected->value;
+    connection->options = options;
+    connection->closed = false;
+
+    tcp::setReadTimeout(connection.stream, options.readTimeoutMs);
+    tcp::setWriteTimeout(connection.stream, options.writeTimeoutMs);
+
+    return httpOk(connection);
+}
+
+fn httpErrorMessage(kind: u32) CString @public {
+    if kind == error::ErrorKind=>UnexpectedEof {
+        return "unexpected end of HTTP message";
+    } else if kind == error::ErrorKind=>Protocol {
+        return "invalid HTTP message";
+    } else if kind == error::ErrorKind=>Parse {
+        return "could not parse HTTP message";
+    } else if kind == error::ErrorKind=>Network {
+        return "network error";
+    } else if kind == error::ErrorKind=>Timeout {
+        return "HTTP operation timed out";
+    } else if kind == error::ErrorKind=>Unsupported {
+        return "unsupported HTTP feature";
+    }
+
+    return "unknown HTTP error";
+}
+
+fn copySpan(data: ptr[u8], start: usize, length: usize) tstring::TString {
+    var chars: vec::Vector[char] = vec::newVector[char]();
+    var index: usize = 0;
+
+    while index < length {
+        vec::push[char](ref chars, data->[start + index] as char);
+
+        index = index + 1;
+    }
+
+    var text: tstring::TString = tstring::fromVector[char](ref chars);
+
+    vec::dropVector[char](ref chars);
+
+    return text;
+}
+
+fn findHeaderIndex(headers: ptr[HttpHeaderList], name: CString) ssize @public {
+    var data: ptr[HttpHeader] = vec::getDataPointer[HttpHeader](headers);
+    var index: usize = 0;
+
+    while index < vec::getLength[HttpHeader](headers) {
+        var current: HttpHeader = data->[index];
+
+        if headerNameEquals(tstring::toCString(current.name) as ptr[u8], 0, tstring::len(current.name), name) {
+            return index as ssize;
+        }
+
+        index = index + 1;
+    }
+
+    return HTTPX_NO_HEADER;
+}
+
+fn readMore(connection: ptr[HttpConnection]) ssize {
+    var buffer: array[u8; 4096];
+    var received: result::Result[usize, error::Error] = readConnection(connection, (ref buffer) as ptr[u8], 4096);
+
+    if !(received->ok) {
+        return -1 as ssize;
+    }
+
+    if received->value == 0 {
+        return 0 as ssize;
+    }
+
+    appendBytes(connection.buffer, (ref buffer) as ptr[u8], received->value);
+
+    return received->value as ssize;
+}
+
+fn readHttpRequest(connection: ptr[HttpConnection]) result::Result[HttpRequest, HttpError] @public {
+    var request: HttpRequest = newHttpRequestEmpty();
+    var parsed: result::Result[HttpRequestParse, HttpError] = parseBufferedRequest(connection);
+
+    if !(parsed->ok) {
+        dropHttpRequest(ref request);
+
+        return httpErr(request, parsed->error);
+    }
+
+    request = parsed->value.request;
+    connection->readOffset = connection->readOffset + parsed->value.consumed;
+
+    return httpOk(request);
+}
+
+fn readHttpResponse(connection: ptr[HttpConnection]) result::Result[HttpResponse, HttpError] @public {
+    var response: HttpResponse = newHttpResponseEmpty();
+    var parsed: result::Result[HttpResponseParse, HttpError] = parseBufferedResponse(connection);
+
+    if !(parsed->ok) {
+        dropHttpResponse(ref response);
+
+        return httpErr(response, parsed->error);
+    }
+
+    response = parsed->value.response;
+    connection->readOffset = connection->readOffset + parsed->value.consumed;
+
+    return httpOk(response);
+}
+
+fn appendHeaders(target: ptr[vec::Vector[u8]], headers: ptr[HttpHeaderList]) void {
+    var data: ptr[HttpHeader] = vec::getDataPointer[HttpHeader](headers);
+    var index: usize = 0;
+
+    while index < vec::getLength[HttpHeader](headers) {
+        appendTString(target, data->[index].name);
+        appendBytes(target, ": " as ptr[u8], 2);
+        appendTString(target, data->[index].value);
+        appendBytes(target, "\r\n" as ptr[u8], 2);
+
+        index = index + 1;
+    }
+}
+
+fn listenHttp(host: CString, port: u16, options: HttpOptions) result::Result[HttpServer, HttpError] @public {
+    var server: HttpServer = newHttpServer();
+    var listener: result::Result[tcp::TcpListener, error::Error] = tcp::listen(host, port);
+
+    if !(listener->ok) {
+        return httpErr(server, httpErrorWithCode(error::ErrorKind=>Network, listener->error->code, 0));
+    }
+
+    server->listener = listener->value;
+    server->options = options;
+
+    return httpOk(server);
+}
+
+fn closeHttpServer(server: ptr[HttpServer]) result::Result[bool, HttpError] @public {
+    tcp::closeListener(server.listener);
+
+    if server->tlsContext != nullptr {
+        tls::dropServerContext(server->tlsContext);
+        server->tlsContext = nullptr;
+    }
+
+    server->tls = false;
+
+    return httpOk(true);
+}
+
+fn parseStatus(value: ptr[tstring::TString]) u16 {
+    var resultValue: u16 = 0;
+    var index: usize = 0;
+
+    while index < tstring::len(value) {
+        resultValue = resultValue * 10 + ((tstring::get(value, index) as u8) - ('0' as u8)) as u16;
+
+        index = index + 1;
+    }
+
+    return resultValue;
+}
+
+fn patch(url: CString, body: ptr[u8], length: usize, contentType: CString, options: HttpOptions) result::Result[HttpResponse, HttpError] @public {
+    var request: HttpRequest = newHttpRequest(HTTP_METHOD_PATCH, "/");
+
+    request->body = vec::collect[u8](body, length);
+    addHttpHeader(request.headers, "Content-Type", contentType);
+
+    var response: result::Result[HttpResponse, HttpError] = sendHttpRequestUrl(url, ref request, options);
+
+    dropHttpRequest(ref request);
+
+    return response;
+}
+
+fn post(url: CString, body: ptr[u8], length: usize, contentType: CString, options: HttpOptions) result::Result[HttpResponse, HttpError] @public {
+    var request: HttpRequest = newHttpRequest(HTTP_METHOD_POST, "/");
+
+    request->body = vec::collect[u8](body, length);
+    addHttpHeader(request.headers, "Content-Type", contentType);
+
+    var response: result::Result[HttpResponse, HttpError] = sendHttpRequestUrl(url, ref request, options);
+
+    dropHttpRequest(ref request);
+
+    return response;
+}
+
+fn put(url: CString, body: ptr[u8], length: usize, contentType: CString, options: HttpOptions) result::Result[HttpResponse, HttpError] @public {
+    var request: HttpRequest = newHttpRequest(HTTP_METHOD_PUT, "/");
+
+    request->body = vec::collect[u8](body, length);
+    addHttpHeader(request.headers, "Content-Type", contentType);
+
+    var response: result::Result[HttpResponse, HttpError] = sendHttpRequestUrl(url, ref request, options);
+
+    dropHttpRequest(ref request);
+
+    return response;
+}
+
+fn parseContentLength(headers: ptr[HttpHeaderList], outLength: ptr[usize]) bool {
+    var index: ssize = findHeaderIndex(headers, HTTP_HEADER_CONTENT_LENGTH);
+
+    if index == HTTPX_NO_HEADER {
+        return false;
+    }
+
+    var header: ptr[HttpHeader] = headerAt(headers, index as usize);
+
+    return parseUnsignedDecimal(header.value, outLength);
+}
+
+fn httpUrlRequestTarget(url: ptr[HttpUrl]) result::Result[tstring::TString, HttpError] @public {
+    var target: tstring::TString = tstring::copy(url.path);
+
+    if url->hasQuery {
+        tstring::appendCString(ref target, "?");
+        tstring::appendTString(ref target, url.query);
+    }
+
+    return httpOk(target);
+}
+
+fn addHttpHeader(headers: ptr[HttpHeaderList], name: CString, value: CString) result::Result[bool, HttpError] @public {
+    if vec::getLength[HttpHeader](headers) >= HTTPX_DEFAULT_MAX_HEADERS {
+        return httpErr(false, httpErrorWithCode(error::ErrorKind=>Protocol, 0, 0));
+    }
+
+    vec::push[HttpHeader](headers, newHttpHeader(name, value));
+
+    return httpOk(true);
+}
+
+fn appendBytes(target: ptr[vec::Vector[u8]], data: ptr[u8], length: usize) void {
+    var index: usize = 0;
+
+    while index < length {
+        vec::push[u8](target, data->[index]);
+
+        index = index + 1;
+    }
+}
+
+fn appendCString(target: ptr[vec::Vector[u8]], value: CString) void {
+    var index: usize = 0;
+
+    while value->[index] != '\0' {
+        vec::push[u8](target, value->[index] as u8);
+
+        index = index + 1;
+    }
+}
+
+fn delete(url: CString, options: HttpOptions) result::Result[HttpResponse, HttpError] @public {
+    var request: HttpRequest = newHttpRequest(HTTP_METHOD_DELETE, "/");
+
+    var response: result::Result[HttpResponse, HttpError] = sendHttpRequestUrl(url, ref request, options);
+
+    dropHttpRequest(ref request);
+
+    return response;
+}
+
+fn get(url: CString, options: HttpOptions) result::Result[HttpResponse, HttpError] @public {
+    var request: HttpRequest = newHttpRequest(HTTP_METHOD_GET, "/");
+
+    var response: result::Result[HttpResponse, HttpError] = sendHttpRequestUrl(url, ref request, options);
+
+    dropHttpRequest(ref request);
+
+    return response;
+}
+
+fn headerValueEquals(headers: ptr[HttpHeaderList], index: ssize, value: CString) bool {
+    if index == HTTPX_NO_HEADER {
+        return false;
+    }
+
+    var header: ptr[HttpHeader] = headerAt(headers, index as usize);
+
+    return cstring::equals(tstring::toCString(header.value), value);
+}
+
+fn httpServerPort(server: ptr[HttpServer]) result::Result[u16, HttpError] @public {
+    var port: result::Result[u16, error::Error] = tcp::localPort(server.listener);
+
+    if !(port->ok) {
+        return httpErr(0, httpErrorWithCode(error::ErrorKind=>Network, port->error->code, 0));
+    }
+
+    return httpOk(port->value);
+}
+
+fn readConnection(connection: ptr[HttpConnection], buffer: ptr[u8], length: usize) result::Result[usize, error::Error] {
+    if connection->tls {
+        var tlsConnection: tls::TlsConnection = tls::newTlsConnection(connection->stream, connection->ssl, true);
+
+        return tls::readTls(ref tlsConnection, buffer, length);
+    }
+
+    return tcp::read(connection.stream, buffer, length);
+}
+
+fn writeConnection(connection: ptr[HttpConnection], buffer: ptr[u8], length: usize) result::Result[usize, error::Error] {
+    if connection->tls {
+        var tlsConnection: tls::TlsConnection = tls::newTlsConnection(connection->stream, connection->ssl, true);
+
+        return tls::writeTls(ref tlsConnection, buffer, length);
+    }
+
+    return tcp::writeAllBytes(connection.stream, buffer, length);
+}
+
+fn httpErrorWithCode(kind: u32, code: s32, offset: usize) HttpError @public {
+    return new HttpError {
+        kind: kind,
+        code: code,
+        offset: offset,
+        hasError: true
+    };
+}
+
+fn httpErr [T] (value: T, error: HttpError) result::Result[T, HttpError] @public {
+    return new result::Result[T, HttpError] {
+        value: value,
+        error: error,
+        ok: false
+    };
+}
+
+fn httpOk [T] (value: T) result::Result[T, HttpError] @public {
+    return new result::Result[T, HttpError] {
+        value: value,
+        error: newHttpError(),
+        ok: true
+    };
+}
+
+fn containsToken(value: CString, token: CString) bool {
+    var search: cstring::SearchResult = cstring::indexOf(value, token);
+
+    return search->found;
+}
+
+fn headerAt(headers: ptr[HttpHeaderList], index: usize) ptr[HttpHeader] @public {
+    var data: ptr[HttpHeader] = vec::getDataPointer[HttpHeader](headers);
+
+    return (ref data[index]) as ptr[HttpHeader];
+}
+
+fn appendByte(target: ptr[vec::Vector[u8]], value: u8) void {
+    vec::push[u8](target, value);
+}
+
+fn appendTString(target: ptr[vec::Vector[u8]], value: ptr[tstring::TString]) void {
+    appendBytes(target, tstring::toCString(value) as ptr[u8], tstring::len(value));
+}
+
+fn headerCount(headers: ptr[HttpHeaderList]) usize @public {
+    return vec::getLength[HttpHeader](headers);
+}
+
+fn httpConnectionCanReuse(connection: ptr[HttpConnection]) bool @public {
+    return !(connection->closed);
+}
+
+fn isHttpConnectionClosed(connection: ptr[HttpConnection]) bool @public {
+    return connection->closed;
+}
+
+fn isHttpServerClosed(server: ptr[HttpServer]) bool @public {
+    return server->listener.handle == tcp::INVALID_HANDLE;
+}

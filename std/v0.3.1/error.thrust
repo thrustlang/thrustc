@@ -1,0 +1,223 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+import std::ffi::c::fs as cfs;
+import std::result;
+
+enum ErrorKind @public {
+    None: u32 = 0;
+    NotFound: u32 = 1;
+    PermissionDenied: u32 = 2;
+    AlreadyExists: u32 = 3;
+    NotADirectory: u32 = 4;
+    IsADirectory: u32 = 5;
+    DirectoryNotEmpty: u32 = 6;
+    InvalidArgument: u32 = 7;
+    TooManyOpenFiles: u32 = 8;
+    StorageFull: u32 = 9;
+    ReadOnly: u32 = 10;
+    CrossDevice: u32 = 11;
+    Busy: u32 = 12;
+    SharingViolation: u32 = 13;
+    NameTooLong: u32 = 14;
+    // 15 is reserved for file::FileErrorKind.
+    UnexpectedEof: u32 = 16;
+    Other: u32 = 17;
+    Aborted: u32 = 18;
+    Interrupted: u32 = 19;
+    WouldBlock: u32 = 20;
+    Timeout: u32 = 21;
+    OutOfMemory: u32 = 22;
+    Io: u32 = 23;
+    Network: u32 = 24;
+    Protocol: u32 = 25;
+    Parse: u32 = 26;
+    Unsupported: u32 = 27;
+}
+
+struct Error @public {
+    kind: u32,
+    code: s32,
+    hasError: bool
+}
+
+fn fromStatus [T] (value: T, status: s32) result::Result[T, Error] @public {
+    if status == 0 {
+        return ok[T](value);
+    }
+
+    return err[T](value, withCode(ErrorKind=>Other, status));
+}
+
+fn newError() Error @public {
+    return new Error {
+        kind: ErrorKind=>None,
+        code: 0,
+        hasError: false
+    };
+}
+
+fn withCode(kind: u32, code: s32) Error @public {
+    return new Error {
+        kind: kind,
+        code: code,
+        hasError: true
+    };
+}
+
+fn ok [T] (value: T) result::Result[T, Error] @public {
+    return new result::Result[T, Error] {
+        value: value,
+        error: newError(),
+        ok: true
+    };
+}
+
+fn err [T] (value: T, error: Error) result::Result[T, Error] @public {
+    return new result::Result[T, Error] {
+        value: value,
+        error: error,
+        ok: false
+    };
+}
+
+fn fromErrno(code: s32) Error @public {
+    if code == 0 {
+        return newError();
+    }
+
+    // These errno values are shared by Linux, macOS and the Windows CRT.
+    var kind: u32 = ErrorKind=>Other;
+
+    if code == 2 {
+        kind = ErrorKind=>NotFound;
+    } else if code == 1 || code == 13 {
+        kind = ErrorKind=>PermissionDenied;
+    } else if code == 17 {
+        kind = ErrorKind=>AlreadyExists;
+    } else if code == 20 {
+        kind = ErrorKind=>NotADirectory;
+    } else if code == 21 {
+        kind = ErrorKind=>IsADirectory;
+    } else if code == 22 {
+        kind = ErrorKind=>InvalidArgument;
+    } else if code == 23 || code == 24 {
+        kind = ErrorKind=>TooManyOpenFiles;
+    } else if code == 28 {
+        kind = ErrorKind=>StorageFull;
+    } else if code == 30 {
+        kind = ErrorKind=>ReadOnly;
+    } else if code == 18 {
+        kind = ErrorKind=>CrossDevice;
+    } else if code == 16 {
+        kind = ErrorKind=>Busy;
+    } else if code == 12 {
+        kind = ErrorKind=>OutOfMemory;
+    } else if code == 5 {
+        kind = ErrorKind=>Io;
+    }
+
+    return withCode(kind, code);
+}
+
+fn tryCatchFinally [T] (
+    onSuccess: Fn[ptr, usize] -> result::Result[T, Error],
+    onError: Fn[ptr, usize, ptr[Error]] -> result::Result[T, Error],
+    onFinally: Fn[ptr, usize] -> void
+) result::Result[T, Error] @public @arbitraryArgs {
+    var original: ptr = arbitraryArgs();
+    var count: usize = arbitraryArgsCount();
+    var successArgs: ptr = arbitraryArgsCopy(original);
+    var attempt: result::Result[T, Error] = onSuccess(successArgs, count);
+
+    arbitraryArgsEnd(successArgs);
+
+    var outcome: result::Result[T, Error] = attempt;
+
+    if !(attempt->ok) {
+        var problem: Error = attempt->error;
+        var errorArgs: ptr = arbitraryArgsCopy(original);
+
+        outcome = onError(errorArgs, count, ref problem);
+
+        arbitraryArgsEnd(errorArgs);
+    }
+
+    var finallyArgs: ptr = arbitraryArgsCopy(original);
+
+    onFinally(finallyArgs, count);
+
+    arbitraryArgsEnd(finallyArgs);
+
+    return outcome;
+}
+
+fn tryCatch [T] (
+    onSuccess: Fn[ptr, usize] -> result::Result[T, Error],
+    onError: Fn[ptr, usize, ptr[Error]] -> result::Result[T, Error]
+) result::Result[T, Error] @public @arbitraryArgs {
+    var original: ptr = arbitraryArgs();
+    var count: usize = arbitraryArgsCount();
+    var successArgs: ptr = arbitraryArgsCopy(original);
+    var attempt: result::Result[T, Error] = onSuccess(successArgs, count);
+
+    arbitraryArgsEnd(successArgs);
+
+    if attempt->ok {
+        return attempt;
+    }
+
+    var problem: Error = attempt->error;
+    var errorArgs: ptr = arbitraryArgsCopy(original);
+    var outcome: result::Result[T, Error] = onError(errorArgs, count, ref problem);
+
+    arbitraryArgsEnd(errorArgs);
+
+    return outcome;
+}
+
+fn lastOsError() Error @public {
+    var code: s32 = 0;
+
+    @if(isLinux()) {
+        code = cfs::linuxErrnoLocation()->[0];
+    } @else if(isDarwin()) {
+        code = cfs::darwinErrnoLocation()->[0];
+    } @else {
+        code = cfs::windowsErrnoLocation()->[0];
+    }
+
+    return fromErrno(code);
+}
+
+fn setError(error: ptr[Error], kind: u32, code: s32) void @public {
+    error->kind = kind;
+    error->code = code;
+    error->hasError = true;
+}
+
+fn clearError(error: ptr[Error]) void @public {
+    error->kind = ErrorKind=>None;
+    error->code = 0;
+    error->hasError = false;
+}
+
+fn isSet(error: ptr[Error]) bool @public {
+    return error->hasError;
+}

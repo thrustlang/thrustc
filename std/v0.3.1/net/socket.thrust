@@ -1,0 +1,117 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::cstring;
+import std::ffi::c::fs as cfs;
+import std::ffi::c::net as c;
+import std::mem;
+
+const SOCKADDR_IN_LENGTH: u32 @public = 16;
+const INVALID_HANDLE: s64 @public = -1;
+
+static mut winsockInitialized: bool = false;
+
+fn createSocketAddress(host: CString, port: u16) ptr @public {
+    var sockaddr: array[u8; 4];
+    var raw: ptr[u8] = mem::allocateInitializedMemory(SOCKADDR_IN_LENGTH as usize, sizeOf(u8)) as ptr[u8];
+
+    @if(isWindows()) {
+        if c::winInetPton(c::AF_INET, host, (ref sockaddr) as ptr) != 1 {
+            mem::freeMemory(raw as ptr);
+
+            return nullptr;
+        }
+    } @else {
+        if c::unixInetPton(c::AF_INET, host, (ref sockaddr) as ptr) != 1 {
+            mem::freeMemory(raw as ptr);
+
+            return nullptr;
+        }
+    }
+
+    @if(isDarwin() || isIOS()) {
+        raw[0] = SOCKADDR_IN_LENGTH as u8;
+        raw[1] = c::AF_INET as u8;
+    } @else {
+        raw[0] = c::AF_INET as u8;
+        raw[1] = 0;
+    }
+
+    raw[2] = (port >> 8) as u8;
+    raw[3] = port as u8;
+    raw[4] = sockaddr->[0];
+    raw[5] = sockaddr->[1];
+    raw[6] = sockaddr->[2];
+    raw[7] = sockaddr->[3];
+
+    return raw as ptr;
+}
+
+fn initSocket() void @public {
+    @if(isWindows()) {
+        if !winsockInitialized {
+            var data: ptr = mem::allocateInitializedMemory(512, sizeOf(u8));
+
+            if c::winWsaStartup(0x0202, data) == 0 {
+                winsockInitialized = true;
+            }
+
+            mem::freeMemory(data);
+        }
+    } @else {
+        winsockInitialized = false;
+    }
+}
+
+fn lastErrorCode() s32 @public {
+    @if(isWindows()) {
+        return c::winGetLastError();
+    } @else if(isLinux()) {
+        return cfs::linuxErrnoLocation()->[0];
+    } @else if(isDarwin() || isIOS()) {
+        return cfs::darwinErrnoLocation()->[0];
+    } @else {
+        return cfs::errnoLocation()->[0];
+    }
+}
+
+fn closeHandle(handle: s64) void @public {
+    @if(isWindows()) {
+        if handle != INVALID_HANDLE {
+            c::winCloseSocket(handle as usize);
+        }
+    } @else {
+        if handle >= 0 {
+            c::unixClose(handle as s32);
+        }
+    }
+}
+
+fn readPort(sockaddr: ptr) u16 @public {
+    var raw: ptr[u8] = sockaddr as ptr[u8];
+
+    return ((raw->[2] as u16) << 8) | (raw->[3] as u16);
+}

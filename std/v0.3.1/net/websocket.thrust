@@ -1,0 +1,766 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::codec::base64;
+import std::collections::tarray;
+import std::cryptography::sha1;
+import std::cstring;
+import std::error;
+import std::ffi::c::openssl as sslc;
+import std::mem;
+import std::net::tcp;
+import std::random;
+import std::result;
+import std::tstring;
+
+const OPCODE_CONTINUATION: u8 @public = 0x0;
+const OPCODE_TEXT: u8 @public = 0x1;
+const OPCODE_BINARY: u8 @public = 0x2;
+const OPCODE_CLOSE: u8 @public = 0x8;
+const OPCODE_PING: u8 @public = 0x9;
+const OPCODE_PONG: u8 @public = 0xA;
+
+// Fixed magic string from RFC 6455 section 1.3. acceptKey appends it to the client key, then SHA-1 and base64 produce Sec-WebSocket-Accept. https://www.rfc-editor.org/rfc/rfc6455#section-1.3
+const WEBSOCKET_GUID: CString = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+
+struct WebSocket @public {
+    stream: tcp::TcpStream,
+    ssl: ptr,
+    tls: bool,
+    client: bool
+}
+
+struct WebSocketFrame @public {
+    fin: bool,
+    opcode: u8,
+    masked: bool,
+    payload: tarray::TArray[u8]
+}
+
+struct FrameDecodeResult @public {
+    frame: WebSocketFrame,
+    consumed: usize,
+    ok: bool
+}
+
+fn newFrameDecodeResult() FrameDecodeResult @public {
+    return new FrameDecodeResult {
+        frame: new WebSocketFrame {
+            fin: false,
+            opcode: 0,
+            masked: false,
+            payload: tarray::newTArray[u8]()
+        },
+        consumed: 0,
+        ok: false
+    };
+}
+
+fn newWebSocket(stream: tcp::TcpStream, ssl: ptr, tls: bool, client: bool) WebSocket @public {
+    return new WebSocket {
+        stream: stream,
+        ssl: ssl,
+        tls: tls,
+        client: client
+    };
+}
+
+fn dropWebSocket(socket: ptr[WebSocket]) void @public @deallocator {
+    if socket->ssl != nullptr {
+        sslc::sslShutdown(socket->ssl);
+        sslc::sslFree(socket->ssl);
+    }
+
+    var streamCopy: tcp::TcpStream = socket->stream;
+
+    tcp::closeStream(ref streamCopy);
+
+    socket->ssl = nullptr;
+    socket->tls = false;
+}
+
+fn receiveFrame(socket: ptr[WebSocket]) FrameDecodeResult @public {
+    var first: array[u8; 2];
+    var got: ssize = readBytesInnerImplementation(socket, (ref first) as ptr[u8], 2);
+
+    if got < 2 {
+        return newFrameDecodeResult();
+    }
+
+    var fin: bool = (first->[0] & 0x80) != 0;
+    var opcode: u8 = first->[0] & 0x0F;
+    var masked: bool = (first->[1] & 0x80) != 0;
+    var payloadLength: usize = first->[1] & 0x7F;
+    var headerBytes: usize = 2;
+
+    if payloadLength == 126 {
+        var extended: array[u8; 2];
+        got = readBytesInnerImplementation(socket, (ref extended) as ptr[u8], 2);
+
+        if got < 2 {
+            return newFrameDecodeResult();
+        }
+
+        payloadLength = ((extended->[0] as usize) << 8) | (extended->[1] as usize);
+        headerBytes = 4;
+    } else if payloadLength == 127 {
+        var extended: array[u8; 8];
+        got = readBytesInnerImplementation(socket, (ref extended) as ptr[u8], 8);
+
+        if got < 8 {
+            return newFrameDecodeResult();
+        }
+
+        payloadLength = 0;
+        var index: usize = 0;
+
+        while index < 8 {
+            payloadLength = (payloadLength << 8) | (extended->[index] as usize);
+            index = index + 1;
+        }
+
+        headerBytes = 10;
+    }
+
+    var mask: u32 = 0;
+
+    if masked {
+        var maskBytes: array[u8; 4];
+        got = readBytesInnerImplementation(socket, (ref maskBytes) as ptr[u8], 4);
+
+        if got < 4 {
+            return newFrameDecodeResult();
+        }
+
+        mask = ((maskBytes->[0] as u32) << 24)
+            | ((maskBytes->[1] as u32) << 16)
+            | ((maskBytes->[2] as u32) << 8)
+            | (maskBytes->[3] as u32);
+            
+        headerBytes = headerBytes + 4;
+    }
+
+    var payload: ptr[u8] = mem::allocateMemory(payloadLength) as ptr[u8];
+
+    if payloadLength > 0 {
+        got = readBytesInnerImplementation(socket, payload, payloadLength);
+
+        if got < 0 {
+            mem::freeMemory(payload as ptr);
+
+            return newFrameDecodeResult();
+        }
+    }
+
+    var index: usize = 0;
+
+    while index < payloadLength {
+        if masked {
+            var maskByte: u8 = ((mask >> ((3 - (index % 4)) * 8)) & 0xFF) as u8;
+            payload[index] = payload->[index] ^ maskByte;
+        }
+
+        index = index + 1;
+    }
+
+    return new FrameDecodeResult {
+        frame: new WebSocketFrame {
+            fin: fin,
+            opcode: opcode,
+            masked: masked,
+            payload: new tarray::TArray[u8] {
+                data: payload,
+                length: payloadLength
+            }
+        },
+        consumed: headerBytes + payloadLength,
+        ok: true
+    };
+}
+
+fn decodeFrame(data: ptr[u8], length: usize) FrameDecodeResult @public {
+    if length < 2 {
+        return newFrameDecodeResult();
+    }
+
+    var fin: bool = (data->[0] & 0x80) != 0;
+    var opcode: u8 = data->[0] & 0x0F;
+    var masked: bool = (data->[1] & 0x80) != 0;
+    var payloadLength: usize = data->[1] & 0x7F;
+    var offset: usize = 2;
+
+    if payloadLength == 126 {
+        if length < 4 {
+            return newFrameDecodeResult();
+        }
+
+        payloadLength = ((data->[2] as usize) << 8) | (data->[3] as usize);
+        offset = 4;
+    } else if payloadLength == 127 {
+        if length < 10 {
+            return newFrameDecodeResult();
+        }
+
+        payloadLength = 0;
+        var index: usize = 2;
+
+        while index < 10 {
+            payloadLength = (payloadLength << 8) | (data->[index] as usize);
+            index = index + 1;
+        }
+
+        offset = 10;
+    }
+
+    var mask: u32 = 0;
+
+    if masked {
+        if length < offset + 4 {
+            return newFrameDecodeResult();
+        }
+
+        mask = ((data->[offset] as u32) << 24)
+            | ((data->[offset + 1] as u32) << 16)
+            | ((data->[offset + 2] as u32) << 8)
+            | (data->[offset + 3] as u32);
+        offset = offset + 4;
+    }
+
+    if length < offset + payloadLength {
+        return newFrameDecodeResult();
+    }
+
+    var payload: ptr[u8] = mem::allocateMemory(payloadLength) as ptr[u8];
+    var index: usize = 0;
+
+    while index < payloadLength {
+        var value: u8 = data->[offset + index];
+
+        if masked {
+            var maskByte: u8 = ((mask >> ((3 - (index % 4)) * 8)) & 0xFF) as u8;
+            value = value ^ maskByte;
+        }
+
+        payload[index] = value;
+        index = index + 1;
+    }
+
+    return new FrameDecodeResult {
+        frame: new WebSocketFrame {
+            fin: fin,
+            opcode: opcode,
+            masked: masked,
+            payload: new tarray::TArray[u8] {
+                data: payload,
+                length: payloadLength
+            }
+        },
+        consumed: offset + payloadLength,
+        ok: true
+    };
+}
+
+fn encodeFrame(opcode: u8, fin: bool, payload: ptr[u8], length: usize, masked: bool, mask: u32) tarray::TArray[u8] @public {
+    var extended: usize = 0;
+
+    if length > 125 {
+        if length <= 65535 {
+            extended = 2;
+        } else {
+            extended = 8;
+        }
+    }
+
+    var headerLength: usize = 2 + extended;
+
+    if masked {
+        headerLength = headerLength + 4;
+    }
+
+    var total: usize = headerLength + length;
+    var data: ptr[u8] = mem::allocateInitializedMemory(total, sizeOf(u8)) as ptr[u8];
+
+    if fin {
+        data[0] = 0x80 | opcode;
+    } else {
+        data[0] = opcode;
+    }
+
+    if length <= 125 {
+        data[1] = length as u8;
+    } else if length <= 65535 {
+        data[1] = 126;
+        data[2] = ((length >> 8) & 0xFF) as u8;
+        data[3] = (length & 0xFF) as u8;
+    } else {
+        data[1] = 127;
+        data[2] = ((length >> 56) & 0xFF) as u8;
+        data[3] = ((length >> 48) & 0xFF) as u8;
+        data[4] = ((length >> 40) & 0xFF) as u8;
+        data[5] = ((length >> 32) & 0xFF) as u8;
+        data[6] = ((length >> 24) & 0xFF) as u8;
+        data[7] = ((length >> 16) & 0xFF) as u8;
+        data[8] = ((length >> 8) & 0xFF) as u8;
+        data[9] = (length & 0xFF) as u8;
+    }
+
+    var offset: usize = 2 + extended;
+
+    if masked {
+        data[1] = data->[1] | 0x80;
+        data[offset] = ((mask >> 24) & 0xFF) as u8;
+        data[offset + 1] = ((mask >> 16) & 0xFF) as u8;
+        data[offset + 2] = ((mask >> 8) & 0xFF) as u8;
+        data[offset + 3] = (mask & 0xFF) as u8;
+        offset = offset + 4;
+    }
+
+    var index: usize = 0;
+
+    while index < length {
+        var value: u8 = payload->[index];
+
+        if masked {
+            var maskByte: u8 = ((mask >> ((3 - (index % 4)) * 8)) & 0xFF) as u8;
+            value = value ^ maskByte;
+        }
+
+        data[offset + index] = value;
+        index = index + 1;
+    }
+
+    return new tarray::TArray[u8] {
+        data: data,
+        length: total
+    };
+}
+
+fn handshakeServer(socket: ptr[WebSocket]) bool {
+    var request: array[char; 2048];
+    var received: ssize = 0 as ssize;
+
+    loop {
+        var current: ssize = readBytesInnerImplementation(socket, (ref request) as ptr[u8], 2048);
+
+        if current <= 0 {
+            break;
+        }
+
+        received = received + current;
+
+        var headerEnd: cstring::SearchResult = cstring::indexOfRange((ref request) as ptr[char], received as usize, "\r\n\r\n" as ptr[char], 4);
+
+        if headerEnd->found {
+            break;
+        }
+    }
+
+    if received <= 0 {
+        return false;
+    }
+
+    var marker: cstring::SearchResult = cstring::indexOfRange(
+        (ref request) as ptr[char],
+        received as usize,
+        "Sec-WebSocket-Key: " as ptr[char],
+        19
+    );
+
+    if !(marker->found) {
+        return false;
+    }
+
+    var start: usize = marker->index + 19;
+    var keyBuffer: array[char; 128];
+    var keyLength: usize = 0;
+
+    while start + keyLength < received as usize && request->[keyLength + start] != '\r' && keyLength < 127 {
+        keyBuffer[keyLength] = request->[start + keyLength];
+        keyLength = keyLength + 1;
+    }
+
+    keyBuffer[keyLength] = '\0';
+
+    var acceptText: tstring::TString = acceptKey((ref keyBuffer) as CString);
+    var response: tstring::TString = tstring::withCapacity(256);
+
+    tstring::appendCString(ref response, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ");
+    tstring::appendCString(ref response, tstring::toCString(ref acceptText));
+    tstring::appendCString(ref response, "\r\n\r\n");
+
+    var sent: bool = writeBytesInnerImplementation(socket, tstring::toCString(ref response) as ptr[u8], tstring::len(ref response));
+
+    tstring::dropTString(ref acceptText);
+    tstring::dropTString(ref response);
+
+    return sent;
+}
+
+fn connectTls(host: CString, port: u16, caFile: CString) result::Result[WebSocket, error::Error] @public {
+    var connected: result::Result[tcp::TcpStream, error::Error] = tcp::connect(host, port);
+
+    if !(connected->ok) {
+        return failure(newWebSocket(tcp::newTcpStream(-1), nullptr, false, true), connected->error->code);
+    }
+
+    var context: ptr = sslc::sslCtxNew(sslc::tlsClientMethod());
+
+    if context == nullptr {
+        closeStreamCopy(connected->value);
+
+        return failure(newWebSocket(tcp::newTcpStream(-1), nullptr, false, true), -1);
+    }
+
+    sslc::sslCtxSetVerify(context, sslc::SSL_VERIFY_PEER, nullptr);
+
+    if (caFile as ptr[char]) != nullptr {
+        sslc::sslCtxLoadVerifyLocations(context, caFile, nullptr as CString);
+    }
+
+    var ssl: ptr = sslc::sslNew(context);
+
+    sslc::sslCtxFree(context);
+
+    if ssl == nullptr {
+        closeStreamCopy(connected->value);
+
+        return failure(newWebSocket(tcp::newTcpStream(-1), nullptr, false, true), -1);
+    }
+
+    sslc::sslSetFd(ssl, connected->value->handle as s32);
+
+    if sslc::sslConnect(ssl) != 1 || sslc::sslGetVerifyResult(ssl) != sslc::X509_V_OK {
+        sslc::sslFree(ssl);
+        closeStreamCopy(connected->value);
+
+        return failure(newWebSocket(tcp::newTcpStream(-1), nullptr, false, true), -1);
+    }
+
+    var socket: WebSocket = newWebSocket(connected->value, ssl, true, true);
+
+    if !(handshakeClient(ref socket)) {
+        var streamCopy: tcp::TcpStream = socket->stream;
+
+    tcp::closeStream(ref streamCopy);
+
+        return failure(newWebSocket(tcp::newTcpStream(-1), nullptr, false, true), -1);
+    }
+
+    return error::ok(socket);
+}
+
+fn acceptTls(stream: tcp::TcpStream, certificate: CString, privateKey: CString) result::Result[WebSocket, error::Error] @public {
+    var context: ptr = sslc::sslCtxNew(sslc::tlsServerMethod());
+
+    if context == nullptr {
+        closeStreamCopy(stream);
+
+        return failure(newWebSocket(tcp::newTcpStream(-1), nullptr, false, false), -1);
+    }
+
+    if sslc::sslCtxUseCertificateFile(context, certificate, sslc::SSL_FILETYPE_PEM) != 1
+        || sslc::sslCtxUsePrivateKeyFile(context, privateKey, sslc::SSL_FILETYPE_PEM) != 1
+        || sslc::sslCtxCheckPrivateKey(context) != 1 {
+        sslc::sslCtxFree(context);
+        closeStreamCopy(stream);
+
+        return failure(newWebSocket(tcp::newTcpStream(-1), nullptr, false, false), -1);
+    }
+
+    var ssl: ptr = sslc::sslNew(context);
+
+    sslc::sslCtxFree(context);
+
+    if ssl == nullptr {
+        closeStreamCopy(stream);
+
+        return failure(newWebSocket(tcp::newTcpStream(-1), nullptr, false, false), -1);
+    }
+
+    sslc::sslSetFd(ssl, stream->handle as s32);
+
+    if sslc::sslAccept(ssl) != 1 {
+        sslc::sslFree(ssl);
+        closeStreamCopy(stream);
+
+        return failure(newWebSocket(tcp::newTcpStream(-1), nullptr, false, false), -1);
+    }
+
+    var socket: WebSocket = newWebSocket(stream, ssl, true, false);
+
+    if !(handshakeServer(ref socket)) {
+        var streamCopy: tcp::TcpStream = socket->stream;
+
+    tcp::closeStream(ref streamCopy);
+
+        return failure(newWebSocket(tcp::newTcpStream(-1), nullptr, false, false), -1);
+    }
+
+    return error::ok(socket);
+}
+
+fn handshakeClient(socket: ptr[WebSocket]) bool {
+    var keyBytes: array[u8; 16];
+    var keyText: tstring::TString;
+    var request: tstring::TString = tstring::withCapacity(256);
+    var response: array[char; 2048];
+    var received: ssize = 0 as ssize;
+    var index: usize = 0;
+
+    random::fillRandomBytes((ref keyBytes) as ptr, 16);
+    keyText = base64::encode((ref keyBytes) as ptr[u8], 16);
+
+    tstring::appendCString(ref request, "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ");
+    tstring::appendCString(ref request, tstring::toCString(ref keyText));
+    tstring::appendCString(ref request, "\r\nSec-WebSocket-Version: 13\r\n\r\n");
+
+    if !(writeBytesInnerImplementation(socket, tstring::toCString(ref request) as ptr[u8], tstring::len(ref request))) {
+        tstring::dropTString(ref keyText);
+        tstring::dropTString(ref request);
+
+        return false;
+    }
+
+    loop {
+        var current: ssize = readBytesInnerImplementation(socket, ((ref response) as ptr[u8]), 2048);
+
+        if current <= 0 {
+            break;
+        }
+
+        received = received + current;
+
+        var headerEnd: cstring::SearchResult = cstring::indexOfRange((ref response) as ptr[char], received as usize, "\r\n\r\n" as ptr[char], 4);
+
+        if headerEnd->found {
+            break;
+        }
+    }
+
+    var acceptedResult: cstring::SearchResult = cstring::indexOfRange((ref response) as ptr[char], received as usize, "101" as ptr[char], 3);
+    var accepted: bool = acceptedResult->found;
+
+    tstring::dropTString(ref keyText);
+    tstring::dropTString(ref request);
+
+    return accepted;
+}
+
+fn writeBytesInnerImplementation(socket: ptr[WebSocket], buffer: ptr[u8], length: usize) bool {
+    if length == 0 {
+        return true;
+    }
+
+    if socket->tls {
+        var written: usize = 0;
+
+        while written < length {
+            var result: s32 = sslc::sslWrite(
+                socket->ssl,
+                (buffer as ptr),
+                (length - written) as s32
+            );
+
+            if result <= 0 {
+                return false;
+            }
+
+            written = written + (result as usize);
+        }
+
+        return true;
+    }
+
+    var streamCopy: tcp::TcpStream = socket->stream;
+    var result: result::Result[usize, error::Error] = tcp::writeAllBytes(ref streamCopy, buffer, length);
+
+    return result->ok;
+}
+
+fn acceptKey(key: CString) tstring::TString @public {
+    var keyLength: usize = cstring::length(key);
+    var guidLength: usize = cstring::length(WEBSOCKET_GUID);
+    var length: usize = keyLength + guidLength;
+    var message: ptr[u8] = mem::allocateMemory(length) as ptr[u8];
+    var digest: array[u8; 20];
+    var index: usize = 0;
+
+    while index < keyLength {
+        message[index] = key->[index] as u8;
+        index = index + 1;
+    }
+
+    index = 0;
+
+    while index < guidLength {
+        message[keyLength + index] = WEBSOCKET_GUID->[index] as u8;
+        index = index + 1;
+    }
+
+    digest = sha1::digest(message, length);
+
+    var encoded: tstring::TString = base64::encode((ref digest) as ptr[u8], 20);
+
+    mem::freeMemory(message as ptr);
+
+    return encoded;
+}
+
+fn connect(host: CString, port: u16) result::Result[WebSocket, error::Error] @public {
+    var connected: result::Result[tcp::TcpStream, error::Error] = tcp::connect(host, port);
+
+    if !(connected->ok) {
+        return failure(newWebSocket(tcp::newTcpStream(-1), nullptr, false, true), connected->error->code);
+    }
+
+    var socket: WebSocket = newWebSocket(connected->value, nullptr, false, true);
+
+    if !(handshakeClient(ref socket)) {
+        var streamCopy: tcp::TcpStream = socket->stream;
+
+    tcp::closeStream(ref streamCopy);
+
+        return failure(newWebSocket(tcp::newTcpStream(-1), nullptr, false, true), -1);
+    }
+
+    return error::ok(socket);
+}
+
+fn sendText(socket: ptr[WebSocket], text: CString) bool @public {
+    var encoded: tarray::TArray[u8] = encodeFrame(
+        OPCODE_TEXT,
+        true,
+        text as ptr[u8],
+        cstring::length(text),
+        socket->client,
+        0x12345678
+    );
+    
+    var sent: bool = writeBytesInnerImplementation(socket, encoded->data, encoded->length);
+
+    tarray::dropTArray[u8](ref encoded);
+
+    return sent;
+}
+
+fn sendBinary(socket: ptr[WebSocket], data: ptr[u8], length: usize) bool @public {
+    var encoded: tarray::TArray[u8] = encodeFrame(
+        OPCODE_BINARY,
+        true,
+        data,
+        length,
+        socket->client,
+        0x12345678
+    );
+    var sent: bool = writeBytesInnerImplementation(socket, encoded->data, encoded->length);
+
+    tarray::dropTArray[u8](ref encoded);
+
+    return sent;
+}
+
+fn readBytesInnerImplementation(socket: ptr[WebSocket], buffer: ptr[u8], length: usize) ssize {
+    if socket->tls {
+        return sslc::sslRead(socket->ssl, buffer as ptr, length as s32) as ssize;
+    }
+
+    var streamCopy: tcp::TcpStream = socket->stream;
+    var result: result::Result[usize, error::Error] = tcp::read(ref streamCopy, buffer, length);
+
+    if !(result->ok) {
+        return -1 as ssize;
+    }
+
+    return result->value as ssize;
+}
+
+fn accept(stream: tcp::TcpStream) result::Result[WebSocket, error::Error] @public {
+    var socket: WebSocket = newWebSocket(stream, nullptr, false, false);
+
+    if !(handshakeServer(ref socket)) {
+        var streamCopy: tcp::TcpStream = socket->stream;
+
+    tcp::closeStream(ref streamCopy);
+
+        return failure(newWebSocket(tcp::newTcpStream(-1), nullptr, false, false), -1);
+    }
+
+    return error::ok(socket);
+}
+
+fn sendPing(socket: ptr[WebSocket], data: ptr[u8], length: usize) bool @public {
+    var encoded: tarray::TArray[u8] = encodeFrame(OPCODE_PING, true, data, length, socket->client, 0x12345678);
+    var sent: bool = writeBytesInnerImplementation(socket, encoded->data, encoded->length);
+
+    tarray::dropTArray[u8](ref encoded);
+
+    return sent;
+}
+
+fn sendClose(socket: ptr[WebSocket]) bool @public {
+    var encoded: tarray::TArray[u8] = encodeFrame(OPCODE_CLOSE, true, nullptr, 0, socket->client, 0x12345678);
+    var sent: bool = writeBytesInnerImplementation(socket, encoded->data, encoded->length);
+
+    tarray::dropTArray[u8](ref encoded);
+
+    return sent;
+}
+
+fn dropDecodedPayload(result: ptr[FrameDecodeResult]) void @public {
+    var payload: tarray::TArray[u8] = result->frame->payload;
+
+    tarray::dropTArray[u8](ref payload);
+}
+
+fn closeStreamCopy(stream: tcp::TcpStream) void {
+    var copy: tcp::TcpStream = stream;
+
+    tcp::closeStream(ref copy);
+}
+
+fn decodedFin(result: ptr[FrameDecodeResult]) bool @public {
+    return result->frame->fin;
+}
+
+fn decodedMasked(result: ptr[FrameDecodeResult]) bool @public {
+    return result->frame->masked;
+}
+
+fn decodedOpcode(result: ptr[FrameDecodeResult]) u8 @public {
+    return result->frame->opcode;
+}
+
+fn decodedPayload(result: ptr[FrameDecodeResult]) ptr[u8] @public {
+    return result->frame->payload->data;
+}
+
+fn decodedPayloadLength(result: ptr[FrameDecodeResult]) usize @public {
+    return result->frame->payload->length;
+}
+
+fn failure [T] (value: T, code: s32) result::Result[T, error::Error] {
+    return error::err[T](value, error::withCode(error::ErrorKind=>Protocol, code));
+}

@@ -1,0 +1,309 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+ /*
+
+    MD5 turns any message into a fixed 16-byte hash, following
+    RFC 1321.
+
+    The first part is the state: four 32-bit words with fixed starting
+    values. Everything the hash learns about the message accumulates
+    there.
+
+    The second part mixes each 64-byte (512-bit) block into the state
+    in 64 steps, split into four rounds of 16. Each round mixes with
+    its own rule, pulls a constant from a fixed 64-entry table and
+    rotates the result by a fixed amount. The result is added back
+    into the state, so each block changes it.
+
+    The third part pads the tail: one 0x80 byte, zeros, and the
+    original length in bits stored in the last 8 bytes. The padded
+    block is mixed in like any other, then the four state words are
+    written out as the 16-byte hash, least significant byte
+    first.
+
+    The fourth part streams. A context holds the state, the pending
+    bytes and the total length. Each update call fills the pending
+    buffer and mixes full blocks as they complete. Finish applies the
+    padding, mixes the last block and writes the hash.
+
+    Digest helpers hash a buffer or a C string in one call. Reset
+    restores the starting values so a context can be reused.
+
+    This file follows RFC 1321 with 64-byte (512-bit) blocks and a
+    16-byte digest.
+    Definition source: https://datatracker.ietf.org/doc/html/rfc1321
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::cstring;
+import std::intrinsics::int as int;
+import std::mem;
+
+const DIGEST_SIZE: usize @public = 16;
+const BLOCK_SIZE: usize @public = 64;
+
+const K: array[u32; 64] = fixed[
+    0xD76AA478, 0xE8C7B756, 0x242070DB, 0xC1BDCEEE,
+    0xF57C0FAF, 0x4787C62A, 0xA8304613, 0xFD469501,
+    0x698098D8, 0x8B44F7AF, 0xFFFF5BB1, 0x895CD7BE,
+    0x6B901122, 0xFD987193, 0xA679438E, 0x49B40821,
+    0xF61E2562, 0xC040B340, 0x265E5A51, 0xE9B6C7AA,
+    0xD62F105D, 0x02441453, 0xD8A1E681, 0xE7D3FBC8,
+    0x21E1CDE6, 0xC33707D6, 0xF4D50D87, 0x455A14ED,
+    0xA9E3E905, 0xFCEFA3F8, 0x676F02D9, 0x8D2A4C8A,
+    0xFFFA3942, 0x8771F681, 0x6D9D6122, 0xFDE5380C,
+    0xA4BEEA44, 0x4BDECFA9, 0xF6BB4B60, 0xBEBFBC70,
+    0x289B7EC6, 0xEAA127FA, 0xD4EF3085, 0x04881D05,
+    0xD9D4D039, 0xE6DB99E5, 0x1FA27CF8, 0xC4AC5665,
+    0xF4292244, 0x432AFF97, 0xAB9423A7, 0xFC93A039,
+    0x655B59C3, 0x8F0CCC92, 0xFFEFF47D, 0x85845DD1,
+    0x6FA87E4F, 0xFE2CE6E0, 0xA3014314, 0x4E0811A1,
+    0xF7537E82, 0xBD3AF235, 0x2AD7D2BB, 0xEB86D391
+];
+
+const S: array[u32; 64] = fixed[
+    7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
+    5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
+    4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
+    6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21
+];
+
+struct Md5 @public {
+    state: ptr[u32],
+    buffer: ptr[u8],
+    totalLength: u64,
+    bufferLength: usize
+}
+
+fn newMd5() Md5 @public {
+    var context: Md5 = new Md5 {
+        state: mem::allocateInitializedMemory(4, sizeOf(u32)) as ptr[u32],
+        buffer: mem::allocateInitializedMemory(64, sizeOf(u8)) as ptr[u8],
+        totalLength: 0,
+        bufferLength: 0
+    };
+
+    reset(ref context);
+
+    return context;
+}
+
+fn dropMd5(context: ptr[Md5]) void @public @deallocator {
+    if context->state != nullptr {
+        mem::freeMemory(context->state as ptr);
+    }
+
+    if context->buffer != nullptr {
+        mem::freeMemory(context->buffer as ptr);
+    }
+
+    context->state = nullptr;
+    context->buffer = nullptr;
+    context->totalLength = 0;
+    context->bufferLength = 0;
+}
+
+fn compress(context: ptr[Md5]) void {
+    var words: array[u32; 16];
+    var index: usize = 0;
+
+    while index < 16 {
+        var offset: usize = index * 4;
+
+        words[index] = (context->buffer->[offset] as u32)
+            | ((context->buffer->[offset + 1] as u32) << 8)
+            | ((context->buffer->[offset + 2] as u32) << 16)
+            | ((context->buffer->[offset + 3] as u32) << 24);
+        index = index + 1;
+    }
+
+    var a: u32 = context->state->[0];
+    var b: u32 = context->state->[1];
+    var c: u32 = context->state->[2];
+    var d: u32 = context->state->[3];
+
+    index = 0;
+
+    while index < 64 {
+        var f: u32 = 0;
+        var g: usize = 0;
+
+        if index < 16 {
+            f = (b & c) | ((~b) & d);
+            g = index;
+        } else if index < 32 {
+            f = (d & b) | ((~d) & c);
+            g = (5 * index + 1) % 16;
+        } else if index < 48 {
+            f = b ^ c ^ d;
+            g = (3 * index + 5) % 16;
+        } else {
+            f = c ^ (b | (~d));
+            g = (7 * index) % 16;
+        }
+
+        var temp: u32 = d;
+
+        d = c;
+        c = b;
+        b = int::wrappingAddU32(
+            b,
+            rotateLeft(
+                int::wrappingAddU32(
+                    int::wrappingAddU32(a, f),
+                    int::wrappingAddU32(K->[index], words->[g])
+                ),
+                S->[index]
+            )
+        );
+        a = temp;
+        index = index + 1;
+    }
+
+    context->state[0] = int::wrappingAddU32(context->state->[0], a);
+    context->state[1] = int::wrappingAddU32(context->state->[1], b);
+    context->state[2] = int::wrappingAddU32(context->state->[2], c);
+    context->state[3] = int::wrappingAddU32(context->state->[3], d);
+}
+
+fn finish(context: ptr[Md5], digest: ptr[u8]) void @public {
+    var bitLength: u64 = context->totalLength * 8;
+    var index: usize = context->bufferLength;
+
+    context->buffer[index] = 0x80;
+    index = index + 1;
+
+    if index > 56 {
+        while index < BLOCK_SIZE {
+            context->buffer[index] = 0;
+            index = index + 1;
+        }
+
+        compress(context);
+        index = 0;
+    }
+
+    while index < 56 {
+        context->buffer[index] = 0;
+        index = index + 1;
+    }
+
+    context->buffer[56] = bitLength as u8;
+    context->buffer[57] = (bitLength >> 8) as u8;
+    context->buffer[58] = (bitLength >> 16) as u8;
+    context->buffer[59] = (bitLength >> 24) as u8;
+    context->buffer[60] = (bitLength >> 32) as u8;
+    context->buffer[61] = (bitLength >> 40) as u8;
+    context->buffer[62] = (bitLength >> 48) as u8;
+    context->buffer[63] = (bitLength >> 56) as u8;
+
+    compress(context);
+
+    index = 0;
+
+    while index < 4 {
+        var word: u32 = context->state->[index];
+
+        digest[index * 4] = word as u8;
+        digest[index * 4 + 1] = (word >> 8) as u8;
+        digest[index * 4 + 2] = (word >> 16) as u8;
+        digest[index * 4 + 3] = (word >> 24) as u8;
+        index = index + 1;
+    }
+}
+
+fn update(context: ptr[Md5], data: ptr[u8], length: usize) void @public {
+    var offset: usize = 0;
+
+    context->totalLength = context->totalLength + (length as u64);
+
+    while offset < length {
+        var available: usize = BLOCK_SIZE - context->bufferLength;
+        var remaining: usize = length - offset;
+        var take: usize = available;
+
+        if remaining < take {
+            take = remaining;
+        }
+
+        var index: usize = 0;
+
+        while index < take {
+            context->buffer[context->bufferLength + index] = data->[offset + index];
+            index = index + 1;
+        }
+
+        context->bufferLength = context->bufferLength + take;
+        offset = offset + take;
+
+        if context->bufferLength == BLOCK_SIZE {
+            compress(context);
+            context->bufferLength = 0;
+        }
+    }
+}
+
+fn reset(context: ptr[Md5]) void @public {
+    context->state[0] = 0x67452301;
+    context->state[1] = 0xEFCDAB89;
+    context->state[2] = 0x98BADCFE;
+    context->state[3] = 0x10325476;
+    context->totalLength = 0;
+    context->bufferLength = 0;
+}
+
+fn digestInto(data: ptr[u8], length: usize, digest: ptr[u8]) void @public {
+    var context: Md5 = newMd5();
+
+    update(ref context, data, length);
+    finish(ref context, digest);
+    dropMd5(ref context);
+}
+
+fn digest(data: ptr[u8], length: usize) array[u8; 16] @public {
+    var result: array[u8; 16];
+
+    digestInto(data, length, (ref result) as ptr[u8]);
+
+    return result;
+}
+
+fn init(context: ptr[Md5]) void @public {
+    reset(context);
+}
+
+fn digestCStringInto(text: CString, digest: ptr[u8]) void @public {
+    digestInto(text as ptr[u8], cstring::length(text), digest);
+}
+
+fn digestCString(text: CString) array[u8; 16] @public {
+    return digest(text as ptr[u8], cstring::length(text));
+}
+
+fn rotateLeft(value: u32, bits: u32) u32 {
+    return (value << bits) | (value >> (32 - bits));
+}

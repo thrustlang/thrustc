@@ -1,0 +1,178 @@
+/*
+
+    Copyright (C) 2026  Stevens Benavides
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0021";
+directive "--disable-warnings=W0030";
+
+import std::mem;
+import std::collections::vector;
+import std::collections::tarray;
+import std::collections::vecdeque;
+import std::collections::stack;
+import std::collections::queue;
+import std::collections::hashmap;
+import std::collections::hashset;
+import std::tstring;
+
+/*
+ * Single-threaded reference counting.
+ *
+ * Each Rc[T] owns a heap box with a count and the value. Copying a handle
+ * moves ownership; clone or retain shares it. Each release lowers the
+ * count; the last one drops the value and frees the box.
+ */
+
+struct RcBoxHeader @public {
+    strong: usize,
+    dropValue: Fn[ptr] -> s32
+}
+
+struct RcBox [T] @public {
+    header: RcBoxHeader,
+    value: T
+}
+
+struct Rc [T] @public {
+    box: ptr[RcBox[T]]
+}
+
+struct RcSlotView {
+    box: ptr
+}
+
+struct RcValueView {
+    header: RcBoxHeader,
+    value: ptr
+}
+
+fn newRc [T] (value: T) Rc[T] @public {
+    var dropValue: Fn[ptr] -> s32 = nullDrop;
+
+    @if(hasDeallocator(T)) {
+        dropValue = deallocatorOf(T);
+    } @else {
+    }
+
+    var box: ptr[RcBox[T]] = (mem::allocateMemory(sizeOf(RcBox[T]))) as ptr[RcBox[T]];
+
+    box->header = new RcBoxHeader { strong: 1, dropValue: dropValue };
+    box->value = value;
+
+    return new Rc[T] { box: box };
+}
+
+fn newRcWithDrop [T] (value: T, dropValue: Fn[ptr] -> s32) Rc[T] @public {
+    var box: ptr[RcBox[T]] = (mem::allocateMemory(sizeOf(RcBox[T]))) as ptr[RcBox[T]];
+
+    box->header = new RcBoxHeader { strong: 1, dropValue: dropValue };
+    box->value = value;
+
+    return new Rc[T] { box: box };
+}
+
+fn rtRcRelease (handle: ptr) void @public {
+    var slot: ptr[RcSlotView] = handle as ptr[RcSlotView];
+
+    var box: ptr = slot->box;
+
+    if box == nullptr { return; }
+
+    slot->box = nullptr;
+
+    var header: ptr[RcBoxHeader] = box as ptr[RcBoxHeader];
+
+    var strong: usize = header->strong;
+
+    if strong == 0 { return; }
+
+    strong = strong - 1;
+
+    header->strong = strong;
+
+    if strong != 0 { return; }
+
+    var dropFn: Fn[ptr] -> s32 = header->dropValue;
+    var valueView: ptr[RcValueView] = box as ptr[RcValueView];
+    var valuePtr: ptr = valueView.value;
+
+    dropFn(valuePtr);
+
+    mem::freeMemory(box);
+}
+
+fn clone [T] (handle: ptr[Rc[T]]) Rc[T] @public {
+    var box: ptr[RcBox[T]] = handle->box;
+
+    if box == nullptr { return new Rc[T] { box: nullptr }; }
+
+    var header: ptr[RcBoxHeader] = box as ptr[RcBoxHeader];
+    var strong: usize = header->strong;
+
+    header->strong = strong + 1;
+
+    return new Rc[T] { box: box };
+}
+
+fn retain [T] (handle: ptr[Rc[T]]) void @public {
+    var box: ptr[RcBox[T]] = handle->box;
+
+    if box == nullptr { return; }
+
+    var header: ptr[RcBoxHeader] = box as ptr[RcBoxHeader];
+    var strong: usize = header->strong;
+
+    header->strong = strong + 1;
+}
+
+fn strongCount [T] (handle: ptr[Rc[T]]) usize @public {
+    var box: ptr[RcBox[T]] = handle->box;
+
+    if box == nullptr { return 0; }
+
+    var header: ptr[RcBoxHeader] = box as ptr[RcBoxHeader];
+
+    return header->strong;
+}
+
+fn get [T] (handle: ptr[Rc[T]]) ptr[T] @public {
+    var box: ptr[RcBox[T]] = handle->box;
+
+    if box == nullptr { return nullptr; }
+
+    return box.value;
+}
+
+fn release [T] (handle: ptr[Rc[T]]) void @public {
+    rtRcRelease(handle as ptr);
+}
+
+fn isNull [T] (handle: ptr[Rc[T]]) bool @public {
+    return handle->box == nullptr;
+}
+
+fn dropRc [T] (handle: ptr[Rc[T]]) void @public @deallocator {
+    release[T](handle);
+}
+
+fn nullDrop (value: ptr) s32 {
+    return 0;
+}

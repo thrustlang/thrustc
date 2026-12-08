@@ -1,0 +1,67 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+const SSL_FILETYPE_PEM: s32 @public = 1;
+const SSL_VERIFY_NONE: s32 @public = 0;
+const SSL_VERIFY_PEER: s32 @public = 1;
+const X509_V_OK: s64 @public = 0;
+const SSL_ERROR_ZERO_RETURN: s32 @public = 6;
+const SSL_ERROR_WANT_READ: s32 @public = 2;
+const SSL_ERROR_WANT_WRITE: s32 @public = 3;
+const SSL_CTRL_SET_TLSEXT_HOSTNAME: s32 @public = 55;
+const TLS_EXT_NAMETYPE_HOST_NAME: s64 @public = 0;
+const SSL_CTRL_SET_MIN_PROTO_VERSION: s32 @public = 123;
+const TLS1_2_VERSION: s64 @public = 0x0303;
+
+fn openSslInit(options: u64, settings: ptr) s32 @public @extern("OPENSSL_init_ssl") @convention("C");
+fn tlsClientMethod() ptr @public @extern("TLS_client_method") @convention("C");
+fn tlsServerMethod() ptr @public @extern("TLS_server_method") @convention("C");
+fn sslCtxNew(method: ptr) ptr @public @extern("SSL_CTX_new") @convention("C");
+fn sslCtxFree(context: ptr) void @public @extern("SSL_CTX_free") @convention("C");
+fn sslNew(context: ptr) ptr @public @extern("SSL_new") @convention("C");
+fn sslFree(ssl: ptr) void @public @extern("SSL_free") @convention("C");
+fn sslSetFd(ssl: ptr, descriptor: s32) s32 @public @extern("SSL_set_fd") @convention("C");
+fn sslConnect(ssl: ptr) s32 @public @extern("SSL_connect") @convention("C");
+fn sslAccept(ssl: ptr) s32 @public @extern("SSL_accept") @convention("C");
+fn sslRead(ssl: ptr, buffer: ptr, length: s32) s32 @public @extern("SSL_read") @convention("C");
+fn sslWrite(ssl: ptr, buffer: ptr, length: s32) s32 @public @extern("SSL_write") @convention("C");
+fn sslShutdown(ssl: ptr) s32 @public @extern("SSL_shutdown") @convention("C");
+fn sslSetQuietShutdown(ssl: ptr, mode: s32) void @public @extern("SSL_set_quiet_shutdown") @convention("C");
+fn sslGetError(ssl: ptr, result: s32) s32 @public @extern("SSL_get_error") @convention("C");
+fn sslGetVerifyResult(ssl: ptr) s64 @public @extern("SSL_get_verify_result") @convention("C");
+fn sslCtxUseCertificateFile(context: ptr, file: CString, kind: s32) s32 @public @extern("SSL_CTX_use_certificate_file") @convention("C");
+fn sslCtxUsePrivateKeyFile(context: ptr, file: CString, kind: s32) s32 @public @extern("SSL_CTX_use_PrivateKey_file") @convention("C");
+fn sslCtxCheckPrivateKey(context: ptr) s32 @public @extern("SSL_CTX_check_private_key") @convention("C");
+fn sslCtxLoadVerifyLocations(context: ptr, caFile: CString, caPath: CString) s32 @public @extern("SSL_CTX_load_verify_locations") @convention("C");
+fn sslCtxSetVerify(context: ptr, mode: s32, callback: ptr) void @public @extern("SSL_CTX_set_verify") @convention("C");
+fn sslCtrl(ssl: ptr, command: s32, larg: s64, argument: ptr) s64 @public @extern("SSL_ctrl") @convention("C");
+fn sslCtxCtrl(context: ptr, command: s32, larg: s64, argument: ptr) s64 @public @extern("SSL_CTX_ctrl") @convention("C");
+fn sslSet1Host(ssl: ptr, host: CString) s32 @public @extern("SSL_set1_host") @convention("C");
+fn sslGet0Param(ssl: ptr) ptr @public @extern("SSL_get0_param") @convention("C");
+fn x509VerifyParamSet1IpAsc(param: ptr, addressValue: CString) s32 @public @extern("X509_VERIFY_PARAM_set1_ip_asc") @convention("C");
+fn sslCtxSetDefaultVerifyPaths(context: ptr) s32 @public @extern("SSL_CTX_set_default_verify_paths") @convention("C");
+fn errGetError() u64 @public @extern("ERR_get_error") @convention("C");
+fn errErrorStringN(code: u64, buffer: ptr[char], length: usize) void @public @extern("ERR_error_string_n") @convention("C");
