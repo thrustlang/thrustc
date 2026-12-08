@@ -1,0 +1,29 @@
+// test-requires: x86_64 sse2
+// test-cpu-features: +sse2
+
+import std::net::httpx;
+
+fn main() s32 @public {
+    var text: CString = "HTTP/1.1 200\r\nX\r\n\r\n";
+    var raw: array[u8; 19];
+    var index: usize = 0;
+
+    while index < 19 {
+        raw[index] = text->[index] as u8;
+        index = index + 1;
+    }
+
+    var parsed := httpx::parseHttpResponse((ref raw) as ptr[u8], 19);
+
+    if !(parsed->ok) {
+        return 1;
+    }
+
+    var value: httpx::HttpResponseParse = parsed->value;
+
+    if value->response->status != 200 {
+        return 2;
+    }
+
+    return 0;
+}

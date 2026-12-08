@@ -1,0 +1,31 @@
+// test-requires: x86_64 sse2
+// test-cpu-features: +sse2
+
+import std::net::httpx_simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var data: array[u8; 16] = fixed[65, 65, 65, 72, 111, 115, 116, 58, 32, 65, 65, 65, 65, 65, 65, 65];
+    var needle: array[u8; 5] = fixed[72, 111, 115, 116, 58];
+
+    if simd::indexOf((ref data) as ptr[u8], 16, (ref needle) as ptr[u8], 5) != 3 {
+        return 1;
+    }
+
+    var missing: array[u8; 2] = fixed[88, 89];
+
+    if simd::indexOf((ref data) as ptr[u8], 16, (ref missing) as ptr[u8], 2) != (-1 as ssize) {
+        return 2;
+    }
+
+    data[13] = 90;
+    data[14] = 89;
+    data[15] = 88;
+
+    var tail: array[u8; 3] = fixed[90, 89, 88];
+
+    if simd::indexOf((ref data) as ptr[u8], 16, (ref tail) as ptr[u8], 3) != 13 {
+        return 3;
+    }
+
+    return 0;
+}

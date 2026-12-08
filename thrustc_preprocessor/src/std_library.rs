@@ -44,6 +44,8 @@ use crate::registry::{ModuleRegistry, SharedModuleRegistry};
 const UNSTABLE_STD_MODULES: &[&[&str]] = &[
     &["simd"],
     &["intrinsics", "x86_64", "simd"],
+    &["net", "httpx"],
+    &["net", "httpx_simd"],
     &["rt", "arc"],
     &["threads"],
 ];
@@ -355,6 +357,7 @@ fn build_library(options: &CompilerOptions) -> Result<StdLibrary, ()> {
     result?;
 
     let root_borrow: std::cell::Ref<'_, Module> = state.root.borrow();
+
     registry.borrow_mut().register(&root_borrow);
 
     Ok(StdLibrary {
@@ -427,6 +430,7 @@ fn walk_and_attach(
         } else if self::is_thrust_file(&path) {
             let module: Module =
                 self::ensure_std_is_parsed_one_time_without_recursion(state, &path, options)?;
+
             self::attach_into_root(state, &path, module)?;
         }
     }
@@ -524,6 +528,15 @@ mod tests {
             "intrinsics".to_string(),
             "x86_64".to_string(),
             "simd".to_string(),
+        ]));
+        assert!(super::is_unstable_std_module(&[
+            "net".to_string(),
+            "httpx".to_string(),
+        ]));
+        assert!(super::is_unstable_std_module(&[
+            "net".to_string(),
+            "httpx_simd".to_string(),
+            "x86_64".to_string(),
         ]));
         assert!(!super::is_unstable_std_module(&[
             "intrinsics".to_string(),

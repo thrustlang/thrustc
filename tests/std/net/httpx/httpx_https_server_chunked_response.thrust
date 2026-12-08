@@ -19,7 +19,7 @@ fn main() s32 @public {
 
     var options: httpx::HttpOptions = httpx::newHttpOptions();
 
-    options->tls.caFile = "cert.pem";
+    httpx::setTLSCaFile(ref options, "cert.pem");
 
     var url: tstring::TString = httpx_url::buildHttpsUrl(port);
     var response := httpx::get(tstring::toCString(ref url), options);

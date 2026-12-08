@@ -1,0 +1,22 @@
+// test-requires: x86_64 sse2
+// test-cpu-features: +sse2
+
+import std::net::httpx_simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var data: array[u8; 16] = fixed[65, 13, 65, 10, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65];
+
+    if simd::indexOfLineEnding((ref data) as ptr[u8], 16) != (-1 as ssize) {
+        return 1;
+    }
+
+    data[1] = 10;
+    data[2] = 13;
+    data[3] = 65;
+
+    if simd::indexOfLineEnding((ref data) as ptr[u8], 16) != (-1 as ssize) {
+        return 2;
+    }
+
+    return 0;
+}

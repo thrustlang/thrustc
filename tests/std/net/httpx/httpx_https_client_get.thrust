@@ -18,8 +18,8 @@ fn main() s32 @public {
 
     var options: httpx::HttpOptions = httpx::newHttpOptions();
 
-    options->tls.caFile = "cert.pem";
-    options->tls.serverName = "127.0.0.1";
+    httpx::setTLSCaFile(ref options, "cert.pem");
+    httpx::setTLSServerName(ref options, "127.0.0.1");
 
     var url: tstring::TString = httpx_url::buildHttpsUrl(port);
     var response := httpx::get(tstring::toCString(ref url), options);

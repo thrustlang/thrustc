@@ -19,7 +19,7 @@ fn main() s32 @public {
 
     var options: httpx::HttpOptions = httpx::newHttpOptions();
 
-    options->tls.verifyPeer = false;
+    httpx::setTLSVerifyPeer(ref options, false);
 
     var url: tstring::TString = httpx_url::buildHttpsUrl(port);
     var payload: array[u8; 4] = fixed[116, 101, 115, 116];

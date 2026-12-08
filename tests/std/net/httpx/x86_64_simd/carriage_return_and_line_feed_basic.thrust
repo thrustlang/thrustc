@@ -1,0 +1,32 @@
+// test-requires: x86_64 sse2
+// test-cpu-features: +sse2
+
+import std::net::httpx_simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var data: array[u8; 32];
+    var index: usize = 0;
+
+    while index < 32 {
+        data[index] = 65;
+        index = index + 1;
+    }
+
+    data[4] = 13;
+    data[5] = 10;
+    data[6] = 13;
+    data[7] = 10;
+
+    if simd::indexOfCarriageReturnAndLineFeed((ref data) as ptr[u8], 32) != 4 {
+        return 1;
+    }
+
+    data[6] = 65;
+    data[7] = 65;
+
+    if simd::indexOfCarriageReturnAndLineFeed((ref data) as ptr[u8], 32) != (-1 as ssize) {
+        return 2;
+    }
+
+    return 0;
+}

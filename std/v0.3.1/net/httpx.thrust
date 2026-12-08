@@ -34,6 +34,8 @@ import std::net::tls;
 import std::result;
 import std::tstring;
 
+@if(isX86_64() && hasFeature("sse2")) import std::net::httpx_simd::x86_64 as httpx_simd;
+
 const HTTP_VERSION_10: CString @public = "HTTP/1.0";
 const HTTP_VERSION_11: CString @public = "HTTP/1.1";
 
@@ -396,24 +398,24 @@ fn dropTStringVector(items: ptr[vec::Vector[tstring::TString]]) void {
 
 fn parseHttpResponse(data: ptr[u8], length: usize) result::Result[HttpResponseParse, HttpError] @public {
     var parsed: HttpResponseParse = newHttpResponseParse();
-    var headerEnd: cstring::SearchResult = cstring::indexOfRange(data as ptr[char], length, "\r\n\r\n" as ptr[char], 4);
+    var headerEnd: ssize = findHeaderEnd(data, length);
 
-    if !(headerEnd->found) {
+    if headerEnd < 0 {
         dropHttpResponseParse(ref parsed);
 
         return httpErr(parsed, httpErrorWithCode(error::ErrorKind=>UnexpectedEof, 0, length));
     }
 
-    var headLength: usize = headerEnd->index + 4;
-    var lineEnd: cstring::SearchResult = cstring::indexOfRange(data as ptr[char], headLength, "\r\n" as ptr[char], 2);
+    var headLength: usize = headerEnd as usize + 4;
+    var lineEnd: ssize = findLineEnd(data, headLength);
 
-    if !(lineEnd->found) {
+    if lineEnd < 0 {
         dropHttpResponseParse(ref parsed);
 
         return httpErr(parsed, httpErrorWithCode(error::ErrorKind=>Protocol, 0, 0));
     }
 
-    var statusLine: tstring::TString = copySpan(data, 0, lineEnd->index);
+    var statusLine: tstring::TString = copySpan(data, 0, lineEnd as usize);
     var parts: vec::Vector[tstring::TString] = tstring::splitWhitespace(ref statusLine);
 
     if vec::getLength[tstring::TString](ref parts) < 2 {
@@ -449,17 +451,17 @@ fn parseHttpResponse(data: ptr[u8], length: usize) result::Result[HttpResponsePa
     dropTStringVector(ref parts);
     tstring::dropTString(ref statusLine);
 
-    var headerBlock: tstring::TString = copySpan(data, lineEnd->index + 2, headLength - lineEnd->index - 4);
+    var headerBlock: tstring::TString = copySpan(data, lineEnd as usize + 2, headLength - lineEnd as usize - 4);
     var lines: vec::Vector[tstring::TString] = tstring::splitLines(ref headerBlock);
     var index: usize = 0;
 
     while index < vec::getLength[tstring::TString](ref lines) {
         var line: tstring::TString = vec::at[tstring::TString](ref lines, index);
-        var colon: cstring::SearchResult = cstring::indexOfChar(tstring::toCString(ref line), ':');
+        var colon: ssize = findByteInHttpData(tstring::toCString(ref line) as ptr[u8], tstring::len(ref line), ':' as u8);
 
-        if colon->found {
-            var rawName: tstring::TString = tstring::substring(ref line, 0, colon->index);
-            var rawValue: tstring::TString = tstring::substring(ref line, colon->index + 1, tstring::len(ref line));
+        if colon >= 0 {
+            var rawName: tstring::TString = tstring::substring(ref line, 0, colon as usize);
+            var rawValue: tstring::TString = tstring::substring(ref line, colon as usize + 1, tstring::len(ref line));
             var name: tstring::TString = tstring::trim(ref rawName);
             var value: tstring::TString = tstring::trim(ref rawValue);
 
@@ -528,24 +530,24 @@ fn parseHttpResponse(data: ptr[u8], length: usize) result::Result[HttpResponsePa
 
 fn parseHttpRequest(data: ptr[u8], length: usize) result::Result[HttpRequestParse, HttpError] @public {
     var parsed: HttpRequestParse = newHttpRequestParse();
-    var headerEnd: cstring::SearchResult = cstring::indexOfRange(data as ptr[char], length, "\r\n\r\n" as ptr[char], 4);
+    var headerEnd: ssize = findHeaderEnd(data, length);
 
-    if !(headerEnd->found) {
+    if headerEnd < 0 {
         dropHttpRequestParse(ref parsed);
 
         return httpErr(parsed, httpErrorWithCode(error::ErrorKind=>UnexpectedEof, 0, length));
     }
 
-    var headLength: usize = headerEnd->index + 4;
-    var lineEnd: cstring::SearchResult = cstring::indexOfRange(data as ptr[char], headLength, "\r\n" as ptr[char], 2);
+    var headLength: usize = headerEnd as usize + 4;
+    var lineEnd: ssize = findLineEnd(data, headLength);
 
-    if !(lineEnd->found) {
+    if lineEnd < 0 {
         dropHttpRequestParse(ref parsed);
 
         return httpErr(parsed, httpErrorWithCode(error::ErrorKind=>Protocol, 0, 0));
     }
 
-    var requestLine: tstring::TString = copySpan(data, 0, lineEnd->index);
+    var requestLine: tstring::TString = copySpan(data, 0, lineEnd as usize);
     var parts: vec::Vector[tstring::TString] = tstring::splitWhitespace(ref requestLine);
 
     if vec::getLength[tstring::TString](ref parts) != 3 {
@@ -567,17 +569,17 @@ fn parseHttpRequest(data: ptr[u8], length: usize) result::Result[HttpRequestPars
     dropTStringVector(ref parts);
     tstring::dropTString(ref requestLine);
 
-    var headerBlock: tstring::TString = copySpan(data, lineEnd->index + 2, headLength - lineEnd->index - 4);
+    var headerBlock: tstring::TString = copySpan(data, lineEnd as usize + 2, headLength - lineEnd as usize - 4);
     var lines: vec::Vector[tstring::TString] = tstring::splitLines(ref headerBlock);
     var index: usize = 0;
 
     while index < vec::getLength[tstring::TString](ref lines) {
         var line: tstring::TString = vec::at[tstring::TString](ref lines, index);
-        var colon: cstring::SearchResult = cstring::indexOfChar(tstring::toCString(ref line), ':');
+        var colon: ssize = findByteInHttpData(tstring::toCString(ref line) as ptr[u8], tstring::len(ref line), ':' as u8);
 
-        if colon->found {
-            var rawName: tstring::TString = tstring::substring(ref line, 0, colon->index);
-            var rawValue: tstring::TString = tstring::substring(ref line, colon->index + 1, tstring::len(ref line));
+        if colon >= 0 {
+            var rawName: tstring::TString = tstring::substring(ref line, 0, colon as usize);
+            var rawValue: tstring::TString = tstring::substring(ref line, colon as usize + 1, tstring::len(ref line));
             var name: tstring::TString = tstring::trim(ref rawName);
             var value: tstring::TString = tstring::trim(ref rawValue);
 
@@ -646,24 +648,24 @@ fn parseHttpRequest(data: ptr[u8], length: usize) result::Result[HttpRequestPars
 fn parseHttpUrl(text: CString) result::Result[HttpUrl, HttpError] @public {
     var url: HttpUrl = newHttpUrl();
     var input: tstring::TString = tstring::fromCString(text);
-    var schemeEnd: cstring::SearchResult = cstring::indexOf(tstring::toCString(ref input), "://");
+    var schemeEnd: ssize = findNeedleInHttpData(tstring::toCString(ref input) as ptr[u8], tstring::len(ref input), "://" as ptr[u8], 3);
 
-    if !(schemeEnd->found) {
+    if schemeEnd < 0 {
         tstring::dropTString(ref input);
         dropHttpUrl(ref url);
 
         return httpErr(url, httpErrorWithCode(error::ErrorKind=>Parse, 0, 0));
     }
 
-    url->scheme = tstring::substring(ref input, 0, schemeEnd->index);
+    url->scheme = tstring::substring(ref input, 0, schemeEnd as usize);
 
-    var authorityStart: usize = schemeEnd->index + 3;
+    var authorityStart: usize = schemeEnd as usize + 3;
     var rest: tstring::TString = tstring::substring(ref input, authorityStart, tstring::len(ref input));
-    var pathSearch: cstring::SearchResult = cstring::indexOf(tstring::toCString(ref rest), "/");
+    var pathSearch: ssize = findByteInHttpData(tstring::toCString(ref rest) as ptr[u8], tstring::len(ref rest), '/' as u8);
     var authorityEnd: usize = tstring::len(ref input);
 
-    if pathSearch->found {
-        authorityEnd = authorityStart + pathSearch->index;
+    if pathSearch >= 0 {
+        authorityEnd = authorityStart + pathSearch as usize;
     }
 
     var authority: tstring::TString = tstring::substring(ref input, authorityStart, authorityEnd);
@@ -691,13 +693,13 @@ fn parseHttpUrl(text: CString) result::Result[HttpUrl, HttpError] @public {
         }
     }
 
-    if pathSearch->found {
+    if pathSearch >= 0 {
         var target: tstring::TString = tstring::substring(ref input, authorityEnd, tstring::len(ref input));
-        var querySearch: cstring::SearchResult = cstring::indexOfChar(tstring::toCString(ref target), '?');
+        var querySearch: ssize = findByteInHttpData(tstring::toCString(ref target) as ptr[u8], tstring::len(ref target), '?' as u8);
 
-        if querySearch->found {
-            url->path = tstring::substring(ref target, 0, querySearch->index);
-            url->query = tstring::substring(ref target, querySearch->index + 1, tstring::len(ref target));
+        if querySearch >= 0 {
+            url->path = tstring::substring(ref target, 0, querySearch as usize);
+            url->query = tstring::substring(ref target, querySearch as usize + 1, tstring::len(ref target));
             url->hasQuery = true;
         } else {
             url->path = tstring::copy(ref target);
@@ -733,10 +735,10 @@ fn decodeHttpChunkedBody(data: ptr[u8], length: usize, options: ptr[HttpOptions]
         offset = offset + lineConsumed;
 
         if chunkSize == 0 {
-            var trailerEnd: cstring::SearchResult = cstring::indexOfRange((ref data[offset]) as ptr[char], length - offset, "\r\n" as ptr[char], 2);
+            var trailerEnd: ssize = findLineEnd((ref data[offset]) as ptr[u8], length - offset);
 
-            if trailerEnd->found {
-                parsed->consumed = offset + trailerEnd->index + 2;
+            if trailerEnd >= 0 {
+                parsed->consumed = offset + trailerEnd as usize + 2;
             } else {
                 parsed->consumed = offset;
             }
@@ -756,13 +758,7 @@ fn decodeHttpChunkedBody(data: ptr[u8], length: usize, options: ptr[HttpOptions]
             return httpErr(parsed, httpErrorWithCode(error::ErrorKind=>UnexpectedEof, 0, offset));
         }
 
-        var index: usize = 0;
-
-        while index < chunkSize {
-            vec::push[u8](parsed.body, data->[offset + index]);
-
-            index = index + 1;
-        }
+        appendVectorBytes(parsed.body, (ref data[offset]) as ptr[u8], chunkSize);
 
         offset = offset + chunkSize;
 
@@ -816,14 +812,14 @@ fn parseHexSize(data: ptr[u8], length: usize, outValue: ptr[usize], outConsumed:
     }
 
     if index < length && data->[index] == (';' as u8) {
-        var extensionEnd: cstring::SearchResult = cstring::indexOfRange((ref data[index]) as ptr[char], length - index, "\r\n" as ptr[char], 2);
+        var extensionEnd: ssize = findLineEnd((ref data[index]) as ptr[u8], length - index);
 
-        if !(extensionEnd->found) {
+        if extensionEnd < 0 {
             return false;
         }
 
         outValue->[0] = value as usize;
-        outConsumed->[0] = index + extensionEnd->index + 2;
+        outConsumed->[0] = index + extensionEnd as usize + 2;
 
         return true;
     }
@@ -1447,6 +1443,24 @@ fn connectHttp(host: CString, port: u16, options: HttpOptions) result::Result[Ht
     return httpOk(connection);
 }
 
+fn findByteInHttpData(data: ptr[u8], length: usize, value: u8) ssize {
+    @if(isX86_64() && hasFeature("sse2")) {
+        return httpx_simd::findByteInData(data, length, value);
+    } @else {
+        var index: usize = 0;
+
+        while index < length {
+            if (deref data[index]) == value {
+                return index as ssize;
+            }
+
+            index = index + 1;
+        }
+
+        return -1 as ssize;
+    }
+}
+
 fn httpErrorMessage(kind: u32) CString @public {
     if kind == error::ErrorKind=>UnexpectedEof {
         return "unexpected end of HTTP message";
@@ -1562,6 +1576,48 @@ fn appendHeaders(target: ptr[vec::Vector[u8]], headers: ptr[HttpHeaderList]) voi
     }
 }
 
+fn findHeaderEnd(data: ptr[u8], length: usize) ssize {
+    @if(isX86_64() && hasFeature("sse2")) {
+        return httpx_simd::indexOfCarriageReturnAndLineFeed(data, length);
+    } @else {
+        var result: cstring::SearchResult = cstring::indexOfRange(data as ptr[char], length, "\r\n\r\n" as ptr[char], 4);
+
+        if result->found {
+            return result->index as ssize;
+        }
+
+        return -1 as ssize;
+    }
+}
+
+fn findLineEnd(data: ptr[u8], length: usize) ssize {
+    @if(isX86_64() && hasFeature("sse2")) {
+        return httpx_simd::indexOfLineEnding(data, length);
+    } @else {
+        var result: cstring::SearchResult = cstring::indexOfRange(data as ptr[char], length, "\r\n" as ptr[char], 2);
+
+        if result->found {
+            return result->index as ssize;
+        }
+
+        return -1 as ssize;
+    }
+}
+
+fn findNeedleInHttpData(data: ptr[u8], length: usize, needle: ptr[u8], needleLength: usize) ssize {
+    @if(isX86_64() && hasFeature("sse2")) {
+        return httpx_simd::indexOf(data, length, needle, needleLength);
+    } @else {
+        var result: cstring::SearchResult = cstring::indexOfRange(data as ptr[char], length, needle as ptr[char], needleLength);
+
+        if result->found {
+            return result->index as ssize;
+        }
+
+        return -1 as ssize;
+    }
+}
+
 fn listenHttp(host: CString, port: u16, options: HttpOptions) result::Result[HttpServer, HttpError] @public {
     var server: HttpServer = newHttpServer();
     var listener: result::Result[tcp::TcpListener, error::Error] = tcp::listen(host, port);
@@ -1574,6 +1630,19 @@ fn listenHttp(host: CString, port: u16, options: HttpOptions) result::Result[Htt
     server->options = options;
 
     return httpOk(server);
+}
+
+fn appendVectorBytes(target: ptr[vec::Vector[u8]], data: ptr[u8], length: usize) void {
+    if length == 0 {
+        return;
+    }
+
+    vec::reserveCapacity[u8](target, target->length + length);
+
+    var targetData: ptr[u8] = vec::getDataPointer[u8](target);
+
+    mem::copyMemory((ref targetData[target->length]) as ptr, data as ptr, length);
+    target->length = target->length + length;
 }
 
 fn closeHttpServer(server: ptr[HttpServer]) result::Result[bool, HttpError] @public {
@@ -1674,16 +1743,6 @@ fn addHttpHeader(headers: ptr[HttpHeaderList], name: CString, value: CString) re
     return httpOk(true);
 }
 
-fn appendBytes(target: ptr[vec::Vector[u8]], data: ptr[u8], length: usize) void {
-    var index: usize = 0;
-
-    while index < length {
-        vec::push[u8](target, data->[index]);
-
-        index = index + 1;
-    }
-}
-
 fn appendCString(target: ptr[vec::Vector[u8]], value: CString) void {
     var index: usize = 0;
 
@@ -1779,12 +1838,6 @@ fn httpOk [T] (value: T) result::Result[T, HttpError] @public {
     };
 }
 
-fn containsToken(value: CString, token: CString) bool {
-    var search: cstring::SearchResult = cstring::indexOf(value, token);
-
-    return search->found;
-}
-
 fn headerAt(headers: ptr[HttpHeaderList], index: usize) ptr[HttpHeader] @public {
     var data: ptr[HttpHeader] = vec::getDataPointer[HttpHeader](headers);
 
@@ -1795,8 +1848,16 @@ fn appendByte(target: ptr[vec::Vector[u8]], value: u8) void {
     vec::push[u8](target, value);
 }
 
+fn appendBytes(target: ptr[vec::Vector[u8]], data: ptr[u8], length: usize) void {
+    appendVectorBytes(target, data, length);
+}
+
 fn appendTString(target: ptr[vec::Vector[u8]], value: ptr[tstring::TString]) void {
     appendBytes(target, tstring::toCString(value) as ptr[u8], tstring::len(value));
+}
+
+fn containsToken(value: CString, token: CString) bool {
+    return findNeedleInHttpData(value as ptr[u8], cstring::length(value), token as ptr[u8], cstring::length(token)) >= 0;
 }
 
 fn headerCount(headers: ptr[HttpHeaderList]) usize @public {
@@ -1813,4 +1874,56 @@ fn isHttpConnectionClosed(connection: ptr[HttpConnection]) bool @public {
 
 fn isHttpServerClosed(server: ptr[HttpServer]) bool @public {
     return server->listener.handle == tcp::INVALID_HANDLE;
+}
+
+fn setHttpOptionsConnectTimeoutMs(options: ptr[HttpOptions], value: u32) void @public {
+    options->connectTimeoutMs = value;
+}
+
+fn setHttpOptionsMaxBodyBytes(options: ptr[HttpOptions], value: usize) void @public {
+    options->maxBodyBytes = value;
+}
+
+fn setHttpOptionsMaxChunkBytes(options: ptr[HttpOptions], value: usize) void @public {
+    options->maxChunkBytes = value;
+}
+
+fn setHttpOptionsMaxChunkLine(options: ptr[HttpOptions], value: usize) void @public {
+    options->maxChunkLine = value;
+}
+
+fn setHttpOptionsMaxHeaderBytes(options: ptr[HttpOptions], value: usize) void @public {
+    options->maxHeaderBytes = value;
+}
+
+fn setHttpOptionsMaxHeaders(options: ptr[HttpOptions], value: usize) void @public {
+    options->maxHeaders = value;
+}
+
+fn setHttpOptionsMaxStartLine(options: ptr[HttpOptions], value: usize) void @public {
+    options->maxStartLine = value;
+}
+
+fn setHttpOptionsReadTimeoutMs(options: ptr[HttpOptions], value: u32) void @public {
+    options->readTimeoutMs = value;
+}
+
+fn setHttpOptionsWriteTimeoutMs(options: ptr[HttpOptions], value: u32) void @public {
+    options->writeTimeoutMs = value;
+}
+
+fn setTLSCaFile(options: ptr[HttpOptions], value: CString) void @public {
+    options->tls.caFile = value;
+}
+
+fn setTLSMinVersion(options: ptr[HttpOptions], value: u16) void @public {
+    options->tls.minVersion = value;
+}
+
+fn setTLSServerName(options: ptr[HttpOptions], value: CString) void @public {
+    options->tls.serverName = value;
+}
+
+fn setTLSVerifyPeer(options: ptr[HttpOptions], value: bool) void @public {
+    options->tls.verifyPeer = value;
 }

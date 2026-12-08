@@ -1,0 +1,29 @@
+import std::cstring;
+import std::net::httpx;
+
+fn main() s32 @public {
+    var options: httpx::HttpOptions = httpx::newHttpOptions();
+
+    httpx::setTLSCaFile(ref options, "ca.pem");
+    httpx::setTLSServerName(ref options, "example.com");
+    httpx::setTLSVerifyPeer(ref options, false);
+    httpx::setTLSMinVersion(ref options, 0x0304);
+
+    if !cstring::equals(options->tls.caFile, "ca.pem") {
+        return 1;
+    }
+
+    if !cstring::equals(options->tls.serverName, "example.com") {
+        return 2;
+    }
+
+    if options->tls.verifyPeer {
+        return 3;
+    }
+
+    if options->tls.minVersion != 0x0304 {
+        return 4;
+    }
+
+    return 0;
+}

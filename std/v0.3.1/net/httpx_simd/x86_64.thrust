@@ -1,0 +1,166 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::intrinsics::int as int_api;
+import std::simd::x86_64 as simd;
+
+fn indexOf(data: ptr[u8], length: usize, needle: ptr[u8], needleLength: usize) ssize @public {
+    if needleLength == 0 {
+        return 0 as ssize;
+    }
+
+    if needleLength > length {
+        return -1 as ssize;
+    }
+
+    var offset: usize = 0;
+    var limit: usize = length - needleLength;
+
+    while offset <= limit {
+        var found: ssize = findByteInData((ref data[offset]) as ptr[u8], length - offset, deref needle[0]);
+
+        if found < 0 {
+            return -1 as ssize;
+        }
+
+        var candidate: usize = offset + found as usize;
+
+        if candidate > limit {
+            return -1 as ssize;
+        }
+
+        var matched: bool = true;
+        var index: usize = 1;
+
+        while index < needleLength {
+            if (deref data[candidate + index]) != (deref needle[index]) {
+                matched = false;
+
+                break;
+            }
+
+            index = index + 1;
+        }
+
+        if matched {
+            return candidate as ssize;
+        }
+
+        offset = candidate + 1;
+    }
+
+    return -1 as ssize;
+}
+
+fn indexOfCarriageReturnAndLineFeed(data: ptr[u8], length: usize) ssize @public {
+    if length < 4 {
+        return -1 as ssize;
+    }
+
+    var offset: usize = 0;
+    var searchLength: usize = length - 3;
+
+    while offset < searchLength {
+        var found: ssize = indexOfLineEnding((ref data[offset]) as ptr[u8], length - offset);
+
+        if found < 0 {
+            return -1 as ssize;
+        }
+
+        var candidate: usize = offset + found as usize;
+
+        if candidate + 3 >= length {
+            return -1 as ssize;
+        }
+
+        if (deref data[candidate + 2]) == 13 && (deref data[candidate + 3]) == 10 {
+            return candidate as ssize;
+        }
+
+        offset = candidate + 1;
+    }
+
+    return -1 as ssize;
+}
+
+fn findByteInData(data: ptr[u8], length: usize, value: u8) ssize @public {
+    var offset: usize = 0;
+    var needle: simd::U8x16 = simd::propagateAcrossPackedUnsignedInt8x16(value);
+
+    while offset + 16 <= length {
+        var chunk: simd::U8x16 = simd::loadUnaligned16[u8]((ref data[offset]) as ptr);
+        var mask: u32 = simd::moveMaskPackedUnsignedInt8x16(simd::maskEqualPackedUnsignedInt8x16(chunk, needle));
+
+        if mask != 0 {
+            var bit: u32 = int_api::countTrailingZerosU32(mask, false);
+
+            return (offset + bit as usize) as ssize;
+        }
+
+        offset = offset + 16;
+    }
+
+    while offset < length {
+        if (deref data[offset]) == value {
+            return offset as ssize;
+        }
+
+        offset = offset + 1;
+    }
+
+    return -1 as ssize;
+}
+
+fn indexOfLineEnding(data: ptr[u8], length: usize) ssize @public {
+    if length < 2 {
+        return -1 as ssize;
+    }
+
+    var offset: usize = 0;
+    var searchLength: usize = length - 1;
+
+    while offset < searchLength {
+        var found: ssize = findByteInData((ref data[offset]) as ptr[u8], searchLength - offset, 13);
+
+        if found < 0 {
+            return -1 as ssize;
+        }
+
+        var candidate: usize = offset + found as usize;
+
+        if (deref data[candidate + 1]) == 10 {
+            return candidate as ssize;
+        }
+
+        offset = candidate + 1;
+    }
+
+    return -1 as ssize;
+}
+
+fn indexOfChar(data: ptr[u8], length: usize, value: u8) ssize @public {
+    return findByteInData(data, length, value);
+}

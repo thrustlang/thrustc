@@ -38,6 +38,7 @@ MAIN_FUNCTION_RE: re.Pattern[str] = re.compile(r'^\s*fn\s+main\b', re.MULTILINE)
 STD_MATH_RE: re.Pattern[str] = re.compile(r'import\s+std::(?:math|ffi::c::math)\b')
 FLOAT_VALUE_RE: re.Pattern[str] = re.compile(r'\bf(?:32|64)\b|\b\d+\.\d+')
 NATIVE_VECTOR_RE: re.Pattern[str] = re.compile(r'\bNativeVector\b|\bnative\s*\[')
+UNSTABLE_STD_RUNTIME_RE: re.Pattern[str] = re.compile(r'import\s+std::net::(?:httpx|httpx_simd)\b')
 ARC_RUNTIME_RE: re.Pattern[str] = re.compile(r'import\s+std::rt::arc\b')
 THREAD_RUNTIME_RE: re.Pattern[str] = re.compile(r'import\s+std::threads\b')
 NET_RUNTIME_RE: re.Pattern[str] = re.compile(r'import\s+std::net\b')
@@ -371,6 +372,18 @@ def uses_native_vector(files: list[Path]) -> bool:
 
     return False
 
+def uses_unstable_std_runtime(files: list[Path]) -> bool:
+    for path in files:
+        if not path.exists():
+            continue
+
+        content: str = path.read_text(encoding="utf-8")
+
+        if UNSTABLE_STD_RUNTIME_RE.search(content) is not None:
+            return True
+
+    return False
+
 def uses_arc_runtime(files: list[Path]) -> bool:
     for path in files:
         if not path.exists():
@@ -591,6 +604,7 @@ def compile_test(
     auto_cc_args: list[str] = []
     import_c_test: bool = uses_import_c(test_path)
     native_vector_test: bool = uses_native_vector(files)
+    unstable_std_test: bool = uses_unstable_std_runtime(files)
     arc_runtime_test: bool = uses_arc_runtime(files)
     thread_runtime_test: bool = uses_thread_runtime(files)
 
@@ -627,6 +641,7 @@ def compile_test(
         or "atomics" in test_path.parts
         or import_c_test
         or native_vector_test
+        or unstable_std_test
         or arc_runtime_test
         or thread_runtime_test
     ):

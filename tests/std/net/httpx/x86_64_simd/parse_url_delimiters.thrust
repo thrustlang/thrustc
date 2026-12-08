@@ -1,0 +1,47 @@
+// test-requires: x86_64 sse2
+// test-cpu-features: +sse2
+
+import std::net::httpx;
+
+import std::cstring;
+import std::tstring;
+
+fn main() s32 @public {
+    var parsed := httpx::parseHttpUrl("https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa?bbbbbbbbbbbb");
+
+    if !(parsed->ok) {
+        return 1;
+    }
+
+    var value: httpx::HttpUrl = parsed->value;
+    var scheme: tstring::TString = value->scheme;
+    var host: tstring::TString = value->host;
+    var path: tstring::TString = value->path;
+    var query: tstring::TString = value->query;
+
+    if !cstring::equals(tstring::toCString(ref scheme), "https") {
+        return 2;
+    }
+
+    if !cstring::equals(tstring::toCString(ref host), "example.com") {
+        return 3;
+    }
+
+    if value->port != 443 {
+        return 4;
+    }
+
+    if tstring::len(ref path) != 33 {
+        return 5;
+    }
+
+    if tstring::len(ref query) != 12 {
+        return 6;
+    }
+
+    if !(value->hasQuery) {
+        return 7;
+    }
+
+    return 0;
+}

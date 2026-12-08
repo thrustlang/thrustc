@@ -18,7 +18,7 @@ fn main() s32 @public {
 
     var options: httpx::HttpOptions = httpx::newHttpOptions();
 
-    options->tls.caFile = "cert.pem";
+    httpx::setTLSCaFile(ref options, "cert.pem");
 
     var url: tstring::TString = httpx_url::buildHttpsUrl(port);
     var payload: array[u8; 3] = fixed[97, 98, 99];

@@ -1,0 +1,36 @@
+// test-requires: x86_64 sse2
+// test-cpu-features: +sse2
+
+import std::net::httpx_simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var data: array[u8; 64];
+    var index: usize = 0;
+
+    while index < 64 {
+        data[index] = 0;
+        index = index + 1;
+    }
+
+    var positions: array[usize; 7] = fixed[0, 15, 16, 17, 31, 32, 63];
+    index = 0;
+
+    while index < 7 {
+        var position: usize = deref positions[index];
+
+        data[position] = 77;
+
+        if simd::findByteInData((ref data) as ptr[u8], 64, 77) != position as ssize {
+            return 1;
+        }
+
+        data[position] = 0;
+        index = index + 1;
+    }
+
+    if simd::findByteInData((ref data) as ptr[u8], 64, 77) != (-1 as ssize) {
+        return 2;
+    }
+
+    return 0;
+}

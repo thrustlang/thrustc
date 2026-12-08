@@ -1,0 +1,59 @@
+// test-requires: x86_64 sse2
+// test-cpu-features: +sse2
+
+import std::net::httpx;
+
+import std::tstring;
+
+fn main() s32 @public {
+    var raw: array[u8; 36];
+    var status: CString = "HTTP/1.1 200\r\n";
+    var index: usize = 0;
+
+    while index < 14 {
+        raw[index] = status->[index] as u8;
+        index = index + 1;
+    }
+
+    var nameLength: usize = 0;
+
+    while nameLength < 15 {
+        raw[14 + nameLength] = 65;
+        nameLength = nameLength + 1;
+    }
+
+    raw[29] = 58;
+    raw[30] = 32;
+    raw[31] = 118;
+    raw[32] = 13;
+    raw[33] = 10;
+    raw[34] = 13;
+    raw[35] = 10;
+
+    var parsed := httpx::parseHttpResponse((ref raw) as ptr[u8], 36);
+
+    if !(parsed->ok) {
+        return 1;
+    }
+
+    var value: httpx::HttpResponseParse = parsed->value;
+    var headers: httpx::HttpHeaderList = value->response->headers;
+
+    if httpx::headerCount(ref headers) != 1 {
+        return 2;
+    }
+
+    var header: ptr[httpx::HttpHeader] = httpx::headerAt(ref headers, 0);
+    var name: tstring::TString = header->name;
+    var headerValue: tstring::TString = header->value;
+
+    if tstring::len(ref name) != 15 {
+        return 3;
+    }
+
+    if tstring::len(ref headerValue) != 1 {
+        return 4;
+    }
+
+    return 0;
+}

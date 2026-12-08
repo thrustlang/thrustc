@@ -1,0 +1,53 @@
+import std::net::httpx;
+
+fn main() s32 @public {
+    var options: httpx::HttpOptions = httpx::newHttpOptions();
+
+    httpx::setHttpOptionsMaxStartLine(ref options, 123);
+    httpx::setHttpOptionsMaxHeaderBytes(ref options, 456);
+    httpx::setHttpOptionsMaxHeaders(ref options, 7);
+    httpx::setHttpOptionsMaxBodyBytes(ref options, 789);
+    httpx::setHttpOptionsMaxChunkLine(ref options, 321);
+    httpx::setHttpOptionsMaxChunkBytes(ref options, 654);
+    httpx::setHttpOptionsConnectTimeoutMs(ref options, 111);
+    httpx::setHttpOptionsReadTimeoutMs(ref options, 222);
+    httpx::setHttpOptionsWriteTimeoutMs(ref options, 333);
+
+    if options->maxStartLine != 123 {
+        return 1;
+    }
+
+    if options->maxHeaderBytes != 456 {
+        return 2;
+    }
+
+    if options->maxHeaders != 7 {
+        return 3;
+    }
+
+    if options->maxBodyBytes != 789 {
+        return 4;
+    }
+
+    if options->maxChunkLine != 321 {
+        return 5;
+    }
+
+    if options->maxChunkBytes != 654 {
+        return 6;
+    }
+
+    if options->connectTimeoutMs != 111 {
+        return 7;
+    }
+
+    if options->readTimeoutMs != 222 {
+        return 8;
+    }
+
+    if options->writeTimeoutMs != 333 {
+        return 9;
+    }
+
+    return 0;
+}

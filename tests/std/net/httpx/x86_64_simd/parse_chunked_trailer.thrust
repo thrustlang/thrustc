@@ -1,0 +1,37 @@
+// test-requires: x86_64 sse2
+// test-cpu-features: +sse2
+
+import std::net::httpx;
+
+import std::collections::vector as vec;
+
+fn main() s32 @public {
+    var text: CString = "A\r\n0123456789\r\n0\r\n\r\n";
+    var raw: array[u8; 20];
+    var index: usize = 0;
+
+    while index < 20 {
+        raw[index] = text->[index] as u8;
+        index = index + 1;
+    }
+
+    var options: httpx::HttpOptions = httpx::newHttpOptions();
+    var parsed := httpx::decodeHttpChunkedBody((ref raw) as ptr[u8], 20, ref options);
+
+    if !(parsed->ok) {
+        return 1;
+    }
+
+    var value: httpx::HttpChunkedParse = parsed->value;
+    var body: vec::Vector[u8] = value->body;
+
+    if vec::getLength[u8](ref body) != 10 {
+        return 2;
+    }
+
+    if value->consumed != 20 {
+        return 3;
+    }
+
+    return 0;
+}

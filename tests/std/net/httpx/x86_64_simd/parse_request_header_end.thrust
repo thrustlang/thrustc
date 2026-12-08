@@ -1,0 +1,36 @@
+// test-requires: x86_64 sse2
+// test-cpu-features: +sse2
+
+import std::net::httpx;
+import std::tstring;
+
+fn main() s32 @public {
+    var text: CString = "GET / HTTP/1.1\r\nX\r\n\r\n";
+    var raw: array[u8; 21];
+    var index: usize = 0;
+
+    while index < 21 {
+        raw[index] = text->[index] as u8;
+        index = index + 1;
+    }
+
+    var parsed := httpx::parseHttpRequest((ref raw) as ptr[u8], 21);
+
+    if !(parsed->ok) {
+        return 1;
+    }
+
+    var value: httpx::HttpRequestParse = parsed->value;
+    var target: tstring::TString = value->request->target;
+    var version: tstring::TString = value->request->version;
+
+    if tstring::len(ref target) != 1 {
+        return 2;
+    }
+
+    if tstring::len(ref version) != 8 {
+        return 3;
+    }
+
+    return 0;
+}
