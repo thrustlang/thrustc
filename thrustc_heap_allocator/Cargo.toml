@@ -10,6 +10,6 @@ homepage.workspace = true
 repository.workspace = true
 
 [dependencies]
-mimalloc = "=0.1.52"
+mimalloc = { version = "=0.1.52", features = ["override"] }
 thrustc_logging = { path = "../thrustc_logging" }
 thrustc_constants = { path = "../thrustc_constants" }
