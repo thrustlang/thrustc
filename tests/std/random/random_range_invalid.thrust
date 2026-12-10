@@ -1,0 +1,18 @@
+/*
+ * std::random feature test.
+ */
+
+import std::optional;
+import std::random;
+
+fn main() s32 @public {
+    var rng: random::Random = random::newRandomWithSeed(1);
+    var empty: optional::Optional[u64] = random::nextRange(ref rng, 10, 10);
+    var reversed: optional::Optional[u64] = random::nextRange(ref rng, 20, 10);
+
+    if optional::isSome(ref empty) || optional::isSome(ref reversed) {
+        return 1;
+    }
+
+    return 0;
+}

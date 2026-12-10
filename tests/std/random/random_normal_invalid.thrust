@@ -1,0 +1,17 @@
+/*
+ * std::random feature test.
+ */
+
+import std::optional;
+import std::random;
+
+fn main() s32 @public {
+    var rng: random::Random = random::newRandomWithSeed(1);
+    var value: optional::Optional[f64] = random::nextNormal(ref rng, 0.0, 0.0);
+
+    if optional::isSome(ref value) {
+        return 1;
+    }
+
+    return 0;
+}

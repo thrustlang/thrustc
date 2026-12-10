@@ -1,0 +1,191 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0024";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+enum TomlErrorKind @public {
+    None: u8 = 0;
+    UnexpectedEnd: u8 = 1;
+    UnexpectedToken: u8 = 2;
+    InvalidNumber: u8 = 3;
+    NumberOutOfRange: u8 = 4;
+    InvalidString: u8 = 5;
+    InvalidEscape: u8 = 6;
+    InvalidUTF8: u8 = 7;
+    DuplicateKey: u8 = 8;
+    DepthLimit: u8 = 9;
+    TrailingData: u8 = 10;
+    OutOfMemory: u8 = 11;
+    InvalidDate: u8 = 12;
+    InvalidTime: u8 = 13;
+    InvalidDateTime: u8 = 14;
+    InvalidKey: u8 = 15;
+    TableRedefinition: u8 = 16;
+    InvalidTable: u8 = 17;
+    InvalidArrayOfTables: u8 = 18;
+    InlineTableSealed: u8 = 19;
+    DottedKeyConflict: u8 = 20;
+    InvalidValue: u8 = 21;
+    InvalidArray: u8 = 22;
+    InvalidInlineTable: u8 = 23;
+    MissingEquals: u8 = 24;
+    InvalidTableHeader: u8 = 25;
+}
+
+struct TomlError @public {
+    kind: u8,
+    offset: usize,
+    line: u32,
+    column: u32,
+    hasError: bool
+}
+
+fn newTomlError() TomlError @public {
+    return new TomlError {
+        kind: TomlErrorKind=>None,
+        offset: 0,
+        line: 1,
+        column: 1,
+        hasError: false
+    };
+}
+
+fn newTomlErrorAt(kind: u8, offset: usize, line: u32, column: u32) TomlError @public {
+    return new TomlError {
+        kind: kind,
+        offset: offset,
+        line: line,
+        column: column,
+        hasError: kind != TomlErrorKind=>None
+    };
+}
+
+fn tomlErrorMessage(kind: u8) CString @public {
+    if kind == TomlErrorKind=>UnexpectedEnd {
+        return "unexpected end of input";
+    }
+
+    if kind == TomlErrorKind=>UnexpectedToken {
+        return "unexpected token";
+    }
+
+    if kind == TomlErrorKind=>InvalidNumber {
+        return "invalid number";
+    }
+
+    if kind == TomlErrorKind=>NumberOutOfRange {
+        return "number out of range";
+    }
+
+    if kind == TomlErrorKind=>InvalidString {
+        return "invalid string";
+    }
+
+    if kind == TomlErrorKind=>InvalidEscape {
+        return "invalid escape";
+    }
+
+    if kind == TomlErrorKind=>InvalidUTF8 {
+        return "invalid UTF-8";
+    }
+
+    if kind == TomlErrorKind=>DuplicateKey {
+        return "duplicate key";
+    }
+
+    if kind == TomlErrorKind=>DepthLimit {
+        return "maximum nesting depth exceeded";
+    }
+
+    if kind == TomlErrorKind=>TrailingData {
+        return "trailing data after TOML value";
+    }
+
+    if kind == TomlErrorKind=>OutOfMemory {
+        return "out of memory";
+    }
+
+    if kind == TomlErrorKind=>InvalidDate {
+        return "invalid date";
+    }
+
+    if kind == TomlErrorKind=>InvalidTime {
+        return "invalid time";
+    }
+
+    if kind == TomlErrorKind=>InvalidDateTime {
+        return "invalid date-time";
+    }
+
+    if kind == TomlErrorKind=>InvalidKey {
+        return "invalid key";
+    }
+
+    if kind == TomlErrorKind=>TableRedefinition {
+        return "table redefinition";
+    }
+
+    if kind == TomlErrorKind=>InvalidTable {
+        return "invalid table";
+    }
+
+    if kind == TomlErrorKind=>InvalidArrayOfTables {
+        return "invalid array of tables";
+    }
+
+    if kind == TomlErrorKind=>InlineTableSealed {
+        return "inline table cannot be extended";
+    }
+
+    if kind == TomlErrorKind=>DottedKeyConflict {
+        return "dotted key conflict";
+    }
+
+    if kind == TomlErrorKind=>InvalidValue {
+        return "invalid value";
+    }
+
+    if kind == TomlErrorKind=>InvalidArray {
+        return "invalid array";
+    }
+
+    if kind == TomlErrorKind=>InvalidInlineTable {
+        return "invalid inline table";
+    }
+
+    if kind == TomlErrorKind=>MissingEquals {
+        return "missing equals sign";
+    }
+
+    if kind == TomlErrorKind=>InvalidTableHeader {
+        return "invalid table header";
+    }
+
+    return "";
+}
+
+fn tomlErrorHasError(error: ptr[TomlError]) bool @public {
+    return error->hasError;
+}

@@ -1,0 +1,48 @@
+/*
+ * TOML canonical serialization and roundtrip.
+ */
+
+import std::toml::toml_file;
+import std::toml::toml_parser;
+import std::toml::toml_serialization;
+import std::toml::toml_value;
+import std::toml::toml_verify;
+import std::tstring;
+
+fn main() s32 @public {
+    var file: toml_file::TomlFile = toml_parser::parseCString("title = \"TOML\"\n[owner]\nname = \"Tom\"\n[[servers]]\nhost = \"a\"\n");
+
+    if !(toml_value::isOk(ref file)) {
+        return 1;
+    }
+
+    var text: tstring::TString = toml_serialization::stringify(ref file);
+
+    if tstring::len(ref text) == 0 {
+        toml_file::dropTomlFile(ref file);
+        return 1;
+    }
+
+    var reparsed: toml_file::TomlFile = toml_parser::parseTString(ref text);
+
+    if !(toml_value::isOk(ref reparsed)) {
+        tstring::dropTString(ref text);
+        toml_file::dropTomlFile(ref file);
+        return 1;
+    }
+
+    var root: u32 = toml_value::root(ref reparsed);
+
+    if !(toml_verify::stringInKeyIs(ref reparsed, root, "title", "TOML")) {
+        tstring::dropTString(ref text);
+        toml_file::dropTomlFile(ref reparsed);
+        toml_file::dropTomlFile(ref file);
+        return 1;
+    }
+
+    tstring::dropTString(ref text);
+    toml_file::dropTomlFile(ref reparsed);
+    toml_file::dropTomlFile(ref file);
+
+    return 0;
+}

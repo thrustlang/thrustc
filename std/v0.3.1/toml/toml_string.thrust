@@ -1,0 +1,544 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::cstring;
+import std::tstring;
+
+fn unescapeBasicInto(text: CString, output: ptr[tstring::TString]) bool @public {
+    tstring::clear(output);
+
+    var count: usize = cstring::length(text);
+    var index: usize = 0;
+
+    while index < count {
+        var value: char = text->[index];
+
+        if value == '\\' {
+            if !(decodeEscape(text, count, ref index, output)) {
+                tstring::clear(output);
+
+                return false;
+            }
+
+            continue;
+        }
+
+        var byte: u8 = value as u8;
+
+        if byte < 0x20 && byte != 0x09 {
+            tstring::clear(output);
+
+            return false;
+        }
+
+        if byte == 0x7F {
+            tstring::clear(output);
+
+            return false;
+        }
+
+        appendRawByte(output, value);
+        index = index + 1;
+    }
+
+    return validateOutput(output);
+}
+
+fn unescapeMultilineBasicInto(text: CString, output: ptr[tstring::TString]) bool @public {
+    tstring::clear(output);
+
+    var count: usize = cstring::length(text);
+    var index: usize = 0;
+
+    while index < count {
+        var value: char = text->[index];
+
+        if value == '\\' {
+            var next: usize = index + 1;
+
+            while next < count && (text->[next] == ' ' || text->[next] == '\t') {
+                next = next + 1;
+            }
+
+            if next < count && (text->[next] == '\n' || text->[next] == '\r') {
+                index = next + 1;
+
+                if text->[next] == '\r' && index < count && text->[index] == '\n' {
+                    index = index + 1;
+                }
+
+                while index < count && isWhitespace(text->[index]) {
+                    index = index + 1;
+                }
+
+                continue;
+            }
+
+            if !(decodeEscape(text, count, ref index, output)) {
+                tstring::clear(output);
+
+                return false;
+            }
+
+            continue;
+        }
+
+        var byte: u8 = value as u8;
+
+        if value == '\r' {
+            if index + 1 >= count || text->[index + 1] != '\n' {
+                tstring::clear(output);
+
+                return false;
+            }
+
+            index = index + 1;
+            continue;
+        }
+
+        if byte < 0x20 && byte != 0x09 && byte != 0x0A {
+            tstring::clear(output);
+
+            return false;
+        }
+
+        if byte == 0x7F {
+            tstring::clear(output);
+
+            return false;
+        }
+
+        appendRawByte(output, value);
+        index = index + 1;
+    }
+
+    return validateOutput(output);
+}
+
+fn unescapeLiteralInto(text: CString, output: ptr[tstring::TString]) bool @public {
+    tstring::clear(output);
+
+    var count: usize = cstring::length(text);
+    var index: usize = 0;
+
+    while index < count {
+        var value: char = text->[index];
+        var byte: u8 = value as u8;
+
+        if byte < 0x20 && byte != 0x09 {
+            tstring::clear(output);
+
+            return false;
+        }
+
+        if byte == 0x7F {
+            tstring::clear(output);
+
+            return false;
+        }
+
+        appendRawByte(output, value);
+        index = index + 1;
+    }
+
+    return validateOutput(output);
+}
+
+fn unescapeMultilineLiteralInto(text: CString, output: ptr[tstring::TString]) bool @public {
+    tstring::clear(output);
+
+    var count: usize = cstring::length(text);
+    var index: usize = 0;
+
+    while index < count {
+        var value: char = text->[index];
+        var byte: u8 = value as u8;
+
+        if value == '\r' {
+            if index + 1 >= count || text->[index + 1] != '\n' {
+                tstring::clear(output);
+
+                return false;
+            }
+
+            index = index + 1;
+            continue;
+        }
+
+        if byte < 0x20 && byte != 0x09 && byte != 0x0A {
+            tstring::clear(output);
+
+            return false;
+        }
+
+        if byte == 0x7F {
+            tstring::clear(output);
+
+            return false;
+        }
+
+        appendRawByte(output, value);
+        index = index + 1;
+    }
+
+    return validateOutput(output);
+}
+
+fn decodeEscape(text: CString, count: usize, index: ptr[usize], output: ptr[tstring::TString]) bool {
+    if index->[0] + 1 >= count {
+        return false;
+    }
+
+    var escaped: char = text->[index->[0] + 1];
+
+    if escaped == '"' || escaped == '\\' {
+        tstring::pushUnicodeCodePoint(output, escaped as u32);
+        index->[0] = index->[0] + 2;
+
+        return true;
+    }
+
+    if escaped == 'b' {
+        tstring::pushUnicodeCodePoint(output, 0x08);
+        index->[0] = index->[0] + 2;
+
+        return true;
+    }
+
+    if escaped == 't' {
+        tstring::pushUnicodeCodePoint(output, 0x09);
+        index->[0] = index->[0] + 2;
+
+        return true;
+    }
+
+    if escaped == 'n' {
+        tstring::pushUnicodeCodePoint(output, 0x0A);
+        index->[0] = index->[0] + 2;
+
+        return true;
+    }
+
+    if escaped == 'f' {
+        tstring::pushUnicodeCodePoint(output, 0x0C);
+        index->[0] = index->[0] + 2;
+
+        return true;
+    }
+
+    if escaped == 'r' {
+        tstring::pushUnicodeCodePoint(output, 0x0D);
+        index->[0] = index->[0] + 2;
+
+        return true;
+    }
+
+    if escaped == 'u' {
+        var codePoint: u32 = 0;
+
+        if !(readHex(text, index->[0] + 2, count, 4, ref codePoint)) {
+            return false;
+        }
+
+        if !(isValidCodePoint(codePoint)) {
+            return false;
+        }
+
+        tstring::pushUnicodeCodePoint(output, codePoint);
+        index->[0] = index->[0] + 6;
+
+        return true;
+    }
+
+    if escaped == 'U' {
+        var codePoint: u32 = 0;
+
+        if !(readHex(text, index->[0] + 2, count, 8, ref codePoint)) {
+            return false;
+        }
+
+        if !(isValidCodePoint(codePoint)) {
+            return false;
+        }
+
+        tstring::pushUnicodeCodePoint(output, codePoint);
+        index->[0] = index->[0] + 10;
+
+        return true;
+    }
+
+    return false;
+}
+
+fn readHex(text: CString, start: usize, count: usize, digits: usize, outValue: ptr[u32]) bool {
+    if start + digits > count {
+        return false;
+    }
+
+    var value: u32 = 0;
+    var index: usize = 0;
+
+    while index < digits {
+        var digit: s32 = hexDigit(text->[start + index]);
+
+        if digit < 0 {
+            return false;
+        }
+
+        value = (value << 4) | (digit as u32);
+        index = index + 1;
+    }
+
+    outValue[0] = value;
+
+    return true;
+}
+
+fn hexDigit(value: char) s32 {
+    if value >= '0' && value <= '9' {
+        return (value as s32) - ('0' as s32);
+    }
+
+    if value >= 'a' && value <= 'f' {
+        return (value as s32) - ('a' as s32) + 10;
+    }
+
+    if value >= 'A' && value <= 'F' {
+        return (value as s32) - ('A' as s32) + 10;
+    }
+
+    return -1;
+}
+
+fn isValidCodePoint(value: u32) bool {
+    if value > 0x10FFFF {
+        return false;
+    }
+
+    if value >= 0xD800 && value <= 0xDFFF {
+        return false;
+    }
+
+    return true;
+}
+
+fn validateOutput(output: ptr[tstring::TString]) bool {
+    var data: ptr[char] = tstring::toCString(output) as ptr[char];
+
+    return isValidUTF8Range(data, tstring::len(output));
+}
+
+fn isValidUTF8Range(data: ptr[char], length: usize) bool @public {
+    var index: usize = 0;
+
+    while index < length {
+        var first: u8 = data->[index] as u8;
+
+        if first <= 0x7F {
+            index = index + 1;
+        } else if first >= 0xC2 && first <= 0xDF {
+            if index + 1 >= length {
+                return false;
+            }
+
+            if !(isUTF8Continuation(data->[index + 1] as u8)) {
+                return false;
+            }
+
+            index = index + 2;
+        } else if first >= 0xE0 && first <= 0xEF {
+            if index + 2 >= length {
+                return false;
+            }
+
+            var second: u8 = data->[index + 1] as u8;
+            var third: u8 = data->[index + 2] as u8;
+
+            if !(isUTF8Continuation(second)) || !(isUTF8Continuation(third)) {
+                return false;
+            }
+
+            if first == 0xE0 && second < 0xA0 {
+                return false;
+            }
+
+            if first == 0xED && second > 0x9F {
+                return false;
+            }
+
+            index = index + 3;
+        } else if first >= 0xF0 && first <= 0xF4 {
+            if index + 3 >= length {
+                return false;
+            }
+
+            var second: u8 = data->[index + 1] as u8;
+            var third: u8 = data->[index + 2] as u8;
+            var fourth: u8 = data->[index + 3] as u8;
+
+            if !(isUTF8Continuation(second))
+                || !(isUTF8Continuation(third))
+                || !(isUTF8Continuation(fourth))
+            {
+                return false;
+            }
+
+            if first == 0xF0 && second < 0x90 {
+                return false;
+            }
+
+            if first == 0xF4 && second > 0x8F {
+                return false;
+            }
+
+            index = index + 4;
+        } else {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+fn appendEscaped(text: ptr[tstring::TString], output: ptr[tstring::TString]) bool @public {
+    var count: usize = tstring::len(text);
+    var index: usize = 0;
+
+    while index < count {
+        var value: char = tstring::get(text, index);
+        var byte: u8 = value as u8;
+
+        if value == '"' {
+            tstring::appendCString(output, "\\\"");
+        } else if value == '\\' {
+            tstring::appendCString(output, "\\\\");
+        } else if byte == 0x08 {
+            tstring::appendCString(output, "\\b");
+        } else if byte == 0x09 {
+            tstring::appendCString(output, "\\t");
+        } else if byte == 0x0A {
+            tstring::appendCString(output, "\\n");
+        } else if byte == 0x0C {
+            tstring::appendCString(output, "\\f");
+        } else if byte == 0x0D {
+            tstring::appendCString(output, "\\r");
+        } else if byte < 0x20 || byte == 0x7F {
+            appendUnicodeEscape(output, byte as u32);
+        } else if byte < 0x80 {
+            tstring::pushUnicodeCodePoint(output, byte as u32);
+        } else {
+            appendRawByte(output, value);
+        }
+
+        index = index + 1;
+    }
+
+    return true;
+}
+
+fn appendUnicodeEscape(output: ptr[tstring::TString], codePoint: u32) bool @public {
+    if !(isValidCodePoint(codePoint)) {
+        return false;
+    }
+
+    if codePoint <= 0xFFFF {
+        appendHex(output, codePoint, 4, 'u');
+    } else {
+        appendHex(output, codePoint, 8, 'U');
+    }
+
+    return true;
+}
+
+fn appendHex(output: ptr[tstring::TString], value: u32, digits: usize, prefix: char) void {
+    var buffer: array[char; 11];
+    var index: usize = 0;
+
+    buffer[0] = '\\';
+    buffer[1] = prefix;
+
+    var position: usize = digits;
+
+    while position > 0 {
+        position = position - 1;
+
+        var digit: u32 = (value >> ((position as u32) * 4)) & 0x0F;
+
+        if digit < 10 {
+            buffer[2 + (digits - 1 - position)] = (('0' as u8) + (digit as u8)) as char;
+        } else {
+            buffer[2 + (digits - 1 - position)] = (('a' as u8) + ((digit - 10) as u8)) as char;
+        }
+    }
+
+    buffer[2 + digits] = '\0';
+
+    tstring::appendCString(output, (ref buffer) as CString);
+}
+
+fn appendRawByte(text: ptr[tstring::TString], value: char) void {
+    var buffer: array[char; 2];
+
+    buffer[0] = value;
+    buffer[1] = '\0';
+
+    tstring::appendCString(text, (ref buffer) as CString);
+}
+
+fn isWhitespace(value: char) bool {
+    return value == ' ' || value == '\t' || value == '\n' || value == '\r';
+}
+
+fn isUTF8Continuation(value: u8) bool {
+    return (value & 0xC0) == 0x80;
+}
+
+fn escape(text: ptr[tstring::TString]) tstring::TString @public {
+    var output: tstring::TString = tstring::newTString();
+
+    appendEscaped(text, ref output);
+
+    return output;
+}
+
+fn escapeCString(text: CString) tstring::TString @public {
+    var source: tstring::TString = tstring::fromCString(text);
+    var output: tstring::TString = escape(ref source);
+
+    tstring::dropTString(ref source);
+
+    return output;
+}
+
+fn escapeInto(text: ptr[tstring::TString], output: ptr[tstring::TString]) bool @public {
+    tstring::clear(output);
+
+    return appendEscaped(text, output);
+}
+
+fn appendUTF8CodePoint(output: ptr[tstring::TString], codePoint: u32) bool @public {
+    return tstring::pushUnicodeCodePoint(output, codePoint);
+}

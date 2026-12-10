@@ -1,0 +1,57 @@
+/*
+ * std::mutex: concurrent increments do not lose updates.
+ */
+
+import std::mutex;
+import std::threads;
+
+fn increment(argument: ptr) s32 {
+    var value: ptr[mutex::Mutex[s64]] = argument as ptr[mutex::Mutex[s64]];
+    var index: usize = 0;
+
+    while index < 1000 {
+        if !(mutex::lock[s64](value)) { return 1; }
+
+        var data: ptr[s64] = mutex::get[s64](value);
+        data[0] = data->[0] + 1;
+
+        if !(mutex::unlock[s64](value)) { return 1; }
+        index = index + 1;
+    }
+
+    return 0;
+}
+
+fn main() s32 @public {
+    var value: ptr[mutex::Mutex[s64]] = mutex::newMutex[s64](0);
+    var first: threads::ThreadResult[threads::JoinHandle[s32]] = threads::spawn(increment, value as ptr);
+    var second: threads::ThreadResult[threads::JoinHandle[s32]] = threads::spawn(increment, value as ptr);
+    var third: threads::ThreadResult[threads::JoinHandle[s32]] = threads::spawn(increment, value as ptr);
+    var fourth: threads::ThreadResult[threads::JoinHandle[s32]] = threads::spawn(increment, value as ptr);
+
+    if value == nullptr || !(first->ok) || !(second->ok) || !(third->ok) || !(fourth->ok) {
+        if value != nullptr { mutex::dropMutex[s64](value); }
+        return 1;
+    }
+
+    var firstHandle: threads::JoinHandle[s32] = first->value;
+    var secondHandle: threads::JoinHandle[s32] = second->value;
+    var thirdHandle: threads::JoinHandle[s32] = third->value;
+    var fourthHandle: threads::JoinHandle[s32] = fourth->value;
+    var firstJoin: threads::ThreadResult[s32] = threads::join(ref firstHandle);
+    var secondJoin: threads::ThreadResult[s32] = threads::join(ref secondHandle);
+    var thirdJoin: threads::ThreadResult[s32] = threads::join(ref thirdHandle);
+    var fourthJoin: threads::ThreadResult[s32] = threads::join(ref fourthHandle);
+
+    if !(mutex::lock[s64](value)) { mutex::dropMutex[s64](value); return 1; }
+
+    var result: s64 = mutex::get[s64](value)->[0];
+
+    mutex::unlock[s64](value);
+    mutex::dropMutex[s64](value);
+
+    if !(firstJoin->ok) || !(secondJoin->ok) || !(thirdJoin->ok) || !(fourthJoin->ok) { return 1; }
+    if result != 4000 { return 1; }
+
+    return 0;
+}

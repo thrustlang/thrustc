@@ -1,0 +1,14 @@
+import std::async;
+
+fn main() s32 @public {
+    var made: async::AsyncResult[async::Executor] = async::newExecutor(2, 8);
+    if !(made->ok) { return 1; }
+    var executor: async::Executor = made->value;
+    var first: async::AsyncResult[bool] = async::start(ref executor);
+    if !(first->ok) { return 1; }
+    var second: async::AsyncResult[bool] = async::start(ref executor);
+    if !(second->ok) { return 1; }
+    async::shutdown(ref executor);
+    async::dropExecutor(ref executor);
+    return 0;
+}

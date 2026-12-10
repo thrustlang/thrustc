@@ -1,0 +1,30 @@
+import std::async;
+
+fn failing(result: ptr[s32], args: ptr, count: usize) u32 {
+    return async::POLL_CANCELLED;
+}
+
+fn ready(result: ptr[s32], args: ptr, count: usize) u32 {
+    result->[0] = 5;
+    return async::POLL_READY;
+}
+
+fn main() s32 @public {
+    var made: async::AsyncResult[async::Executor] = async::newExecutor(2, 16);
+    if !(made->ok) { return 1; }
+    var executor: async::Executor = made->value;
+    var first: async::AsyncResult[async::JoinHandle[s32]] = async::spawn[s32](ref executor, failing);
+    var second: async::AsyncResult[async::JoinHandle[s32]] = async::spawn[s32](ref executor, ready);
+    if !(first->ok) { return 1; }
+    if !(second->ok) { return 1; }
+    var firstHandle: async::JoinHandle[s32] = first->value;
+    var secondHandle: async::JoinHandle[s32] = second->value;
+    var firstJoin: async::AsyncResult[s32] = async::join[s32](ref firstHandle);
+    var secondJoin: async::AsyncResult[s32] = async::join[s32](ref secondHandle);
+    if firstJoin->ok { return 1; }
+    if !(secondJoin->ok) { return 1; }
+    if secondJoin->value != 5 { return 1; }
+    async::shutdown(ref executor);
+    async::dropExecutor(ref executor);
+    return 0;
+}

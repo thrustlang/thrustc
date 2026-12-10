@@ -1,0 +1,41 @@
+/*
+ * TOML arrays of tables.
+ */
+
+import std::toml::toml_file;
+import std::toml::toml_parser;
+import std::toml::toml_value;
+import std::toml::toml_verify;
+
+fn main() s32 @public {
+    var file: toml_file::TomlFile = toml_parser::parseCString("[[products]]\nname = \"Hammer\"\n[[products]]\nname = \"Nail\"\n[products.meta]\ncount = 2\n");
+
+    if !(toml_value::isOk(ref file)) {
+        return 1;
+    }
+
+    var root: u32 = toml_value::root(ref file);
+    var products: u32 = toml_value::atKey(ref file, root, "products");
+
+    if !(toml_value::isArrayOfTables(ref file, products)) {
+        toml_file::dropTomlFile(ref file);
+        return 1;
+    }
+
+    if toml_value::childCount(ref file, products) != 2 {
+        toml_file::dropTomlFile(ref file);
+        return 1;
+    }
+
+    var second: u32 = toml_value::arrayGet(ref file, products, 1);
+    var meta: u32 = toml_value::atKey(ref file, second, "meta");
+
+    if !(toml_verify::integerInKeyIs(ref file, meta, "count", 2)) {
+        toml_file::dropTomlFile(ref file);
+        return 1;
+    }
+
+    toml_file::dropTomlFile(ref file);
+
+    return 0;
+}

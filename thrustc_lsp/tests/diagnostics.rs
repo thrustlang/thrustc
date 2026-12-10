@@ -177,6 +177,45 @@ fn lexer_reports_u64_literal_overflow() {
 }
 
 #[test]
+fn lexer_accepts_u64_max_decimal_literal() {
+    let diagnostics: Vec<Value> = self::diagnostics(
+        "fn main() s32 @public {\n    var value: u64 = 18446744073709551615;\n    return 0;\n}\n",
+    );
+
+    assert!(diagnostics.is_empty());
+}
+
+#[test]
+fn lexer_accepts_u64_max_binary_literal() {
+    let diagnostics: Vec<Value> = self::diagnostics(
+        "fn main() s32 @public {\n    var value: u64 = 0b1111111111111111111111111111111111111111111111111111111111111111;\n    return 0;\n}\n",
+    );
+
+    assert!(diagnostics.is_empty());
+}
+
+#[test]
+fn lexer_accepts_u64_max_octal_literal() {
+    let diagnostics: Vec<Value> = self::diagnostics(
+        "fn main() s32 @public {\n    var value: u64 = 0o1777777777777777777777;\n    return 0;\n}\n",
+    );
+
+    assert!(diagnostics.is_empty());
+}
+
+#[test]
+fn lexer_reports_u64_decimal_literal_overflow() {
+    let diagnostics: Vec<Value> = self::diagnostics(
+        "fn main() s32 @public {\n    var value: u64 = 18446744073709551616;\n    return 0;\n}\n",
+    );
+
+    assert!(diagnostics.iter().any(|diagnostic| {
+        diagnostic.get("source").and_then(Value::as_str) == Some("thrustc")
+            && diagnostic.get("code").and_then(Value::as_str) == Some("E0001")
+    }));
+}
+
+#[test]
 fn lexer_reports_unterminated_block_comment() {
     let diagnostics: Vec<Value> = self::diagnostics("fn main() s32 {\n    /*\n    return 0;\n}\n");
 

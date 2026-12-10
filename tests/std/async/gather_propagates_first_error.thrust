@@ -1,0 +1,38 @@
+import std::async;
+import std::collections::vector as vec;
+
+fn taskReady(result: ptr[s32], args: ptr, count: usize) u32 {
+    result->[0] = 1;
+    return async::POLL_READY;
+}
+
+fn taskPending(result: ptr[s32], args: ptr, count: usize) u32 {
+    return async::POLL_PENDING;
+}
+
+fn main() s32 @public {
+    var handles: array[async::JoinHandle[s32]; 2];
+    var made: async::AsyncResult[async::Executor] = async::newExecutor(1, 8);
+    if !(made->ok) { return 1; }
+    var executor: async::Executor = made->value;
+    var first: async::AsyncResult[async::JoinHandle[s32]] = async::spawn[s32](ref executor, taskReady);
+    var second: async::AsyncResult[async::JoinHandle[s32]] = async::spawn[s32](ref executor, taskPending);
+    if !(first->ok) { return 1; }
+    if !(second->ok) { return 1; }
+    handles[0] = first->value;
+    handles[1] = second->value;
+    var secondHandle: async::JoinHandle[s32] = handles->[1];
+    var cancelled: async::AsyncResult[bool] = async::cancel[s32](ref secondHandle);
+    if !(cancelled->ok) { return 1; }
+    var started: async::AsyncResult[bool] = async::start(ref executor);
+    if !(started->ok) { return 1; }
+    var gathered: async::AsyncResult[vec::Vector[s32]] =
+        async::gather[s32]((ref handles) as ptr[async::JoinHandle[s32]], 2);
+    if gathered->ok { return 1; }
+    if gathered->error->kind != async::AsyncErrorKind=>Cancelled { return 1; }
+    var values: vec::Vector[s32] = gathered->value;
+    vec::dropVector[s32](ref values);
+    async::shutdown(ref executor);
+    async::dropExecutor(ref executor);
+    return 0;
+}

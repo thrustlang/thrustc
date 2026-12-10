@@ -1,0 +1,13 @@
+import std::async;
+import std::time;
+
+fn main() s32 @public {
+    var first: async::Sleep = async::newSleep(time::fromMillis(5));
+    var second: async::Sleep = async::newSleep(time::fromMillis(15));
+
+    time::sleep(time::fromMillis(20));
+
+    if !(async::pollSleep(ref first)) { return 1; }
+    if !(async::pollSleep(ref second)) { return 1; }
+    return 0;
+}

@@ -1,0 +1,43 @@
+/*
+ * TOML offset date-time.
+ */
+
+import std::optional;
+import std::toml::toml_datetime;
+import std::toml::toml_file;
+import std::toml::toml_parser;
+import std::toml::toml_value;
+
+fn main() s32 @public {
+    var file: toml_file::TomlFile = toml_parser::parseCString("when = 1979-05-27T07:32:00-07:00\n");
+
+    if !(toml_value::isOk(ref file)) {
+        return 1;
+    }
+
+    var root: u32 = toml_value::root(ref file);
+    var node: u32 = toml_value::atKey(ref file, root, "when");
+
+    if toml_value::datetimeKind(ref file, node) != toml_datetime::TomlDateTimeKind=>OffsetDateTime {
+        toml_file::dropTomlFile(ref file);
+        return 1;
+    }
+
+    var value: optional::Optional[toml_datetime::TomlDateTime] = toml_value::datetimeAt(ref file, node);
+
+    if !(optional::isSome(ref value)) {
+        toml_file::dropTomlFile(ref file);
+        return 1;
+    }
+
+    var dateTime: toml_datetime::TomlDateTime = optional::unwrap(ref value);
+
+    if dateTime->year != 1979 || dateTime->offsetMinutes != -420 {
+        toml_file::dropTomlFile(ref file);
+        return 1;
+    }
+
+    toml_file::dropTomlFile(ref file);
+
+    return 0;
+}

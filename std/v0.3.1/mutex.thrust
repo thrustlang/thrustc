@@ -1,0 +1,234 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0024";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::ffi::c::threads as cthreads;
+import std::mem;
+
+type StaticMutex @public = array[u64; 8];
+
+struct Mutex [T] @public {
+    handle: ptr,
+    value: ptr[T],
+    dropValue: Fn[ptr] -> s32
+}
+
+fn nullDrop(value: ptr) s32 {
+    return 0;
+}
+
+fn newMutex [T] (value: T) ptr[Mutex[T]] @public {
+    var mutex: ptr[Mutex[T]] = (mem::allocateInitializedMemory(1, sizeOf(Mutex[T]))) as ptr[Mutex[T]];
+
+    if mutex == nullptr {
+        return nullptr;
+    }
+
+    var valuePointer: ptr[T] = (mem::allocateMemory(sizeOf(T))) as ptr[T];
+
+    if valuePointer == nullptr {
+        mem::freeMemory(mutex as ptr);
+
+        return nullptr;
+    }
+
+    valuePointer[0] = value;
+
+    var handle: ptr[cthreads::PthreadMutex] = (mem::allocateInitializedMemory(1, sizeOf(cthreads::PthreadMutex))) as ptr[cthreads::PthreadMutex];
+
+    if handle == nullptr {
+        mem::freeMemory(valuePointer as ptr);
+        mem::freeMemory(mutex as ptr);
+
+        return nullptr;
+    }
+
+    @if(isUnix()) {
+        if cthreads::pthreadMutexInit(handle, nullptr) != 0 {
+            mem::freeMemory(handle as ptr);
+            mem::freeMemory(valuePointer as ptr);
+            mem::freeMemory(mutex as ptr);
+
+            return nullptr;
+        }
+    } @else if(isWindows()) {
+    } @else {
+        mem::freeMemory(handle as ptr);
+        mem::freeMemory(valuePointer as ptr);
+        mem::freeMemory(mutex as ptr);
+
+        return nullptr;
+    }
+
+    var dropValue: Fn[ptr] -> s32 = nullDrop;
+
+    @if(hasDeallocator(T)) {
+        dropValue = deallocatorOf(T);
+    } @else {
+    }
+
+    mutex->handle = handle as ptr;
+    mutex->value = valuePointer;
+    mutex->dropValue = dropValue;
+
+    return mutex;
+}
+
+fn dropMutex [T] (mutex: ptr[Mutex[T]]) void @public @deallocator {
+    if mutex == nullptr {
+        return;
+    }
+
+    var dropValue: Fn[ptr] -> s32 = mutex->dropValue;
+
+    if mutex->value != nullptr {
+        dropValue(mutex->value as ptr);
+        mem::freeMemory(mutex->value as ptr);
+        mutex->value = nullptr;
+    }
+
+    if mutex->handle != nullptr {
+        @if(isUnix()) {
+            var ignored: s32 = cthreads::pthreadMutexDestroy(mutex->handle as ptr[cthreads::PthreadMutex]);
+        } @else if(isWindows()) {
+        }
+
+        mem::freeMemory(mutex->handle);
+        mutex->handle = nullptr;
+    }
+
+    mem::freeMemory(mutex as ptr);
+}
+
+fn lock [T] (mutex: ptr[Mutex[T]]) bool @public {
+    if mutex == nullptr || mutex->handle == nullptr {
+        return false;
+    }
+
+    @if(isUnix()) {
+        return cthreads::pthreadMutexLock(mutex->handle as ptr[cthreads::PthreadMutex]) == 0;
+    } @else if(isWindows()) {
+        cthreads::winAcquireSRWLockExclusive(mutex->handle as ptr[cthreads::PthreadMutex]);
+
+        return true;
+    } @else {
+        return false;
+    }
+}
+
+fn tryLock [T] (mutex: ptr[Mutex[T]]) bool @public {
+    if mutex == nullptr || mutex->handle == nullptr {
+        return false;
+    }
+
+    @if(isUnix()) {
+        return cthreads::pthreadMutexTryLock(mutex->handle as ptr[cthreads::PthreadMutex]) == 0;
+    } @else if(isWindows()) {
+        return cthreads::winTryAcquireSRWLockExclusive(mutex->handle as ptr[cthreads::PthreadMutex]) != 0;
+    } @else {
+        return false;
+    }
+}
+
+fn unlock [T] (mutex: ptr[Mutex[T]]) bool @public {
+    if mutex == nullptr || mutex->handle == nullptr {
+        return false;
+    }
+
+    @if(isUnix()) {
+        return cthreads::pthreadMutexUnlock(mutex->handle as ptr[cthreads::PthreadMutex]) == 0;
+    } @else if(isWindows()) {
+        cthreads::winReleaseSRWLockExclusive(mutex->handle as ptr[cthreads::PthreadMutex]);
+
+        return true;
+    } @else {
+        return false;
+    }
+}
+
+fn get [T] (mutex: ptr[Mutex[T]]) ptr[T] @public {
+    if mutex == nullptr {
+        return nullptr;
+    }
+
+    return mutex->value;
+}
+
+fn withLock [T] (mutex: ptr[Mutex[T]], action: Fn[ptr[T]] -> s32) bool @public {
+    if (action as ptr) == nullptr {
+        return false;
+    }
+
+    if !(lock[T](mutex)) {
+        return false;
+    }
+
+    var ignored: s32 = action(mutex->value);
+
+    return unlock[T](mutex);
+}
+
+fn lockStatic(mutex: ptr[StaticMutex]) bool @public {
+    if mutex == nullptr {
+        return false;
+    }
+
+    @if(isUnix()) {
+        return cthreads::pthreadMutexLock(mutex as ptr[cthreads::PthreadMutex]) == 0;
+    } @else if(isWindows()) {
+        cthreads::winAcquireSRWLockExclusive(mutex as ptr[cthreads::PthreadMutex]);
+
+        return true;
+    } @else {
+        return false;
+    }
+}
+
+fn tryLockStatic(mutex: ptr[StaticMutex]) bool @public {
+    if mutex == nullptr {
+        return false;
+    }
+
+    @if(isUnix()) {
+        return cthreads::pthreadMutexTryLock(mutex as ptr[cthreads::PthreadMutex]) == 0;
+    } @else if(isWindows()) {
+        return cthreads::winTryAcquireSRWLockExclusive(mutex as ptr[cthreads::PthreadMutex]) != 0;
+    } @else {
+        return false;
+    }
+}
+
+fn unlockStatic(mutex: ptr[StaticMutex]) void @public {
+    if mutex == nullptr {
+        return;
+    }
+
+    @if(isUnix()) {
+        var ignored: s32 = cthreads::pthreadMutexUnlock(mutex as ptr[cthreads::PthreadMutex]);
+    } @else if(isWindows()) {
+        cthreads::winReleaseSRWLockExclusive(mutex as ptr[cthreads::PthreadMutex]);
+    }
+}

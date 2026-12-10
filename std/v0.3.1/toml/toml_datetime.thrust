@@ -1,0 +1,446 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::cstring;
+import std::optional;
+import std::tstring;
+
+enum TomlDateTimeKind @public {
+    None: u8 = 0;
+    OffsetDateTime: u8 = 1;
+    LocalDateTime: u8 = 2;
+    LocalDate: u8 = 3;
+    LocalTime: u8 = 4;
+}
+
+struct TomlDateTime @public {
+    kind: u8,
+    year: u16,
+    month: u8,
+    day: u8,
+    hour: u8,
+    minute: u8,
+    second: u8,
+    nanosecond: u32,
+    offsetMinutes: s32,
+    hasOffset: bool
+}
+
+fn parseDateTime(text: CString) optional::Optional[TomlDateTime] @public {
+    var count: usize = cstring::length(text);
+
+    if count == 0 {
+        return optional::none[TomlDateTime]();
+    }
+
+    var index: usize = 0;
+    var hasDate: bool = false;
+    var year: u16 = 0;
+    var month: u8 = 0;
+    var day: u8 = 0;
+
+    if count >= 10 && text->[4] == '-' && text->[7] == '-' {
+        if !(read4(text, 0, count, ref year))
+            || !(read2(text, 5, count, ref month))
+            || !(read2(text, 8, count, ref day))
+        {
+            return optional::none[TomlDateTime]();
+        }
+
+        if !(isValidDate(year, month, day)) {
+            return optional::none[TomlDateTime]();
+        }
+
+        hasDate = true;
+        index = 10;
+    }
+
+    var hour: u8 = 0;
+    var minute: u8 = 0;
+    var second: u8 = 0;
+    var nanosecond: u32 = 0;
+    var hasTime: bool = false;
+
+    if hasDate {
+        if index < count && (text->[index] == 'T' || text->[index] == 't' || text->[index] == ' ') {
+            index = index + 1;
+
+            if !(parseTime(text, count, index, ref hour, ref minute, ref second, ref nanosecond, ref index)) {
+                return optional::none[TomlDateTime]();
+            }
+
+            hasTime = true;
+        }
+    } else {
+        if !(parseTime(text, count, index, ref hour, ref minute, ref second, ref nanosecond, ref index)) {
+            return optional::none[TomlDateTime]();
+        }
+
+        hasTime = true;
+    }
+
+    var offsetMinutes: s32 = 0;
+    var hasOffset: bool = false;
+
+    if hasDate && hasTime && index < count {
+        if text->[index] == 'Z' || text->[index] == 'z' {
+            hasOffset = true;
+            index = index + 1;
+        } else if text->[index] == '+' || text->[index] == '-' {
+            var negative: bool = text->[index] == '-';
+            index = index + 1;
+
+            var offsetHour: u8 = 0;
+            var offsetMinute: u8 = 0;
+
+            if !(read2(text, index, count, ref offsetHour)) {
+                return optional::none[TomlDateTime]();
+            }
+
+            index = index + 2;
+
+            if index >= count || text->[index] != ':' {
+                return optional::none[TomlDateTime]();
+            }
+
+            index = index + 1;
+
+            if !(read2(text, index, count, ref offsetMinute)) {
+                return optional::none[TomlDateTime]();
+            }
+
+            index = index + 2;
+
+            if offsetHour > 23 || offsetMinute > 59 {
+                return optional::none[TomlDateTime]();
+            }
+
+            offsetMinutes = (offsetHour as s32) * 60 + (offsetMinute as s32);
+
+            if negative {
+                offsetMinutes = -offsetMinutes;
+            }
+
+            hasOffset = true;
+        }
+    }
+
+    if index != count {
+        return optional::none[TomlDateTime]();
+    }
+
+    var kind: u8 = TomlDateTimeKind=>None;
+
+    if hasDate && hasTime {
+        if hasOffset {
+            kind = TomlDateTimeKind=>OffsetDateTime;
+        } else {
+            kind = TomlDateTimeKind=>LocalDateTime;
+        }
+    } else if hasDate {
+        kind = TomlDateTimeKind=>LocalDate;
+    } else if hasTime {
+        kind = TomlDateTimeKind=>LocalTime;
+    }
+
+    if kind == TomlDateTimeKind=>None {
+        return optional::none[TomlDateTime]();
+    }
+
+    return optional::some[TomlDateTime](new TomlDateTime {
+        kind: kind,
+        year: year,
+        month: month,
+        day: day,
+        hour: hour,
+        minute: minute,
+        second: second,
+        nanosecond: nanosecond,
+        offsetMinutes: offsetMinutes,
+        hasOffset: hasOffset
+    });
+}
+
+fn isValidDateTime(text: CString) bool @public {
+    var value: optional::Optional[TomlDateTime] = parseDateTime(text);
+
+    return optional::isSome(ref value);
+}
+
+fn classifyDateTime(text: CString) u8 @public {
+    var value: optional::Optional[TomlDateTime] = parseDateTime(text);
+
+    if !(optional::isSome(ref value)) {
+        return TomlDateTimeKind=>None;
+    }
+
+    var dateTime: TomlDateTime = optional::unwrap(ref value);
+
+    return dateTime->kind;
+}
+
+fn isValidDate(year: u16, month: u8, day: u8) bool @public {
+    if month < 1 || month > 12 {
+        return false;
+    }
+
+    if day < 1 || day > daysInMonth(year, month) {
+        return false;
+    }
+
+    return true;
+}
+
+fn isLeapYear(year: u16) bool @public {
+    if year % 400 == 0 {
+        return true;
+    }
+
+    if year % 100 == 0 {
+        return false;
+    }
+
+    return year % 4 == 0;
+}
+
+fn daysInMonth(year: u16, month: u8) u8 @public {
+    if month == 1 || month == 3 || month == 5 || month == 7
+        || month == 8 || month == 10 || month == 12
+    {
+        return 31;
+    }
+
+    if month == 4 || month == 6 || month == 9 || month == 11 {
+        return 30;
+    }
+
+    if month == 2 {
+        if isLeapYear(year) {
+            return 29;
+        }
+
+        return 28;
+    }
+
+    return 0;
+}
+
+fn parseTime(text: CString, count: usize, start: usize, outHour: ptr[u8], outMinute: ptr[u8], outSecond: ptr[u8], outNanosecond: ptr[u32], outIndex: ptr[usize]) bool {
+    var index: usize = start;
+
+    if !(read2(text, index, count, outHour)) {
+        return false;
+    }
+
+    index = index + 2;
+
+    if index >= count || text->[index] != ':' {
+        return false;
+    }
+
+    index = index + 1;
+
+    if !(read2(text, index, count, outMinute)) {
+        return false;
+    }
+
+    index = index + 2;
+
+    if index >= count || text->[index] != ':' {
+        return false;
+    }
+
+    index = index + 1;
+
+    if !(read2(text, index, count, outSecond)) {
+        return false;
+    }
+
+    index = index + 2;
+
+    if outHour->[0] > 23 || outMinute->[0] > 59 || outSecond->[0] > 60 {
+        return false;
+    }
+
+    var nanosecond: u32 = 0;
+
+    if index < count && text->[index] == '.' {
+        index = index + 1;
+
+        var digits: usize = 0;
+
+        while index < count {
+            var value: char = text->[index];
+
+            if value < '0' || value > '9' {
+                break;
+            }
+
+            if digits < 9 {
+                nanosecond = nanosecond * 10 + ((value as u8 - '0' as u8) as u32);
+            }
+
+            digits = digits + 1;
+            index = index + 1;
+        }
+
+        if digits == 0 {
+            return false;
+        }
+
+        while digits < 9 {
+            nanosecond = nanosecond * 10;
+            digits = digits + 1;
+        }
+    }
+
+    outNanosecond[0] = nanosecond;
+    outIndex[0] = index;
+
+    return true;
+}
+
+fn read2(text: CString, start: usize, count: usize, outValue: ptr[u8]) bool {
+    if start + 2 > count {
+        return false;
+    }
+
+    if text->[start] < '0' || text->[start] > '9' {
+        return false;
+    }
+
+    if text->[start + 1] < '0' || text->[start + 1] > '9' {
+        return false;
+    }
+
+    outValue[0] = ((text->[start] as u8 - '0' as u8) * 10)
+        + (text->[start + 1] as u8 - '0' as u8);
+
+    return true;
+}
+
+fn read4(text: CString, start: usize, count: usize, outValue: ptr[u16]) bool {
+    if start + 4 > count {
+        return false;
+    }
+
+    var value: u16 = 0;
+    var index: usize = 0;
+
+    while index < 4 {
+        var character: char = text->[start + index];
+
+        if character < '0' || character > '9' {
+            return false;
+        }
+
+        value = value * 10 + ((character as u8 - '0' as u8) as u16);
+        index = index + 1;
+    }
+
+    outValue[0] = value;
+
+    return true;
+}
+
+fn append2(text: ptr[tstring::TString], value: u8) void {
+    tstring::pushUnicodeCodePoint(text, (('0' as u8) + (value / 10)) as u32);
+    tstring::pushUnicodeCodePoint(text, (('0' as u8) + (value % 10)) as u32);
+}
+
+fn append4(text: ptr[tstring::TString], value: u16) void {
+    tstring::pushUnicodeCodePoint(text, (('0' as u8) + ((value / 1000) % 10) as u8) as u32);
+    tstring::pushUnicodeCodePoint(text, (('0' as u8) + ((value / 100) % 10) as u8) as u32);
+    tstring::pushUnicodeCodePoint(text, (('0' as u8) + ((value / 10) % 10) as u8) as u32);
+    tstring::pushUnicodeCodePoint(text, (('0' as u8) + (value % 10) as u8) as u32);
+}
+
+fn formatDateTime(value: ptr[TomlDateTime]) tstring::TString @public {
+    var text: tstring::TString = tstring::newTString();
+
+    if value->kind == TomlDateTimeKind=>LocalTime {
+        appendTime(ref text, value);
+        return text;
+    }
+
+    append4(ref text, value->year);
+    tstring::pushUnicodeCodePoint(ref text, '-' as u32);
+    append2(ref text, value->month);
+    tstring::pushUnicodeCodePoint(ref text, '-' as u32);
+    append2(ref text, value->day);
+
+    if value->kind == TomlDateTimeKind=>OffsetDateTime || value->kind == TomlDateTimeKind=>LocalDateTime {
+        tstring::pushUnicodeCodePoint(ref text, 'T' as u32);
+        appendTime(ref text, value);
+    }
+
+    if value->kind == TomlDateTimeKind=>OffsetDateTime {
+        if value->offsetMinutes == 0 {
+            tstring::pushUnicodeCodePoint(ref text, 'Z' as u32);
+        } else {
+            var offset: s32 = value->offsetMinutes;
+
+            if offset < 0 {
+                tstring::pushUnicodeCodePoint(ref text, '-' as u32);
+                offset = -offset;
+            } else {
+                tstring::pushUnicodeCodePoint(ref text, '+' as u32);
+            }
+
+            append2(ref text, (offset / 60) as u8);
+            tstring::pushUnicodeCodePoint(ref text, ':' as u32);
+            append2(ref text, (offset % 60) as u8);
+        }
+    }
+
+    return text;
+}
+
+fn appendTime(text: ptr[tstring::TString], value: ptr[TomlDateTime]) void {
+    append2(text, value->hour);
+    tstring::pushUnicodeCodePoint(text, ':' as u32);
+    append2(text, value->minute);
+    tstring::pushUnicodeCodePoint(text, ':' as u32);
+    append2(text, value->second);
+
+    if value->nanosecond > 0 {
+        tstring::pushUnicodeCodePoint(text, '.' as u32);
+
+        var divisor: u32 = 100000000;
+        var started: bool = false;
+
+        while divisor > 0 {
+            var digit: u32 = (value->nanosecond / divisor) % 10;
+
+            if digit != 0 || started || divisor == 1 {
+                tstring::pushUnicodeCodePoint(text, (('0' as u8) + (digit as u8)) as u32);
+                started = true;
+            }
+
+            divisor = divisor / 10;
+        }
+    }
+}

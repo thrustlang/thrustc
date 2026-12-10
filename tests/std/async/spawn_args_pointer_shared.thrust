@@ -1,0 +1,33 @@
+import std::async;
+
+struct State {
+    value: s32
+}
+
+fn task(result: ptr[s32], args: ptr, count: usize) u32 {
+    var pointers: ptr[ptr] = args as ptr[ptr];
+    var state: ptr[State] = pointers->[0] as ptr[State];
+
+    state->value = state->value + 5;
+    result->[0] = state->value;
+
+    return async::POLL_READY;
+}
+
+fn main() s32 @public {
+    var state: State = new State { value: 10 };
+    var made: async::AsyncResult[async::Executor] = async::newExecutor(1, 8);
+    if !(made->ok) { return 1; }
+    var executor: async::Executor = made->value;
+    var spawned: async::AsyncResult[async::JoinHandle[s32]] =
+        async::spawn[s32](ref executor, task, (ref state) as ptr);
+    if !(spawned->ok) { return 1; }
+    var handle: async::JoinHandle[s32] = spawned->value;
+    var joined: async::AsyncResult[s32] = async::join[s32](ref handle);
+    if !(joined->ok) { return 1; }
+    if joined->value != 15 { return 1; }
+    if state->value != 15 { return 1; }
+    async::shutdown(ref executor);
+    async::dropExecutor(ref executor);
+    return 0;
+}

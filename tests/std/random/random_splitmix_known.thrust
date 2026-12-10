@@ -1,0 +1,24 @@
+/*
+ * std::random feature test.
+ */
+
+import std::optional;
+import std::random;
+
+fn main() s32 @public {
+    var rng: random::Random = random::newRandomWithSeed(1);
+
+    if random::nextU64(ref rng) != 17405687883870564846 {
+        return 1;
+    }
+
+    if random::nextU64(ref rng) != 8566811186491711777 {
+        return 1;
+    }
+
+    if random::nextU64(ref rng) != 12156154210601535572 {
+        return 1;
+    }
+
+    return 0;
+}

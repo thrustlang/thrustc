@@ -1,0 +1,50 @@
+/*
+ * TOML massive error near end.
+ */
+
+import std::io;
+import std::optional;
+import std::toml::toml_builder;
+import std::toml::toml_datetime;
+import std::toml::toml_error;
+import std::toml::toml_file;
+import std::toml::toml_number;
+import std::toml::toml_parser;
+import std::toml::toml_serialization;
+import std::toml::toml_string;
+import std::toml::toml_value;
+import std::toml::toml_verify;
+import std::tstring;
+
+fn main() s32 @public {
+    var text: tstring::TString = tstring::newTString();
+    var buffer: array[char; 64];
+    var index: s32 = 0;
+
+    while index < 1000 {
+        var written: s32 = io::printToBuffer((ref buffer) as ptr, 64, "k%d = %d\n", index, index);
+        tstring::appendCString(ref text, (ref buffer) as CString);
+        index = index + 1;
+    }
+
+    tstring::appendCString(ref text, "bad =\n");
+
+    var file: toml_file::TomlFile = toml_parser::parseTString(ref text);
+
+    if toml_value::isOk(ref file) {
+        toml_file::dropTomlFile(ref file);
+        tstring::dropTString(ref text);
+        return 1;
+    }
+
+    if toml_value::errorOffset(ref file) <= 1000 {
+        toml_file::dropTomlFile(ref file);
+        tstring::dropTString(ref text);
+        return 1;
+    }
+
+    toml_file::dropTomlFile(ref file);
+    tstring::dropTString(ref text);
+
+    return 0;
+}

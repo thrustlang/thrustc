@@ -25,6 +25,34 @@ struct PthreadAttr @public {
     words: array[u64; 8]
 }
 
+struct PthreadMutex @public {
+    words: array[u64; 8]
+}
+
+@if(isUnix()) fn pthreadMutexInit(mutex: ptr[PthreadMutex], attr: ptr) s32 @public @extern("pthread_mutex_init") @convention("C");
+@else const hasPthreadMutexInit: bool @public = false;
+
+@if(isUnix()) fn pthreadMutexDestroy(mutex: ptr[PthreadMutex]) s32 @public @extern("pthread_mutex_destroy") @convention("C");
+@else const hasPthreadMutexDestroy: bool @public = false;
+
+@if(isUnix()) fn pthreadMutexLock(mutex: ptr[PthreadMutex]) s32 @public @extern("pthread_mutex_lock") @convention("C");
+@else const hasPthreadMutexLock: bool @public = false;
+
+@if(isUnix()) fn pthreadMutexTryLock(mutex: ptr[PthreadMutex]) s32 @public @extern("pthread_mutex_trylock") @convention("C");
+@else const hasPthreadMutexTryLock: bool @public = false;
+
+@if(isUnix()) fn pthreadMutexUnlock(mutex: ptr[PthreadMutex]) s32 @public @extern("pthread_mutex_unlock") @convention("C");
+@else const hasPthreadMutexUnlock: bool @public = false;
+
+@if(isWindows()) fn winAcquireSRWLockExclusive(lock: ptr[PthreadMutex]) void @public @extern("AcquireSRWLockExclusive") @convention("C");
+@else const hasWinAcquireSRWLockExclusive: bool @public = false;
+
+@if(isWindows()) fn winTryAcquireSRWLockExclusive(lock: ptr[PthreadMutex]) u8 @public @extern("TryAcquireSRWLockExclusive") @convention("C");
+@else const hasWinTryAcquireSRWLockExclusive: bool @public = false;
+
+@if(isWindows()) fn winReleaseSRWLockExclusive(lock: ptr[PthreadMutex]) void @public @extern("ReleaseSRWLockExclusive") @convention("C");
+@else const hasWinReleaseSRWLockExclusive: bool @public = false;
+
 @if(isSolaris() || isAix()) fn pthreadCreate32(thread: ptr[u32], attr: ptr[PthreadAttr], start: Fn[ptr] -> ptr, arg: ptr) s32 @public @extern("pthread_create") @convention("C");
 @else if(isUnix()) fn pthreadCreatePtr(thread: ptr[ptr], attr: ptr[PthreadAttr], start: Fn[ptr] -> ptr, arg: ptr) s32 @public @extern("pthread_create") @convention("C");
 @else const hasPthreadCreate: bool @public = false;

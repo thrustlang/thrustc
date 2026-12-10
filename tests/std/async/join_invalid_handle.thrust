@@ -1,0 +1,9 @@
+import std::async;
+
+fn main() s32 @public {
+    var handle: async::JoinHandle[s32] = new async::JoinHandle[s32] { task: nullptr, state: async::TaskState=>Pending };
+    var joined: async::AsyncResult[s32] = async::join[s32](ref handle);
+    if joined->ok { return 1; }
+    if joined->error->kind != async::AsyncErrorKind=>InvalidState { return 1; }
+    return 0;
+}

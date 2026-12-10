@@ -1,0 +1,29 @@
+/*
+ * std::random feature test.
+ */
+
+import std::optional;
+import std::random;
+
+fn main() s32 @public {
+    var rng: random::Random = random::newRandomWithSeed(1);
+    var index: usize = 0;
+
+    while index < 100 {
+        var value: optional::Optional[s64] = random::nextSignedRange(ref rng, -10, 10);
+
+        if !(optional::isSome(ref value)) {
+            return 1;
+        }
+
+        var number: s64 = optional::unwrap(ref value);
+
+        if number < -10 || number >= 10 {
+            return 1;
+        }
+
+        index = index + 1;
+    }
+
+    return 0;
+}

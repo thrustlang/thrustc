@@ -1,0 +1,61 @@
+import std::async;
+
+struct NotifySlot {
+    notifier: async::TaskNotifier
+}
+
+static mut order: array[s32; 3];
+static mut orderIndex: usize = 0;
+static mut stageA: s32 = 0;
+
+fn taskA(result: ptr[s32], args: ptr, count: usize) u32 {
+    var pointers: ptr[ptr] = args as ptr[ptr];
+    var slot: ptr[NotifySlot] = pointers->[0] as ptr[NotifySlot];
+
+    if stageA == 0 {
+        stageA = 1;
+        order->[orderIndex] = 1;
+        orderIndex = orderIndex + 1;
+        async::notify(slot->notifier);
+        return async::POLL_PENDING;
+    }
+
+    order->[orderIndex] = 3;
+    orderIndex = orderIndex + 1;
+    result->[0] = 3;
+
+    return async::POLL_READY;
+}
+
+fn taskB(result: ptr[s32], args: ptr, count: usize) u32 {
+    order->[orderIndex] = 2;
+    orderIndex = orderIndex + 1;
+    result->[0] = 2;
+    return async::POLL_READY;
+}
+
+fn main() s32 @public {
+    var slot: NotifySlot;
+    var made: async::AsyncResult[async::Executor] = async::newExecutor(1, 16);
+    if !(made->ok) { return 1; }
+    var executor: async::Executor = made->value;
+    var first: async::AsyncResult[async::JoinHandle[s32]] =
+        async::spawn[s32](ref executor, taskA, (ref slot) as ptr);
+    if !(first->ok) { return 1; }
+    var firstHandle: async::JoinHandle[s32] = first->value;
+    slot->notifier = async::getTaskNotifier(firstHandle->task);
+    var second: async::AsyncResult[async::JoinHandle[s32]] = async::spawn[s32](ref executor, taskB);
+    if !(second->ok) { return 1; }
+    var secondHandle: async::JoinHandle[s32] = second->value;
+    var started: async::AsyncResult[bool] = async::start(ref executor);
+    if !(started->ok) { return 1; }
+    async::waitIdle(ref executor);
+    if order->[0] != 1 { return 1; }
+    if order->[1] != 2 { return 1; }
+    if order->[2] != 3 { return 1; }
+    async::detach[s32](ref firstHandle);
+    async::detach[s32](ref secondHandle);
+    async::shutdown(ref executor);
+    async::dropExecutor(ref executor);
+    return 0;
+}

@@ -1,0 +1,22 @@
+/*
+ * std::mutex: repeated lock and unlock.
+ */
+
+import std::mutex;
+
+fn main() s32 @public {
+    var value: ptr[mutex::Mutex[s32]] = mutex::newMutex[s32](0);
+    var index: usize = 0;
+
+    if value == nullptr { return 1; }
+
+    while index < 10000 {
+        if !(mutex::lock[s32](value)) { mutex::dropMutex[s32](value); return 1; }
+        if !(mutex::unlock[s32](value)) { mutex::dropMutex[s32](value); return 1; }
+        index = index + 1;
+    }
+
+    mutex::dropMutex[s32](value);
+
+    return 0;
+}

@@ -1,0 +1,999 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0005";
+directive "--disable-warnings=W0010";
+directive "--disable-warnings=W0011";
+directive "--disable-warnings=W0013";
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0021";
+directive "--disable-warnings=W0024";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::mem;
+import std::mutex;
+import std::optional;
+import std::time;
+import std::threads;
+import std::collections::vector as vec;
+
+const TASK_POLL_PENDING: u32 = 0;
+const TASK_POLL_READY: u32 = 1;
+const TASK_POLL_CANCELLED: u32 = 2;
+
+const POLL_PENDING: u32 @public = 0;
+const POLL_READY: u32 @public = 1;
+const POLL_CANCELLED: u32 @public = 2;
+
+static mut atomicRelax nextTaskId: u64 = 1;
+
+enum TaskState @public {
+    Pending: u32 = 0;
+    Ready: u32 = 1;
+    Running: u32 = 2;
+    Completed: u32 = 3;
+    Cancelled: u32 = 4;
+    Failed: u32 = 5;
+}
+
+enum AsyncErrorKind @public {
+    None: u32 = 0;
+    InvalidState: u32 = 1;
+    QueueFull: u32 = 2;
+    SpawnFailed: u32 = 3;
+    JoinFailed: u32 = 4;
+    Cancelled: u32 = 5;
+    Timeout: u32 = 6;
+    WorkerFailed: u32 = 7;
+}
+
+struct Poll [T] @public {
+    value: T,
+    ready: bool
+}
+
+struct TaskNotifier @public {
+    context: ptr,
+    notifyFn: Fn[ptr] -> s32
+}
+
+struct AsyncError @public {
+    kind: u32,
+    code: s32,
+    hasError: bool
+}
+
+struct AsyncResult [T] @public {
+    value: T,
+    error: AsyncError,
+    ok: bool
+}
+
+struct Executor @public {
+    capacity: u32,
+    workerCount: u32,
+    head: u32,
+    tail: u32,
+    pending: u32,
+    active: u32,
+    lock: ptr[mutex::Mutex[bool]],
+    started: u32,
+    shutdown: u32,
+    closed: u32,
+    tasks: ptr,
+    workers: ptr[threads::JoinHandle[s32]]
+}
+
+struct Task @public {
+    id: u64,
+    pollFn: Fn[ptr] -> u32,
+    context: ptr,
+    executor: ptr[Executor],
+    state: u32,
+    cancelled: u32,
+    queued: u32,
+    woken: u32,
+    refs: u32,
+    done: u32,
+    result: ptr,
+    dropFn: Fn[ptr] -> s32,
+    taskNotifier: TaskNotifier
+}
+
+struct JoinHandle [T] @public {
+    task: ptr[Task],
+    state: u32
+}
+
+struct Sleep @public {
+    deadline: time::Instant
+}
+
+struct TaskBox [T] {
+    header: Task,
+    entry: Fn[ptr[T], ptr, usize] -> u32,
+    args: ptr,
+    argsCount: usize
+}
+
+fn newAsyncError(kind: u32, code: s32) AsyncError @public {
+    return new AsyncError {
+        kind: kind,
+        code: code,
+        hasError: kind != AsyncErrorKind=>None
+    };
+}
+
+fn newAsyncResult [T] (value: T, error: AsyncError, ok: bool) AsyncResult[T] @public {
+    return new AsyncResult[T] {
+        value: value,
+        error: error,
+        ok: ok
+    };
+}
+
+fn newTaskNotifier(context: ptr, notifyFn: Fn[ptr] -> s32) TaskNotifier @public {
+    return new TaskNotifier {
+        context: context,
+        notifyFn: notifyFn
+    };
+}
+
+fn pollReady [T] (value: T) Poll[T] @public {
+    return new Poll[T] {
+        value: value,
+        ready: true
+    };
+}
+
+fn pollPending [T] () Poll[T] @public {
+    var value: T;
+
+    return new Poll[T] {
+        value: value,
+        ready: false
+    };
+}
+
+fn newExecutor(workerCount: u32, capacity: u32) AsyncResult[Executor] @public {
+    var empty: Executor;
+
+    if workerCount == 0 || capacity < 2 {
+        return newAsyncResult[Executor](
+            empty,
+            newAsyncError(AsyncErrorKind=>InvalidState, 0),
+            false
+        );
+    }
+
+    var lockMutex: ptr[mutex::Mutex[bool]] = mutex::newMutex[bool](false);
+
+    if lockMutex == nullptr {
+        return newAsyncResult[Executor](
+            empty,
+            newAsyncError(AsyncErrorKind=>SpawnFailed, 0),
+            false
+        );
+    }
+
+    var tasks: ptr[ptr[Task]] = mem::allocateMemory(sizeOf(ptr[Task]) * (capacity as usize)) as ptr[ptr[Task]];
+    var workers: ptr[threads::JoinHandle[s32]] = mem::allocateMemory(sizeOf(threads::JoinHandle[s32]) * (workerCount as usize)) as ptr[threads::JoinHandle[s32]];
+
+    if tasks == nullptr || workers == nullptr {
+        if tasks != nullptr {
+            mem::freeMemory(tasks as ptr);
+        }
+
+        if workers != nullptr {
+            mem::freeMemory(workers as ptr);
+        }
+
+        mutex::dropMutex[bool](lockMutex);
+
+        return newAsyncResult[Executor](
+            empty,
+            newAsyncError(AsyncErrorKind=>SpawnFailed, 0),
+            false
+        );
+    }
+
+    var executor: Executor = new Executor {
+        capacity: capacity,
+        workerCount: workerCount,
+        head: 0,
+        tail: 0,
+        pending: 0,
+        active: 0,
+        lock: lockMutex,
+        started: 0,
+        shutdown: 0,
+        closed: 0,
+        tasks: tasks,
+        workers: workers
+    };
+
+    return newAsyncResult[Executor](
+        executor,
+        newAsyncError(AsyncErrorKind=>None, 0),
+        true
+    );
+}
+
+fn newSleep(duration: time::Duration) Sleep @public {
+    var now: time::Instant = time::instantNow();
+    var deadline: optional::Optional[time::Instant] = time::instantCheckedAdd(now, duration);
+
+    if optional::isNone(ref deadline) {
+        return new Sleep { deadline: now };
+    }
+
+    return new Sleep { deadline: optional::unwrap(ref deadline) };
+}
+
+fn dropExecutor(executor: ptr[Executor]) void @public @deallocator {
+    if executor == nullptr {
+        return;
+    }
+
+    shutdown(executor);
+
+    if executor->tasks != nullptr {
+        mem::freeMemory(executor->tasks as ptr);
+        executor->tasks = nullptr;
+    }
+
+    if executor->workers != nullptr {
+        mem::freeMemory(executor->workers as ptr);
+        executor->workers = nullptr;
+    }
+
+    if executor->lock != nullptr {
+        mutex::dropMutex[bool](executor->lock);
+        executor->lock = nullptr;
+    }
+
+    executor->head = 0;
+    executor->tail = 0;
+    executor->pending = 0;
+    executor->active = 0;
+    executor->started = 0;
+    executor->closed = 1;
+}
+
+fn dropTask(task: ptr[Task]) void @public @deallocator {
+    if task != nullptr {
+        releaseTask(task);
+    }
+}
+
+fn dropJoinHandle [T] (handle: ptr[JoinHandle[T]]) void @public @deallocator {
+    detach[T](handle);
+}
+
+fn spawn [T] (executor: ptr[Executor], entry: Fn[ptr[T], ptr, usize] -> u32) AsyncResult[JoinHandle[T]] @public @arbitraryArgs {
+    var empty: JoinHandle[T];
+    var argsCount: usize = arbitraryArgsCount();
+    var argsList: ptr = arbitraryArgs();
+    var argsCopy: ptr[ptr] = copyPointerArguments(argsList, argsCount);
+
+    if argsCount > 0 && argsCopy == nullptr {
+        return newAsyncResult[JoinHandle[T]](
+            empty,
+            newAsyncError(AsyncErrorKind=>SpawnFailed, 0),
+            false
+        );
+    }
+
+    if executor == nullptr || executor->closed != 0 {
+        if argsCopy != nullptr {
+            mem::freeMemory(argsCopy as ptr);
+        }
+
+        return newAsyncResult[JoinHandle[T]](
+            empty,
+            newAsyncError(AsyncErrorKind=>InvalidState, 0),
+            false
+        );
+    }
+
+    var box: ptr[TaskBox[T]] = mem::allocateInitializedMemory(1, sizeOf(TaskBox[T])) as ptr[TaskBox[T]];
+
+    if box == nullptr {
+        if argsCopy != nullptr {
+            mem::freeMemory(argsCopy as ptr);
+        }
+
+        return newAsyncResult[JoinHandle[T]](
+            empty,
+            newAsyncError(AsyncErrorKind=>SpawnFailed, 0),
+            false
+        );
+    }
+
+    box->entry = entry;
+    box->args = argsCopy as ptr;
+    box->argsCount = argsCount;
+
+    var resultPtr: ptr[T] = mem::allocateInitializedMemory(1, sizeOf(T)) as ptr[T];
+
+    if resultPtr == nullptr {
+        if argsCopy != nullptr {
+            mem::freeMemory(argsCopy as ptr);
+        }
+
+        mem::freeMemory(box as ptr);
+
+        return newAsyncResult[JoinHandle[T]](
+            empty,
+            newAsyncError(AsyncErrorKind=>SpawnFailed, 0),
+            false
+        );
+    }
+
+    var task: ptr[Task] = box as ptr[Task];
+    var id: u64 = atomicAdd(nextTaskId, 1);
+
+    task->id = id;
+    task->pollFn = pollTrampoline[T];
+    task->context = box as ptr;
+    task->executor = executor;
+    task->state = TaskState=>Pending;
+    task->cancelled = 0;
+    task->queued = 1;
+    task->woken = 0;
+    task->refs = 2;
+    task->done = 0;
+    task->result = resultPtr as ptr;
+    task->dropFn = dropTaskBox[T];
+    task->taskNotifier = newTaskNotifier(task as ptr, notifyTask);
+
+    var handle: JoinHandle[T] = new JoinHandle[T] {
+        task: task,
+        state: TaskState=>Pending
+    };
+
+    if !enqueue(executor, task) {
+        task->queued = 0;
+        task->state = TaskState=>Failed;
+        task->done = 1;
+        
+        releaseTask(task);
+        releaseTask(task);
+
+        return newAsyncResult[JoinHandle[T]](
+            empty,
+            newAsyncError(AsyncErrorKind=>QueueFull, 0),
+            false
+        );
+    }
+
+    return newAsyncResult[JoinHandle[T]](
+        handle,
+        newAsyncError(AsyncErrorKind=>None, 0),
+        true
+    );
+}
+
+fn join [T] (handle: ptr[JoinHandle[T]]) AsyncResult[T] @public {
+    var empty: T;
+
+    if handle == nullptr || handle->task == nullptr {
+        return newAsyncResult[T](
+            empty,
+            newAsyncError(AsyncErrorKind=>InvalidState, 0),
+            false
+        );
+    }
+
+    var task: ptr[Task] = handle->task;
+    var atomicRelax state: ptr[Task] = task;
+    var done: u32 = atomicAdd(state->done, 0);
+
+    if done == 0 {
+        var started: AsyncResult[bool] = start(task->executor);
+        var ignored: bool = started->ok;
+
+        while done == 0 {
+            yieldThread();
+            done = atomicAdd(state->done, 0);
+        }
+    }
+
+    var taskState: u32 = atomicAdd(state->state, 0);
+    var resultPtr: ptr[T] = task->result as ptr[T];
+    var value: T = resultPtr->[0];
+
+    releaseTask(task);
+
+    handle->task = nullptr;
+    handle->state = taskState;
+
+    if taskState == TaskState=>Cancelled {
+        return newAsyncResult[T](
+            empty,
+            newAsyncError(AsyncErrorKind=>Cancelled, 0),
+            false
+        );
+    }
+
+    if taskState == TaskState=>Failed {
+        return newAsyncResult[T](
+            empty,
+            newAsyncError(AsyncErrorKind=>JoinFailed, 0),
+            false
+        );
+    }
+
+    return newAsyncResult[T](
+        value,
+        newAsyncError(AsyncErrorKind=>None, 0),
+        true
+    );
+}
+
+fn workerEntry(rawContext: ptr) s32 {
+    var executor: ptr[Executor] = rawContext as ptr[Executor];
+
+    loop {
+        var task: ptr[Task] = dequeue(executor);
+
+        if task == nullptr {
+            if executor->shutdown != 0 {
+                return 0;
+            }
+
+            threads::yieldThread();
+        } else {
+            runTask(executor, task);
+        }
+    }
+}
+
+fn start(executor: ptr[Executor]) AsyncResult[bool] @public {
+    if executor == nullptr {
+        return newAsyncResult[bool](
+            false,
+            newAsyncError(AsyncErrorKind=>InvalidState, 0),
+            false
+        );
+    }
+
+    if executor->closed != 0 {
+        return newAsyncResult[bool](
+            false,
+            newAsyncError(AsyncErrorKind=>InvalidState, 0),
+            false
+        );
+    }
+
+    if executor->started != 0 {
+        return newAsyncResult[bool](
+            true,
+            newAsyncError(AsyncErrorKind=>None, 0),
+            true
+        );
+    }
+
+    var index: u32 = 0;
+
+    while index < executor->workerCount {
+        var outcome: threads::ThreadResult[threads::JoinHandle[s32]] =
+            threads::spawn(workerEntry, executor as ptr);
+
+        if !(outcome->ok) {
+            shutdown(executor);
+
+            return newAsyncResult[bool](
+                false,
+                newAsyncError(AsyncErrorKind=>WorkerFailed, outcome->error->code),
+                false
+            );
+        }
+
+        executor->workers->[index] = outcome->value;
+        index = index + 1;
+    }
+
+    executor->started = 1;
+
+    return newAsyncResult[bool](
+        true,
+        newAsyncError(AsyncErrorKind=>None, 0),
+        true
+    );
+}
+
+fn gather [T] (handles: ptr[JoinHandle[T]], count: usize) AsyncResult[vec::Vector[T]] @public {
+    var values: vec::Vector[T] = vec::newVector[T]();
+    var firstError: AsyncError = newAsyncError(AsyncErrorKind=>None, 0);
+    var hasFailure: bool = false;
+    var index: usize = 0;
+
+    if handles == nullptr && count > 0 {
+        return newAsyncResult[vec::Vector[T]](
+            values,
+            newAsyncError(AsyncErrorKind=>InvalidState, 0),
+            false
+        );
+    }
+
+    while index < count {
+        var handle: JoinHandle[T] = handles->[index];
+        var outcome: AsyncResult[T] = join[T](ref handle);
+
+        if outcome->ok {
+            vec::push[T](ref values, outcome->value);
+        } else if !hasFailure {
+            firstError = outcome->error;
+            hasFailure = true;
+        }
+
+        index = index + 1;
+    }
+
+    if hasFailure {
+        vec::dropVector[T](ref values);
+
+        return newAsyncResult[vec::Vector[T]](
+            vec::newVector[T](),
+            firstError,
+            false
+        );
+    }
+
+    return newAsyncResult[vec::Vector[T]](
+        values,
+        newAsyncError(AsyncErrorKind=>None, 0),
+        true
+    );
+}
+
+fn shutdown(executor: ptr[Executor]) void @public {
+    if executor == nullptr || executor->closed != 0 {
+        return;
+    }
+
+    executor->shutdown = 1;
+
+    var task: ptr[Task] = dequeue(executor);
+
+    while task != nullptr {
+        cancelTask(task);
+        task = dequeue(executor);
+    }
+
+    waitIdle(executor);
+
+    if executor->started != 0 {
+        var index: u32 = 0;
+
+        while index < executor->workerCount {
+            var worker: threads::JoinHandle[s32] = executor->workers->[index];
+            var joined: threads::ThreadResult[s32] = threads::join(ref worker);
+            var ignored: bool = joined->ok;
+
+            index = index + 1;
+        }
+    }
+
+    executor->started = 0;
+    executor->closed = 1;
+}
+
+fn cancel [T] (handle: ptr[JoinHandle[T]]) AsyncResult[bool] @public {
+    if handle == nullptr || handle->task == nullptr {
+        return newAsyncResult[bool](
+            false,
+            newAsyncError(AsyncErrorKind=>InvalidState, 0),
+            false
+        );
+    }
+
+    var task: ptr[Task] = handle->task;
+    var atomicRelax state: ptr[Task] = task;
+    var taskState: u32 = atomicAdd(state->state, 0);
+
+    if taskState == TaskState=>Completed || taskState == TaskState=>Cancelled || taskState == TaskState=>Failed {
+        return newAsyncResult[bool](
+            false,
+            newAsyncError(AsyncErrorKind=>InvalidState, 0),
+            false
+        );
+    }
+
+    atomicStore(state->cancelled, 1);
+    notify(task->taskNotifier);
+
+    return newAsyncResult[bool](
+        true,
+        newAsyncError(AsyncErrorKind=>None, 0),
+        true
+    );
+}
+
+fn waitIdle(executor: ptr[Executor]) void @public {
+    if executor == nullptr {
+        return;
+    }
+
+    var atomicRelax state: ptr[Executor] = executor;
+
+    loop {
+        var pending: u32 = atomicAdd(state->pending, 0);
+        var active: u32 = atomicAdd(state->active, 0);
+
+        if pending == 0 && active == 0 {
+            return;
+        }
+
+        yieldThread();
+    }
+}
+
+fn notify(taskNotifier: TaskNotifier) void @public {
+    if (taskNotifier.notifyFn as ptr) != nullptr {
+        var ignored: s32 = (taskNotifier.notifyFn)(taskNotifier.context);
+    }
+}
+
+// Releases the handle without waiting; the task keeps running and the caller loses access to its result.
+fn detach [T] (handle: ptr[JoinHandle[T]]) void @public {
+    if handle == nullptr || handle->task == nullptr {
+        return;
+    }
+
+    releaseTask(handle->task);
+    handle->task = nullptr;
+}
+
+fn pollSleep(value: ptr[Sleep]) bool @public {
+    if value == nullptr {
+        return true;
+    }
+
+    return time::instantCompare(time::instantNow(), value->deadline) >= 0;
+}
+
+fn waitForJoinHandle [T] (handle: ptr[JoinHandle[T]]) AsyncResult[T] @public {
+    return join[T](handle);
+}
+
+fn yieldThread() void @public {
+    threads::yieldThread();
+}
+
+fn isDone [T] (handle: ptr[JoinHandle[T]]) bool @public {
+    if handle == nullptr || handle->task == nullptr {
+        return true;
+    }
+
+    var atomicRelax state: ptr[Task] = handle->task;
+
+    return atomicAdd(state->done, 0) != 0;
+}
+
+fn isCancelled [T] (handle: ptr[JoinHandle[T]]) bool @public {
+    if handle == nullptr || handle->task == nullptr {
+        return true;
+    }
+
+    var atomicRelax state: ptr[Task] = handle->task;
+
+    return atomicAdd(state->state, 0) == TaskState=>Cancelled;
+}
+
+fn getTaskState(task: ptr[Task]) u32 @public {
+    if task == nullptr {
+        return TaskState=>Failed;
+    }
+
+    var atomicRelax state: ptr[Task] = task;
+
+    return atomicAdd(state->state, 0);
+}
+
+fn getPendingCount(executor: ptr[Executor]) u32 @public {
+    if executor == nullptr {
+        return 0;
+    }
+
+    var atomicRelax state: ptr[Executor] = executor;
+
+    return atomicAdd(state->pending, 0);
+}
+
+fn getActiveCount(executor: ptr[Executor]) u32 @public {
+    if executor == nullptr {
+        return 0;
+    }
+
+    var atomicRelax state: ptr[Executor] = executor;
+
+    return atomicAdd(state->active, 0);
+}
+
+fn pollTask(task: ptr[Task]) u32 @public {
+    if task == nullptr {
+        return TASK_POLL_PENDING;
+    }
+
+    return (task->pollFn)(task as ptr);
+}
+
+fn getTaskId(task: ptr[Task]) u64 @public {
+    if task == nullptr {
+        return 0;
+    }
+
+    return task->id;
+}
+
+fn getTaskNotifier(task: ptr[Task]) TaskNotifier @public {
+    if task == nullptr {
+        return newTaskNotifier(nullptr, notifyTask);
+    }
+
+    return task->taskNotifier;
+}
+
+fn getWorkerCount(executor: ptr[Executor]) u32 @public {
+    if executor == nullptr {
+        return 0;
+    }
+
+    return executor->workerCount;
+}
+
+fn isReady [T] (poll: ptr[Poll[T]]) bool @public {
+    return poll->ready;
+}
+
+fn hasError [T] (result: ptr[AsyncResult[T]]) bool @public {
+    return !(result->ok);
+}
+
+fn getError [T] (result: ptr[AsyncResult[T]]) AsyncError @public {
+    return result->error;
+}
+
+fn runTask(executor: ptr[Executor], task: ptr[Task]) void {
+    var atomicRelax executorState: ptr[Executor] = executor;
+    var atomicRelax taskState: ptr[Task] = task;
+
+    atomicAdd(executorState->active, 1);
+    atomicStore(taskState->queued, 0);
+
+    if atomicAdd(taskState->cancelled, 0) != 0 || atomicAdd(taskState->state, 0) == TaskState=>Cancelled {
+        atomicStore(taskState->state, TaskState=>Cancelled);
+        atomicStore(taskState->done, 1);
+        
+        releaseTask(task);
+        
+        atomicSubtract(executorState->active, 1);
+
+        return;
+    }
+
+    atomicStore(taskState->state, TaskState=>Running);
+
+    var outcome: u32 = (task->pollFn)(task as ptr);
+
+    if atomicAdd(taskState->cancelled, 0) != 0 {
+        atomicStore(taskState->state, TaskState=>Cancelled);
+        atomicStore(taskState->done, 1);
+        
+        releaseTask(task);
+    } else if outcome == TASK_POLL_READY {
+        atomicStore(taskState->state, TaskState=>Completed);
+        atomicStore(taskState->done, 1);
+        
+        releaseTask(task);
+    } else if outcome == TASK_POLL_CANCELLED {
+        atomicStore(taskState->state, TaskState=>Cancelled);
+        atomicStore(taskState->done, 1);
+        
+        releaseTask(task);
+    } else {
+        atomicStore(taskState->state, TaskState=>Pending);
+
+        if atomicAdd(taskState->woken, 0) != 0 {
+            atomicStore(taskState->woken, 0);
+            atomicStore(taskState->queued, 1);
+
+            if !enqueue(task->executor, task) {
+                atomicStore(taskState->queued, 0);
+                atomicStore(taskState->state, TaskState=>Failed);
+                atomicStore(taskState->done, 1);
+                
+                releaseTask(task);
+            }
+        }
+    }
+
+    atomicSubtract(executorState->active, 1);
+}
+
+fn notifyTask(rawContext: ptr) s32 {
+    if rawContext == nullptr {
+        return 0;
+    }
+
+    var task: ptr[Task] = rawContext as ptr[Task];
+    var atomicRelax state: ptr[Task] = task;
+    var taskState: u32 = atomicAdd(state->state, 0);
+
+    if taskState == TaskState=>Running {
+        atomicStore(state->woken, 1);
+        return 0;
+    }
+
+    if taskState == TaskState=>Completed
+        || taskState == TaskState=>Cancelled
+        || taskState == TaskState=>Failed {
+        return 0;
+    }
+
+    var expected: u32 = 0;
+
+    if !atomicCompareAndSwap(state->queued, expected, 1, atomicGrab, atomicRelax) {
+        return 0;
+    }
+
+    if !enqueue(task->executor, task) {
+        atomicStore(state->queued, 0);
+        atomicStore(state->state, TaskState=>Failed);
+        atomicStore(state->done, 1);
+
+        releaseTask(task);
+
+        return 0;
+    }
+
+    return 0;
+}
+
+fn enqueue(executor: ptr[Executor], task: ptr[Task]) bool {
+    lockExecutor(executor);
+
+    var next: u32 = (executor->tail + 1) % executor->capacity;
+
+    if next == executor->head {
+        unlockExecutor(executor);
+
+        return false;
+    }
+
+    var tasks: ptr[ptr[Task]] = executor->tasks as ptr[ptr[Task]];
+    tasks->[executor->tail] = task;
+    executor->tail = next;
+    executor->pending = executor->pending + 1;
+
+    unlockExecutor(executor);
+
+    return true;
+}
+
+fn copyPointerArguments(args: ptr, count: usize) ptr[ptr] {
+    if count == 0 {
+        return nullptr;
+    }
+
+    var copy: ptr[ptr] = mem::allocateInitializedMemory(count, sizeOf(ptr)) as ptr[ptr];
+
+    if copy == nullptr {
+        return nullptr;
+    }
+
+    var index: usize = 0;
+
+    while index < count {
+        copy->[index] = arbitraryArgFrom(args, ptr);
+        index = index + 1;
+    }
+
+    return copy;
+}
+
+fn dequeue(executor: ptr[Executor]) ptr[Task] {
+    lockExecutor(executor);
+
+    if executor->head == executor->tail {
+        unlockExecutor(executor);
+
+        return nullptr;
+    }
+
+    var tasks: ptr[ptr[Task]] = executor->tasks as ptr[ptr[Task]];
+    var task: ptr[Task] = tasks->[executor->head];
+
+    executor->head = (executor->head + 1) % executor->capacity;
+    executor->pending = executor->pending - 1;
+
+    unlockExecutor(executor);
+
+    return task;
+}
+
+fn pollTrampoline [T] (rawContext: ptr) u32 {
+    var box: ptr[TaskBox[T]] = rawContext as ptr[TaskBox[T]];
+    var resultPtr: ptr[T] = box->header.result as ptr[T];
+    var status: u32 = (box->entry)(resultPtr, box->args, box->argsCount);
+
+    if status == POLL_READY {
+        return TASK_POLL_READY;
+    }
+
+    if status == POLL_CANCELLED {
+        return TASK_POLL_CANCELLED;
+    }
+
+    return TASK_POLL_PENDING;
+}
+
+fn dropTaskBox [T] (rawContext: ptr) s32 {
+    var box: ptr[TaskBox[T]] = rawContext as ptr[TaskBox[T]];
+
+    if box->args != nullptr {
+        mem::freeMemory(box->args);
+    }
+
+    if box->header.result != nullptr {
+        mem::freeMemory(box->header.result);
+    }
+
+    mem::freeMemory(box as ptr);
+
+    return 0;
+}
+
+fn releaseTask(task: ptr[Task]) void {
+    if task == nullptr {
+        return;
+    }
+
+    var atomicRelax state: ptr[Task] = task;
+    var previous: u32 = atomicSubtract(state->refs, 1);
+
+    if previous == 1 {
+        var drop: Fn[ptr] -> s32 = task->dropFn;
+        var ignored: s32 = drop(task as ptr);
+    }
+}
+
+fn cancelTask(task: ptr[Task]) void {
+    var atomicRelax state: ptr[Task] = task;
+
+    atomicStore(state->cancelled, 1);
+    atomicStore(state->queued, 0);
+    atomicStore(state->state, TaskState=>Cancelled);
+    atomicStore(state->done, 1);
+    releaseTask(task);
+}
+
+fn lockExecutor(executor: ptr[Executor]) void {
+    var ignored: bool = mutex::lock[bool](executor->lock);
+}
+
+fn unlockExecutor(executor: ptr[Executor]) void {
+    var ignored: bool = mutex::unlock[bool](executor->lock);
+}

@@ -1,0 +1,10 @@
+import std::async;
+
+fn main() s32 @public {
+    var value: async::Poll[s32] = async::pollReady[s32](42);
+
+    if !(async::isReady[s32](ref value)) { return 1; }
+    if value->value != 42 { return 1; }
+
+    return 0;
+}

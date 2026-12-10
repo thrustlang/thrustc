@@ -1,0 +1,17 @@
+/*
+ * std::mutex: newMutex returns a valid handle.
+ */
+
+import std::mutex;
+
+fn main() s32 @public {
+    var value: ptr[mutex::Mutex[s32]] = mutex::newMutex[s32](7);
+
+    if value == nullptr {
+        return 1;
+    }
+
+    mutex::dropMutex[s32](value);
+
+    return 0;
+}

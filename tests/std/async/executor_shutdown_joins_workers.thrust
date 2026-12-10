@@ -1,0 +1,19 @@
+import std::async;
+
+fn task(result: ptr[s32], args: ptr, count: usize) u32 {
+    result->[0] = 1;
+    return async::POLL_READY;
+}
+
+fn main() s32 @public {
+    var made: async::AsyncResult[async::Executor] = async::newExecutor(2, 8);
+    if !(made->ok) { return 1; }
+    var executor: async::Executor = made->value;
+    var started: async::AsyncResult[bool] = async::start(ref executor);
+    if !(started->ok) { return 1; }
+    async::shutdown(ref executor);
+    var spawned: async::AsyncResult[async::JoinHandle[s32]] = async::spawn[s32](ref executor, task);
+    if spawned->ok { return 1; }
+    async::dropExecutor(ref executor);
+    return 0;
+}

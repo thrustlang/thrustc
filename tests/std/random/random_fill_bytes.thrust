@@ -1,0 +1,32 @@
+/*
+ * std::random feature test.
+ */
+
+import std::optional;
+import std::random;
+
+fn main() s32 @public {
+    var first: random::Random = random::newRandomWithSeed(1);
+    var second: random::Random = random::newRandomWithSeed(1);
+    var firstBuffer: array[u8; 32];
+    var secondBuffer: array[u8; 32];
+    var index: usize = 0;
+
+    if !(random::fillBytes(ref first, (ref firstBuffer) as ptr, 32)) {
+        return 1;
+    }
+
+    if !(random::fillBytes(ref second, (ref secondBuffer) as ptr, 32)) {
+        return 1;
+    }
+
+    while index < 32 {
+        if firstBuffer->[index] != secondBuffer->[index] {
+            return 1;
+        }
+
+        index = index + 1;
+    }
+
+    return 0;
+}

@@ -1,0 +1,41 @@
+import std::async;
+import std::time;
+
+struct NotifySlot {
+    notifier: async::TaskNotifier
+}
+
+fn task(result: ptr[s32], args: ptr, count: usize) u32 {
+    var pointers: ptr[ptr] = args as ptr[ptr];
+    var sleep: ptr[async::Sleep] = pointers->[0] as ptr[async::Sleep];
+    var slot: ptr[NotifySlot] = pointers->[1] as ptr[NotifySlot];
+
+    if async::pollSleep(sleep) {
+        result->[0] = 1;
+        return async::POLL_READY;
+    }
+
+    async::notify(slot->notifier);
+    return async::POLL_PENDING;
+}
+
+fn main() s32 @public {
+    var sleep: async::Sleep = async::newSleep(time::fromMillis(10));
+    var slot: NotifySlot;
+    var made: async::AsyncResult[async::Executor] = async::newExecutor(1, 8);
+    if !(made->ok) { return 1; }
+    var executor: async::Executor = made->value;
+    var spawned: async::AsyncResult[async::JoinHandle[s32]] =
+        async::spawn[s32](ref executor, task, (ref sleep) as ptr, (ref slot) as ptr);
+    if !(spawned->ok) { return 1; }
+    var handle: async::JoinHandle[s32] = spawned->value;
+    slot->notifier = async::getTaskNotifier(handle->task);
+    var started: async::AsyncResult[bool] = async::start(ref executor);
+    if !(started->ok) { return 1; }
+    var joined: async::AsyncResult[s32] = async::join[s32](ref handle);
+    if !(joined->ok) { return 1; }
+    if joined->value != 1 { return 1; }
+    async::shutdown(ref executor);
+    async::dropExecutor(ref executor);
+    return 0;
+}

@@ -1,0 +1,16 @@
+/*
+ * std::random feature test.
+ */
+
+import std::optional;
+import std::random;
+
+fn main() s32 @public {
+    var value: optional::Optional[u64] = random::randomSecureU64();
+
+    if !(optional::isSome(ref value)) {
+        return 1;
+    }
+
+    return 0;
+}

@@ -1,0 +1,16 @@
+/*
+ * std::random feature test.
+ */
+
+import std::optional;
+import std::random;
+
+fn main() s32 @public {
+    var buffer: array[u8; 32];
+
+    if !(random::fillSecureRandomBytes((ref buffer) as ptr, 32)) {
+        return 1;
+    }
+
+    return 0;
+}

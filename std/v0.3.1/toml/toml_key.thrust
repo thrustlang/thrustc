@@ -1,0 +1,112 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::cstring;
+import std::toml::toml_string;
+import std::tstring;
+
+fn isBareKeyChar(value: char) bool @public {
+    if value >= 'a' && value <= 'z' {
+        return true;
+    }
+
+    if value >= 'A' && value <= 'Z' {
+        return true;
+    }
+
+    if value >= '0' && value <= '9' {
+        return true;
+    }
+
+    return value == '_' || value == '-';
+}
+
+fn isBareKey(text: CString) bool @public {
+    var count: usize = cstring::length(text);
+
+    if count == 0 {
+        return false;
+    }
+
+    var index: usize = 0;
+
+    while index < count {
+        if !(isBareKeyChar(text->[index])) {
+            return false;
+        }
+
+        index = index + 1;
+    }
+
+    return true;
+}
+
+fn isBareKeyTString(text: ptr[tstring::TString]) bool @public {
+    var count: usize = tstring::len(text);
+
+    if count == 0 {
+        return false;
+    }
+
+    var index: usize = 0;
+
+    while index < count {
+        if !(isBareKeyChar(tstring::get(text, index))) {
+            return false;
+        }
+
+        index = index + 1;
+    }
+
+    return true;
+}
+
+fn appendKey(output: ptr[tstring::TString], key: ptr[tstring::TString]) bool @public {
+    if isBareKeyTString(key) {
+        tstring::appendTString(output, key);
+
+        return true;
+    }
+
+    tstring::pushUnicodeCodePoint(output, '"' as u32);
+
+    if !(toml_string::appendEscaped(key, output)) {
+        return false;
+    }
+
+    tstring::pushUnicodeCodePoint(output, '"' as u32);
+
+    return true;
+}
+
+fn appendKeyCString(output: ptr[tstring::TString], key: CString) bool @public {
+    var text: tstring::TString = tstring::fromCString(key);
+    var result: bool = appendKey(output, ref text);
+
+    tstring::dropTString(ref text);
+
+    return result;
+}

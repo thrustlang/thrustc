@@ -54,48 +54,32 @@ pub fn floating_point(lexeme: &str, span: Span) -> Result<(Type, f64), Compilati
 }
 
 pub fn integer(lexeme: &str, span: Span) -> Result<(Type, u64), CompilationIssue> {
-    const I8_MIN: isize = -128;
-    const I8_MAX: isize = 127;
-    const I16_MIN: isize = -32768;
-    const I16_MAX: isize = 32767;
-    const I32_MIN: isize = -2147483648;
-    const I32_MAX: isize = 2147483647;
+    const I8_MIN: i64 = -128;
+    const I8_MAX: i64 = 127;
+    const I16_MIN: i64 = -32768;
+    const I16_MAX: i64 = 32767;
+    const I32_MIN: i64 = -2147483648;
+    const I32_MAX: i64 = 2147483647;
 
-    const U8_MAX: usize = 255;
-    const U16_MAX: usize = 65535;
-    const U32_MAX: usize = 4294967295;
+    const U8_MAX: u64 = 255;
+    const U16_MAX: u64 = 65535;
+    const U32_MAX: u64 = 4294967295;
 
-    fn match_signed(number: isize, span: Span) -> Result<(Type, u64), CompilationIssue> {
+    fn match_signed(number: i64, span: Span) -> Result<(Type, u64), CompilationIssue> {
         match number {
             n if (I8_MIN..=I8_MAX).contains(&n) => Ok((Type::S8 { span }, n as u64)),
             n if (I16_MIN..=I16_MAX).contains(&n) => Ok((Type::S16 { span }, n as u64)),
             n if (I32_MIN..=I32_MAX).contains(&n) => Ok((Type::S32 { span }, n as u64)),
-            n if (isize::MIN..=isize::MAX).contains(&n) => Ok((Type::S64 { span }, n as u64)),
-
-            _ => Err(CompilationIssue::Error(
-                CompilationIssueCode::E0001,
-                "Literal is too large to be represented in a integer type.".into(),
-                "You can shorten it.".into(),
-                None,
-                span,
-            )),
+            _ => Ok((Type::S64 { span }, number as u64)),
         }
     }
 
-    fn match_unsigned(number: usize, span: Span) -> Result<(Type, u64), CompilationIssue> {
+    fn match_unsigned(number: u64, span: Span) -> Result<(Type, u64), CompilationIssue> {
         match number {
-            n if (0..=U8_MAX).contains(&n) => Ok((Type::U8 { span }, n as u64)),
-            n if (0..=U16_MAX).contains(&n) => Ok((Type::U16 { span }, n as u64)),
-            n if (0..=U32_MAX).contains(&n) => Ok((Type::U32 { span }, n as u64)),
-            n if (0..=usize::MAX).contains(&n) => Ok((Type::U64 { span }, n as u64)),
-
-            _ => Err(CompilationIssue::Error(
-                CompilationIssueCode::E0001,
-                "Literal is too large to be represented in a integer type.".into(),
-                "You can shorten it.".into(),
-                None,
-                span,
-            )),
+            n if (0..=U8_MAX).contains(&n) => Ok((Type::U8 { span }, n)),
+            n if (0..=U16_MAX).contains(&n) => Ok((Type::U16 { span }, n)),
+            n if (0..=U32_MAX).contains(&n) => Ok((Type::U32 { span }, n)),
+            _ => Ok((Type::U64 { span }, number)),
         }
     }
 
@@ -123,11 +107,11 @@ pub fn integer(lexeme: &str, span: Span) -> Result<(Type, u64), CompilationIssue
     };
 
     if radix != 10 {
-        if let Ok(n) = usize::from_str_radix(&cleaned, radix) {
+        if let Ok(n) = u64::from_str_radix(&cleaned, radix) {
             return match_unsigned(n, span);
         }
 
-        if let Ok(n) = isize::from_str_radix(&cleaned, radix) {
+        if let Ok(n) = i64::from_str_radix(&cleaned, radix) {
             return match_signed(n, span);
         }
 
@@ -157,11 +141,11 @@ pub fn integer(lexeme: &str, span: Span) -> Result<(Type, u64), CompilationIssue
             span,
         ))
     } else {
-        if let Ok(n) = cleaned.parse::<usize>() {
+        if let Ok(n) = cleaned.parse::<u64>() {
             return match_unsigned(n, span);
         }
 
-        if let Ok(n) = cleaned.parse::<isize>() {
+        if let Ok(n) = cleaned.parse::<i64>() {
             return match_signed(n, span);
         }
 
@@ -172,5 +156,60 @@ pub fn integer(lexeme: &str, span: Span) -> Result<(Type, u64), CompilationIssue
             None,
             span,
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use thrustc_code_location::Span;
+
+    #[test]
+    fn hexadecimal_u64_max_is_u64() {
+        let (kind, value): (Type, u64) =
+            integer("0xFFFFFFFFFFFFFFFF", Span::nothing()).unwrap();
+
+        assert!(matches!(kind, Type::U64 { .. }));
+        assert_eq!(value, u64::MAX);
+    }
+
+    #[test]
+    fn decimal_u64_max_is_u64() {
+        let (kind, value): (Type, u64) =
+            integer("18446744073709551615", Span::nothing()).unwrap();
+
+        assert!(matches!(kind, Type::U64 { .. }));
+        assert_eq!(value, u64::MAX);
+    }
+
+    #[test]
+    fn binary_u64_max_is_u64() {
+        let (kind, value): (Type, u64) = integer(
+            "0b1111111111111111111111111111111111111111111111111111111111111111",
+            Span::nothing(),
+        )
+        .unwrap();
+
+        assert!(matches!(kind, Type::U64 { .. }));
+        assert_eq!(value, u64::MAX);
+    }
+
+    #[test]
+    fn octal_u64_max_is_u64() {
+        let (kind, value): (Type, u64) =
+            integer("0o1777777777777777777777", Span::nothing()).unwrap();
+
+        assert!(matches!(kind, Type::U64 { .. }));
+        assert_eq!(value, u64::MAX);
+    }
+
+    #[test]
+    fn hexadecimal_u64_overflow_is_rejected() {
+        assert!(integer("0x10000000000000000", Span::nothing()).is_err());
+    }
+
+    #[test]
+    fn decimal_u64_overflow_is_rejected() {
+        assert!(integer("18446744073709551616", Span::nothing()).is_err());
     }
 }

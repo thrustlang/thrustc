@@ -1,0 +1,22 @@
+import std::async;
+
+fn main() s32 @public {
+    var noWorkers: async::AsyncResult[async::Executor] = async::newExecutor(0, 8);
+    if noWorkers->ok { return 1; }
+    if noWorkers->error->kind != async::AsyncErrorKind=>InvalidState { return 1; }
+
+    var tooSmall: async::AsyncResult[async::Executor] = async::newExecutor(1, 1);
+    if tooSmall->ok { return 1; }
+    if tooSmall->error->kind != async::AsyncErrorKind=>InvalidState { return 1; }
+
+    var handle: async::JoinHandle[s32] = new async::JoinHandle[s32] { task: nullptr, state: async::TaskState=>Pending };
+    var joined: async::AsyncResult[s32] = async::join[s32](ref handle);
+    if joined->ok { return 1; }
+    if joined->error->kind != async::AsyncErrorKind=>InvalidState { return 1; }
+
+    var cancelled: async::AsyncResult[bool] = async::cancel[s32](ref handle);
+    if cancelled->ok { return 1; }
+    if cancelled->error->kind != async::AsyncErrorKind=>InvalidState { return 1; }
+
+    return 0;
+}

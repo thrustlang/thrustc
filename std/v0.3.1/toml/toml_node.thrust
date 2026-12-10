@@ -1,0 +1,51 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0024";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::tstring;
+
+const TOML_NONE: u32 @public = 0xFFFFFFFF;
+
+const TOML_FLAG_TABLE_EXPLICIT: u8 @public = 0x01;
+const TOML_FLAG_TABLE_IMPLICIT: u8 @public = 0x02;
+const TOML_FLAG_TABLE_INLINE: u8 @public = 0x04;
+const TOML_FLAG_TABLE_SEALED: u8 @public = 0x08;
+const TOML_FLAG_ARRAY_OF_TABLES: u8 @public = 0x10;
+const TOML_FLAG_AOT_ELEMENT: u8 @public = 0x20;
+
+struct TomlNode @public {
+    kind: u8,
+    numberKind: u8,
+    datetimeKind: u8,
+    flags: u8,
+    boolean: bool,
+    signedValue: s64,
+    numberValue: f64,
+    text: tstring::TString,
+    key: tstring::TString,
+    firstChild: u32,
+    nextSibling: u32
+}

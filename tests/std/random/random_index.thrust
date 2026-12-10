@@ -1,0 +1,27 @@
+/*
+ * std::random feature test.
+ */
+
+import std::optional;
+import std::random;
+
+fn main() s32 @public {
+    var rng: random::Random = random::newRandomWithSeed(1);
+    var index: usize = 0;
+
+    while index < 100 {
+        var value: optional::Optional[usize] = random::nextIndex(ref rng, 7);
+
+        if !(optional::isSome(ref value)) {
+            return 1;
+        }
+
+        if optional::unwrap(ref value) >= 7 {
+            return 1;
+        }
+
+        index = index + 1;
+    }
+
+    return 0;
+}

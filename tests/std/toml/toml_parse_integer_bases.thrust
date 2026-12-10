@@ -1,0 +1,35 @@
+/*
+ * TOML hexadecimal, octal and binary integers.
+ */
+
+import std::optional;
+import std::toml::toml_file;
+import std::toml::toml_parser;
+import std::toml::toml_value;
+
+fn main() s32 @public {
+    var file: toml_file::TomlFile = toml_parser::parseCString("hex = 0xDEAD_BEEF\noct = 0o755\nbin = 0b1101\n");
+
+    if !(toml_value::isOk(ref file)) {
+        return 1;
+    }
+
+    var root: u32 = toml_value::root(ref file);
+    var hex: optional::Optional[s64] = toml_value::integerAt(ref file, toml_value::atKey(ref file, root, "hex"));
+
+    if !(optional::isSome(ref hex)) || optional::unwrap(ref hex) != 3735928559 {
+        toml_file::dropTomlFile(ref file);
+        return 1;
+    }
+
+    var oct: optional::Optional[s64] = toml_value::integerAt(ref file, toml_value::atKey(ref file, root, "oct"));
+
+    if !(optional::isSome(ref oct)) || optional::unwrap(ref oct) != 493 {
+        toml_file::dropTomlFile(ref file);
+        return 1;
+    }
+
+    toml_file::dropTomlFile(ref file);
+
+    return 0;
+}

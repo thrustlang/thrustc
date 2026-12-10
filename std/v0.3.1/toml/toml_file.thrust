@@ -1,0 +1,83 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0024";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::collections::vector as vec;
+import std::toml::toml_error;
+import std::toml::toml_node;
+import std::tstring;
+
+struct TomlFile @public {
+    nodes: vec::Vector[toml_node::TomlNode],
+    root: u32,
+    ok: bool,
+    error: toml_error::TomlError
+}
+
+fn newTomlFile() TomlFile @public {
+    return new TomlFile {
+        nodes: vec::newVector[toml_node::TomlNode](),
+        root: toml_node::TOML_NONE,
+        ok: true,
+        error: toml_error::newTomlError()
+    };
+}
+
+fn newTomlFileWithError(kind: u8, offset: usize, line: u32, column: u32) TomlFile @public {
+    var file: TomlFile = newTomlFile();
+
+    file->ok = false;
+    file->error = toml_error::newTomlErrorAt(kind, offset, line, column);
+
+    return file;
+}
+
+fn dropTomlFile(file: ptr[TomlFile]) void @public @deallocator {
+    if file == nullptr {
+        return;
+    }
+
+    var nodes: vec::Vector[toml_node::TomlNode] = file->nodes;
+    var data: ptr[toml_node::TomlNode] = vec::getDataPointer[toml_node::TomlNode](ref nodes);
+    var count: usize = vec::getLength[toml_node::TomlNode](ref nodes);
+    var index: usize = 0;
+
+    while index < count {
+        var node: toml_node::TomlNode = data->[index];
+
+        tstring::dropTString(node.text);
+        tstring::dropTString(node.key);
+
+        index = index + 1;
+    }
+
+    vec::dropVector[toml_node::TomlNode](ref nodes);
+
+    file->nodes = vec::newVector[toml_node::TomlNode]();
+    file->root = toml_node::TOML_NONE;
+    file->ok = false;
+    file->error = toml_error::newTomlError();
+}

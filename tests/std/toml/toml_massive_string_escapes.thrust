@@ -1,0 +1,49 @@
+/*
+ * TOML massive/stress test.
+ */
+
+import std::io;
+import std::optional;
+import std::toml::toml_builder;
+import std::toml::toml_datetime;
+import std::toml::toml_error;
+import std::toml::toml_file;
+import std::toml::toml_number;
+import std::toml::toml_parser;
+import std::toml::toml_serialization;
+import std::toml::toml_string;
+import std::toml::toml_value;
+import std::toml::toml_verify;
+import std::tstring;
+
+
+fn main() s32 @public {
+    var text: tstring::TString = tstring::newTString();
+    var buffer: array[char; 64];
+    var index: s32 = 0;
+
+    tstring::appendCString(ref text, "a = \"");
+    while index < 1000 {
+        tstring::appendCString(ref text, "\\u00E9");
+        index = index + 1;
+    }
+    tstring::appendCString(ref text, "\"\n");
+    var file: toml_file::TomlFile = toml_parser::parseTString(ref text);
+
+    if !(toml_value::isOk(ref file)) {
+        tstring::dropTString(ref text);
+        return 1;
+    }
+
+    var root: u32 = toml_value::root(ref file);
+
+    if !(toml_value::isTomlString(ref file, toml_value::atKey(ref file, root, "a"))) {
+        toml_file::dropTomlFile(ref file);
+        tstring::dropTString(ref text);
+        return 1;
+    }
+    toml_file::dropTomlFile(ref file);
+    tstring::dropTString(ref text);
+
+    return 0;
+}

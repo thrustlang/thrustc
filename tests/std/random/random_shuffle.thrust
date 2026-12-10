@@ -1,0 +1,38 @@
+/*
+ * std::random feature test.
+ */
+
+import std::optional;
+import std::random;
+
+fn main() s32 @public {
+    var rng: random::Random = random::newRandomWithSeed(1);
+    var values: array[s32; 5] = fixed[1, 2, 3, 4, 5];
+    var index: usize = 0;
+
+    if !(random::shuffle[s32](ref rng, (ref values) as ptr[s32], 5)) {
+        return 1;
+    }
+
+    while index < 5 {
+        var value: s32 = values->[index];
+        var found: bool = false;
+        var search: usize = 0;
+
+        while search < 5 {
+            if values->[search] == value {
+                found = true;
+            }
+
+            search = search + 1;
+        }
+
+        if !found {
+            return 1;
+        }
+
+        index = index + 1;
+    }
+
+    return 0;
+}

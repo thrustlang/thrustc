@@ -1,0 +1,45 @@
+import std::async;
+import std::collections::vector as vec;
+
+fn task(result: ptr[s32], args: ptr, count: usize) u32 {
+    var pointers: ptr[ptr] = args as ptr[ptr];
+    var value: ptr[s32] = pointers->[0] as ptr[s32];
+    result->[0] = value->[0];
+    return async::POLL_READY;
+}
+
+fn main() s32 @public {
+    var firstValue: s32 = 1;
+    var secondValue: s32 = 2;
+    var thirdValue: s32 = 3;
+    var handles: array[async::JoinHandle[s32]; 3];
+    var made: async::AsyncResult[async::Executor] = async::newExecutor(2, 16);
+    if !(made->ok) { return 1; }
+    var executor: async::Executor = made->value;
+    var first: async::AsyncResult[async::JoinHandle[s32]] =
+        async::spawn[s32](ref executor, task, (ref firstValue) as ptr);
+    var second: async::AsyncResult[async::JoinHandle[s32]] =
+        async::spawn[s32](ref executor, task, (ref secondValue) as ptr);
+    var third: async::AsyncResult[async::JoinHandle[s32]] =
+        async::spawn[s32](ref executor, task, (ref thirdValue) as ptr);
+    if !(first->ok) { return 1; }
+    if !(second->ok) { return 1; }
+    if !(third->ok) { return 1; }
+    handles[0] = first->value;
+    handles[1] = second->value;
+    handles[2] = third->value;
+    var started: async::AsyncResult[bool] = async::start(ref executor);
+    if !(started->ok) { return 1; }
+    var gathered: async::AsyncResult[vec::Vector[s32]] =
+        async::gather[s32]((ref handles) as ptr[async::JoinHandle[s32]], 3);
+    if !(gathered->ok) { return 1; }
+    var values: vec::Vector[s32] = gathered->value;
+    if vec::getLength(ref values) != 3 { return 1; }
+    if vec::at(ref values, 0) != 1 { return 1; }
+    if vec::at(ref values, 1) != 2 { return 1; }
+    if vec::at(ref values, 2) != 3 { return 1; }
+    vec::dropVector[s32](ref values);
+    async::shutdown(ref executor);
+    async::dropExecutor(ref executor);
+    return 0;
+}

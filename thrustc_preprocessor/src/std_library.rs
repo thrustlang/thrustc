@@ -48,6 +48,7 @@ const UNSTABLE_STD_MODULES: &[&[&str]] = &[
     &["net", "httpx_simd"],
     &["rt", "arc"],
     &["threads"],
+    &["async"],
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

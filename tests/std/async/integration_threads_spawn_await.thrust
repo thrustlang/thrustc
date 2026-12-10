@@ -1,0 +1,40 @@
+import std::async;
+import std::threads as thread_api;
+
+static mut atomicRelax threadDone: u32 = 0;
+
+fn worker(argument: ptr) s32 {
+    atomicStore(threadDone, 1);
+    return 0;
+}
+
+fn task(result: ptr[s32], args: ptr, count: usize) u32 {
+    var spawned := thread_api::spawn(worker, nullptr);
+    if !(spawned->ok) { return async::POLL_CANCELLED; }
+    var handle := spawned->value;
+
+    while atomicAdd(threadDone, 0) == 0 {
+        async::yieldThread();
+    }
+
+    var joined := thread_api::join(ref handle);
+    if !(joined->ok) { return async::POLL_CANCELLED; }
+
+    result->[0] = 1;
+    return async::POLL_READY;
+}
+
+fn main() s32 @public {
+    var made: async::AsyncResult[async::Executor] = async::newExecutor(2, 8);
+    if !(made->ok) { return 1; }
+    var executor: async::Executor = made->value;
+    var spawned := async::spawn[s32](ref executor, task);
+    if !(spawned->ok) { return 1; }
+    var handle := spawned->value;
+    var joined := async::join[s32](ref handle);
+    if !(joined->ok) { return 1; }
+    if joined->value != 1 { return 1; }
+    async::shutdown(ref executor);
+    async::dropExecutor(ref executor);
+    return 0;
+}

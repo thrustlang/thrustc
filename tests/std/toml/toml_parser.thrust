@@ -1,0 +1,65 @@
+/*
+ * TOML parser: basic document, tables, arrays, inline tables and dates.
+ */
+
+import std::optional;
+import std::toml::toml_file;
+import std::toml::toml_parser;
+import std::toml::toml_value;
+import std::tstring;
+
+fn main() s32 @public {
+    var text: CString = "title = \"TOML\"\nenabled = true\ncount = 42\nratio = 1.5\nwhen = 1979-05-27T07:32:00Z\nitems = [1, 2, 3]\ninline = { a = 1, b = \"x\" }\n[owner]\nname = \"Tom\"\n[[servers]]\nhost = \"a\"\n[[servers]]\nhost = \"b\"\n";
+
+    var file: toml_file::TomlFile = toml_parser::parseCString(text);
+
+    if !(toml_value::isOk(ref file)) {
+        return 1;
+    }
+
+    var root: u32 = toml_value::root(ref file);
+    var title: u32 = toml_value::atKey(ref file, root, "title");
+
+    if title == toml_value::TOML_NONE {
+        toml_file::dropTomlFile(ref file);
+        return 2;
+    }
+
+    var titleText: optional::Optional[ptr[tstring::TString]] = toml_value::stringAt(ref file, title);
+
+    if !(optional::isSome(ref titleText)) {
+        toml_file::dropTomlFile(ref file);
+        return 3;
+    }
+
+    var count: u32 = toml_value::atKey(ref file, root, "count");
+    var countValue: optional::Optional[s64] = toml_value::integerAt(ref file, count);
+
+    if !(optional::isSome(ref countValue)) || optional::unwrap(ref countValue) != 42 {
+        toml_file::dropTomlFile(ref file);
+        return 4;
+    }
+
+    var items: u32 = toml_value::atKey(ref file, root, "items");
+
+    if !(toml_value::isTomlArray(ref file, items)) {
+        toml_file::dropTomlFile(ref file);
+        return 5;
+    }
+
+    var servers: u32 = toml_value::atKey(ref file, root, "servers");
+
+    if !(toml_value::isArrayOfTables(ref file, servers)) {
+        toml_file::dropTomlFile(ref file);
+        return 6;
+    }
+
+    if toml_value::childCount(ref file, servers) != 2 {
+        toml_file::dropTomlFile(ref file);
+        return 7;
+    }
+
+    toml_file::dropTomlFile(ref file);
+
+    return 0;
+}

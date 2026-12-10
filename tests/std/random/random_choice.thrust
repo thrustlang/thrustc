@@ -1,0 +1,24 @@
+/*
+ * std::random feature test.
+ */
+
+import std::optional;
+import std::random;
+
+fn main() s32 @public {
+    var rng: random::Random = random::newRandomWithSeed(1);
+    var values: array[s32; 3] = fixed[10, 20, 30];
+    var value: optional::Optional[s32] = random::choice[s32](ref rng, (ref values) as ptr[s32], 3);
+
+    if !(optional::isSome(ref value)) {
+        return 1;
+    }
+
+    var selected: s32 = optional::unwrap(ref value);
+
+    if selected != 10 && selected != 20 && selected != 30 {
+        return 1;
+    }
+
+    return 0;
+}

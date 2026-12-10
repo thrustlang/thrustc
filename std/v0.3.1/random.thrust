@@ -18,42 +18,209 @@
 */
 
 import std::ffi::c::random as c;
+import std::mutex;
+import std::float;
+import std::math;
+import std::optional;
 
 directive "--disable-warnings=W0020";
 directive "--disable-warnings=W0024";
+directive "--disable-warnings=W0026";
 directive "--disable-warnings=W0030";
+
+const RANDOM_GOLDEN_GAMMA: u64 = 0x9E3779B97F4A7C15;
+const RANDOM_U64_MAX: u64 = 0xFFFFFFFFFFFFFFFF;
 
 static mut randomState: u64 = 0;
 static mut randomCounter: u64 = 0;
 static mut randomInitialized: bool = false;
 
-fn randomU64() u64 @public {
-    var value: u64 = 0;
+@if(isDarwin())
+static mut randomMutex: mutex::StaticMutex = fixed[0x32AAABA7, 0, 0, 0, 0, 0, 0, 0];
+@else
+static mut randomMutex: mutex::StaticMutex;
 
-    @if(isLinux() || isDarwin()) {
-        if c::getentropy(ref value as ptr, sizeOf(u64)) == 0 {
-            return value;
-        }
-    } @else if(isWindows()) {
-        var low: u32 = 0;
-        var high: u32 = 0;
-
-        if c::randS(ref low) == 0 && c::randS(ref high) == 0 {
-            return ((high as u64) << 32) | (low as u64);
-        }
-    } @else {
-        value = 0;
-    }
-
-    ensureIfRandomIsInitializedCorrectly();
-
-    randomState = splitMix64(randomState + randomCounter);
-    randomCounter = randomCounter + 0x9E3779B97F4A7C15;
-
-    return randomState;
+struct Random @public {
+    state: u64,
+    counter: u64
 }
 
-fn fillRandomBytes(buffer: ptr, length: usize) void @public {
+fn splitMix64(value: u64) u64 {
+    var result: u64 = value + RANDOM_GOLDEN_GAMMA;
+
+    result = (result ^ (result >> 30)) * 0xBF58476D1CE4E5B9;
+    result = (result ^ (result >> 27)) * 0x94D049BB133111EB;
+
+    return result ^ (result >> 31);
+}
+
+fn newRandomWithSeed(seed: u64) Random @public {
+    return new Random {
+        state: splitMix64(seed),
+        counter: RANDOM_GOLDEN_GAMMA
+    };
+}
+
+fn newRandom() Random @public {
+    var secure: optional::Optional[u64] = randomSecureU64();
+
+    if optional::isSome(ref secure) {
+        return newRandomWithSeed(optional::unwrap(ref secure));
+    }
+
+    return newRandomWithSeed(tryCrandSeed());
+}
+
+fn reseedRandom(random: ptr[Random], seed: u64) void @public {
+    random->state = splitMix64(seed);
+    random->counter = RANDOM_GOLDEN_GAMMA;
+}
+
+fn reseedRandomFromEntropy(random: ptr[Random]) bool @public {
+    var secure: optional::Optional[u64] = randomSecureU64();
+
+    if !(optional::isSome(ref secure)) {
+        return false;
+    }
+
+    reseedRandom(random, optional::unwrap(ref secure));
+
+    return true;
+}
+
+fn nextU64(random: ptr[Random]) u64 @public {
+    random->state = splitMix64(random->state + random->counter);
+    random->counter = random->counter + RANDOM_GOLDEN_GAMMA;
+
+    return random->state;
+}
+
+fn nextU32(random: ptr[Random]) u32 @public {
+    return nextU64(random) as u32;
+}
+
+fn nextU16(random: ptr[Random]) u16 @public {
+    return nextU64(random) as u16;
+}
+
+fn nextU8(random: ptr[Random]) u8 @public {
+    return nextU64(random) as u8;
+}
+
+fn nextUsize(random: ptr[Random]) usize @public {
+    return nextU64(random) as usize;
+}
+
+fn nextBool(random: ptr[Random]) bool @public {
+    return (nextU64(random) & 1) != 0;
+}
+
+fn nextFloat(random: ptr[Random]) f64 @public {
+    return floatFromU64(nextU64(random));
+}
+
+fn nextRange(random: ptr[Random], minimum: u64, maximum: u64) optional::Optional[u64] @public {
+    if maximum <= minimum {
+        return optional::none[u64]();
+    }
+
+    var width: u64 = maximum - minimum;
+    var limit: u64 = RANDOM_U64_MAX - (RANDOM_U64_MAX % width);
+    var value: u64 = nextU64(random);
+
+    while value >= limit {
+        value = nextU64(random);
+    }
+
+    return optional::some[u64](minimum + (value % width));
+}
+
+fn nextRangeInclusive(random: ptr[Random], minimum: u64, maximum: u64) optional::Optional[u64] @public {
+    if maximum < minimum {
+        return optional::none[u64]();
+    }
+
+    if minimum == 0 && maximum == RANDOM_U64_MAX {
+        return optional::some[u64](nextU64(random));
+    }
+
+    var width: u64 = maximum - minimum + 1;
+    var limit: u64 = RANDOM_U64_MAX - (RANDOM_U64_MAX % width);
+    var value: u64 = nextU64(random);
+
+    while value >= limit {
+        value = nextU64(random);
+    }
+
+    return optional::some[u64](minimum + (value % width));
+}
+
+fn nextSignedRange(random: ptr[Random], minimum: s64, maximum: s64) optional::Optional[s64] @public {
+    if maximum <= minimum {
+        return optional::none[s64]();
+    }
+
+    var offsetMinimum: u64 = minimum as u64;
+    var offsetMaximum: u64 = maximum as u64;
+    var width: u64 = offsetMaximum - offsetMinimum;
+    var value: optional::Optional[u64] = nextRange(random, 0, width);
+
+    if !(optional::isSome(ref value)) {
+        return optional::none[s64]();
+    }
+
+    return optional::some[s64]((offsetMinimum + optional::unwrap(ref value)) as s64);
+}
+
+fn nextFloatRange(random: ptr[Random], minimum: f64, maximum: f64) optional::Optional[f64] @public {
+    if !(isFiniteFloat(minimum)) || !(isFiniteFloat(maximum)) || maximum <= minimum {
+        return optional::none[f64]();
+    }
+
+    return optional::some[f64](minimum + nextFloat(random) * (maximum - minimum));
+}
+
+fn nextIndex(random: ptr[Random], len: usize) optional::Optional[usize] @public {
+    if len == 0 {
+        return optional::none[usize]();
+    }
+
+    var value: optional::Optional[u64] = nextRange(random, 0, len as u64);
+
+    if !(optional::isSome(ref value)) {
+        return optional::none[usize]();
+    }
+
+    return optional::some[usize](optional::unwrap(ref value) as usize);
+}
+
+fn nextNormal(random: ptr[Random], mean: f64, standardDeviation: f64) optional::Optional[f64] @public {
+    if !(isFiniteFloat(mean)) || !(isFiniteFloat(standardDeviation)) || standardDeviation <= 0.0 {
+        return optional::none[f64]();
+    }
+
+    var first: f64 = nextFloat(random);
+
+    while first == 0.0 {
+        first = nextFloat(random);
+    }
+
+    var second: f64 = nextFloat(random);
+    var radius: f64 = math::squareRoot(-2.0 * math::naturalLogarithm(first));
+    var angle: f64 = 2.0 * math::PI * second;
+
+    return optional::some[f64](mean + standardDeviation * radius * math::cosine(angle));
+}
+
+fn fillBytes(random: ptr[Random], buffer: ptr, length: usize) bool @public {
+    if length == 0 {
+        return true;
+    }
+
+    if buffer == nullptr {
+        return false;
+    }
+
     var bytes: ptr[u8] = buffer as ptr[u8];
     var index: usize = 0;
     var value: u64 = 0;
@@ -61,7 +228,7 @@ fn fillRandomBytes(buffer: ptr, length: usize) void @public {
 
     while index < length {
         if available == 0 {
-            value = randomU64();
+            value = nextU64(random);
             available = sizeOf(u64);
         }
 
@@ -70,42 +237,335 @@ fn fillRandomBytes(buffer: ptr, length: usize) void @public {
         available = available - 1;
         index = index + 1;
     }
+
+    return true;
 }
 
-fn ensureIfRandomIsInitializedCorrectly() void {
-    if !randomInitialized {
-        var timer: s64 = 0;
-        var now: s64 = c::time(ref timer);
-        var ticks: s64 = c::clock();
-        var local: u64 = 0;
-        var localAddress: usize = (ref local) as usize;
-        var seed: u64 = (now as u64) ^ ((ticks as u64) << 32) ^ (localAddress as u64);
+fn shuffle [T] (random: ptr[Random], values: ptr[T], len: usize) bool @public {
+    if len <= 1 {
+        return true;
+    }
 
-        c::srand((seed ^ (seed >> 32)) as u32);
+    if values == nullptr {
+        return false;
+    }
 
-        seed = seed ^ ((c::rand() as u64) << 1);
-        seed = seed ^ ((c::rand() as u64) << 33);
+    var index: usize = len - 1;
 
-        seedRandom(seed);
+    while index > 0 {
+        var selected: optional::Optional[usize] = nextIndex(random, index + 1);
+
+        if !(optional::isSome(ref selected)) {
+            return false;
+        }
+
+        var other: usize = optional::unwrap(ref selected);
+        var temporary: T = values->[index];
+
+        values[index] = values->[other];
+        values[other] = temporary;
+
+        index = index - 1;
+    }
+
+    return true;
+}
+
+fn choice [T] (random: ptr[Random], values: ptr[T], len: usize) optional::Optional[T] @public {
+    if len == 0 || values == nullptr {
+        return optional::none[T]();
+    }
+
+    var selected: optional::Optional[usize] = nextIndex(random, len);
+
+    if !(optional::isSome(ref selected)) {
+        return optional::none[T]();
+    }
+
+    return optional::some[T](values->[optional::unwrap(ref selected)]);
+}
+
+fn randomSecureU64() optional::Optional[u64] @public {
+    @if(isLinux() || isDarwin()) {
+        var value: u64 = 0;
+
+        if c::getentropy((ref value) as ptr, sizeOf(u64)) == 0 {
+            return optional::some[u64](value);
+        }
+
+        return optional::none[u64]();
+    } @else if(isWindows()) {
+        var low: u32 = 0;
+        var high: u32 = 0;
+
+        if c::randS(ref low) == 0 && c::randS(ref high) == 0 {
+            return optional::some[u64](((high as u64) << 32) | (low as u64));
+        }
+
+        return optional::none[u64]();
+    } @else {
+        return optional::none[u64]();
     }
 }
 
-fn splitMix64(value: u64) u64 {
-    var result: u64 = value + 0x9E3779B97F4A7C15;
+fn randomSecureUsize() optional::Optional[usize] @public {
+    var value: optional::Optional[u64] = randomSecureU64();
 
-    result = (result ^ (result >> 30)) * 0xBF58476D1CE4E5B9;
-    result = (result ^ (result >> 27)) * 0x94D049BB133111EB;
+    if !(optional::isSome(ref value)) {
+        return optional::none[usize]();
+    }
 
-    return result ^ (result >> 31);
+    return optional::some[usize](optional::unwrap(ref value) as usize);
 }
 
-fn seedRandom(seed: u64) void @public {
-    randomState = splitMix64(seed);
-    randomCounter = 0x9E3779B97F4A7C15;
-    randomInitialized = true;
+fn fillSecureRandomBytes(buffer: ptr, length: usize) bool @public {
+    if length == 0 {
+        return true;
+    }
+
+    if buffer == nullptr {
+        return false;
+    }
+
+    var bytes: ptr[u8] = buffer as ptr[u8];
+    var index: usize = 0;
+    var value: u64 = 0;
+    var available: usize = 0;
+
+    while index < length {
+        if available == 0 {
+            var secure: optional::Optional[u64] = randomSecureU64();
+
+            if !(optional::isSome(ref secure)) {
+                return false;
+            }
+
+            value = optional::unwrap(ref secure);
+            available = sizeOf(u64);
+        }
+
+        bytes[index] = (value & 0xFF) as u8;
+        value = value >> 8;
+        available = available - 1;
+        index = index + 1;
+    }
+
+    return true;
+}
+
+fn randomU64() u64 @public {
+    var random: Random = beginGlobalRandom();
+    var value: u64 = nextU64(ref random);
+
+    endGlobalRandom(ref random);
+
+    return value;
+}
+
+fn randomU32() u32 @public {
+    return randomU64() as u32;
+}
+
+fn randomU16() u16 @public {
+    return randomU64() as u16;
+}
+
+fn randomU8() u8 @public {
+    return randomU64() as u8;
 }
 
 fn randomUsize() usize @public {
     return randomU64() as usize;
 }
 
+fn randomBool() bool @public {
+    return (randomU64() & 1) != 0;
+}
+
+fn randomFloat() f64 @public {
+    return floatFromU64(randomU64());
+}
+
+fn randomRange(minimum: u64, maximum: u64) optional::Optional[u64] @public {
+    var random: Random = beginGlobalRandom();
+    var value: optional::Optional[u64] = nextRange(ref random, minimum, maximum);
+
+    endGlobalRandom(ref random);
+
+    return value;
+}
+
+fn randomRangeInclusive(minimum: u64, maximum: u64) optional::Optional[u64] @public {
+    var random: Random = beginGlobalRandom();
+    var value: optional::Optional[u64] = nextRangeInclusive(ref random, minimum, maximum);
+
+    endGlobalRandom(ref random);
+
+    return value;
+}
+
+fn randomSignedRange(minimum: s64, maximum: s64) optional::Optional[s64] @public {
+    var random: Random = beginGlobalRandom();
+    var value: optional::Optional[s64] = nextSignedRange(ref random, minimum, maximum);
+
+    endGlobalRandom(ref random);
+
+    return value;
+}
+
+fn randomFloatRange(minimum: f64, maximum: f64) optional::Optional[f64] @public {
+    var random: Random = beginGlobalRandom();
+    var value: optional::Optional[f64] = nextFloatRange(ref random, minimum, maximum);
+
+    endGlobalRandom(ref random);
+
+    return value;
+}
+
+fn randomIndex(len: usize) optional::Optional[usize] @public {
+    var random: Random = beginGlobalRandom();
+    var value: optional::Optional[usize] = nextIndex(ref random, len);
+
+    endGlobalRandom(ref random);
+
+    return value;
+}
+
+fn randomNormal(mean: f64, standardDeviation: f64) optional::Optional[f64] @public {
+    var random: Random = beginGlobalRandom();
+    var value: optional::Optional[f64] = nextNormal(ref random, mean, standardDeviation);
+
+    endGlobalRandom(ref random);
+
+    return value;
+}
+
+fn fillRandomBytes(buffer: ptr, length: usize) bool @public {
+    if length == 0 {
+        return true;
+    }
+
+    if buffer == nullptr {
+        return false;
+    }
+
+    var random: Random = beginGlobalRandom();
+    var result: bool = fillBytes(ref random, buffer, length);
+
+    endGlobalRandom(ref random);
+
+    return result;
+}
+
+fn shuffleRandom [T] (values: ptr[T], len: usize) bool @public {
+    if len <= 1 {
+        return true;
+    }
+
+    if values == nullptr {
+        return false;
+    }
+
+    var random: Random = beginGlobalRandom();
+    var result: bool = shuffle[T](ref random, values, len);
+
+    endGlobalRandom(ref random);
+
+    return result;
+}
+
+fn randomChoice [T] (values: ptr[T], len: usize) optional::Optional[T] @public {
+    if len == 0 || values == nullptr {
+        return optional::none[T]();
+    }
+
+    var random: Random = beginGlobalRandom();
+    var value: optional::Optional[T] = choice[T](ref random, values, len);
+
+    endGlobalRandom(ref random);
+
+    return value;
+}
+
+fn seedRandom(seed: u64) void @public {
+    lockRandom();
+    randomState = splitMix64(seed);
+    randomCounter = RANDOM_GOLDEN_GAMMA;
+    randomInitialized = true;
+    unlockRandom();
+}
+
+fn reseedGlobalRandomFromEntropy() bool @public {
+    lockRandom();
+
+    var secure: optional::Optional[u64] = randomSecureU64();
+
+    if !(optional::isSome(ref secure)) {
+        unlockRandom();
+
+        return false;
+    }
+
+    randomState = splitMix64(optional::unwrap(ref secure));
+    randomCounter = RANDOM_GOLDEN_GAMMA;
+    randomInitialized = true;
+    unlockRandom();
+
+    return true;
+}
+
+fn beginGlobalRandom() Random {
+    lockRandom();
+    ensureGlobalRandomInitializedLocked();
+
+    return new Random {
+        state: randomState,
+        counter: randomCounter
+    };
+}
+
+fn endGlobalRandom(random: ptr[Random]) void {
+    randomState = random->state;
+    randomCounter = random->counter;
+    unlockRandom();
+}
+
+fn ensureGlobalRandomInitializedLocked() void {
+    if !randomInitialized {
+        randomState = splitMix64(tryCrandSeed());
+        randomCounter = RANDOM_GOLDEN_GAMMA;
+        randomInitialized = true;
+    }
+}
+
+fn tryCrandSeed() u64 {
+    var timer: s64 = 0;
+    var now: s64 = c::time(ref timer);
+    var ticks: s64 = c::clock();
+    var local: u64 = 0;
+    var localAddress: usize = (ref local) as usize;
+    var seed: u64 = (now as u64) ^ ((ticks as u64) << 32) ^ (localAddress as u64);
+
+    c::srand((seed ^ (seed >> 32)) as u32);
+
+    seed = seed ^ ((c::rand() as u64) << 1);
+    seed = seed ^ ((c::rand() as u64) << 33);
+
+    return seed;
+}
+
+fn floatFromU64(value: u64) f64 {
+    return ((value >> 11) as f64) * (1.0 / 9007199254740992.0);
+}
+
+fn isFiniteFloat(value: f64) bool {
+    return value == value && value <= float::F64_MAX && value >= float::F64_MIN;
+}
+
+fn lockRandom() void {
+    var ignored: bool = mutex::lockStatic(ref randomMutex);
+}
+
+fn unlockRandom() void {
+    mutex::unlockStatic(ref randomMutex);
+}

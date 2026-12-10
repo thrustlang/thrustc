@@ -1,0 +1,28 @@
+/*
+ * TOML special floats.
+ */
+
+import std::optional;
+import std::toml::toml_file;
+import std::toml::toml_parser;
+import std::toml::toml_value;
+
+fn main() s32 @public {
+    var file: toml_file::TomlFile = toml_parser::parseCString("pos = inf\nneg = -inf\nnotnum = nan\n");
+
+    if !(toml_value::isOk(ref file)) {
+        return 1;
+    }
+
+    var root: u32 = toml_value::root(ref file);
+    var pos: optional::Optional[f64] = toml_value::floatAt(ref file, toml_value::atKey(ref file, root, "pos"));
+
+    if !(optional::isSome(ref pos)) || optional::unwrap(ref pos) <= 0.0 {
+        toml_file::dropTomlFile(ref file);
+        return 1;
+    }
+
+    toml_file::dropTomlFile(ref file);
+
+    return 0;
+}

@@ -1,0 +1,12 @@
+fn main() s32 @public {
+    var hexadecimal: u64 = 0xFFFFFFFFFFFFFFFF;
+    var decimal: u64 = 18446744073709551615;
+    var binary: u64 = 0b1111111111111111111111111111111111111111111111111111111111111111;
+    var octal: u64 = 0o1777777777777777777777;
+
+    if hexadecimal != decimal { return 1; }
+    if hexadecimal != binary { return 2; }
+    if hexadecimal != octal { return 3; }
+
+    return 0;
+}

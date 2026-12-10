@@ -1,0 +1,35 @@
+/*
+ * TOML multiline basic strings and line-ending backslash.
+ */
+
+import std::optional;
+import std::toml::toml_file;
+import std::toml::toml_parser;
+import std::toml::toml_value;
+import std::tstring;
+
+fn main() s32 @public {
+    var file: toml_file::TomlFile = toml_parser::parseCString("text = \"\"\"\nhello\nworld\"\"\"\njoined = \"\"\"a \\\n    b\"\"\"\n");
+
+    if !(toml_value::isOk(ref file)) {
+        return 1;
+    }
+
+    var root: u32 = toml_value::root(ref file);
+    var text: u32 = toml_value::atKey(ref file, root, "text");
+    var value: optional::Optional[ptr[tstring::TString]] = toml_value::stringAt(ref file, text);
+
+    if !(optional::isSome(ref value)) {
+        toml_file::dropTomlFile(ref file);
+        return 1;
+    }
+
+    if tstring::len(optional::unwrap(ref value)) != 11 {
+        toml_file::dropTomlFile(ref file);
+        return 1;
+    }
+
+    toml_file::dropTomlFile(ref file);
+
+    return 0;
+}

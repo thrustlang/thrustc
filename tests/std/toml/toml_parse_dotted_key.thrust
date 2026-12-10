@@ -1,0 +1,31 @@
+/*
+ * TOML dotted keys create nested tables.
+ */
+
+import std::optional;
+import std::toml::toml_file;
+import std::toml::toml_parser;
+import std::toml::toml_value;
+import std::tstring;
+
+fn main() s32 @public {
+    var file: toml_file::TomlFile = toml_parser::parseCString("fruit.apple.color = \"red\"\nfruit.apple.taste.sweet = true\n");
+
+    if !(toml_value::isOk(ref file)) {
+        return 1;
+    }
+
+    var root: u32 = toml_value::root(ref file);
+    var fruit: u32 = toml_value::atKey(ref file, root, "fruit");
+    var apple: u32 = toml_value::atKey(ref file, fruit, "apple");
+    var color: optional::Optional[ptr[tstring::TString]] = toml_value::stringAt(ref file, toml_value::atKey(ref file, apple, "color"));
+
+    if !(optional::isSome(ref color)) {
+        toml_file::dropTomlFile(ref file);
+        return 1;
+    }
+
+    toml_file::dropTomlFile(ref file);
+
+    return 0;
+}

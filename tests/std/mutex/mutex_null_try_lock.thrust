@@ -1,0 +1,15 @@
+/*
+ * std::mutex: tryLock rejects a null handle.
+ */
+
+import std::mutex;
+
+fn main() s32 @public {
+    var value: ptr[mutex::Mutex[s32]] = nullptr;
+
+    if mutex::tryLock[s32](value) {
+        return 1;
+    }
+
+    return 0;
+}

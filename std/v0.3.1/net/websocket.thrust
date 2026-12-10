@@ -530,7 +530,10 @@ fn handshakeClient(socket: ptr[WebSocket]) bool {
     var received: ssize = 0 as ssize;
     var index: usize = 0;
 
-    random::fillRandomBytes((ref keyBytes) as ptr, 16);
+    if !(random::fillSecureRandomBytes((ref keyBytes) as ptr, 16)) {
+        return false;
+    }
+
     keyText = base64::encode((ref keyBytes) as ptr[u8], 16);
 
     tstring::appendCString(ref request, "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ");

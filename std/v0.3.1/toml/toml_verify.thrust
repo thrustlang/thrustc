@@ -1,0 +1,215 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::cstring;
+import std::optional;
+import std::toml::toml_datetime;
+import std::toml::toml_file;
+import std::toml::toml_value;
+import std::tstring;
+
+fn textIsEqualsToCString(text: ptr[tstring::TString], expected: CString) bool {
+    var count: usize = tstring::len(text);
+
+    if cstring::length(expected) != count {
+        return false;
+    }
+
+    var index: usize = 0;
+
+    while index < count {
+        if tstring::get(text, index) != expected->[index] {
+            return false;
+        }
+
+        index = index + 1;
+    }
+
+    return true;
+}
+
+fn stringInKeyIs(file: ptr[toml_file::TomlFile], table: u32, key: CString, expected: CString) bool @public {
+    var node: u32 = toml_value::atKey(file, table, key);
+
+    if node == toml_value::TOML_NONE {
+        return false;
+    }
+
+    var value: optional::Optional[ptr[tstring::TString]] = toml_value::stringAt(file, node);
+
+    if !(optional::isSome(ref value)) {
+        return false;
+    }
+
+    return textIsEqualsToCString(optional::unwrap(ref value), expected);
+}
+
+fn tstringInKeyIs(file: ptr[toml_file::TomlFile], table: u32, key: CString, expected: ptr[tstring::TString]) bool @public {
+    var node: u32 = toml_value::atKey(file, table, key);
+
+    if node == toml_value::TOML_NONE {
+        return false;
+    }
+
+    var value: optional::Optional[ptr[tstring::TString]] = toml_value::stringAt(file, node);
+
+    if !(optional::isSome(ref value)) {
+        return false;
+    }
+
+    return tstring::equals(optional::unwrap(ref value), expected);
+}
+
+fn integerInKeyIs(file: ptr[toml_file::TomlFile], table: u32, key: CString, expected: s64) bool @public {
+    var node: u32 = toml_value::atKey(file, table, key);
+
+    if node == toml_value::TOML_NONE {
+        return false;
+    }
+
+    var value: optional::Optional[s64] = toml_value::integerAt(file, node);
+
+    if !(optional::isSome(ref value)) {
+        return false;
+    }
+
+    return optional::unwrap(ref value) == expected;
+}
+
+fn floatInKeyIs(file: ptr[toml_file::TomlFile], table: u32, key: CString, expected: f64) bool @public {
+    var node: u32 = toml_value::atKey(file, table, key);
+
+    if node == toml_value::TOML_NONE {
+        return false;
+    }
+
+    var value: optional::Optional[f64] = toml_value::floatAt(file, node);
+
+    if !(optional::isSome(ref value)) {
+        return false;
+    }
+
+    return optional::unwrap(ref value) == expected;
+}
+
+fn boolInKeyIs(file: ptr[toml_file::TomlFile], table: u32, key: CString, expected: bool) bool @public {
+    var node: u32 = toml_value::atKey(file, table, key);
+
+    if node == toml_value::TOML_NONE {
+        return false;
+    }
+
+    var value: optional::Optional[bool] = toml_value::boolAt(file, node);
+
+    if !(optional::isSome(ref value)) {
+        return false;
+    }
+
+    return optional::unwrap(ref value) == expected;
+}
+
+fn datetimeKindInKeyIs(file: ptr[toml_file::TomlFile], table: u32, key: CString, expected: u8) bool @public {
+    var node: u32 = toml_value::atKey(file, table, key);
+
+    if node == toml_value::TOML_NONE {
+        return false;
+    }
+
+    return toml_value::datetimeKind(file, node) == expected;
+}
+
+fn kindInKeyIs(file: ptr[toml_file::TomlFile], table: u32, key: CString, expected: u8) bool @public {
+    var node: u32 = toml_value::atKey(file, table, key);
+
+    if node == toml_value::TOML_NONE {
+        return false;
+    }
+
+    return toml_value::kind(file, node) == expected;
+}
+
+fn arrayLengthIs(file: ptr[toml_file::TomlFile], node: u32, expected: usize) bool @public {
+    var value: optional::Optional[usize] = toml_value::arrayLengthAt(file, node);
+
+    if !(optional::isSome(ref value)) {
+        return false;
+    }
+
+    return optional::unwrap(ref value) == expected;
+}
+
+fn tableLengthIs(file: ptr[toml_file::TomlFile], node: u32, expected: usize) bool @public {
+    var value: optional::Optional[usize] = toml_value::tableLengthAt(file, node);
+
+    if !(optional::isSome(ref value)) {
+        return false;
+    }
+
+    return optional::unwrap(ref value) == expected;
+}
+
+
+fn isInlineTableAt(file: ptr[toml_file::TomlFile], table: u32, key: CString) bool @public {
+    var node: u32 = toml_value::atKey(file, table, key);
+
+    if node == toml_value::TOML_NONE {
+        return false;
+    }
+
+    return toml_value::isInlineTable(file, node);
+}
+
+fn isArrayOfTablesAt(file: ptr[toml_file::TomlFile], table: u32, key: CString) bool @public {
+    var node: u32 = toml_value::atKey(file, table, key);
+
+    if node == toml_value::TOML_NONE {
+        return false;
+    }
+
+    return toml_value::isArrayOfTables(file, node);
+}
+
+fn isDateTimeKindInKey(file: ptr[toml_file::TomlFile], table: u32, key: CString) bool @public {
+    var node: u32 = toml_value::atKey(file, table, key);
+
+    if node == toml_value::TOML_NONE {
+        return false;
+    }
+
+    return toml_value::isTomlDateTime(file, node);
+}
+
+fn hasDateTimeKind(file: ptr[toml_file::TomlFile], node: u32, expected: u8) bool @public {
+    if !(toml_value::isTomlDateTime(file, node)) {
+        return false;
+    }
+
+    return toml_value::datetimeKind(file, node) == expected;
+}
+
+fn keyExists(file: ptr[toml_file::TomlFile], table: u32, key: CString) bool @public {
+    return toml_value::atKey(file, table, key) != toml_value::TOML_NONE;
+}

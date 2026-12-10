@@ -1,0 +1,25 @@
+/*
+ * std::mutex: get returns the protected value.
+ */
+
+import std::mutex;
+
+fn main() s32 @public {
+    var value: ptr[mutex::Mutex[s32]] = mutex::newMutex[s32](123);
+
+    if value == nullptr { return 1; }
+    if !(mutex::lock[s32](value)) { mutex::dropMutex[s32](value); return 1; }
+
+    var data: ptr[s32] = mutex::get[s32](value);
+
+    if data == nullptr || data->[0] != 123 {
+        mutex::unlock[s32](value);
+        mutex::dropMutex[s32](value);
+        return 1;
+    }
+
+    mutex::unlock[s32](value);
+    mutex::dropMutex[s32](value);
+
+    return 0;
+}

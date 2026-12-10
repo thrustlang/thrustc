@@ -1,0 +1,34 @@
+/*
+ * TOML parser error case.
+ */
+
+import std::io;
+import std::optional;
+import std::toml::toml_builder;
+import std::toml::toml_datetime;
+import std::toml::toml_error;
+import std::toml::toml_file;
+import std::toml::toml_number;
+import std::toml::toml_parser;
+import std::toml::toml_serialization;
+import std::toml::toml_string;
+import std::toml::toml_value;
+import std::toml::toml_verify;
+import std::tstring;
+
+fn main() s32 @public {
+    var file: toml_file::TomlFile = toml_parser::parseCString("a = 1 b = 2\n");
+
+    if toml_value::isOk(ref file) {
+        toml_file::dropTomlFile(ref file);
+        return 1;
+    }
+
+    if toml_value::errorKind(ref file) != toml_error::TomlErrorKind=>TrailingData {
+        toml_file::dropTomlFile(ref file);
+        return 1;
+    }
+    toml_file::dropTomlFile(ref file);
+
+    return 0;
+}

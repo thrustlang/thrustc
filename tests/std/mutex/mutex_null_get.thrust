@@ -1,0 +1,15 @@
+/*
+ * std::mutex: get rejects a null handle.
+ */
+
+import std::mutex;
+
+fn main() s32 @public {
+    var value: ptr[mutex::Mutex[s32]] = nullptr;
+
+    if mutex::get[s32](value) != nullptr {
+        return 1;
+    }
+
+    return 0;
+}

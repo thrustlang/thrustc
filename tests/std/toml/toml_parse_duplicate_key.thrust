@@ -1,0 +1,26 @@
+/*
+ * TOML duplicate key rejection.
+ */
+
+import std::toml::toml_error;
+import std::toml::toml_file;
+import std::toml::toml_parser;
+import std::toml::toml_value;
+
+fn main() s32 @public {
+    var file: toml_file::TomlFile = toml_parser::parseCString("a = 1\na = 2\n");
+
+    if toml_value::isOk(ref file) {
+        toml_file::dropTomlFile(ref file);
+        return 1;
+    }
+
+    if toml_value::errorKind(ref file) != toml_error::TomlErrorKind=>DuplicateKey {
+        toml_file::dropTomlFile(ref file);
+        return 1;
+    }
+
+    toml_file::dropTomlFile(ref file);
+
+    return 0;
+}

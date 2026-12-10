@@ -1,0 +1,29 @@
+/*
+ * std::mutex: independent mutex instances keep independent values.
+ */
+
+import std::mutex;
+
+fn main() s32 @public {
+    var first: ptr[mutex::Mutex[s32]] = mutex::newMutex[s32](1);
+    var second: ptr[mutex::Mutex[s32]] = mutex::newMutex[s32](2);
+
+    if first == nullptr || second == nullptr {
+        if first != nullptr { mutex::dropMutex[s32](first); }
+        if second != nullptr { mutex::dropMutex[s32](second); }
+        return 1;
+    }
+
+    if !(mutex::lock[s32](first)) { mutex::dropMutex[s32](first); mutex::dropMutex[s32](second); return 1; }
+    if mutex::get[s32](first)->[0] != 1 { mutex::unlock[s32](first); mutex::dropMutex[s32](first); mutex::dropMutex[s32](second); return 1; }
+    mutex::unlock[s32](first);
+
+    if !(mutex::lock[s32](second)) { mutex::dropMutex[s32](first); mutex::dropMutex[s32](second); return 1; }
+    if mutex::get[s32](second)->[0] != 2 { mutex::unlock[s32](second); mutex::dropMutex[s32](first); mutex::dropMutex[s32](second); return 1; }
+    mutex::unlock[s32](second);
+
+    mutex::dropMutex[s32](first);
+    mutex::dropMutex[s32](second);
+
+    return 0;
+}

@@ -1,0 +1,15 @@
+import std::async;
+import std::time;
+
+fn main() s32 @public {
+    var value: async::Sleep = async::newSleep(time::fromMillis(5));
+    var index: usize = 0;
+
+    while !(async::pollSleep(ref value)) && index < 100000 {
+        async::yieldThread();
+        index = index + 1;
+    }
+
+    if !(async::pollSleep(ref value)) { return 1; }
+    return 0;
+}

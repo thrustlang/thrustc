@@ -1,0 +1,29 @@
+/*
+ * std::random feature test.
+ */
+
+import std::optional;
+import std::random;
+
+fn main() s32 @public {
+    var values: array[s32; 5] = fixed[1, 2, 3, 4, 5];
+    var index: usize = 0;
+    var sum: s32 = 0;
+
+    random::seedRandom(123);
+
+    if !(random::shuffleRandom[s32]((ref values) as ptr[s32], 5)) {
+        return 1;
+    }
+
+    while index < 5 {
+        sum = sum + values->[index];
+        index = index + 1;
+    }
+
+    if sum != 15 {
+        return 1;
+    }
+
+    return 0;
+}

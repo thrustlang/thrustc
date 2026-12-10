@@ -1,0 +1,41 @@
+import std::async;
+import std::collections::vector as vec;
+
+fn task(result: ptr[s32], args: ptr, count: usize) u32 {
+    result->[0] = 1;
+    return async::POLL_READY;
+}
+
+fn main() s32 @public {
+    var handles: array[async::JoinHandle[s32]; 32];
+    var made: async::AsyncResult[async::Executor] = async::newExecutor(4, 64);
+    if !(made->ok) { return 1; }
+    var executor: async::Executor = made->value;
+    var index: usize = 0;
+
+    while index < 32 {
+        var spawned: async::AsyncResult[async::JoinHandle[s32]] = async::spawn[s32](ref executor, task);
+        if !(spawned->ok) { return 1; }
+        handles[index] = spawned->value;
+        index = index + 1;
+    }
+
+    var started: async::AsyncResult[bool] = async::start(ref executor);
+    if !(started->ok) { return 1; }
+    var gathered: async::AsyncResult[vec::Vector[s32]] =
+        async::gather[s32]((ref handles) as ptr[async::JoinHandle[s32]], 32);
+    if !(gathered->ok) { return 1; }
+    var values: vec::Vector[s32] = gathered->value;
+    if vec::getLength(ref values) != 32 { return 1; }
+
+    index = 0;
+    while index < 32 {
+        if vec::at(ref values, index) != 1 { return 1; }
+        index = index + 1;
+    }
+
+    vec::dropVector[s32](ref values);
+    async::shutdown(ref executor);
+    async::dropExecutor(ref executor);
+    return 0;
+}

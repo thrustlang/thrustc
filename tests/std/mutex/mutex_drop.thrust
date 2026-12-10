@@ -1,0 +1,15 @@
+/*
+ * std::mutex: dropMutex releases the handle without crashing.
+ */
+
+import std::mutex;
+
+fn main() s32 @public {
+    var value: ptr[mutex::Mutex[s32]] = mutex::newMutex[s32](5);
+
+    if value == nullptr { return 1; }
+
+    mutex::dropMutex[s32](value);
+
+    return 0;
+}

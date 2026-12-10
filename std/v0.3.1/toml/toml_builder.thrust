@@ -1,0 +1,684 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::collections::vector as vec;
+import std::toml::toml_datetime;
+import std::toml::toml_file;
+import std::toml::toml_node;
+import std::toml::toml_number;
+import std::toml::toml_value;
+import std::tstring;
+
+const TOML_BUILDER_MAX_DEPTH: usize @public = 512;
+
+fn newNode(kind: u8, numberKind: u8, datetimeKind: u8, flags: u8, boolean: bool, signedValue: s64, numberValue: f64, text: tstring::TString, key: tstring::TString) toml_node::TomlNode {
+    return new toml_node::TomlNode {
+        kind: kind,
+        numberKind: numberKind,
+        datetimeKind: datetimeKind,
+        flags: flags,
+        boolean: boolean,
+        signedValue: signedValue,
+        numberValue: numberValue,
+        text: text,
+        key: key,
+        firstChild: toml_node::TOML_NONE,
+        nextSibling: toml_node::TOML_NONE
+    };
+}
+
+fn appendNode(file: ptr[toml_file::TomlFile], node: toml_node::TomlNode) u32 {
+    vec::push[toml_node::TomlNode](file.nodes, node);
+
+    return (vec::getLength[toml_node::TomlNode](file.nodes) - 1) as u32;
+}
+
+fn nodeAt(file: ptr[toml_file::TomlFile], node: u32) toml_node::TomlNode {
+    var data: ptr[toml_node::TomlNode] = vec::getDataPointer[toml_node::TomlNode](file.nodes);
+
+    return data->[node as usize];
+}
+
+fn setNodeKey(file: ptr[toml_file::TomlFile], node: u32, key: tstring::TString) void {
+    var data: ptr[toml_node::TomlNode] = vec::getDataPointer[toml_node::TomlNode](file.nodes);
+    var current: toml_node::TomlNode = data->[node as usize];
+
+    current->key = key;
+    data[node as usize] = current;
+}
+
+fn setNodeText(file: ptr[toml_file::TomlFile], node: u32, text: tstring::TString) void {
+    var data: ptr[toml_node::TomlNode] = vec::getDataPointer[toml_node::TomlNode](file.nodes);
+    var current: toml_node::TomlNode = data->[node as usize];
+
+    current->text = text;
+    data[node as usize] = current;
+}
+
+fn setNodeFirstChild(file: ptr[toml_file::TomlFile], node: u32, child: u32) void {
+    var data: ptr[toml_node::TomlNode] = vec::getDataPointer[toml_node::TomlNode](file.nodes);
+    var current: toml_node::TomlNode = data->[node as usize];
+
+    current->firstChild = child;
+    data[node as usize] = current;
+}
+
+fn setNodeNextSibling(file: ptr[toml_file::TomlFile], node: u32, sibling: u32) void {
+    var data: ptr[toml_node::TomlNode] = vec::getDataPointer[toml_node::TomlNode](file.nodes);
+    var current: toml_node::TomlNode = data->[node as usize];
+
+    current->nextSibling = sibling;
+    data[node as usize] = current;
+}
+
+fn appendToParent(file: ptr[toml_file::TomlFile], parent: u32, child: u32) bool {
+    if !(toml_value::isValidNode(file, parent)) || !(toml_value::isValidNode(file, child)) {
+        return false;
+    }
+
+    if toml_value::firstChild(file, parent) == toml_value::TOML_NONE {
+        setNodeFirstChild(file, parent, child);
+    } else {
+        var last: u32 = toml_value::lastChild(file, parent);
+
+        if last == toml_value::TOML_NONE {
+            return false;
+        }
+
+        setNodeNextSibling(file, last, child);
+    }
+
+    return true;
+}
+
+fn newTomlDocument() toml_file::TomlFile @public {
+    var file: toml_file::TomlFile = toml_file::newTomlFile();
+    var root: u32 = appendNode(ref file, newNode(
+        toml_value::TomlKind=>Table,
+        toml_number::TomlNumberKind=>None,
+        toml_datetime::TomlDateTimeKind=>None,
+        toml_node::TOML_FLAG_TABLE_EXPLICIT,
+        false,
+        0,
+        0.0,
+        tstring::newTString(),
+        tstring::newTString()
+    ));
+
+    file->root = root;
+    file->ok = true;
+
+    return file;
+}
+
+fn appendString(file: ptr[toml_file::TomlFile], parent: u32, key: CString, value: CString) u32 @public {
+    var node: u32 = appendNode(file, newNode(
+        toml_value::TomlKind=>String,
+        toml_number::TomlNumberKind=>None,
+        toml_datetime::TomlDateTimeKind=>None,
+        0,
+        false,
+        0,
+        0.0,
+        tstring::fromCString(value),
+        tstring::fromCString(key)
+    ));
+
+    if !(appendToParent(file, parent, node)) {
+        return toml_value::TOML_NONE;
+    }
+
+    return node;
+}
+
+fn appendTString(file: ptr[toml_file::TomlFile], parent: u32, key: CString, value: ptr[tstring::TString]) u32 @public {
+    var node: u32 = appendNode(file, newNode(
+        toml_value::TomlKind=>String,
+        toml_number::TomlNumberKind=>None,
+        toml_datetime::TomlDateTimeKind=>None,
+        0,
+        false,
+        0,
+        0.0,
+        tstring::copy(value),
+        tstring::fromCString(key)
+    ));
+
+    if !(appendToParent(file, parent, node)) {
+        return toml_value::TOML_NONE;
+    }
+
+    return node;
+}
+
+fn appendInteger(file: ptr[toml_file::TomlFile], parent: u32, key: CString, value: s64) u32 @public {
+    var node: u32 = appendNode(file, newNode(
+        toml_value::TomlKind=>Integer,
+        toml_number::TomlNumberKind=>Integer,
+        toml_datetime::TomlDateTimeKind=>None,
+        0,
+        false,
+        value,
+        value as f64,
+        tstring::newTString(),
+        tstring::fromCString(key)
+    ));
+
+    if !(appendToParent(file, parent, node)) {
+        return toml_value::TOML_NONE;
+    }
+
+    return node;
+}
+
+fn appendFloat(file: ptr[toml_file::TomlFile], parent: u32, key: CString, value: f64) u32 @public {
+    var node: u32 = appendNode(file, newNode(
+        toml_value::TomlKind=>Float,
+        toml_number::TomlNumberKind=>Float,
+        toml_datetime::TomlDateTimeKind=>None,
+        0,
+        false,
+        0,
+        value,
+        tstring::newTString(),
+        tstring::fromCString(key)
+    ));
+
+    if !(appendToParent(file, parent, node)) {
+        return toml_value::TOML_NONE;
+    }
+
+    return node;
+}
+
+fn appendBool(file: ptr[toml_file::TomlFile], parent: u32, key: CString, value: bool) u32 @public {
+    var node: u32 = appendNode(file, newNode(
+        toml_value::TomlKind=>Boolean,
+        toml_number::TomlNumberKind=>None,
+        toml_datetime::TomlDateTimeKind=>None,
+        0,
+        value,
+        0,
+        0.0,
+        tstring::newTString(),
+        tstring::fromCString(key)
+    ));
+
+    if !(appendToParent(file, parent, node)) {
+        return toml_value::TOML_NONE;
+    }
+
+    return node;
+}
+
+fn appendDateTime(file: ptr[toml_file::TomlFile], parent: u32, key: CString, value: CString) u32 @public {
+    var kind: u8 = toml_datetime::classifyDateTime(value);
+
+    if kind == toml_datetime::TomlDateTimeKind=>None {
+        return toml_value::TOML_NONE;
+    }
+
+    var node: u32 = appendNode(file, newNode(
+        toml_value::TomlKind=>DateTime,
+        toml_number::TomlNumberKind=>None,
+        kind,
+        0,
+        false,
+        0,
+        0.0,
+        tstring::fromCString(value),
+        tstring::fromCString(key)
+    ));
+
+    if !(appendToParent(file, parent, node)) {
+        return toml_value::TOML_NONE;
+    }
+
+    return node;
+}
+
+fn appendArray(file: ptr[toml_file::TomlFile], parent: u32, key: CString) u32 @public {
+    var node: u32 = appendNode(file, newNode(
+        toml_value::TomlKind=>Array,
+        toml_number::TomlNumberKind=>None,
+        toml_datetime::TomlDateTimeKind=>None,
+        0,
+        false,
+        0,
+        0.0,
+        tstring::newTString(),
+        tstring::fromCString(key)
+    ));
+
+    if !(appendToParent(file, parent, node)) {
+        return toml_value::TOML_NONE;
+    }
+
+    return node;
+}
+
+fn appendTable(file: ptr[toml_file::TomlFile], parent: u32, key: CString) u32 @public {
+    var node: u32 = appendNode(file, newNode(
+        toml_value::TomlKind=>Table,
+        toml_number::TomlNumberKind=>None,
+        toml_datetime::TomlDateTimeKind=>None,
+        toml_node::TOML_FLAG_TABLE_EXPLICIT,
+        false,
+        0,
+        0.0,
+        tstring::newTString(),
+        tstring::fromCString(key)
+    ));
+
+    if !(appendToParent(file, parent, node)) {
+        return toml_value::TOML_NONE;
+    }
+
+    return node;
+}
+
+fn appendInlineTable(file: ptr[toml_file::TomlFile], parent: u32, key: CString) u32 @public {
+    var node: u32 = appendNode(file, newNode(
+        toml_value::TomlKind=>Table,
+        toml_number::TomlNumberKind=>None,
+        toml_datetime::TomlDateTimeKind=>None,
+        toml_node::TOML_FLAG_TABLE_INLINE | toml_node::TOML_FLAG_TABLE_SEALED,
+        false,
+        0,
+        0.0,
+        tstring::newTString(),
+        tstring::fromCString(key)
+    ));
+
+    if !(appendToParent(file, parent, node)) {
+        return toml_value::TOML_NONE;
+    }
+
+    return node;
+}
+
+fn appendArrayOfTables(file: ptr[toml_file::TomlFile], parent: u32, key: CString) u32 @public {
+    var arrayNode: u32 = appendNode(file, newNode(
+        toml_value::TomlKind=>Array,
+        toml_number::TomlNumberKind=>None,
+        toml_datetime::TomlDateTimeKind=>None,
+        toml_node::TOML_FLAG_ARRAY_OF_TABLES,
+        false,
+        0,
+        0.0,
+        tstring::newTString(),
+        tstring::fromCString(key)
+    ));
+
+    if !(appendToParent(file, parent, arrayNode)) {
+        return toml_value::TOML_NONE;
+    }
+
+    return appendArrayOfTablesElement(file, arrayNode);
+}
+
+fn appendArrayOfTablesElement(file: ptr[toml_file::TomlFile], arrayNode: u32) u32 @public {
+    if !(toml_value::isArrayOfTables(file, arrayNode)) {
+        return toml_value::TOML_NONE;
+    }
+
+    var table: u32 = appendNode(file, newNode(
+        toml_value::TomlKind=>Table,
+        toml_number::TomlNumberKind=>None,
+        toml_datetime::TomlDateTimeKind=>None,
+        toml_node::TOML_FLAG_AOT_ELEMENT,
+        false,
+        0,
+        0.0,
+        tstring::newTString(),
+        tstring::newTString()
+    ));
+
+    if !(appendToParent(file, arrayNode, table)) {
+        return toml_value::TOML_NONE;
+    }
+
+    return table;
+}
+
+fn arrayPush(file: ptr[toml_file::TomlFile], arrayNode: u32, child: u32) bool @public {
+    if !(toml_value::isTomlArray(file, arrayNode)) {
+        return false;
+    }
+
+    return appendToParent(file, arrayNode, child);
+}
+
+fn arrayPushString(file: ptr[toml_file::TomlFile], arrayNode: u32, value: CString) u32 @public {
+    var node: u32 = appendNode(file, newNode(
+        toml_value::TomlKind=>String,
+        toml_number::TomlNumberKind=>None,
+        toml_datetime::TomlDateTimeKind=>None,
+        0,
+        false,
+        0,
+        0.0,
+        tstring::fromCString(value),
+        tstring::newTString()
+    ));
+
+    if !(arrayPush(file, arrayNode, node)) {
+        return toml_value::TOML_NONE;
+    }
+
+    return node;
+}
+
+fn arrayPushInteger(file: ptr[toml_file::TomlFile], arrayNode: u32, value: s64) u32 @public {
+    var node: u32 = appendNode(file, newNode(
+        toml_value::TomlKind=>Integer,
+        toml_number::TomlNumberKind=>Integer,
+        toml_datetime::TomlDateTimeKind=>None,
+        0,
+        false,
+        value,
+        value as f64,
+        tstring::newTString(),
+        tstring::newTString()
+    ));
+
+    if !(arrayPush(file, arrayNode, node)) {
+        return toml_value::TOML_NONE;
+    }
+
+    return node;
+}
+
+fn arrayPushFloat(file: ptr[toml_file::TomlFile], arrayNode: u32, value: f64) u32 @public {
+    var node: u32 = appendNode(file, newNode(
+        toml_value::TomlKind=>Float,
+        toml_number::TomlNumberKind=>Float,
+        toml_datetime::TomlDateTimeKind=>None,
+        0,
+        false,
+        0,
+        value,
+        tstring::newTString(),
+        tstring::newTString()
+    ));
+
+    if !(arrayPush(file, arrayNode, node)) {
+        return toml_value::TOML_NONE;
+    }
+
+    return node;
+}
+
+fn arrayPushBool(file: ptr[toml_file::TomlFile], arrayNode: u32, value: bool) u32 @public {
+    var node: u32 = appendNode(file, newNode(
+        toml_value::TomlKind=>Boolean,
+        toml_number::TomlNumberKind=>None,
+        toml_datetime::TomlDateTimeKind=>None,
+        0,
+        value,
+        0,
+        0.0,
+        tstring::newTString(),
+        tstring::newTString()
+    ));
+
+    if !(arrayPush(file, arrayNode, node)) {
+        return toml_value::TOML_NONE;
+    }
+
+    return node;
+}
+
+fn setString(file: ptr[toml_file::TomlFile], node: u32, value: CString) bool @public {
+    if !(toml_value::isValidNode(file, node)) {
+        return false;
+    }
+
+    var current: toml_node::TomlNode = nodeAt(file, node);
+
+    tstring::dropTString(current.text);
+    current->kind = toml_value::TomlKind=>String;
+    current->numberKind = toml_number::TomlNumberKind=>None;
+    current->datetimeKind = toml_datetime::TomlDateTimeKind=>None;
+    current->text = tstring::fromCString(value);
+    current->firstChild = toml_node::TOML_NONE;
+
+    var data: ptr[toml_node::TomlNode] = vec::getDataPointer[toml_node::TomlNode](file.nodes);
+    data[node as usize] = current;
+
+    return true;
+}
+
+fn setInteger(file: ptr[toml_file::TomlFile], node: u32, value: s64) bool @public {
+    if !(toml_value::isValidNode(file, node)) {
+        return false;
+    }
+
+    var current: toml_node::TomlNode = nodeAt(file, node);
+
+    tstring::dropTString(current.text);
+    current->kind = toml_value::TomlKind=>Integer;
+    current->numberKind = toml_number::TomlNumberKind=>Integer;
+    current->datetimeKind = toml_datetime::TomlDateTimeKind=>None;
+    current->signedValue = value;
+    current->numberValue = value as f64;
+    current->text = tstring::newTString();
+    current->firstChild = toml_node::TOML_NONE;
+
+    var data: ptr[toml_node::TomlNode] = vec::getDataPointer[toml_node::TomlNode](file.nodes);
+    data[node as usize] = current;
+
+    return true;
+}
+
+fn setFloat(file: ptr[toml_file::TomlFile], node: u32, value: f64) bool @public {
+    if !(toml_value::isValidNode(file, node)) {
+        return false;
+    }
+
+    var current: toml_node::TomlNode = nodeAt(file, node);
+
+    tstring::dropTString(current.text);
+    current->kind = toml_value::TomlKind=>Float;
+    current->numberKind = toml_number::TomlNumberKind=>Float;
+    current->datetimeKind = toml_datetime::TomlDateTimeKind=>None;
+    current->numberValue = value;
+    current->text = tstring::newTString();
+    current->firstChild = toml_node::TOML_NONE;
+
+    var data: ptr[toml_node::TomlNode] = vec::getDataPointer[toml_node::TomlNode](file.nodes);
+    data[node as usize] = current;
+
+    return true;
+}
+
+fn setBool(file: ptr[toml_file::TomlFile], node: u32, value: bool) bool @public {
+    if !(toml_value::isValidNode(file, node)) {
+        return false;
+    }
+
+    var current: toml_node::TomlNode = nodeAt(file, node);
+
+    tstring::dropTString(current.text);
+    current->kind = toml_value::TomlKind=>Boolean;
+    current->numberKind = toml_number::TomlNumberKind=>None;
+    current->datetimeKind = toml_datetime::TomlDateTimeKind=>None;
+    current->boolean = value;
+    current->text = tstring::newTString();
+    current->firstChild = toml_node::TOML_NONE;
+
+    var data: ptr[toml_node::TomlNode] = vec::getDataPointer[toml_node::TomlNode](file.nodes);
+    data[node as usize] = current;
+
+    return true;
+}
+
+fn removeKey(file: ptr[toml_file::TomlFile], parent: u32, key: CString) bool @public {
+    if !(toml_value::isTomlTable(file, parent)) {
+        return false;
+    }
+
+    var targetKey: tstring::TString = tstring::fromCString(key);
+    var current: u32 = toml_value::firstChild(file, parent);
+    var previous: u32 = toml_value::TOML_NONE;
+
+    while current != toml_value::TOML_NONE {
+        var currentKey: ptr[tstring::TString] = toml_value::keyOf(file, current);
+
+        if currentKey != nullptr && tstring::equals(currentKey, ref targetKey) {
+            if previous == toml_value::TOML_NONE {
+                setNodeFirstChild(file, parent, toml_value::nextSibling(file, current));
+            } else {
+                setNodeNextSibling(file, previous, toml_value::nextSibling(file, current));
+            }
+
+            setNodeNextSibling(file, current, toml_value::TOML_NONE);
+            tstring::dropTString(ref targetKey);
+
+            return true;
+        }
+
+        previous = current;
+        current = toml_value::nextSibling(file, current);
+    }
+
+    tstring::dropTString(ref targetKey);
+
+    return false;
+}
+
+fn cloneNodeInto(source: ptr[toml_file::TomlFile], sourceNode: u32, target: ptr[toml_file::TomlFile], depth: usize) u32 {
+    if depth > TOML_BUILDER_MAX_DEPTH {
+        return toml_value::TOML_NONE;
+    }
+
+    if !(toml_value::isValidNode(source, sourceNode)) {
+        return toml_value::TOML_NONE;
+    }
+
+    var node: toml_node::TomlNode = nodeAt(source, sourceNode);
+    var cloned: u32 = appendNode(target, newNode(
+        node->kind,
+        node->numberKind,
+        node->datetimeKind,
+        node->flags,
+        node->boolean,
+        node->signedValue,
+        node->numberValue,
+        tstring::copy(node.text),
+        tstring::copy(node.key)
+    ));
+
+    var child: u32 = node->firstChild;
+    var last: u32 = toml_value::TOML_NONE;
+
+    while child != toml_value::TOML_NONE {
+        var clonedChild: u32 = cloneNodeInto(source, child, target, depth + 1);
+
+        if clonedChild == toml_value::TOML_NONE {
+            return toml_value::TOML_NONE;
+        }
+
+        if last == toml_value::TOML_NONE {
+            setNodeFirstChild(target, cloned, clonedChild);
+        } else {
+            setNodeNextSibling(target, last, clonedChild);
+        }
+
+        last = clonedChild;
+        child = nodeAt(source, child)->nextSibling;
+    }
+
+    return cloned;
+}
+
+fn cloneNode(file: ptr[toml_file::TomlFile], node: u32) u32 @public {
+    var target: toml_file::TomlFile = toml_file::newTomlFile();
+    var cloned: u32 = cloneNodeInto(file, node, ref target, 0);
+
+    if cloned == toml_value::TOML_NONE {
+        toml_file::dropTomlFile(ref target);
+
+        return toml_value::TOML_NONE;
+    }
+
+    var result: u32 = cloneNodeInto(ref target, cloned, file, 0);
+
+    toml_file::dropTomlFile(ref target);
+
+    return result;
+}
+
+fn cloneFile(file: ptr[toml_file::TomlFile]) toml_file::TomlFile @public {
+    var target: toml_file::TomlFile = toml_file::newTomlFile();
+
+    if !(toml_value::isValidNode(file, toml_value::root(file))) {
+        return target;
+    }
+
+    var cloned: u32 = cloneNodeInto(file, toml_value::root(file), ref target, 0);
+
+    if cloned == toml_value::TOML_NONE {
+        toml_file::dropTomlFile(ref target);
+
+        return toml_file::newTomlFile();
+    }
+
+    target->root = cloned;
+    target->ok = file->ok;
+    target->error = file->error;
+
+    return target;
+}
+
+fn compact(file: ptr[toml_file::TomlFile]) bool @public {
+    var cloned: toml_file::TomlFile = cloneFile(file);
+
+    if !(toml_value::isValidNode(ref cloned, toml_value::root(ref cloned))) {
+        toml_file::dropTomlFile(ref cloned);
+
+        return false;
+    }
+
+    toml_file::dropTomlFile(file);
+
+    file->nodes = cloned->nodes;
+    file->root = cloned->root;
+    file->ok = cloned->ok;
+    file->error = cloned->error;
+
+    return true;
+}
+
+fn setRoot(file: ptr[toml_file::TomlFile], node: u32) bool @public {
+    if !(toml_value::isValidNode(file, node)) {
+        return false;
+    }
+
+    file->root = node;
+
+    return true;
+}

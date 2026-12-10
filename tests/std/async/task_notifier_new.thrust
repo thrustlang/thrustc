@@ -1,0 +1,18 @@
+import std::async;
+
+fn callback(context: ptr) s32 {
+    var value: ptr[s32] = context as ptr[s32];
+    value->[0] = value->[0] + 1;
+    return 0;
+}
+
+fn main() s32 @public {
+    var value: s32 = 0;
+    var notifier: async::TaskNotifier = async::newTaskNotifier((ref value) as ptr, callback);
+
+    async::notify(notifier);
+
+    if value != 1 { return 1; }
+
+    return 0;
+}

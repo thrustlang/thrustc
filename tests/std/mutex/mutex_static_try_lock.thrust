@@ -1,0 +1,41 @@
+/*
+ * std::mutex: static tryLock fails while the static mutex is held.
+ */
+
+import std::mutex;
+import std::threads;
+
+static mut staticMutex: mutex::StaticMutex;
+
+fn contender(argument: ptr) s32 {
+    if mutex::tryLockStatic(ref staticMutex) {
+        mutex::unlockStatic(ref staticMutex);
+        return 1;
+    }
+
+    return 0;
+}
+
+fn main() s32 @public {
+    if !(mutex::lockStatic(ref staticMutex)) {
+        return 1;
+    }
+
+    var spawned: threads::ThreadResult[threads::JoinHandle[s32]] =
+        threads::spawn(contender, nullptr);
+
+    if !(spawned->ok) {
+        mutex::unlockStatic(ref staticMutex);
+        return 1;
+    }
+
+    var handle: threads::JoinHandle[s32] = spawned->value;
+    var joined: threads::ThreadResult[s32] = threads::join(ref handle);
+
+    mutex::unlockStatic(ref staticMutex);
+
+    if !(joined->ok) { return 1; }
+    if joined->value != 0 { return 1; }
+
+    return 0;
+}

@@ -1,0 +1,37 @@
+import std::async;
+
+static mut atomicRelax counter: u32 = 0;
+
+fn task(result: ptr[s32], args: ptr, count: usize) u32 {
+    var index: s32 = 0;
+
+    while index < 100 {
+        atomicAdd(counter, 1);
+        async::yieldThread();
+        index = index + 1;
+    }
+
+    result->[0] = 1;
+    return async::POLL_READY;
+}
+
+fn main() s32 @public {
+    var made: async::AsyncResult[async::Executor] = async::newExecutor(2, 16);
+    if !(made->ok) { return 1; }
+    var executor: async::Executor = made->value;
+    var first: async::AsyncResult[async::JoinHandle[s32]] = async::spawn[s32](ref executor, task);
+    var second: async::AsyncResult[async::JoinHandle[s32]] = async::spawn[s32](ref executor, task);
+    if !(first->ok) { return 1; }
+    if !(second->ok) { return 1; }
+    var firstHandle: async::JoinHandle[s32] = first->value;
+    var secondHandle: async::JoinHandle[s32] = second->value;
+    var started: async::AsyncResult[bool] = async::start(ref executor);
+    if !(started->ok) { return 1; }
+    async::waitIdle(ref executor);
+    if atomicAdd(counter, 0) != 200 { return 1; }
+    async::detach[s32](ref firstHandle);
+    async::detach[s32](ref secondHandle);
+    async::shutdown(ref executor);
+    async::dropExecutor(ref executor);
+    return 0;
+}

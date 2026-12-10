@@ -1,0 +1,39 @@
+/*
+ * TOML parser raw byte error case.
+ */
+
+import std::io;
+import std::optional;
+import std::toml::toml_builder;
+import std::toml::toml_datetime;
+import std::toml::toml_error;
+import std::toml::toml_file;
+import std::toml::toml_number;
+import std::toml::toml_parser;
+import std::toml::toml_serialization;
+import std::toml::toml_string;
+import std::toml::toml_value;
+import std::toml::toml_verify;
+import std::tstring;
+
+fn main() s32 @public {
+    var data: array[char; 7];
+    data[0] = 's';
+    data[1] = ' ';
+    data[2] = '=';
+    data[3] = ' ';
+    data[4] = '"';
+    data[5] = 0xFF as char;
+    data[6] = '"';
+    var count: usize = 7;
+    var file: toml_file::TomlFile = toml_parser::parseBytes((ref data) as ptr[char], count);
+
+    if toml_value::isOk(ref file) {
+        toml_file::dropTomlFile(ref file);
+        return 1;
+    }
+
+    toml_file::dropTomlFile(ref file);
+
+    return 0;
+}

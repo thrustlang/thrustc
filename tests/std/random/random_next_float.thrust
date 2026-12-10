@@ -1,0 +1,24 @@
+/*
+ * std::random feature test.
+ */
+
+import std::optional;
+import std::random;
+
+fn main() s32 @public {
+    var first: random::Random = random::newRandomWithSeed(1);
+    var second: random::Random = random::newRandomWithSeed(1);
+    var raw: u64 = random::nextU64(ref second);
+    var expected: f64 = ((raw >> 11) as f64) * (1.0 / 9007199254740992.0);
+    var value: f64 = random::nextFloat(ref first);
+
+    if value < 0.0 || value >= 1.0 {
+        return 1;
+    }
+
+    if value != expected {
+        return 1;
+    }
+
+    return 0;
+}

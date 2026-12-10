@@ -42,9 +42,9 @@ pub fn check_integer_format(lexer: &Lexer, lexeme: &str) -> Result<(), Compilati
 
     let cleaned: String = lexeme.replace('_', "");
 
-    match cleaned.parse::<usize>() {
-        Ok(_) => Ok(()),
-        Err(_) => Err(CompilationIssue::Error(
+    match cleaned.parse::<u128>() {
+        Ok(value) if value <= u64::MAX as u128 => Ok(()),
+        _ => Err(CompilationIssue::Error(
             CompilationIssueCode::E0001,
             "Literal is too large to be represented in a integer type.".into(),
             "You can shorten it.".into(),
@@ -69,24 +69,22 @@ fn check_integer_radix_format(
         "binary"
     };
 
-    match usize::from_str_radix(&cleaned, radix) {
-        Ok(_) => Ok(()),
-        Err(_) => match u128::from_str_radix(&cleaned, radix) {
-            Ok(num) if num > usize::MAX as u128 => Err(CompilationIssue::Error(
-                CompilationIssueCode::E0001,
-                format!("Integer out of bounds unsigned {} format.", prefix_name),
-                "You can shorten it.".into(),
-                None,
-                span,
-            )),
-            _ => Err(CompilationIssue::Error(
-                CompilationIssueCode::E0001,
-                format!("Integer invalid {} format.", prefix_name),
-                format!("It is not in {} format.", prefix_name),
-                None,
-                span,
-            )),
-        },
+    match u128::from_str_radix(&cleaned, radix) {
+        Ok(value) if value <= u64::MAX as u128 => Ok(()),
+        Ok(_) => Err(CompilationIssue::Error(
+            CompilationIssueCode::E0001,
+            format!("Integer out of bounds unsigned {} format.", prefix_name),
+            "You can shorten it.".into(),
+            None,
+            span,
+        )),
+        Err(_) => Err(CompilationIssue::Error(
+            CompilationIssueCode::E0001,
+            format!("Integer invalid {} format.", prefix_name),
+            format!("It is not in {} format.", prefix_name),
+            None,
+            span,
+        )),
     }
 }
 

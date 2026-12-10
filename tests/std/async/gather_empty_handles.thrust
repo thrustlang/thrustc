@@ -1,0 +1,12 @@
+import std::async;
+import std::collections::vector as vec;
+
+fn main() s32 @public {
+    var handles: ptr[async::JoinHandle[s32]] = nullptr;
+    var gathered: async::AsyncResult[vec::Vector[s32]] = async::gather[s32](handles, 0);
+    if !(gathered->ok) { return 1; }
+    var values: vec::Vector[s32] = gathered->value;
+    if vec::getLength(ref values) != 0 { return 1; }
+    vec::dropVector[s32](ref values);
+    return 0;
+}

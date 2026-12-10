@@ -41,6 +41,7 @@ NATIVE_VECTOR_RE: re.Pattern[str] = re.compile(r'\bNativeVector\b|\bnative\s*\['
 UNSTABLE_STD_RUNTIME_RE: re.Pattern[str] = re.compile(r'import\s+std::net::(?:httpx|httpx_simd)\b')
 ARC_RUNTIME_RE: re.Pattern[str] = re.compile(r'import\s+std::rt::arc\b')
 THREAD_RUNTIME_RE: re.Pattern[str] = re.compile(r'import\s+std::threads\b')
+ASYNC_RUNTIME_RE: re.Pattern[str] = re.compile(r'import\s+std::async\b')
 NET_RUNTIME_RE: re.Pattern[str] = re.compile(r'import\s+std::net\b')
 OPENSSL_RUNTIME_RE: re.Pattern[str] = re.compile(r'import\s+std::(?:net::(?:websocket|tls|httpx)|ffi::c::openssl)\b')
 TEST_REQUIRES_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-requires:\s*(.+)$', re.MULTILINE)
@@ -409,6 +410,19 @@ def uses_thread_runtime(files: list[Path]) -> bool:
     return False
 
 
+def uses_async_runtime(files: list[Path]) -> bool:
+    for path in files:
+        if not path.exists():
+            continue
+
+        content: str = path.read_text(encoding="utf-8")
+
+        if ASYNC_RUNTIME_RE.search(content) is not None:
+            return True
+
+    return False
+
+
 def uses_net_runtime(files: list[Path]) -> bool:
     for path in files:
         if not path.exists():
@@ -607,13 +621,14 @@ def compile_test(
     unstable_std_test: bool = uses_unstable_std_runtime(files)
     arc_runtime_test: bool = uses_arc_runtime(files)
     thread_runtime_test: bool = uses_thread_runtime(files)
+    async_runtime_test: bool = uses_async_runtime(files)
 
     auto_cc_args.extend(["-o", str(binary_path)])
 
-    if needs_math_linkage(files):
+    if sys.platform != "win32" or needs_math_linkage(files):
         auto_cc_args.append("-lm")
 
-    if thread_runtime_test and sys.platform != "win32":
+    if (thread_runtime_test or async_runtime_test) and sys.platform != "win32":
         auto_cc_args.append("-pthread")
 
     if uses_net_runtime(files) and sys.platform == "win32":
@@ -644,6 +659,7 @@ def compile_test(
         or unstable_std_test
         or arc_runtime_test
         or thread_runtime_test
+        or async_runtime_test
     ):
         command.extend(["-mode", "unstable"])
 

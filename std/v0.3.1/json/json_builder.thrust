@@ -33,7 +33,7 @@ import std::tstring;
 
 const JSON_BUILDER_MAX_DEPTH: usize @public = 512;
 
-fn createNode(kind: u8, numberKind: u8, boolean: bool, signedValue: s64, unsignedValue: u64, numberValue: f64, text: tstring::TString, key: tstring::TString) json_node::JsonNode {
+fn newNode(kind: u8, numberKind: u8, boolean: bool, signedValue: s64, unsignedValue: u64, numberValue: f64, text: tstring::TString, key: tstring::TString) json_node::JsonNode {
     return new json_node::JsonNode {
         kind: kind,
         numberKind: numberKind,
@@ -60,7 +60,7 @@ fn cloneNodeInto(source: ptr[json_file::JsonFile], sourceNode: u32, target: ptr[
     var node: json_node::JsonNode = nodeAt(source, sourceNode);
 
     if node->kind == json_value::JsonKind=>String {
-        var cloned: u32 = appendNode(target, createNode(
+        var cloned: u32 = appendNode(target, newNode(
             node->kind,
             node->numberKind,
             node->boolean,
@@ -75,7 +75,7 @@ fn cloneNodeInto(source: ptr[json_file::JsonFile], sourceNode: u32, target: ptr[
     }
 
     if node->kind == json_value::JsonKind=>Number {
-        var cloned: u32 = appendNode(target, createNode(
+        var cloned: u32 = appendNode(target, newNode(
             node->kind,
             node->numberKind,
             node->boolean,
@@ -89,7 +89,7 @@ fn cloneNodeInto(source: ptr[json_file::JsonFile], sourceNode: u32, target: ptr[
         return cloned;
     }
 
-    var cloned: u32 = appendNode(target, createNode(
+    var cloned: u32 = appendNode(target, newNode(
         node->kind,
         node->numberKind,
         node->boolean,
@@ -214,7 +214,7 @@ fn appendFloat(file: ptr[json_file::JsonFile], value: f64) u32 @public {
         return json_value::JSON_NONE;
     }
 
-    return appendNode(file, createNode(
+    return appendNode(file, newNode(
         json_value::JsonKind=>Number,
         json_value::JsonNumberKind=>Float,
         false,
@@ -409,7 +409,7 @@ fn objectInsert(file: ptr[json_file::JsonFile], object: u32, key: CString, child
 }
 
 fn appendNull(file: ptr[json_file::JsonFile]) u32 @public {
-    return appendNode(file, createNode(
+    return appendNode(file, newNode(
         json_value::JsonKind=>Null,
         json_value::JsonNumberKind=>None,
         false,
@@ -422,7 +422,7 @@ fn appendNull(file: ptr[json_file::JsonFile]) u32 @public {
 }
 
 fn appendBool(file: ptr[json_file::JsonFile], value: bool) u32 @public {
-    return appendNode(file, createNode(
+    return appendNode(file, newNode(
         json_value::JsonKind=>Bool,
         json_value::JsonNumberKind=>None,
         value,
@@ -435,7 +435,7 @@ fn appendBool(file: ptr[json_file::JsonFile], value: bool) u32 @public {
 }
 
 fn appendSigned(file: ptr[json_file::JsonFile], value: s64) u32 @public {
-    return appendNode(file, createNode(
+    return appendNode(file, newNode(
         json_value::JsonKind=>Number,
         json_value::JsonNumberKind=>Signed,
         false,
@@ -448,7 +448,7 @@ fn appendSigned(file: ptr[json_file::JsonFile], value: s64) u32 @public {
 }
 
 fn appendUnsigned(file: ptr[json_file::JsonFile], value: u64) u32 @public {
-    return appendNode(file, createNode(
+    return appendNode(file, newNode(
         json_value::JsonKind=>Number,
         json_value::JsonNumberKind=>Unsigned,
         false,
@@ -461,7 +461,7 @@ fn appendUnsigned(file: ptr[json_file::JsonFile], value: u64) u32 @public {
 }
 
 fn appendString(file: ptr[json_file::JsonFile], value: CString) u32 @public {
-    return appendNode(file, createNode(
+    return appendNode(file, newNode(
         json_value::JsonKind=>String,
         json_value::JsonNumberKind=>None,
         false,
@@ -474,7 +474,7 @@ fn appendString(file: ptr[json_file::JsonFile], value: CString) u32 @public {
 }
 
 fn appendTString(file: ptr[json_file::JsonFile], value: ptr[tstring::TString]) u32 @public {
-    return appendNode(file, createNode(
+    return appendNode(file, newNode(
         json_value::JsonKind=>String,
         json_value::JsonNumberKind=>None,
         false,
@@ -487,7 +487,7 @@ fn appendTString(file: ptr[json_file::JsonFile], value: ptr[tstring::TString]) u
 }
 
 fn appendArray(file: ptr[json_file::JsonFile]) u32 @public {
-    return appendNode(file, createNode(
+    return appendNode(file, newNode(
         json_value::JsonKind=>Array,
         json_value::JsonNumberKind=>None,
         false,
@@ -500,7 +500,7 @@ fn appendArray(file: ptr[json_file::JsonFile]) u32 @public {
 }
 
 fn appendObject(file: ptr[json_file::JsonFile]) u32 @public {
-    return appendNode(file, createNode(
+    return appendNode(file, newNode(
         json_value::JsonKind=>Object,
         json_value::JsonNumberKind=>None,
         false,

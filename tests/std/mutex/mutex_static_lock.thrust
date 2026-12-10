@@ -1,0 +1,17 @@
+/*
+ * std::mutex: static mutex lock and unlock.
+ */
+
+import std::mutex;
+
+static mut staticMutex: mutex::StaticMutex;
+
+fn main() s32 @public {
+    if !(mutex::lockStatic(ref staticMutex)) {
+        return 1;
+    }
+
+    mutex::unlockStatic(ref staticMutex);
+
+    return 0;
+}

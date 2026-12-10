@@ -1,0 +1,17 @@
+import std::async;
+
+fn main() s32 @public {
+    var made: async::AsyncResult[async::Executor] = async::newExecutor(3, 8);
+    if !(made->ok) { return 1; }
+    var executor: async::Executor = made->value;
+    if async::getWorkerCount(ref executor) != 3 { return 1; }
+
+    var noWorkers: async::AsyncResult[async::Executor] = async::newExecutor(0, 8);
+    if noWorkers->ok { return 1; }
+
+    var tooSmall: async::AsyncResult[async::Executor] = async::newExecutor(1, 1);
+    if tooSmall->ok { return 1; }
+
+    async::dropExecutor(ref executor);
+    return 0;
+}

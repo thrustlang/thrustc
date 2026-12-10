@@ -1,0 +1,31 @@
+import std::async;
+import std::threads;
+
+fn callback(context: ptr) s32 {
+    var value: ptr[s32] = context as ptr[s32];
+    value->[0] = value->[0] + 1;
+    return 0;
+}
+
+fn worker(context: ptr) s32 {
+    var notifier: ptr[async::TaskNotifier] = context as ptr[async::TaskNotifier];
+    async::notify(notifier->[0]);
+    return 0;
+}
+
+fn main() s32 @public {
+    var value: s32 = 0;
+    var notifier: async::TaskNotifier = async::newTaskNotifier((ref value) as ptr, callback);
+    var outcome: threads::ThreadResult[threads::JoinHandle[s32]] =
+        threads::spawn(worker, (ref notifier) as ptr);
+
+    if !(outcome->ok) { return 1; }
+
+    var handle: threads::JoinHandle[s32] = outcome->value;
+    var joined: threads::ThreadResult[s32] = threads::join(ref handle);
+
+    if !(joined->ok) { return 1; }
+    if value != 1 { return 1; }
+
+    return 0;
+}

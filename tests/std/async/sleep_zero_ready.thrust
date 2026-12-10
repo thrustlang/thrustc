@@ -1,0 +1,8 @@
+import std::async;
+import std::time;
+
+fn main() s32 @public {
+    var value: async::Sleep = async::newSleep(time::zeroDuration());
+    if !(async::pollSleep(ref value)) { return 1; }
+    return 0;
+}
