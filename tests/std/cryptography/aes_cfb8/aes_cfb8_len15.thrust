@@ -1,0 +1,26 @@
+/*
+ * AES-CFB8: len15.
+ */
+
+import "../support.thrust";
+import std::cryptography::aes_cfb8;
+import std::mem;
+
+fn main() s32 @public {
+    var key: array[u8; 16];
+    var iv: array[u8; 16];
+    var i: usize = 0;
+    while i < 16 { key[i] = ((i * 37 + 11) & 0xFF) as u8; i = i + 1; }
+    i = 0;
+    while i < 16 { iv[i] = ((i * 13 + 5) & 0xFF) as u8; i = i + 1; }
+    var plain: array[u8; 15];
+    i = 0;
+    while i < 15 { plain[i] = ((i * 97 + 3) & 0xFF) as u8; i = i + 1; }
+    var cipher: array[u8; 15];
+    var out: array[u8; 15];
+    aes_cfb8::encrypt((ref key) as ptr[u8], 16, (ref iv) as ptr[u8], (ref plain) as ptr[u8], 15, (ref cipher) as ptr[u8]);
+    aes_cfb8::decrypt((ref key) as ptr[u8], 16, (ref iv) as ptr[u8], (ref cipher) as ptr[u8], 15, (ref out) as ptr[u8]);
+    i = 0;
+    while i < 15 { if out->[i] != plain->[i] { return 1; } i = i + 1; }
+    return 0;
+}

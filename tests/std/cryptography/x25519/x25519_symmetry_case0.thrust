@@ -1,0 +1,91 @@
+/*
+ * X25519: symmetry case 0.
+ */
+
+import "../support.thrust";
+import std::cryptography::x25519;
+import std::mem;
+
+fn main() s32 @public {
+    var privA: array[u8; 32];
+    privA[0] = 1 as u8;
+    privA[1] = 18 as u8;
+    privA[2] = 35 as u8;
+    privA[3] = 52 as u8;
+    privA[4] = 69 as u8;
+    privA[5] = 86 as u8;
+    privA[6] = 103 as u8;
+    privA[7] = 120 as u8;
+    privA[8] = 137 as u8;
+    privA[9] = 154 as u8;
+    privA[10] = 171 as u8;
+    privA[11] = 188 as u8;
+    privA[12] = 205 as u8;
+    privA[13] = 222 as u8;
+    privA[14] = 239 as u8;
+    privA[15] = 0 as u8;
+    privA[16] = 17 as u8;
+    privA[17] = 34 as u8;
+    privA[18] = 51 as u8;
+    privA[19] = 68 as u8;
+    privA[20] = 85 as u8;
+    privA[21] = 102 as u8;
+    privA[22] = 119 as u8;
+    privA[23] = 136 as u8;
+    privA[24] = 153 as u8;
+    privA[25] = 170 as u8;
+    privA[26] = 187 as u8;
+    privA[27] = 204 as u8;
+    privA[28] = 221 as u8;
+    privA[29] = 238 as u8;
+    privA[30] = 255 as u8;
+    privA[31] = 16 as u8;
+    var privB: array[u8; 32];
+    privB[0] = 7 as u8;
+    privB[1] = 38 as u8;
+    privB[2] = 69 as u8;
+    privB[3] = 100 as u8;
+    privB[4] = 131 as u8;
+    privB[5] = 162 as u8;
+    privB[6] = 193 as u8;
+    privB[7] = 224 as u8;
+    privB[8] = 255 as u8;
+    privB[9] = 30 as u8;
+    privB[10] = 61 as u8;
+    privB[11] = 92 as u8;
+    privB[12] = 123 as u8;
+    privB[13] = 154 as u8;
+    privB[14] = 185 as u8;
+    privB[15] = 216 as u8;
+    privB[16] = 247 as u8;
+    privB[17] = 22 as u8;
+    privB[18] = 53 as u8;
+    privB[19] = 84 as u8;
+    privB[20] = 115 as u8;
+    privB[21] = 146 as u8;
+    privB[22] = 177 as u8;
+    privB[23] = 208 as u8;
+    privB[24] = 239 as u8;
+    privB[25] = 14 as u8;
+    privB[26] = 45 as u8;
+    privB[27] = 76 as u8;
+    privB[28] = 107 as u8;
+    privB[29] = 138 as u8;
+    privB[30] = 169 as u8;
+    privB[31] = 200 as u8;
+    var pubA: array[u8; 32];
+    var pubB: array[u8; 32];
+    var secA: array[u8; 32];
+    var secB: array[u8; 32];
+    if !x25519::publicKey((ref privA) as ptr[u8], (ref pubA) as ptr[u8]) { return 1; }
+    if !x25519::publicKey((ref privB) as ptr[u8], (ref pubB) as ptr[u8]) { return 2; }
+    if !x25519::sharedSecret((ref privA) as ptr[u8], (ref pubB) as ptr[u8], (ref secA) as ptr[u8]) { return 3; }
+    if !x25519::sharedSecret((ref privB) as ptr[u8], (ref pubA) as ptr[u8], (ref secB) as ptr[u8]) { return 4; }
+    var i: usize = 0;
+    while i < 32 { if secA->[i] != secB->[i] { return 5; } i = i + 1; }
+    var nonzero: bool = false;
+    i = 0;
+    while i < 32 { if secA->[i] != 0 { nonzero = true; } i = i + 1; }
+    if !nonzero { return 6; }
+    return 0;
+}

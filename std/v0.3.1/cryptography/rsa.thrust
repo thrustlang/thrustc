@@ -1,0 +1,61 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::ffi::c::openssl as openssl;
+
+fn generateKey(bits: s32) ptr @public {
+    return openssl::rsaGenerateKey(bits, 65537, nullptr, nullptr);
+}
+
+fn freeKey(key: ptr) void @public {
+    if key != nullptr {
+        openssl::rsaFree(key);
+    }
+}
+
+fn size(key: ptr) s32 @public {
+    if key == nullptr {
+        return 0;
+    }
+
+    return openssl::rsaSize(key);
+}
+
+fn encrypt(key: ptr, input: ptr[u8], inputLength: usize, output: ptr[u8]) s32 @public {
+    if key == nullptr {
+        return -1;
+    }
+
+    return openssl::rsaPublicEncrypt(inputLength as s32, input, output, key, openssl::RSA_PKCS1_PADDING);
+}
+
+fn decrypt(key: ptr, input: ptr[u8], inputLength: usize, output: ptr[u8]) s32 @public {
+    if key == nullptr {
+        return -1;
+    }
+
+    return openssl::rsaPrivateDecrypt(inputLength as s32, input, output, key, openssl::RSA_PKCS1_PADDING);
+}

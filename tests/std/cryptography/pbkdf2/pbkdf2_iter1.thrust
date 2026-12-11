@@ -1,0 +1,28 @@
+/*
+ * PBKDF2: iter1.
+ */
+
+import "../support.thrust";
+import std::cryptography::pbkdf2;
+import std::mem;
+
+fn main() s32 @public {
+    var pw: array[u8; 8];
+    pw[0] = 112 as u8;
+    pw[1] = 97 as u8;
+    pw[2] = 115 as u8;
+    pw[3] = 115 as u8;
+    pw[4] = 119 as u8;
+    pw[5] = 111 as u8;
+    pw[6] = 114 as u8;
+    pw[7] = 100 as u8;
+    var salt: array[u8; 4];
+    salt[0] = 115 as u8;
+    salt[1] = 97 as u8;
+    salt[2] = 108 as u8;
+    salt[3] = 116 as u8;
+    var out: array[u8; 32];
+    pbkdf2::pbkdf2HmacSha256((ref pw) as ptr[u8], 8, (ref salt) as ptr[u8], 4, 1, (ref out) as ptr[u8], 32);
+    if !(support::hexEquals((ref out) as ptr[u8], 32, "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b")) { return 1; }
+    return 0;
+}

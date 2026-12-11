@@ -1,0 +1,99 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::ffi::c::openssl as openssl;
+
+fn generatePrivateKey(output: ptr[u8]) bool @public {
+    return openssl::randBytes(output, 32) == 1;
+}
+
+fn sharedSecret(privateKey: ptr[u8], peerPublicKey: ptr[u8], output: ptr[u8]) bool @public {
+    var pkey: ptr = openssl::evpPkeyNewRawPrivateKey(openssl::EVP_PKEY_X25519, nullptr, privateKey, 32);
+
+    if pkey == nullptr {
+        return false;
+    }
+
+    var peer: ptr = openssl::evpPkeyNewRawPublicKey(openssl::EVP_PKEY_X25519, nullptr, peerPublicKey, 32);
+
+    if peer == nullptr {
+        openssl::evpPkeyFree(pkey);
+        
+        return false;
+    }
+
+    var context: ptr = openssl::evpPkeyCtxNew(pkey, nullptr);
+
+    if context == nullptr {
+        openssl::evpPkeyFree(peer);
+        openssl::evpPkeyFree(pkey);
+
+        return false;
+    }
+
+    var ok: bool = true;
+
+    if openssl::evpPkeyDeriveInit(context) <= 0 {
+        ok = false;
+    }
+
+    if ok && openssl::evpPkeyDeriveSetPeer(context, peer) <= 0 {
+        ok = false;
+    }
+
+    var outputLength: usize = 32;
+
+    if ok {
+        if openssl::evpPkeyDerive(context, output, (ref outputLength) as ptr[usize]) <= 0 {
+            ok = false;
+        }
+    }
+
+    openssl::evpPkeyCtxFree(context);
+    openssl::evpPkeyFree(peer);
+    openssl::evpPkeyFree(pkey);
+
+    if !ok {
+        return false;
+    }
+
+    return outputLength == 32;
+}
+
+fn publicKey(privateKey: ptr[u8], output: ptr[u8]) bool @public {
+    var pkey: ptr = openssl::evpPkeyNewRawPrivateKey(openssl::EVP_PKEY_X25519, nullptr, privateKey, 32);
+
+    if pkey == nullptr {
+        return false;
+    }
+
+    var length: usize = 32;
+    var result: s32 = openssl::evpPkeyGetRawPublicKey(pkey, output, (ref length) as ptr[usize]);
+
+    openssl::evpPkeyFree(pkey);
+
+    return result == 1 && length == 32;
+}

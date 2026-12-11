@@ -1,0 +1,81 @@
+/*
+ * X25519: alice public key vector.
+ */
+
+import "../support.thrust";
+import std::cryptography::x25519;
+import std::mem;
+
+fn main() s32 @public {
+    var priv: array[u8; 32];
+    priv[0] = 119 as u8;
+    priv[1] = 7 as u8;
+    priv[2] = 109 as u8;
+    priv[3] = 10 as u8;
+    priv[4] = 115 as u8;
+    priv[5] = 24 as u8;
+    priv[6] = 165 as u8;
+    priv[7] = 125 as u8;
+    priv[8] = 60 as u8;
+    priv[9] = 22 as u8;
+    priv[10] = 193 as u8;
+    priv[11] = 114 as u8;
+    priv[12] = 81 as u8;
+    priv[13] = 178 as u8;
+    priv[14] = 102 as u8;
+    priv[15] = 69 as u8;
+    priv[16] = 223 as u8;
+    priv[17] = 76 as u8;
+    priv[18] = 47 as u8;
+    priv[19] = 135 as u8;
+    priv[20] = 235 as u8;
+    priv[21] = 192 as u8;
+    priv[22] = 153 as u8;
+    priv[23] = 42 as u8;
+    priv[24] = 177 as u8;
+    priv[25] = 119 as u8;
+    priv[26] = 251 as u8;
+    priv[27] = 165 as u8;
+    priv[28] = 29 as u8;
+    priv[29] = 185 as u8;
+    priv[30] = 44 as u8;
+    priv[31] = 42 as u8;
+    var expected: array[u8; 32];
+    expected[0] = 133 as u8;
+    expected[1] = 32 as u8;
+    expected[2] = 240 as u8;
+    expected[3] = 9 as u8;
+    expected[4] = 137 as u8;
+    expected[5] = 48 as u8;
+    expected[6] = 167 as u8;
+    expected[7] = 84 as u8;
+    expected[8] = 116 as u8;
+    expected[9] = 139 as u8;
+    expected[10] = 125 as u8;
+    expected[11] = 220 as u8;
+    expected[12] = 180 as u8;
+    expected[13] = 62 as u8;
+    expected[14] = 247 as u8;
+    expected[15] = 90 as u8;
+    expected[16] = 13 as u8;
+    expected[17] = 191 as u8;
+    expected[18] = 58 as u8;
+    expected[19] = 13 as u8;
+    expected[20] = 38 as u8;
+    expected[21] = 56 as u8;
+    expected[22] = 26 as u8;
+    expected[23] = 244 as u8;
+    expected[24] = 235 as u8;
+    expected[25] = 164 as u8;
+    expected[26] = 169 as u8;
+    expected[27] = 142 as u8;
+    expected[28] = 170 as u8;
+    expected[29] = 155 as u8;
+    expected[30] = 78 as u8;
+    expected[31] = 106 as u8;
+    var pub: array[u8; 32];
+    if !x25519::publicKey((ref priv) as ptr[u8], (ref pub) as ptr[u8]) { return 1; }
+    var i: usize = 0;
+    while i < 32 { if pub->[i] != expected->[i] { return 2; } i = i + 1; }
+    return 0;
+}

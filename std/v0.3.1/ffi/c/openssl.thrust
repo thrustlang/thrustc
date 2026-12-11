@@ -36,6 +36,9 @@ const TLS_EXT_NAMETYPE_HOST_NAME: s64 @public = 0;
 const SSL_CTRL_SET_MIN_PROTO_VERSION: s32 @public = 123;
 const TLS1_2_VERSION: s64 @public = 0x0303;
 
+const EVP_PKEY_X25519: s32 @public = 1034;
+const RSA_PKCS1_PADDING: s32 @public = 1;
+
 fn openSslInit(options: u64, settings: ptr) s32 @public @extern("OPENSSL_init_ssl") @convention("C");
 fn tlsClientMethod() ptr @public @extern("TLS_client_method") @convention("C");
 fn tlsServerMethod() ptr @public @extern("TLS_server_method") @convention("C");
@@ -65,3 +68,25 @@ fn x509VerifyParamSet1IpAsc(param: ptr, addressValue: CString) s32 @public @exte
 fn sslCtxSetDefaultVerifyPaths(context: ptr) s32 @public @extern("SSL_CTX_set_default_verify_paths") @convention("C");
 fn errGetError() u64 @public @extern("ERR_get_error") @convention("C");
 fn errErrorStringN(code: u64, buffer: ptr[char], length: usize) void @public @extern("ERR_error_string_n") @convention("C");
+
+fn rsaGenerateKey(bits: s32, e: u64, callback: ptr, arg: ptr) ptr @public @extern("RSA_generate_key") @convention("C");
+fn rsaFree(rsa: ptr) void @public @extern("RSA_free") @convention("C");
+fn rsaSize(rsa: ptr) s32 @public @extern("RSA_size") @convention("C");
+fn rsaPublicEncrypt(flen: s32, from: ptr[u8], to: ptr[u8], rsa: ptr, padding: s32) s32 @public @extern("RSA_public_encrypt") @convention("C");
+fn rsaPrivateDecrypt(flen: s32, from: ptr[u8], to: ptr[u8], rsa: ptr, padding: s32) s32 @public @extern("RSA_private_decrypt") @convention("C");
+
+fn evpPkeyCtxNew(pkey: ptr, engine: ptr) ptr @public @extern("EVP_PKEY_CTX_new") @convention("C");
+fn evpPkeyCtxNewId(typeId: s32, engine: ptr) ptr @public @extern("EVP_PKEY_CTX_new_id") @convention("C");
+fn evpPkeyKeygenInit(ctx: ptr) s32 @public @extern("EVP_PKEY_keygen_init") @convention("C");
+fn evpPkeyGenerate(ctx: ptr, pkey: ptr[ptr]) s32 @public @extern("EVP_PKEY_generate") @convention("C");
+fn evpPkeyGetRawPrivateKey(pkey: ptr, data: ptr[u8], len: ptr[usize]) s32 @public @extern("EVP_PKEY_get_raw_private_key") @convention("C");
+fn evpPkeyGetRawPublicKey(pkey: ptr, data: ptr[u8], len: ptr[usize]) s32 @public @extern("EVP_PKEY_get_raw_public_key") @convention("C");
+fn evpPkeyNewRawPrivateKey(typeId: s32, engine: ptr, data: ptr[u8], len: usize) ptr @public @extern("EVP_PKEY_new_raw_private_key") @convention("C");
+fn evpPkeyNewRawPublicKey(typeId: s32, engine: ptr, data: ptr[u8], len: usize) ptr @public @extern("EVP_PKEY_new_raw_public_key") @convention("C");
+fn evpPkeyDeriveInit(ctx: ptr) s32 @public @extern("EVP_PKEY_derive_init") @convention("C");
+fn evpPkeyDeriveSetPeer(ctx: ptr, peer: ptr) s32 @public @extern("EVP_PKEY_derive_set_peer") @convention("C");
+fn evpPkeyDerive(ctx: ptr, out: ptr[u8], outlen: ptr[usize]) s32 @public @extern("EVP_PKEY_derive") @convention("C");
+fn evpPkeyFree(pkey: ptr) void @public @extern("EVP_PKEY_free") @convention("C");
+fn evpPkeyCtxFree(ctx: ptr) void @public @extern("EVP_PKEY_CTX_free") @convention("C");
+
+fn randBytes(buffer: ptr[u8], length: s32) s32 @public @extern("RAND_bytes") @convention("C");

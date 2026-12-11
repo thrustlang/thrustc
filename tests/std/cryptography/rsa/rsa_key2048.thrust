@@ -1,0 +1,25 @@
+/*
+ * RSA: key2048.
+ */
+
+import "../support.thrust";
+import std::cryptography::rsa;
+import std::mem;
+
+fn main() s32 @public {
+    var key: ptr = rsa::generateKey(2048);
+    if key == nullptr { return 1; }
+    var plain: array[u8; 32];
+    var i: usize = 0;
+    while i < 32 { plain[i] = ((i * 53 + 7) & 0xFF) as u8; i = i + 1; }
+    var enc: array[u8; 256];
+    var dec: array[u8; 256];
+    var elen: s32 = rsa::encrypt(key, (ref plain) as ptr[u8], 32, (ref enc) as ptr[u8]);
+    if elen <= 0 { rsa::freeKey(key); return 2; }
+    var dlen: s32 = rsa::decrypt(key, (ref enc) as ptr[u8], elen as usize, (ref dec) as ptr[u8]);
+    if dlen != 32 { rsa::freeKey(key); return 3; }
+    i = 0;
+    while i < 32 { if dec->[i] != plain->[i] { rsa::freeKey(key); return 4; } i = i + 1; }
+    rsa::freeKey(key);
+    return 0;
+}

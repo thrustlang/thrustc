@@ -1,0 +1,15 @@
+/*
+ * HMAC-MD5: empty.
+ */
+
+import "../support.thrust";
+import std::cryptography::hmac_md5;
+import std::mem;
+
+fn main() s32 @public {
+    var key: array[u8; 1];
+    var data: array[u8; 1];
+    var actual: array[u8; 16] = hmac_md5::md5(nullptr, 0, nullptr, 0);
+    if !(support::hexEquals((ref actual) as ptr[u8], 16, "74e6f7298a9c2d168935f58c001bad88")) { return 1; }
+    return 0;
+}

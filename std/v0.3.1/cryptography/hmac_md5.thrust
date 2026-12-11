@@ -1,0 +1,93 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+ /*
+
+    HMAC-MD5 stamps a message with a secret key, following RFC 2104.
+    Only someone holding the key can produce a matching stamp, so equal
+    stamps prove the message came from a key holder and nobody changed
+    it in transit.
+
+    MD5 uses a 64-byte block and produces a 16-byte digest. The key is
+    prepared, mixed into inner and outer pads, and MD5 is run twice.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::cstring;
+import std::cryptography::md5;
+import std::mem;
+
+fn md5Into(key: ptr[u8], keyLength: usize, data: ptr[u8], dataLength: usize, output: ptr[u8]) void @public {
+    var keyBlock: ptr[u8] = mem::allocateInitializedMemory(md5::BLOCK_SIZE, sizeOf(u8)) as ptr[u8];
+    var innerPad: ptr[u8] = mem::allocateMemory(md5::BLOCK_SIZE) as ptr[u8];
+    var outerPad: ptr[u8] = mem::allocateMemory(md5::BLOCK_SIZE) as ptr[u8];
+    var innerDigest: array[u8; 16];
+    var index: usize = 0;
+
+    if keyLength > md5::BLOCK_SIZE {
+        var hashedKey: array[u8; 16] = md5::digest(key, keyLength);
+
+        mem::copyMemory(keyBlock as ptr, (ref hashedKey) as ptr, 16);
+    } else if keyLength > 0 {
+        mem::copyMemory(keyBlock as ptr, key as ptr, keyLength);
+    }
+
+    while index < md5::BLOCK_SIZE {
+        innerPad[index] = keyBlock->[index] ^ 0x36;
+        outerPad[index] = keyBlock->[index] ^ 0x5C;
+        index = index + 1;
+    }
+
+    var inner: md5::Md5 = md5::newMd5();
+
+    md5::update(ref inner, innerPad, md5::BLOCK_SIZE);
+    md5::update(ref inner, data, dataLength);
+    md5::finish(ref inner, (ref innerDigest) as ptr[u8]);
+    md5::dropMd5(ref inner);
+
+    var outer: md5::Md5 = md5::newMd5();
+
+    md5::update(ref outer, outerPad, md5::BLOCK_SIZE);
+    md5::update(ref outer, (ref innerDigest) as ptr[u8], 16);
+    md5::finish(ref outer, output);
+    md5::dropMd5(ref outer);
+
+    mem::freeMemory(keyBlock as ptr);
+    mem::freeMemory(innerPad as ptr);
+    mem::freeMemory(outerPad as ptr);
+}
+
+fn md5(key: ptr[u8], keyLength: usize, data: ptr[u8], dataLength: usize) array[u8; 16] @public {
+    var result: array[u8; 16];
+
+    md5Into(key, keyLength, data, dataLength, (ref result) as ptr[u8]);
+
+    return result;
+}
+
+fn md5CString(key: CString, data: CString) array[u8; 16] @public {
+    return md5(key as ptr[u8], cstring::length(key), data as ptr[u8], cstring::length(data));
+}

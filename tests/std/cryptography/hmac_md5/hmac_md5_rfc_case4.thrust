@@ -1,0 +1,73 @@
+/*
+ * HMAC-MD5: rfc_case4.
+ */
+
+import "../support.thrust";
+import std::cryptography::hmac_md5;
+import std::mem;
+
+fn main() s32 @public {
+    var key: array[u8; 8];
+    key[0] = 1 as u8;
+    key[1] = 2 as u8;
+    key[2] = 3 as u8;
+    key[3] = 4 as u8;
+    key[4] = 5 as u8;
+    key[5] = 6 as u8;
+    key[6] = 7 as u8;
+    key[7] = 8 as u8;
+    var data: array[u8; 50];
+    data[0] = 205 as u8;
+    data[1] = 205 as u8;
+    data[2] = 205 as u8;
+    data[3] = 205 as u8;
+    data[4] = 205 as u8;
+    data[5] = 205 as u8;
+    data[6] = 205 as u8;
+    data[7] = 205 as u8;
+    data[8] = 205 as u8;
+    data[9] = 205 as u8;
+    data[10] = 205 as u8;
+    data[11] = 205 as u8;
+    data[12] = 205 as u8;
+    data[13] = 205 as u8;
+    data[14] = 205 as u8;
+    data[15] = 205 as u8;
+    data[16] = 205 as u8;
+    data[17] = 205 as u8;
+    data[18] = 205 as u8;
+    data[19] = 205 as u8;
+    data[20] = 205 as u8;
+    data[21] = 205 as u8;
+    data[22] = 205 as u8;
+    data[23] = 205 as u8;
+    data[24] = 205 as u8;
+    data[25] = 205 as u8;
+    data[26] = 205 as u8;
+    data[27] = 205 as u8;
+    data[28] = 205 as u8;
+    data[29] = 205 as u8;
+    data[30] = 205 as u8;
+    data[31] = 205 as u8;
+    data[32] = 205 as u8;
+    data[33] = 205 as u8;
+    data[34] = 205 as u8;
+    data[35] = 205 as u8;
+    data[36] = 205 as u8;
+    data[37] = 205 as u8;
+    data[38] = 205 as u8;
+    data[39] = 205 as u8;
+    data[40] = 205 as u8;
+    data[41] = 205 as u8;
+    data[42] = 205 as u8;
+    data[43] = 205 as u8;
+    data[44] = 205 as u8;
+    data[45] = 205 as u8;
+    data[46] = 205 as u8;
+    data[47] = 205 as u8;
+    data[48] = 205 as u8;
+    data[49] = 205 as u8;
+    var actual: array[u8; 16] = hmac_md5::md5((ref key) as ptr[u8], 8, (ref data) as ptr[u8], 50);
+    if !(support::hexEquals((ref actual) as ptr[u8], 16, "911b23a25e6710584b35f6fa470c9f9a")) { return 1; }
+    return 0;
+}

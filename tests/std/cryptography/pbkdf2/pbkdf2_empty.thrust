@@ -1,0 +1,16 @@
+/*
+ * PBKDF2: empty.
+ */
+
+import "../support.thrust";
+import std::cryptography::pbkdf2;
+import std::mem;
+
+fn main() s32 @public {
+    var pw: array[u8; 1];
+    var salt: array[u8; 1];
+    var out: array[u8; 32];
+    pbkdf2::pbkdf2HmacSha256(nullptr, 0, nullptr, 0, 1, (ref out) as ptr[u8], 32);
+    if !(support::hexEquals((ref out) as ptr[u8], 32, "f7ce0b653d2d72a4108cf5abe912ffdd777616dbbb27a70e8204f3ae2d0f6fad")) { return 1; }
+    return 0;
+}
