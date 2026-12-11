@@ -24,7 +24,7 @@ use thrustc_logging::{self, LoggingType};
 use inkwell::targets::Target;
 use std::path::PathBuf;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct JITConfiguration {
     libc_path: PathBuf,
     libraries: Vec<PathBuf>,
@@ -37,8 +37,8 @@ impl JITConfiguration {
     pub fn new() -> Self {
         Self {
             libc_path: PathBuf::from(self::get_common_c_runtime_path()),
-            libraries: Vec::with_capacity(100),
-            args: Vec::with_capacity(100),
+            libraries: Vec::new(),
+            args: Vec::new(),
             entry: "main".as_bytes().to_vec(),
         }
     }

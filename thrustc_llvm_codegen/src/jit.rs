@@ -25,43 +25,60 @@ use inkwell::execution_engine::ExecutionEngine;
 use inkwell::module::Linkage;
 use inkwell::module::Module;
 use inkwell::values::FunctionValue;
+use inkwell::values::GlobalValue;
 
 use ahash::AHashSet as HashSet;
+
+use std::path::PathBuf;
+
+#[derive(Debug)]
+pub enum JITError {
+    ExternalTlsUnsupported(Vec<(PathBuf, String)>),
+    Other(String),
+}
 
 #[derive(Debug)]
 pub struct LLVMJITCompiler<'ctx> {
     engine: ExecutionEngine<'ctx>,
-    config: &'ctx JITConfiguration,
-    modules: Vec<Module<'ctx>>,
+    config: JITConfiguration,
+    modules: Vec<(PathBuf, Module<'ctx>)>,
     mapped_symbols: HashSet<Vec<u8>>,
+    libraries: Vec<libloading::Library>,
+    external_tls: Vec<(PathBuf, String)>,
 }
 
 impl<'ctx> LLVMJITCompiler<'ctx> {
     #[inline]
     pub fn new(
         engine: ExecutionEngine<'ctx>,
-        config: &'ctx JITConfiguration,
-        modules: Vec<Module<'ctx>>,
+        config: JITConfiguration,
+        modules: Vec<(PathBuf, Module<'ctx>)>,
     ) -> Self {
         Self {
             engine,
             modules,
             config,
             mapped_symbols: HashSet::with_capacity(u8::MAX as usize),
+            libraries: Vec::with_capacity(u8::MAX as usize),
+            external_tls: Vec::with_capacity(u8::MAX as usize),
         }
     }
 }
 
 impl<'ctx> LLVMJITCompiler<'ctx> {
-    pub fn compile_and_run(mut self) -> Result<i32, ()> {
-        self.setup_all_modules();
+    pub fn compile_and_run(mut self) -> Result<i32, JITError> {
+        self.setup_all_modules()?;
 
         self.load_with_libc()?;
         self.load_with_external_libraries();
 
+        if !self.external_tls.is_empty() {
+            return Err(JITError::ExternalTlsUnsupported(self.external_tls));
+        }
+
         let entrypoint_v: FunctionValue = self.get_entrypoint()?;
 
-        let program_path: std::path::PathBuf = std::env::current_exe().unwrap_or_default();
+        let program_path: PathBuf = std::env::current_exe().unwrap_or_default();
         let start_path: &str = program_path.to_str().unwrap_or_default();
 
         let mut args: Vec<String> = vec![start_path.into()];
@@ -76,107 +93,49 @@ impl<'ctx> LLVMJITCompiler<'ctx> {
 }
 
 impl LLVMJITCompiler<'_> {
-    fn setup_all_modules(&self) {
-        self.modules.iter().for_each(|module| {
-            let _ = self.engine.add_module(module);
-        });
+    fn setup_all_modules(&self) -> Result<(), JITError> {
+        for (path, module) in self.modules.iter() {
+            self.engine.add_module(module).map_err(|_| {
+                JITError::Other(format!(
+                    "The JIT could not add the module '{}'.",
+                    path.display()
+                ))
+            })?;
+        }
+
+        Ok(())
     }
 }
 
 impl<'ctx> LLVMJITCompiler<'ctx> {
-    fn load_with_libc(&mut self) -> Result<(), ()> {
+    fn load_with_libc(&mut self) -> Result<(), JITError> {
         let libc: libloading::Library =
-            unsafe { libloading::Library::new(self.config.get_libc_path()) }.map_err(|e| {
-                thrustc_logging::print_error(
-                    thrustc_logging::LoggingType::JITCompiler,
-                    &format!("The C runtime can't be loaded: '{}'.", e),
-                );
+            unsafe { libloading::Library::new(self.config.get_libc_path()) }.map_err(|error| {
+                JITError::Other(format!("The C runtime can't be loaded: '{}'.", error))
             })?;
 
-        self.modules
-            .iter()
-            .flat_map(|module| module.get_functions())
-            .for_each(|function| {
-                if function.get_linkage() == Linkage::External
-                    && function.get_last_basic_block().is_none()
-                {
-                    let name: &[u8] = function.get_name().to_bytes();
-
-                    if !self.mapped_symbols.contains(name) {
-                        if let Ok(addr) = unsafe { libc.get::<usize>(name) } {
-                            self.engine.add_global_mapping(&function, *addr);
-                            self.mapped_symbols.insert(name.to_vec());
-                        }
-                    }
-                }
-            });
-
-        self.modules
-            .iter()
-            .flat_map(|module| module.get_globals())
-            .for_each(|global| {
-                if global.get_linkage() == Linkage::External && global.get_initializer().is_none() {
-                    let name: &[u8] = global.get_name().to_bytes();
-
-                    if !self.mapped_symbols.contains(name) {
-                        if let Ok(addr) = unsafe { libc.get::<usize>(name) } {
-                            self.engine.add_global_mapping(&global, *addr);
-                            self.mapped_symbols.insert(name.to_vec());
-                        }
-                    }
-                }
-            });
+        self.map_library(&libc);
+        self.libraries.push(libc);
 
         Ok(())
     }
 
     fn load_with_external_libraries(&mut self) {
-        for library_path in self.config.get_libraries() {
+        let library_paths: Vec<PathBuf> = self.config.get_libraries().to_vec();
+
+        for library_path in library_paths.iter() {
             match unsafe { libloading::Library::new(library_path) } {
-                Ok(lib) => {
-                    self.modules
-                        .iter()
-                        .flat_map(|module| module.get_functions())
-                        .for_each(|function| {
-                            if function.get_linkage() == Linkage::External
-                                && function.get_last_basic_block().is_none()
-                            {
-                                let name: &[u8] = function.get_name().to_bytes();
-
-                                if !self.mapped_symbols.contains(name) {
-                                    if let Ok(addr) = unsafe { lib.get::<usize>(name) } {
-                                        self.engine.add_global_mapping(&function, *addr);
-                                        self.mapped_symbols.insert(name.to_vec());
-                                    }
-                                }
-                            }
-                        });
-
-                    self.modules
-                        .iter()
-                        .flat_map(|module| module.get_globals())
-                        .for_each(|global| {
-                            if global.get_linkage() == Linkage::External
-                                && global.get_initializer().is_none()
-                            {
-                                let name: &[u8] = global.get_name().to_bytes();
-
-                                if !self.mapped_symbols.contains(name) {
-                                    if let Ok(addr) = unsafe { lib.get::<usize>(name) } {
-                                        self.engine.add_global_mapping(&global, *addr);
-                                        self.mapped_symbols.insert(name.to_vec());
-                                    }
-                                }
-                            }
-                        });
+                Ok(library) => {
+                    self.map_library(&library);
+                    self.libraries.push(library);
                 }
-                Err(e) => {
+                Err(error) => {
                     thrustc_logging::print_warning(
                         thrustc_logging::LoggingType::Warning,
                         &format!(
                             "The dynamic library '{}' can't be loaded: '{}'.",
                             library_path.display(),
-                            e
+                            error
                         ),
                     );
                 }
@@ -186,18 +145,91 @@ impl<'ctx> LLVMJITCompiler<'ctx> {
 }
 
 impl<'ctx> LLVMJITCompiler<'ctx> {
-    fn get_entrypoint(&self) -> Result<FunctionValue<'ctx>, ()> {
+    fn map_library(&mut self, library: &libloading::Library) {
+        let Self {
+            engine,
+            modules,
+            mapped_symbols,
+            external_tls,
+            ..
+        } = self;
+
+        for (path, module) in modules.iter() {
+            for function in module.get_functions() {
+                if !self::is_host_resolvable(function.as_global_value(), function.get_linkage()) {
+                    continue;
+                }
+
+                let name: Vec<u8> = function.get_name().to_bytes().to_vec();
+
+                if mapped_symbols.contains(&name) {
+                    continue;
+                }
+
+                if let Ok(address) = unsafe { library.get::<usize>(&name) } {
+                    engine.add_global_mapping(&function, *address);
+                    mapped_symbols.insert(name);
+                }
+            }
+
+            for global in module.get_globals() {
+                if !self::is_host_resolvable(global, global.get_linkage()) {
+                    continue;
+                }
+
+                let name: Vec<u8> = global.get_name().to_bytes().to_vec();
+
+                if mapped_symbols.contains(&name) {
+                    continue;
+                }
+
+                if global.is_thread_local() {
+                    external_tls.push((
+                        path.clone(),
+                        global.get_name().to_string_lossy().to_string(),
+                    ));
+                    continue;
+                }
+
+                if let Ok(address) = unsafe { library.get::<usize>(&name) } {
+                    engine.add_global_mapping(&global, *address);
+                    mapped_symbols.insert(name);
+                }
+            }
+        }
+    }
+}
+
+impl<'ctx> LLVMJITCompiler<'ctx> {
+    fn get_entrypoint(&self) -> Result<FunctionValue<'ctx>, JITError> {
         let entrypoint_name: &[u8] = self.config.get_entry();
 
         self.modules
             .iter()
-            .flat_map(|module| module.get_functions())
+            .flat_map(|(_, module)| module.get_functions())
             .find(|function| function.get_name().to_bytes() == entrypoint_name)
-            .ok_or_else(|| {
-                thrustc_logging::print_error(
-                    thrustc_logging::LoggingType::Error,
-                    "Entrypoint can't be found.",
-                );
-            })
+            .ok_or_else(|| JITError::Other("Entrypoint can't be found.".into()))
     }
+}
+
+fn is_host_resolvable(value: GlobalValue, linkage: Linkage) -> bool {
+    let is_externally_visible: bool = matches!(
+        linkage,
+        Linkage::External
+            | Linkage::WeakAny
+            | Linkage::WeakODR
+            | Linkage::LinkOnceAny
+            | Linkage::LinkOnceODR
+            | Linkage::Common
+            | Linkage::AvailableExternally
+            | Linkage::ExternalWeak
+            | Linkage::DLLImport
+            | Linkage::DLLExport
+    );
+
+    if !is_externally_visible {
+        return false;
+    }
+
+    value.is_declaration() || linkage == Linkage::AvailableExternally
 }

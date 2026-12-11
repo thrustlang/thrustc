@@ -241,6 +241,47 @@ impl Diagnostician {
 }
 
 impl Diagnostician {
+    pub fn dispatch_diagnostic_without_span(
+        &mut self,
+        error: &CompilationIssue,
+        logging_type: LoggingType,
+    ) {
+        let CompilationIssue::Error(title, message, help, note, _) = error else {
+            return;
+        };
+
+        let generated_diagnostic: String = printers::print_to_string_without_span(
+            &title.to_title(),
+            &self.path,
+            message,
+            help,
+            note.as_deref(),
+            logging_type,
+        );
+
+        if self.get_config().export_errors() {
+            let base_path: PathBuf = self.get_config().export_path().join("errors");
+
+            std::fs::create_dir_all(&base_path).unwrap_or_else(|_| {
+                thrustc_logging::print_warning(
+                    LoggingType::Warning,
+                    "Unable to create errors diagnostics path for export purposes!",
+                );
+            });
+
+            let full_path: PathBuf = base_path.join(format!("{}.txt", self.get_base_name()));
+
+            if let Ok(mut file_diag) = OpenOptions::new().create(true).append(true).open(full_path)
+            {
+                let _ = file_diag.write(generated_diagnostic.as_bytes());
+            }
+        }
+
+        thrustc_logging::write(OutputIn::Stderr, &generated_diagnostic);
+    }
+}
+
+impl Diagnostician {
     #[inline]
     pub fn get_file_path(&self) -> PathBuf {
         self.path.clone()

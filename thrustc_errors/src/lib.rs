@@ -1971,6 +1971,13 @@ Give the parameter a typed context, such as a typed local declaration or a cast,
         );
 
         explanations.insert(
+            CompilationIssueCode::E0120,
+            r##"The JIT cannot resolve an external thread-local storage symbol. The JIT supports thread-local storage only for globals defined in the compiled Thrust modules. An external TLS symbol would need to be mapped as a plain address, which is wrong across threads and can corrupt memory or crash.
+
+Build without `-jit` so the AOT linker can resolve the external TLS symbol, or remove the external TLS dependency. Emulated TLS is not enabled."##,
+        );
+
+        explanations.insert(
             CompilationIssueCode::W0100,
             r##"Clang emitted a diagnostic while importing a C header with `importC`. The compiler forwards the message to help debug include paths, defines, and unsupported constructs."##,
         );
@@ -2075,6 +2082,9 @@ pub enum CompilationIssueCode {
     E0110,
     E0111,
     E0112,
+
+    // JIT
+    E0120,
 
     W0001,
     W0002,
@@ -2323,6 +2333,9 @@ impl CompilationIssueCode {
             CompilationIssueCode::E0112 => {
                 format!("C TRANSLATION MACRO TYPE UNRESOLVED - {}", "E0112".bright_red())
             }
+            CompilationIssueCode::E0120 => {
+                format!("JIT EXTERNAL TLS UNSUPPORTED - {}", "E0120".bright_red())
+            }
             CompilationIssueCode::W0001 => {
                 format!("IRRELEVANT ATTRIBUTE - {}", "W0001".bright_yellow())
             }
@@ -2535,6 +2548,8 @@ impl CompilationIssueCode {
             "E0110" => Ok(CompilationIssueCode::E0110),
             "E0111" => Ok(CompilationIssueCode::E0111),
             "E0112" => Ok(CompilationIssueCode::E0112),
+
+            "E0120" => Ok(CompilationIssueCode::E0120),
 
             "W0001" => Ok(CompilationIssueCode::W0001),
             "W0002" => Ok(CompilationIssueCode::W0002),

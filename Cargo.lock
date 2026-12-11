@@ -1361,6 +1361,7 @@ dependencies = [
  "thrustc_attributes",
  "thrustc_backends",
  "thrustc_builtins",
+ "thrustc_code_location",
  "thrustc_constants",
  "thrustc_diagnostician",
  "thrustc_directive",

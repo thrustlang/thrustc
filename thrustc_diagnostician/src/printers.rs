@@ -31,6 +31,38 @@ use thrustc_logging::{self, LoggingType};
 use colored::Colorize;
 use std::path::Path;
 
+pub fn print_to_string_without_span(
+    title: &str,
+    path: &Path,
+    message: &str,
+    help: &str,
+    note: Option<&str>,
+    logging_type: LoggingType,
+) -> String {
+    let display_path: String = path.to_string_lossy().to_string();
+    let caret: String = "^".repeat(display_path.chars().count());
+
+    let mut buffer: String = String::new();
+
+    buffer.push_str(&format!("\n{}\n", title));
+    buffer.push_str(&format!(
+        "\n{}\n{}\n",
+        logging_type.text_with_color(&display_path).underline(),
+        logging_type.text_with_color(&caret)
+    ));
+    buffer.push_str(&format!("  {}\n", message));
+
+    if !help.is_empty() {
+        buffer.push_str(&format!("  {} {}\n", "HELP:".bright_blue().bold(), help));
+    }
+
+    if let Some(note) = note {
+        buffer.push_str(&format!("  {} {}\n", "NOTE:".bright_blue().bold(), note));
+    }
+
+    buffer
+}
+
 pub fn print_to_string(diagnostic: &Diagnostic, error: Error<'_>) -> String {
     let title: &str = error.get_title();
     let path: &Path = error.get_path();

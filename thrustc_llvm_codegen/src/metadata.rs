@@ -207,10 +207,14 @@ impl<'a, 'ctx> LLVMMetadata<'a, 'ctx> {
         }
 
         {
-            let repr: u64 = match llvm_backend.get_reloc_mode() {
-                RelocMode::Static | RelocMode::Default => 0,
-                RelocMode::PIC => 1,
-                RelocMode::DynamicNoPic => 1,
+            let repr: u64 = if llvm_backend.is_execution_in_jit() {
+                1
+            } else {
+                match llvm_backend.get_reloc_mode() {
+                    RelocMode::Static | RelocMode::Default => 0,
+                    RelocMode::PIC => 1,
+                    RelocMode::DynamicNoPic => 1,
+                }
             };
 
             let pic_level: MetadataValue = self
@@ -241,10 +245,14 @@ impl<'a, 'ctx> LLVMMetadata<'a, 'ctx> {
         }
 
         {
-            let repr: u64 = match llvm_backend.get_reloc_mode() {
-                RelocMode::Static | RelocMode::Default => 0,
-                RelocMode::PIC => 1,
-                RelocMode::DynamicNoPic => 1,
+            let repr: u64 = if llvm_backend.is_execution_in_jit() {
+                1
+            } else {
+                match llvm_backend.get_reloc_mode() {
+                    RelocMode::Static | RelocMode::Default => 0,
+                    RelocMode::PIC => 1,
+                    RelocMode::DynamicNoPic => 1,
+                }
             };
 
             let pie_level: MetadataValue = self
@@ -505,10 +513,7 @@ impl<'a, 'ctx> LLVMMetadata<'a, 'ctx> {
                 RelocMode::Static | RelocMode::Default
             );
 
-            if is_no_pic
-                || llvm_backend.is_execution_in_jit()
-                    && !file_options.omit_direct_access_external_data()
-            {
+            if is_no_pic && !file_options.omit_direct_access_external_data() {
                 let direct_access_external_data: MetadataValue = self
                     .get_codegen_context()
                     .get_llvm_context()

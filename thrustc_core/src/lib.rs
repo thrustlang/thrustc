@@ -49,8 +49,10 @@ use thrustc_backends::llvm::jit;
 use thrustc_backends::llvm::jit::JITConfiguration;
 use thrustc_backends::llvm::target::LLVMTarget;
 use thrustc_builtins::BuiltinRegistry;
+use thrustc_code_location::Span;
 use thrustc_diagnostician::Diagnostician;
 use thrustc_directive::{FileDirectives, FileOptions};
+use thrustc_errors::{CompilationIssue, CompilationIssueCode};
 use thrustc_lexer::Lexer;
 use thrustc_llvm_abi_representation::LLVMABIRepresentation;
 use thrustc_llvm_call_conventions_checker::LLVMCallConventionsChecker;
@@ -279,12 +281,23 @@ impl ThrustCompiler<'_> {
                 let compiled_file: either::Either<MemoryBuffer, ()> =
                     self.compile_file_with_llvm_jit(&unit)?;
 
-                if let Some(module) = compiled_file
-                    .left()
-                    .and_then(|memory_buffer| context.create_module_from_ir(memory_buffer).ok())
-                {
+                if let Some(memory_buffer) = compiled_file.left() {
+                    let module: Module =
+                        context
+                            .create_module_from_ir(memory_buffer)
+                            .map_err(|error| {
+                                thrustc_logging::print_error(
+                                    thrustc_logging::LoggingType::Error,
+                                    &format!(
+                                        "The JIT could not parse the bitcode of '{}': '{}'.",
+                                        path.display(),
+                                        error
+                                    ),
+                                );
+                            })?;
+
                     let module_path: std::path::PathBuf =
-                        path.canonicalize().unwrap_or(path.clone());
+                        path.canonicalize().unwrap_or_else(|_| path.clone());
 
                     modules.push((module_path, module));
                 }
@@ -323,7 +336,12 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
             it_failed |= self.compile_file_with_llvm_aot(file).is_err();
         }
 
-        it_failed = it_failed || self.reprocess_pending_generics_instantiations().is_err();
+        it_failed = it_failed
+            || self
+                .reprocess_pending_generics_instantiations(|compiler, path| {
+                    compiler.compile_imported_std_module(path)
+                })
+                .is_err();
 
         let output_requested: bool = self.get_compilation_options().was_printed()
             || self.get_compilation_options().was_emited()
@@ -775,35 +793,55 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
         modules.extend(std_modules);
 
         for file in self.unready.iter() {
-            let compiled_file: Result<either::Either<MemoryBuffer, ()>, ()> =
-                self.compile_file_with_llvm_jit(file);
+            let compiled_file: either::Either<MemoryBuffer, ()> =
+                match self.compile_file_with_llvm_jit(file) {
+                    Ok(compiled_file) => compiled_file,
+                    Err(()) => {
+                        it_failed = true;
+                        continue;
+                    }
+                };
 
-            it_failed |= compiled_file.is_err();
+            let Some(memory_buffer) = compiled_file.left() else {
+                continue;
+            };
 
-            if let Some(module) = compiled_file
-                .ok()
-                .and_then(|either| either.left())
-                .and_then(|memory_buffer| context.create_module_from_ir(memory_buffer).ok())
-            {
-                let path: std::path::PathBuf = file
-                    .get_path()
-                    .canonicalize()
-                    .unwrap_or_else(|_| file.get_path().to_path_buf());
+            let module: Module = match context.create_module_from_ir(memory_buffer) {
+                Ok(module) => module,
+                Err(error) => {
+                    thrustc_logging::print_error(
+                        thrustc_logging::LoggingType::Error,
+                        &format!(
+                            "The JIT could not parse the bitcode of '{}': '{}'.",
+                            file.get_path().display(),
+                            error
+                        ),
+                    );
 
-                if let Some(index) = modules.iter().position(|(candidate, _)| candidate == &path) {
-                    modules[index] = (path, module);
-                } else {
-                    modules.push((path, module));
+                    return (
+                        true,
+                        self.thrustc_time,
+                        self.thrustc_frontend_time,
+                        self.thrustc_backend_time,
+                        self.linking_time,
+                    );
                 }
+            };
+
+            let path: std::path::PathBuf = file
+                .get_path()
+                .canonicalize()
+                .unwrap_or_else(|_| file.get_path().to_path_buf());
+
+            if let Some(index) = modules.iter().position(|(candidate, _)| candidate == &path) {
+                modules[index] = (path, module);
+            } else {
+                modules.push((path, module));
             }
         }
 
-        let mut reprocesses: usize = 0;
-
-        while thrustc_generics::has_pending_instantiations() && reprocesses < 1024 {
-            let paths: Vec<std::path::PathBuf> = thrustc_generics::pending_module_paths();
-
-            for path in paths {
+        let reprocess_generics_result: Result<(), ()> = self
+            .reprocess_pending_generics_instantiations(|compiler, path| {
                 let name: String = path
                     .file_name()
                     .map_or_else(String::new, |name| name.to_string_lossy().to_string());
@@ -812,38 +850,33 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
                     base_name.to_string_lossy().to_string()
                 });
 
-                let content: String = thrustc_reader::get_file_source_code(&path);
+                let content: String = thrustc_reader::get_file_source_code(path);
                 let unit: CompilationUnit =
-                    CompilationUnit::new(name, path.clone(), content, base_name);
+                    CompilationUnit::new(name, path.to_path_buf(), content, base_name);
 
                 let compiled_file: either::Either<MemoryBuffer, ()> =
-                    match self.compile_file_with_llvm_jit(&unit) {
-                        Ok(compiled_file) => compiled_file,
-                        Err(()) => {
-                            return (
-                                true,
-                                self.thrustc_time,
-                                self.thrustc_frontend_time,
-                                self.thrustc_backend_time,
-                                self.linking_time,
-                            );
-                        }
-                    };
+                    compiler.compile_file_with_llvm_jit(&unit)?;
 
-                let Some(module) = compiled_file
-                    .left()
-                    .and_then(|memory_buffer| context.create_module_from_ir(memory_buffer).ok())
-                else {
-                    return (
-                        true,
-                        self.thrustc_time,
-                        self.thrustc_frontend_time,
-                        self.thrustc_backend_time,
-                        self.linking_time,
-                    );
+                let Some(memory_buffer) = compiled_file.left() else {
+                    return Ok(());
                 };
 
-                let module_path: std::path::PathBuf = path.canonicalize().unwrap_or(path.clone());
+                let module: Module =
+                    context
+                        .create_module_from_ir(memory_buffer)
+                        .map_err(|error| {
+                            thrustc_logging::print_error(
+                                thrustc_logging::LoggingType::Error,
+                                &format!(
+                                    "The JIT could not parse the bitcode of '{}': '{}'.",
+                                    path.display(),
+                                    error
+                                ),
+                            );
+                        })?;
+
+                let module_path: std::path::PathBuf =
+                    path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
 
                 if let Some(index) = modules
                     .iter()
@@ -853,14 +886,11 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
                 } else {
                     modules.push((module_path, module));
                 }
-            }
 
-            reprocesses = reprocesses.saturating_add(1);
-        }
+                Ok(())
+            });
 
-        if thrustc_generics::has_pending_instantiations() {
-            it_failed = true;
-        }
+        it_failed = it_failed || reprocess_generics_result.is_err();
 
         let output_requested: bool = self.get_compilation_options().was_printed()
             || self.get_compilation_options().was_emited()
@@ -888,11 +918,11 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
             );
         }
 
-        let mut modules: Vec<Module> = modules.into_iter().map(|(_, module)| module).collect();
+        let mut modules: Vec<(std::path::PathBuf, Module)> = modules;
 
         modules.reverse();
 
-        let Some(module) = modules.first() else {
+        let Some((_, first_module)) = modules.first() else {
             thrustc_logging::print_warning(
                 thrustc_logging::LoggingType::Warning,
                 "There's nothing to compile for the JIT compiler. Skipping compilation.",
@@ -907,34 +937,118 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
             );
         };
 
-        let llvm_backend: &LLVMBackend = self.options.get_llvm_backend();
-        let config: &JITConfiguration = llvm_backend.get_jit_config();
-        let opt_level: OptimizationLevel = llvm_backend.get_optimization().to_llvm_opt();
+        let engine_module: Module = context.create_module("thrustc.jit.engine");
 
-        let engine: ExecutionEngine = match module.create_jit_execution_engine(opt_level) {
-            Ok(engine) => engine,
-            Err(_) => {
-                thrustc_logging::print_error(
-                    thrustc_logging::LoggingType::Error,
-                    "The JIT compiler couldn't be created correctly. Unexpected issue.",
-                );
+        engine_module.set_triple(&first_module.get_triple());
+        engine_module.set_data_layout(&first_module.get_data_layout());
 
-                return (
-                    it_failed,
-                    self.thrustc_time,
-                    self.thrustc_frontend_time,
-                    self.thrustc_backend_time,
-                    self.linking_time,
-                );
+        let engine: ExecutionEngine =
+            match engine_module.create_jit_execution_engine(OptimizationLevel::None) {
+                Ok(engine) => engine,
+                Err(error) => {
+                    thrustc_logging::print_error(
+                        thrustc_logging::LoggingType::Error,
+                        &format!(
+                            "The JIT compiler couldn't be created correctly: '{}'.",
+                            error.to_string()
+                        ),
+                    );
+
+                    return (
+                        it_failed,
+                        self.thrustc_time,
+                        self.thrustc_frontend_time,
+                        self.thrustc_backend_time,
+                        self.linking_time,
+                    );
+                }
+            };
+
+        let mut config: JITConfiguration = self.options.get_llvm_backend().get_jit_config().clone();
+
+        {
+            for library in
+                utils::get_os_sanitizer_runtime_libraries(self.get_linked_sanitizers())
+            {
+                config.add_library(library);
             }
-        };
+        }
 
         let llvm_jit: LLVMJITCompiler =
             thrustc_llvm_codegen::jit::LLVMJITCompiler::new(engine, config, modules);
 
-        let llvm_jit_result: i32 = llvm_jit.compile_and_run().unwrap_or(1);
+        match llvm_jit.compile_and_run() {
+            Ok(result) => std::process::exit(result),
+            Err(error) => {
+                match error {
+                    thrustc_llvm_codegen::jit::JITError::ExternalTlsUnsupported(symbols) => {
+                        let mut grouped: std::collections::BTreeMap<
+                            std::path::PathBuf,
+                            Vec<String>,
+                        > = std::collections::BTreeMap::new();
 
-        std::process::exit(llvm_jit_result)
+                        for (path, symbol) in symbols.iter() {
+                            grouped
+                                .entry(path.clone())
+                                .or_default()
+                                .push(symbol.clone());
+                        }
+
+                        for (path, names) in grouped {
+                            let content: String = thrustc_reader::get_file_source_code(&path);
+
+                            let name: String = path.file_name().map_or_else(String::new, |name| {
+                                name.to_string_lossy().to_string()
+                            });
+
+                            let base_name: String =
+                                path.file_stem().map_or_else(String::new, |base_name| {
+                                    base_name.to_string_lossy().to_string()
+                                });
+
+                            let unit: CompilationUnit =
+                                CompilationUnit::new(name, path, content, base_name);
+                            let mut diagnostician: Diagnostician =
+                                Diagnostician::new(&unit, self.options);
+
+                            let listed: String = names
+                                .iter()
+                                .map(|name| format!("'{}'", name))
+                                .collect::<Vec<String>>()
+                                .join(", ");
+
+                            let issue: CompilationIssue = CompilationIssue::Error(
+                                CompilationIssueCode::E0120,
+                                format!(
+                                    "external thread-local symbol(s) {} cannot be resolved by the JIT.",
+                                    listed
+                                ),
+                                "Build without '-jit', or remove the external TLS dependency."
+                                    .to_string(),
+                                None,
+                                Span::nothing(),
+                            );
+
+                            diagnostician.dispatch_diagnostic_without_span(
+                                &issue,
+                                thrustc_logging::LoggingType::Error,
+                            );
+                        }
+                    }
+                    thrustc_llvm_codegen::jit::JITError::Other(message) => {
+                        thrustc_logging::print_error(thrustc_logging::LoggingType::Error, &message);
+                    }
+                }
+
+                (
+                    true,
+                    self.thrustc_time,
+                    self.thrustc_frontend_time,
+                    self.thrustc_backend_time,
+                    self.linking_time,
+                )
+            }
+        }
     }
 
     fn compile_file_with_llvm_jit(
@@ -968,6 +1082,8 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
         };
 
         let file_options: FileOptions<'_, '_> = FileOptions::new(self.options, &directives);
+
+        self.register_linked_sanitizer(&file_options);
 
         self.file_output_requested |=
             !directives.emit().is_empty() || !directives.print().is_empty();
@@ -1286,14 +1402,17 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
 }
 
 impl<'thrustc> ThrustCompiler<'thrustc> {
-    fn reprocess_pending_generics_instantiations(&mut self) -> Result<(), ()> {
+    fn reprocess_pending_generics_instantiations<F>(&mut self, mut compile: F) -> Result<(), ()>
+    where
+        F: FnMut(&mut Self, &std::path::Path) -> Result<(), ()>,
+    {
         let mut reprocesses: usize = 0;
 
         while thrustc_generics::has_pending_instantiations() && reprocesses < 1024 {
             let paths: Vec<std::path::PathBuf> = thrustc_generics::pending_module_paths();
 
             for path in paths {
-                self.compile_imported_std_module(&path)?;
+                compile(self, &path)?;
             }
 
             reprocesses = reprocesses.saturating_add(1);

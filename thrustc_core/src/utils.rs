@@ -17,6 +17,72 @@
 
 */
 
+use thrustc_backends::llvm::Sanitizer;
+
+pub fn get_os_sanitizer_runtime_libraries(sanitizers: &[Sanitizer]) -> Vec<std::path::PathBuf> {
+    let mut libraries: Vec<std::path::PathBuf> = Vec::new();
+
+    for sanitizer in sanitizers.iter() {
+        let candidates: &[&str] = match sanitizer {
+            Sanitizer::Address(..) => &["libasan.so", "libclang_rt.asan_osx_dynamic.dylib"],
+            Sanitizer::Thread(..) => &["libtsan.so", "libclang_rt.tsan_osx_dynamic.dylib"],
+            Sanitizer::Memory(..) => &[
+                "libclang_rt.msan-x86_64.so",
+                "libclang_rt.msan_osx_dynamic.dylib",
+            ],
+            Sanitizer::Hwaddress(..) => &[
+                "libclang_rt.hwasan-x86_64.so",
+                "libclang_rt.hwasan_osx_dynamic.dylib",
+            ],
+            Sanitizer::Memtag(..) => &["libclang_rt.memtag-x86_64.so"],
+            Sanitizer::None => &[],
+        };
+
+        for candidate in candidates.iter() {
+            let compilers: [&str; 4] = ["clang", "clang-17", "clang-16", "gcc"];
+            let mut resolved: Option<std::path::PathBuf> = None;
+
+            for compiler in compilers.iter() {
+                let output: std::process::Output = match std::process::Command::new(compiler)
+                    .args(["-print-file-name", candidate])
+                    .output()
+                {
+                    Ok(output) => output,
+                    Err(_) => continue,
+                };
+
+                if !output.status.success() {
+                    continue;
+                }
+
+                let path: String = String::from_utf8_lossy(&output.stdout).trim().to_string();
+
+                if !path.is_empty() && path != *candidate && std::path::Path::new(&path).exists() {
+                    resolved = Some(std::path::PathBuf::from(path));
+
+                    break;
+                }
+            }
+
+            if resolved.is_none() {
+                let path: std::path::PathBuf = std::path::PathBuf::from(candidate);
+
+                if path.exists() {
+                    resolved = Some(path);
+                }
+            }
+
+            if let Some(path) = resolved {
+                libraries.push(path);
+
+                break;
+            }
+        }
+    }
+
+    libraries
+}
+
 pub fn generate_random_string(max: usize) -> String {
     let length: usize = fastrand::usize(5..=max);
 

@@ -273,21 +273,28 @@ fn set_global_common_attributes<'ctx>(
     if let Some(align) = alignment {
         global.set_alignment(align);
     }
+
     if let Some(link) = linkage {
         global.set_linkage(link);
     }
+
     if constant {
         global.set_constant(true);
     }
+
     if unnamed_addr {
         global.set_unnamed_addr(true);
     }
+
     if thread_local {
         global.set_thread_local(true);
+
+        global.set_thread_local_mode(Some(
+            thread_mode.unwrap_or(ThreadLocalMode::GeneralDynamicTLSModel),
+        ));
     }
+
     if let Some(init) = initializer {
         global.set_initializer(init);
     }
-
-    global.set_thread_local_mode(thread_mode);
 }
