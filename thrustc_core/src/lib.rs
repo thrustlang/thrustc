@@ -967,9 +967,7 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
         let mut config: JITConfiguration = self.options.get_llvm_backend().get_jit_config().clone();
 
         {
-            for library in
-                utils::get_os_sanitizer_runtime_libraries(self.get_linked_sanitizers())
-            {
+            for library in utils::get_os_sanitizer_runtime_libraries(self.get_linked_sanitizers()) {
                 config.add_library(library);
             }
         }
@@ -1035,6 +1033,47 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
                             );
                         }
                     }
+
+                    thrustc_llvm_codegen::jit::JITError::EntrypointNotFound(name) => {
+                        let path: std::path::PathBuf = self
+                            .unready
+                            .first()
+                            .map_or_else(std::path::PathBuf::new, |file| {
+                                file.get_path().to_path_buf()
+                            });
+
+                        let content: String = thrustc_reader::get_file_source_code(&path);
+
+                        let unit_name: String = path
+                            .file_name()
+                            .map_or_else(String::new, |name| name.to_string_lossy().to_string());
+
+                        let base_name: String =
+                            path.file_stem().map_or_else(String::new, |base_name| {
+                                base_name.to_string_lossy().to_string()
+                            });
+
+                        let unit: CompilationUnit =
+                            CompilationUnit::new(unit_name, path, content, base_name);
+
+                        let mut diagnostician: Diagnostician =
+                            Diagnostician::new(&unit, self.options);
+
+                        let issue: CompilationIssue = CompilationIssue::Error(
+                            CompilationIssueCode::E0121,
+                            format!("The JIT entrypoint '{}' was not found.", name),
+                            "Define the entrypoint function or pass the correct name to '-jit-entry'."
+                                .to_string(),
+                            None,
+                            Span::nothing(),
+                        );
+
+                        diagnostician.dispatch_diagnostic_without_span(
+                            &issue,
+                            thrustc_logging::LoggingType::Error,
+                        );
+                    }
+
                     thrustc_llvm_codegen::jit::JITError::Other(message) => {
                         thrustc_logging::print_error(thrustc_logging::LoggingType::Error, &message);
                     }

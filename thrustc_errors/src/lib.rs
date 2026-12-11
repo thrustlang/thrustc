@@ -1978,6 +1978,13 @@ Build without `-jit` so the AOT linker can resolve the external TLS symbol, or r
         );
 
         explanations.insert(
+            CompilationIssueCode::E0121,
+            r##"The JIT could not find the entrypoint function. The default entrypoint is `main`, and `-jit-entry` can select another name. The function must exist in one of the compiled modules and use a main-compatible signature.
+
+Define the entrypoint function or pass the correct name to `-jit-entry`."##,
+        );
+
+        explanations.insert(
             CompilationIssueCode::W0100,
             r##"Clang emitted a diagnostic while importing a C header with `importC`. The compiler forwards the message to help debug include paths, defines, and unsupported constructs."##,
         );
@@ -2085,6 +2092,7 @@ pub enum CompilationIssueCode {
 
     // JIT
     E0120,
+    E0121,
 
     W0001,
     W0002,
@@ -2336,6 +2344,9 @@ impl CompilationIssueCode {
             CompilationIssueCode::E0120 => {
                 format!("JIT EXTERNAL TLS UNSUPPORTED - {}", "E0120".bright_red())
             }
+            CompilationIssueCode::E0121 => {
+                format!("JIT ENTRYPOINT NOT FOUND - {}", "E0121".bright_red())
+            }
             CompilationIssueCode::W0001 => {
                 format!("IRRELEVANT ATTRIBUTE - {}", "W0001".bright_yellow())
             }
@@ -2550,6 +2561,7 @@ impl CompilationIssueCode {
             "E0112" => Ok(CompilationIssueCode::E0112),
 
             "E0120" => Ok(CompilationIssueCode::E0120),
+            "E0121" => Ok(CompilationIssueCode::E0121),
 
             "W0001" => Ok(CompilationIssueCode::W0001),
             "W0002" => Ok(CompilationIssueCode::W0002),

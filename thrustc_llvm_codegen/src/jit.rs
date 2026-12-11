@@ -34,6 +34,7 @@ use std::path::PathBuf;
 #[derive(Debug)]
 pub enum JITError {
     ExternalTlsUnsupported(Vec<(PathBuf, String)>),
+    EntrypointNotFound(String),
     Other(String),
 }
 
@@ -208,7 +209,11 @@ impl<'ctx> LLVMJITCompiler<'ctx> {
             .iter()
             .flat_map(|(_, module)| module.get_functions())
             .find(|function| function.get_name().to_bytes() == entrypoint_name)
-            .ok_or_else(|| JITError::Other("Entrypoint can't be found.".into()))
+            .ok_or_else(|| {
+                JITError::EntrypointNotFound(
+                    String::from_utf8_lossy(entrypoint_name).to_string(),
+                )
+            })
     }
 }
 
