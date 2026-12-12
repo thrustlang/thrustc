@@ -1,0 +1,7 @@
+import "b.thrust" as error;
+
+fn useB() s32 @public {
+    var value: error::B = error::makeB();
+
+    return value->value;
+}

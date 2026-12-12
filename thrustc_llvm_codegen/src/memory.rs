@@ -44,10 +44,10 @@ use thrustc_typesystem::traits::ConstantTypeExtensions;
 use thrustc_typesystem::traits::TypeExtensions;
 
 use crate::abort;
-use thrustc_llvm_codegen_atomic::modificators::LLVMAtomicModificators;
 use crate::context::LLVMCodeGenContext;
 use crate::traits::LLVMFunctionExtensions;
 use crate::typegeneration;
+use thrustc_llvm_codegen_atomic::modificators::LLVMAtomicModificators;
 
 #[derive(Debug, Clone, Copy)]
 pub enum SymbolAllocated<'ctx> {

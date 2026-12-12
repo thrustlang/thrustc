@@ -747,7 +747,7 @@ pub fn apply_directive(
             (flag.trim(), Some(value.trim()))
         });
 
-    if self::is_global_only(flag) {
+    if self::is_only_global_flag(flag) {
         return Err(format!(
             "Flag '{}' is global and cannot be used as a file directive.",
             flag
@@ -1171,6 +1171,48 @@ pub fn combine_import_c_options(options: &FileOptions<'_, '_>) -> thrustc_option
     combined
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct WarningScope {
+    disabled: Vec<CompilationIssueCode>,
+    all_disabled: bool,
+}
+
+impl WarningScope {
+    pub fn from_file_options(options: &FileOptions<'_, '_>) -> Self {
+        let all_disabled: bool = options.disable_all_warnings();
+
+        let disabled: Vec<CompilationIssueCode> = if all_disabled {
+            Vec::new()
+        } else {
+            self::combine_warnings_to_disable(options).to_vec()
+        };
+
+        Self {
+            disabled,
+            all_disabled,
+        }
+    }
+}
+
+impl WarningScope {
+    #[inline]
+    pub fn get_disabled(&self) -> &[CompilationIssueCode] {
+        self.disabled.as_slice()
+    }
+}
+
+impl WarningScope {
+    #[inline]
+    pub fn is_disabled(&self, code: CompilationIssueCode) -> bool {
+        self.all_disabled || self.disabled.contains(&code)
+    }
+
+    #[inline]
+    pub fn is_all_disabled(&self) -> bool {
+        self.all_disabled
+    }
+}
+
 pub fn combine_warnings_to_disable<'options>(
     options: &'options FileOptions<'_, '_>,
 ) -> Cow<'options, [CompilationIssueCode]> {
@@ -1193,7 +1235,7 @@ pub fn combine_warnings_to_disable<'options>(
     Cow::Owned(warnings)
 }
 
-fn is_global_only(flag: &str) -> bool {
+fn is_only_global_flag(flag: &str) -> bool {
     matches!(
         flag,
         "-h" | "--help"

@@ -1,0 +1,62 @@
+directive "-dbg";
+
+struct DebugError {
+    code: s32,
+    flag: bool
+}
+
+struct DebugOptions {
+    a: bool,
+    b: bool,
+    c: bool,
+    d: bool,
+    e: bool,
+    f: bool
+}
+
+struct DebugFile {
+    handle: ptr,
+    open: bool
+}
+
+fn newDebugError() DebugError @public {
+    return new DebugError {
+        code: 0,
+        flag: false
+    };
+}
+
+fn openDebugInner(options: DebugOptions) DebugFile {
+    return new DebugFile {
+        handle: nullptr,
+        open: options.a
+    };
+}
+
+fn exerciseDebugCalls(options: DebugOptions) s32 {
+    var error: DebugError = newDebugError();
+    var file: DebugFile = openDebugInner(options);
+
+    if error->flag {
+        return 1;
+    }
+
+    if file->open {
+        return 2;
+    }
+
+    return 0;
+}
+
+fn main() s32 @public {
+    var options: DebugOptions = new DebugOptions {
+        a: false,
+        b: false,
+        c: false,
+        d: false,
+        e: false,
+        f: false
+    };
+
+    return exerciseDebugCalls(options);
+}

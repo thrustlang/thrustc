@@ -25,8 +25,8 @@ use thrustc_token::{Token, traits::TokenExtensions};
 use thrustc_token_type::TokenType;
 use thrustc_token_type::traits::TokenTypeExtensions;
 use thrustc_typesystem::{
-    traits::ConstantTypeExtensions,
     Type,
+    traits::ConstantTypeExtensions,
     type_metadata::{ArrayTypeMetadata, FixedArrayTypeMetadata},
     type_modificators::{
         FunctionReferenceTypeModificator, GCCFunctionReferenceTypeModificator,
@@ -36,8 +36,9 @@ use thrustc_typesystem::{
 
 use crate::{
     module::Module,
+    registry,
     shared::type_context::TypeParseContext,
-    signatures::{Signature, Symbol, Variant},
+    signatures::{Signature, Variant},
 };
 
 pub fn build_type(ctx: &mut dyn TypeParseContext) -> Result<Type, ()> {
@@ -145,7 +146,7 @@ fn build_type_inner(ctx: &mut dyn TypeParseContext) -> Result<Type, ()> {
 
             if ctx.check(TokenType::LBracket) {
                 if let Some((type_params, base)) = ctx.resolve_named_generic(&name) {
-                    return self::parse_generic_instantiation(ctx, &type_params, base, span);
+                    return self::parse_generic_type_instantiation(ctx, &type_params, base, span);
                 }
             }
 
@@ -166,30 +167,50 @@ fn resolve_qualified_type(
     span: Span,
 ) -> Result<Type, ()> {
     let type_name: &String = access.last().ok_or(())?;
-
-    let registry = ctx.get_registry();
-    let registry = registry.borrow();
-
     let module_access: &[String] = &access[..access.len().saturating_sub(1)];
+
+    if let Some(module) = ctx.resolve_module(module_access).cloned() {
+        if let Ok(resolved) = self::resolve_type_from_module(ctx, &module, type_name, span) {
+            return Ok(resolved);
+        }
+    }
+
+    let registry: std::rc::Rc<std::cell::RefCell<registry::ModuleRegistry>> = ctx.get_registry();
+    let registry: std::cell::Ref<'_, registry::ModuleRegistry> = registry.borrow();
 
     let module: std::rc::Rc<Module> = registry.resolve(module_access).ok_or(())?;
 
-    let symbol: Option<&Symbol> = module.search_symbol(type_name.clone(), Variant::CustomType);
+    self::resolve_type_from_module(ctx, &module, type_name, span)
+}
 
-    if let Some(Signature::CustomType {
-        kind, type_params, ..
-    }) = symbol.as_ref().map(|symbol| symbol.get_signature())
-    {
-        return self::finish_resolved_type(ctx, type_params.as_deref(), kind.clone(), span);
+fn resolve_type_from_module(
+    ctx: &mut dyn TypeParseContext,
+    module: &Module,
+    type_name: &str,
+    span: Span,
+) -> Result<Type, ()> {
+    if let Some(symbol) = module.search_symbol(type_name.to_string(), Variant::CustomType) {
+        if let Signature::CustomType {
+            kind, type_params, ..
+        } = symbol.get_signature()
+        {
+            let kind: Type = kind.clone();
+            let type_params: Option<Vec<String>> = type_params.clone();
+
+            return self::finish_resolved_type(ctx, type_params.as_deref(), kind, span);
+        }
     }
 
-    let symbol: Option<&Symbol> = module.search_symbol(type_name.clone(), Variant::Struct);
+    if let Some(symbol) = module.search_symbol(type_name.to_string(), Variant::Struct) {
+        if let Signature::Struct {
+            kind, type_params, ..
+        } = symbol.get_signature()
+        {
+            let kind: Type = kind.clone();
+            let type_params: Option<Vec<String>> = type_params.clone();
 
-    if let Some(Signature::Struct {
-        kind, type_params, ..
-    }) = symbol.as_ref().map(|symbol| symbol.get_signature())
-    {
-        return self::finish_resolved_type(ctx, type_params.as_deref(), kind.clone(), span);
+            return self::finish_resolved_type(ctx, type_params.as_deref(), kind, span);
+        }
     }
 
     Err(())
@@ -203,14 +224,14 @@ fn finish_resolved_type(
 ) -> Result<Type, ()> {
     if let Some(type_params) = type_params {
         if ctx.check(TokenType::LBracket) {
-            return self::parse_generic_instantiation(ctx, type_params, base, span);
+            return self::parse_generic_type_instantiation(ctx, type_params, base, span);
         }
     }
 
     Ok(base)
 }
 
-fn parse_generic_instantiation(
+fn parse_generic_type_instantiation(
     ctx: &mut dyn TypeParseContext,
     type_params: &[String],
     base: Type,

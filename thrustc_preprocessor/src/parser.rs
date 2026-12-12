@@ -80,8 +80,12 @@ impl<'module_parser> ModuleParser<'module_parser> {
         registry: SharedModuleRegistry,
         builtins: &'module_parser BuiltinRegistry,
     ) -> Self {
+        let mut module: Module = Module::new(name, file.get_path().to_path_buf());
+
+        module.set_warning_scope(thrustc_directive::WarningScope::from_file_options(file_options));
+
         Self {
-            module: Module::new(name, file.get_path().to_path_buf()),
+            module,
             tokens,
 
             errors: Vec::with_capacity(u8::MAX as usize),
@@ -116,10 +120,14 @@ impl<'module_parser> ModuleParser<'module_parser> {
             let _ = self.start();
         }
 
-        let warnings_to_disable: std::borrow::Cow<'_, [thrustc_errors::CompilationIssueCode]> =
-            thrustc_directive::combine_warnings_to_disable(self.file_options);
+        let warning_scope: thrustc_directive::WarningScope =
+            self.module.get_warning_scope().clone();
 
-        thrustc_errors::filter_warnings(&warnings_to_disable, &mut self.warnings);
+        if warning_scope.is_all_disabled() {
+            self.warnings.clear();
+        } else {
+            thrustc_errors::filter_warnings(warning_scope.get_disabled(), &mut self.warnings);
+        }
 
         for warning in self.warnings.iter() {
             self.diagnostician
@@ -730,6 +738,11 @@ impl TypeParseContext for ModuleParser<'_> {
     #[inline]
     fn get_registry(&self) -> crate::registry::SharedModuleRegistry {
         self.get_registry()
+    }
+
+    #[inline]
+    fn resolve_module(&self, access: &[String]) -> Option<&Module> {
+        self.get_module().find_submodule(access.to_vec())
     }
 
     #[inline]

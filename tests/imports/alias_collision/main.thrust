@@ -1,0 +1,8 @@
+import "a.thrust" as error;
+import "mid.thrust" as mid;
+
+fn main() s32 @public {
+    var value: error::A = error::makeA();
+
+    return mid::useB() + value->value;
+}

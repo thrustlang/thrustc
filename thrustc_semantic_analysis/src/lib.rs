@@ -24,6 +24,7 @@ use thrustc_directive::FileOptions;
 use thrustc_general_analyzer::GeneralAnalyzer;
 use thrustc_linter::Linter;
 use thrustc_options::{CompilationPhase, CompilationUnit, CompilerOptions};
+use thrustc_parser_table::SymbolTable;
 use thrustc_scoper::Scoper;
 use thrustc_typechecker::TypeChecker;
 
@@ -45,6 +46,7 @@ impl<'semantic_analyzer> SemanticAnalysis<'semantic_analyzer> {
         ast: &'semantic_analyzer [Ast<'semantic_analyzer>],
         file: &'semantic_analyzer CompilationUnit,
         options: &'semantic_analyzer FileOptions<'semantic_analyzer, 'semantic_analyzer>,
+        parser_table: &'semantic_analyzer SymbolTable<'semantic_analyzer>,
     ) -> Self {
         let global: &CompilerOptions = options.global();
         let type_checker: TypeChecker<'_> = TypeChecker::new(ast, file, global, options);
@@ -53,7 +55,7 @@ impl<'semantic_analyzer> SemanticAnalysis<'semantic_analyzer> {
         let attr_checker: AttributeChecker<'_> = AttributeChecker::new(ast, file, global, options);
         let scoper: Scoper<'_> = Scoper::new(ast, file, global);
         let verifier: AstVerifier<'_> = AstVerifier::new(ast, file, global);
-        let linter: Linter<'_> = Linter::new(ast, file, global, options);
+        let linter: Linter<'_> = Linter::new(ast, file, global, options, parser_table);
 
         Self {
             type_checker,

@@ -1,0 +1,13 @@
+directive "--disable-warnings=W0016";
+
+struct Hidden @public {
+    unused: s32
+}
+
+struct PublicValue @public {
+    value: s32
+}
+
+fn touch() s32 @public {
+    return 1;
+}

@@ -18,3 +18,4 @@ thrustc_typechecker = { path = "../thrustc_typechecker" }
 thrustc_scoper = { path = "../thrustc_scoper" }
 thrustc_attribute_checker = { path = "../thrustc_attribute_checker" }
 thrustc_linter = { path = "../thrustc_linter" }
+thrustc_parser_table = { path = "../thrustc_parser_table" }

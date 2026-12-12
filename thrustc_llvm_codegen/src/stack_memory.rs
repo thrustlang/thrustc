@@ -40,13 +40,15 @@ pub fn allocate_variable<'ctx>(
     let llvm_name: String = context.reserve_local_llvm_name(llvm_name, span);
     let llvm_type: BasicTypeEnum = typegeneration::generate_type(context, kind);
 
-    context.mark_dbg_location(span);
-
-    if attributes.has_heap_attr() {
+    let ptr: PointerValue<'ctx> = if attributes.has_heap_attr() {
         heap_memory::try_allocate_at_heap(context, &llvm_name, llvm_type, attributes, span)
     } else {
         self::try_allocate_at_stack(context, &llvm_name, llvm_type, attributes, span)
-    }
+    };
+
+    context.mark_dbg_location(span);
+
+    ptr
 }
 
 #[inline]

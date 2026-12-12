@@ -1,0 +1,7 @@
+struct B @public {
+    value: s32
+}
+
+fn makeB() B @public {
+    return new B { value: 0 };
+}

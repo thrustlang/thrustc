@@ -780,7 +780,6 @@ fn runTask(executor: ptr[Executor], task: ptr[Task]) void {
     var atomicRelax executorState: ptr[Executor] = executor;
     var atomicRelax taskState: ptr[Task] = task;
 
-    atomicAdd(executorState->active, 1);
     atomicStore(taskState->queued, 0);
 
     if atomicAdd(taskState->cancelled, 0) != 0 || atomicAdd(taskState->state, 0) == TaskState=>Cancelled {
@@ -926,8 +925,11 @@ fn dequeue(executor: ptr[Executor]) ptr[Task] {
     var tasks: ptr[ptr[Task]] = executor->tasks as ptr[ptr[Task]];
     var task: ptr[Task] = tasks->[executor->head];
 
+    var atomicRelax state: ptr[Executor] = executor;
+
     executor->head = (executor->head + 1) % executor->capacity;
-    executor->pending = executor->pending - 1;
+    atomicAdd(state->active, 1);
+    atomicSubtract(state->pending, 1);
 
     unlockExecutor(executor);
 
@@ -982,11 +984,14 @@ fn releaseTask(task: ptr[Task]) void {
 
 fn cancelTask(task: ptr[Task]) void {
     var atomicRelax state: ptr[Task] = task;
+    var executor: ptr[Executor] = task->executor;
+    var atomicRelax executorState: ptr[Executor] = executor;
 
     atomicStore(state->cancelled, 1);
     atomicStore(state->queued, 0);
     atomicStore(state->state, TaskState=>Cancelled);
     atomicStore(state->done, 1);
+    atomicSubtract(executorState->active, 1);
     releaseTask(task);
 }
 

@@ -115,6 +115,7 @@ pub enum Signature {
         invalid_kind: Type,
         type_params: Option<Vec<String>>,
         fields: Vec<(String, Type, Span)>,
+        attributes: ThrustAttributes,
         span: Span,
     },
     Enum {

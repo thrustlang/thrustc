@@ -345,6 +345,7 @@ pub fn synthesize_only_import<'parser>(
                 kind,
                 fields,
                 type_params,
+                attributes,
                 ..
             } => {
                 if ctx.get_symbols().has_generic_struct(symbol.get_name())
@@ -404,7 +405,7 @@ pub fn synthesize_only_import<'parser>(
                     (
                         symbol.get_name().to_string(),
                         data.clone(),
-                        ThrustAttributes::new(),
+                        attributes.clone(),
                         metadata.clone(),
                         span,
                     ),
@@ -417,7 +418,7 @@ pub fn synthesize_only_import<'parser>(
                     name: symbol.get_name().to_string(),
                     data: (symbol.get_name().to_string(), data, metadata, span),
                     kind: kind.clone(),
-                    attributes: ThrustAttributes::new(),
+                    attributes: attributes.clone(),
                     span,
                     id: NodeId::new(),
                 });
@@ -798,6 +799,7 @@ pub fn build_qualified_struct<'parser>(
         kind,
         fields,
         type_params,
+        attributes,
         ..
     } = signature
     else {
@@ -861,7 +863,7 @@ pub fn build_qualified_struct<'parser>(
         (
             qualified_symbol.clone(),
             data.clone(),
-            ThrustAttributes::new(),
+            attributes.clone(),
             metadata.clone(),
             span,
         ),
@@ -876,7 +878,7 @@ pub fn build_qualified_struct<'parser>(
         name: qualified_symbol.clone(),
         data: (qualified_symbol.clone(), data, metadata, span),
         kind,
-        attributes: ThrustAttributes::new(),
+        attributes: attributes.clone(),
         span,
         id: NodeId::new(),
     });

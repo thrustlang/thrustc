@@ -17,11 +17,13 @@
 
 */
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use uuid::Uuid;
 
 use thrustc_c_transpiler_macro_api::types::Macro;
+use thrustc_directive::WarningScope;
 
 use crate::signatures::{Symbol, Variant};
 
@@ -34,6 +36,7 @@ pub struct Module {
     macros: Vec<Macro>,
     submodules: Vec<Module>,
     path: PathBuf,
+    warning_scope: WarningScope,
     unique_id: Uuid,
 }
 
@@ -47,8 +50,58 @@ impl Module {
             macros: Vec::with_capacity(u8::MAX as usize),
             submodules: Vec::with_capacity(u8::MAX as usize),
             path,
+            warning_scope: WarningScope::default(),
             unique_id: Uuid::new_v4(),
         }
+    }
+}
+
+impl Module {
+    #[inline]
+    pub fn get_warning_scope(&self) -> &WarningScope {
+        &self.warning_scope
+    }
+}
+
+impl Module {
+    #[inline]
+    pub fn set_warning_scope(&mut self, warning_scope: WarningScope) {
+        self.warning_scope = warning_scope;
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct WarningScopeTable {
+    scopes: HashMap<PathBuf, WarningScope>,
+}
+
+impl WarningScopeTable {
+    pub fn new(modules: &[Module]) -> Self {
+        let mut table: Self = Self::default();
+
+        for module in modules {
+            table.collect(module);
+        }
+
+        table
+    }
+
+    fn collect(&mut self, module: &Module) {
+        let path: PathBuf = module.get_path().to_path_buf();
+
+        self.scopes
+            .insert(path, module.get_warning_scope().clone());
+
+        for submodule in module.get_submodules() {
+            self.collect(submodule);
+        }
+    }
+}
+
+impl WarningScopeTable {
+    #[inline]
+    pub fn get(&self, path: &Path) -> Option<&WarningScope> {
+        self.scopes.get(path)
     }
 }
 

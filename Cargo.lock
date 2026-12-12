@@ -1574,6 +1574,7 @@ dependencies = [
  "thrustc_errors",
  "thrustc_logging",
  "thrustc_options",
+ "thrustc_parser_table",
  "thrustc_token",
  "thrustc_token_type",
  "thrustc_typesystem",
@@ -2019,6 +2020,7 @@ dependencies = [
  "thrustc_general_analyzer",
  "thrustc_linter",
  "thrustc_options",
+ "thrustc_parser_table",
  "thrustc_scoper",
  "thrustc_typechecker",
 ]

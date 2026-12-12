@@ -20,7 +20,7 @@
 use std::path::{Path, PathBuf};
 
 use thrustc_ast_modificators::{Modificator, Modificators};
-use thrustc_attributes::ThrustAttribute;
+use thrustc_attributes::{ThrustAttribute, ThrustAttributes};
 use thrustc_code_location::Span;
 use thrustc_errors::{CompilationIssue, CompilationIssueCode};
 use thrustc_token::{Token, traits::TokenExtensions};
@@ -311,6 +311,7 @@ fn add_imported_symbols_to_module(
                 invalid_kind: Type::Void { span },
                 type_params: None,
                 fields,
+                attributes: ThrustAttributes::new(),
                 span,
             },
             Variant::Struct,

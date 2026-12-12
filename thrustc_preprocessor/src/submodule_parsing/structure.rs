@@ -124,6 +124,7 @@ pub fn parse_structure<'module_parser>(
             invalid_kind: Type::Void { span },
             type_params,
             fields,
+            attributes: attributes.clone(),
             span,
         },
         Variant::Struct,

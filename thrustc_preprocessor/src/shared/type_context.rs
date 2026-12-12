@@ -25,6 +25,7 @@ use thrustc_token::Token;
 use thrustc_token_type::TokenType;
 use thrustc_typesystem::Type;
 
+use crate::module::Module;
 use crate::registry::SharedModuleRegistry;
 
 pub trait TypeParseContext {
@@ -39,6 +40,7 @@ pub trait TypeParseContext {
 
     fn get_builtins(&self) -> &BuiltinRegistry;
     fn get_registry(&self) -> SharedModuleRegistry;
+    fn resolve_module(&self, access: &[String]) -> Option<&Module>;
     fn get_options(&self) -> &CompilerOptions;
     fn get_file(&self) -> &CompilationUnit;
 

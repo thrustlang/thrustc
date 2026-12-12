@@ -429,6 +429,11 @@ impl TypeParseContext for PreprocessorContext<'_> {
     }
 
     #[inline]
+    fn resolve_module(&self, _access: &[String]) -> Option<&crate::module::Module> {
+        None
+    }
+
+    #[inline]
     fn get_options(&self) -> &CompilerOptions {
         self.get_options()
     }

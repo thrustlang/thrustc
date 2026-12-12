@@ -1,0 +1,7 @@
+struct A @public {
+    value: s32
+}
+
+fn makeA() A @public {
+    return new A { value: 0 };
+}

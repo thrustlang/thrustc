@@ -511,7 +511,7 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
 
         {
             let mut semantic_analysis: SemanticAnalysis<'_> =
-                SemanticAnalysis::new(ast, file, &file_options);
+                SemanticAnalysis::new(ast, file, &file_options, parser_context.get_symbols());
 
             let semantic_analysis_failed: either::Either<bool, ()> =
                 semantic_analysis.execute(parser_failed);
@@ -1210,7 +1210,7 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
 
         {
             let mut semantic_analysis: SemanticAnalysis<'_> =
-                SemanticAnalysis::new(ast, file, &file_options);
+                SemanticAnalysis::new(ast, file, &file_options, parser_context.get_symbols());
 
             let semantic_analysis_failed: either::Either<bool, ()> =
                 semantic_analysis.execute(parser_failed);

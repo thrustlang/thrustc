@@ -27,6 +27,7 @@ use thrustc_diagnostician::Diagnostician;
 use thrustc_directive::FileOptions;
 use thrustc_errors::{CompilationIssue, CompilationIssueCode};
 use thrustc_options::{CompilationUnit, CompilerOptions};
+use thrustc_parser_table::SymbolTable;
 use thrustc_token_type::{TokenType, traits::TokenTypeExtensions};
 
 use ahash::AHashMap as HashMap;
@@ -40,7 +41,7 @@ mod ub;
 
 #[derive(Debug)]
 pub struct Linter<'linter> {
-    undefined_behavior: UndefinedBehaviorAnalyzer,
+    undefined_behavior_analyzer: UndefinedBehaviorAnalyzer,
 
     ast: &'linter [Ast<'linter>],
 
@@ -54,6 +55,7 @@ pub struct Linter<'linter> {
     diagnostician: Diagnostician,
 
     symbols: LinterSymbolsTable<'linter>,
+    parser_table: &'linter SymbolTable<'linter>,
 
     noreturn_functions: ahash::AHashSet<&'linter str>,
 
@@ -67,9 +69,10 @@ impl<'linter> Linter<'linter> {
 
         options: &'linter CompilerOptions,
         file_options: &'linter FileOptions<'linter, 'linter>,
+        parser_table: &'linter SymbolTable<'linter>,
     ) -> Self {
         Self {
-            undefined_behavior: UndefinedBehaviorAnalyzer::new(),
+            undefined_behavior_analyzer: UndefinedBehaviorAnalyzer::new(),
 
             ast,
             warnings: Vec::with_capacity(u8::MAX as usize),
@@ -82,6 +85,7 @@ impl<'linter> Linter<'linter> {
             diagnostician: Diagnostician::new(file, options),
 
             symbols: LinterSymbolsTable::new(),
+            parser_table,
 
             noreturn_functions: ahash::AHashSet::new(),
 
@@ -498,7 +502,7 @@ impl<'linter> Linter<'linter> {
 
 impl<'linter> Linter<'linter> {
     fn analyze_possible_undefined_behavior(&mut self, node: &'linter Ast) {
-        let found: Vec<(CompilationIssueCode, UBFound)> = self.undefined_behavior.analyze(node);
+        let found: Vec<(CompilationIssueCode, UBFound)> = self.undefined_behavior_analyzer.analyze(node);
 
         for (code, result) in found {
             self.add_warning(CompilationIssue::WarningWithHelp(
@@ -523,6 +527,10 @@ impl Linter<'_> {
                     value,
                     ..
                 } => {
+                    if self.parser_table.get_import_origin(name).is_some() {
+                        continue;
+                    }
+
                     let info: thrustc_entities::linter_entities::LinterStaticInfo = (
                         *span,
                         false,
@@ -543,6 +551,10 @@ impl Linter<'_> {
                     attributes,
                     ..
                 } => {
+                    if self.parser_table.get_import_origin(name).is_some() {
+                        continue;
+                    }
+
                     self.symbols.new_global_constant(
                         name,
                         (*span, false, attributes.has_public_attribute()),
@@ -555,6 +567,10 @@ impl Linter<'_> {
                     attributes,
                     ..
                 } => {
+                    if self.parser_table.get_import_origin(name).is_some() {
+                        continue;
+                    }
+
                     let mut converted_fields: HashMap<&str, (Span, bool)> =
                         HashMap::with_capacity(100);
                     let mut field_names: Vec<&str> = Vec::with_capacity(100);
@@ -583,6 +599,10 @@ impl Linter<'_> {
                     attributes,
                     ..
                 } => {
+                    if self.parser_table.get_import_origin(name).is_some() {
+                        continue;
+                    }
+
                     let mut converted_fields: HashMap<&str, (Span, bool)> =
                         HashMap::with_capacity(100);
 
@@ -610,6 +630,10 @@ impl Linter<'_> {
                     attributes,
                     ..
                 } => {
+                    if self.parser_table.get_import_origin(name).is_some() {
+                        continue;
+                    }
+
                     self.symbols.new_function(
                         name,
                         (
@@ -631,6 +655,10 @@ impl Linter<'_> {
                     attributes,
                     ..
                 } => {
+                    if self.parser_table.get_import_origin(name).is_some() {
+                        continue;
+                    }
+
                     self.symbols
                         .new_intrinsic(name, (*span, false, attributes.has_public_attribute()));
 
@@ -645,6 +673,10 @@ impl Linter<'_> {
                     attributes,
                     ..
                 } => {
+                    if self.parser_table.get_import_origin(name).is_some() {
+                        continue;
+                    }
+
                     self.symbols
                         .new_asm_function(name, (*span, false, attributes.has_public_attribute()));
                 }
