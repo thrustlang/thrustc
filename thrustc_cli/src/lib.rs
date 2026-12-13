@@ -566,6 +566,24 @@ impl CommandLine {
                 self.advance();
             }
 
+            "-workers" => {
+                self.advance();
+
+                let workers_text: String = self.peek().to_string();
+
+                let workers: usize = workers_text.parse::<usize>().unwrap_or_else(|_| {
+                    self.report_error("'-workers' expects a positive integer.");
+                });
+
+                if workers == 0 {
+                    self.report_error("'-workers' must be at least 1.");
+                }
+
+                self.get_mut_options().set_compiler_workers(workers);
+
+                self.advance();
+            }
+
             "--quiet" => {
                 self.advance();
                 self.get_mut_options().set_quiet();

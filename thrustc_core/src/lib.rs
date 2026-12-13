@@ -20,6 +20,7 @@
 pub mod cleaner;
 pub mod emit;
 pub mod emitters;
+pub mod file;
 pub mod finisher;
 pub mod interrupt;
 pub mod linkage;
@@ -74,6 +75,8 @@ use thrustc_preprocessor::Preprocessor;
 use thrustc_semantic_analysis::SemanticAnalysis;
 use thrustc_typesystem::type_layout::TargetInfo;
 
+use crate::file::{FileCompilation, FileCompilationMessage};
+
 #[derive(Debug)]
 pub struct ThrustCompiler<'thrustc> {
     /// Archivos objeto listos para ser enlazados, en orden de compilación.
@@ -85,6 +88,7 @@ pub struct ThrustCompiler<'thrustc> {
     /// recompilado tras quedar pendientes instanciaciones genéricas), su archivo
     /// objeto anterior se reemplaza para que el enlazador no encuentre símbolos duplicados.
     source_to_object: std::collections::HashMap<std::path::PathBuf, std::path::PathBuf>,
+    compiled_std_modules: std::collections::HashSet<std::path::PathBuf>,
     linked_sanitizers: Vec<Sanitizer>,
     file_output_requested: bool,
 
@@ -113,6 +117,7 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
             unready: units,
 
             source_to_object: std::collections::HashMap::with_capacity(units.len()),
+            compiled_std_modules: std::collections::HashSet::with_capacity(u8::MAX as usize),
             linked_sanitizers: Vec::with_capacity(5),
             file_output_requested: false,
 
@@ -193,36 +198,39 @@ impl ThrustCompiler<'_> {
     }
 
     fn compile_imported_std(&mut self) -> Result<(), ()> {
-        if !thrustc_preprocessor::std_library::has_imported_std() {
-            return Ok(());
-        }
-
-        let mut compiled_paths: std::collections::HashSet<std::path::PathBuf> =
-            std::collections::HashSet::new();
-
         loop {
-            let mut compiled_any: bool = false;
+            let mut pending: Vec<std::path::PathBuf> =
+                thrustc_preprocessor::std_library::get_imported_std_modules()
+                    .into_iter()
+                    .map(|module| module.get_path().to_path_buf())
+                    .filter(|path| path.is_file() && !self.compiled_std_modules.contains(path))
+                    .collect();
 
-            for module in thrustc_preprocessor::std_library::get_imported_std_modules() {
-                let path: std::path::PathBuf = module.get_path().to_path_buf();
+            pending.sort();
+            pending.dedup();
 
-                if !path.is_file() || !compiled_paths.insert(path.clone()) {
-                    continue;
-                }
-
-                self.compile_imported_std_module(&path)?;
-                compiled_any = true;
+            if pending.is_empty() {
+                break;
             }
 
-            if !compiled_any {
-                break;
+            for path in pending.iter() {
+                self.compiled_std_modules.insert(path.clone());
+            }
+
+            let units: Vec<CompilationUnit> = pending
+                .iter()
+                .map(|path| self.build_file_unit_from_path(path))
+                .collect();
+
+            if self.compiler_file_units_in_parallel(&units) {
+                return Err(());
             }
         }
 
         Ok(())
     }
 
-    fn compile_imported_std_module(&mut self, path: &std::path::Path) -> Result<(), ()> {
+    fn build_file_unit_from_path(&self, path: &std::path::Path) -> CompilationUnit {
         let name: String = path
             .file_name()
             .map_or_else(String::new, |name| name.to_string_lossy().to_string());
@@ -232,17 +240,15 @@ impl ThrustCompiler<'_> {
         });
 
         let content: String = thrustc_reader::get_file_source_code(path);
-        let unit: CompilationUnit =
-            CompilationUnit::new(name, path.to_path_buf(), content, base_name);
 
-        self.compile_file_with_llvm_aot(&unit)
+        CompilationUnit::new(name, path.to_path_buf(), content, base_name)
     }
 
     fn compile_imported_std_jit<'a>(
         &mut self,
         context: &'a Context,
     ) -> Result<Vec<(std::path::PathBuf, Module<'a>)>, ()> {
-        if !thrustc_preprocessor::std_library::has_imported_std() {
+        if thrustc_preprocessor::std_library::get_imported_std_modules().is_empty() {
             return Ok(Vec::with_capacity(0));
         }
 
@@ -330,17 +336,17 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
             );
         }
 
-        let mut it_failed: bool = false;
+        let units: &[CompilationUnit] = self.unready;
 
-        for file in self.unready.iter() {
-            it_failed |= self.compile_file_with_llvm_aot(file).is_err();
+        let mut it_failed: bool = self.compiler_file_units_in_parallel(units);
+
+        if self.compile_imported_std().is_err() {
+            it_failed = true;
         }
 
         it_failed = it_failed
             || self
-                .reprocess_pending_generics_instantiations(|compiler, path| {
-                    compiler.compile_imported_std_module(path)
-                })
+                .reprocess_pending_generics_instantiations_in_parallel()
                 .is_err();
 
         let output_requested: bool = self.get_compilation_options().was_printed()
@@ -1441,6 +1447,18 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
 }
 
 impl<'thrustc> ThrustCompiler<'thrustc> {
+    fn compile_unready_files(&mut self) -> bool {
+        let mut it_failed: bool = false;
+
+        for file in self.unready.iter() {
+            it_failed |= self.compile_file_with_llvm_aot(file).is_err();
+        }
+
+        it_failed
+    }
+}
+
+impl<'thrustc> ThrustCompiler<'thrustc> {
     fn reprocess_pending_generics_instantiations<F>(&mut self, mut compile: F) -> Result<(), ()>
     where
         F: FnMut(&mut Self, &std::path::Path) -> Result<(), ()>,
@@ -1462,6 +1480,188 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
         }
 
         Ok(())
+    }
+}
+
+impl<'thrustc> ThrustCompiler<'thrustc> {
+    fn compiler_file_units_in_parallel(&mut self, units: &[CompilationUnit]) -> bool {
+        let unit_count: usize = units.len();
+
+        if unit_count == 0 {
+            return false;
+        }
+
+        let requested_workers: usize = self.get_compilation_options().get_compiler_workers();
+        let workers: usize = requested_workers.min(unit_count);
+
+        let uses_import_c: bool = units
+            .iter()
+            .any(|unit| thrustc_reader::get_file_source_code(unit.get_path()).contains("importC"));
+
+        let uses_translate: bool = !self
+            .get_compilation_options()
+            .get_translate_c_to_thrust_inputs()
+            .is_empty();
+
+        let run_in_parallel: bool =
+            workers > 1 && unit_count > 1 && !uses_import_c && !uses_translate;
+
+        if !run_in_parallel {
+            let mut it_failed: bool = false;
+
+            for unit in units.iter() {
+                it_failed |= self.compile_file_with_llvm_aot(unit).is_err();
+            }
+
+            return it_failed;
+        }
+
+        let options: &CompilerOptions = self.options;
+
+        let next_index: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
+
+        let (sender, receiver): (
+            std::sync::mpsc::Sender<FileCompilationMessage>,
+            std::sync::mpsc::Receiver<FileCompilationMessage>,
+        ) = std::sync::mpsc::channel();
+
+        let mut results: Vec<Option<FileCompilation>> = (0..unit_count).map(|_| None).collect();
+
+        std::thread::scope(|scope| {
+            let next_index: &std::sync::Mutex<usize> = &next_index;
+
+            for _ in 0..workers {
+                let sender: std::sync::mpsc::Sender<FileCompilationMessage> = sender.clone();
+
+                scope.spawn(move || {
+                    loop {
+                        let index: usize = {
+                            let mut cursor: std::sync::MutexGuard<'_, usize> =
+                                next_index.lock().unwrap();
+
+                            if *cursor >= unit_count {
+                                break;
+                            }
+
+                            let current: usize = *cursor;
+
+                            *cursor += 1;
+                            current
+                        };
+
+                        let slice: &[CompilationUnit] = &units[index..index + 1];
+                        let mut compiler: ThrustCompiler<'_> = ThrustCompiler::new(slice, options);
+
+                        let failed: bool = compiler.compile_unready_files();
+
+                        let mut source_objects: Vec<(std::path::PathBuf, std::path::PathBuf)> =
+                            compiler.source_to_object.into_iter().collect();
+
+                        source_objects.sort();
+
+                        let file_compilation: FileCompilation = FileCompilation::new(
+                            source_objects,
+                            compiler.linked_sanitizers,
+                            compiler.file_output_requested,
+                            !failed,
+                            compiler.thrustc_frontend_time,
+                            compiler.thrustc_backend_time,
+                            compiler.thrustc_time,
+                        );
+
+                        let _ = sender.send((index, file_compilation));
+                    }
+                });
+            }
+        });
+
+        drop(sender);
+
+        for (index, file_compilation) in receiver {
+            results[index] = Some(file_compilation);
+        }
+
+        let mut it_failed: bool = false;
+
+        for file_compilation in results.into_iter().flatten() {
+            it_failed |= !file_compilation.is_success();
+
+            self.merge_file_compilation(file_compilation);
+        }
+
+        it_failed
+    }
+}
+
+impl<'thrustc> ThrustCompiler<'thrustc> {
+    fn reprocess_pending_generics_instantiations_in_parallel(&mut self) -> Result<(), ()> {
+        let mut reprocesses: usize = 0;
+
+        while thrustc_generics::has_pending_instantiations() && reprocesses < 1024 {
+            let mut paths: Vec<std::path::PathBuf> = thrustc_generics::pending_module_paths();
+
+            paths.sort();
+            paths.dedup();
+
+            if paths.is_empty() {
+                break;
+            }
+
+            let units: Vec<CompilationUnit> = paths
+                .iter()
+                .map(|path| self.build_file_unit_from_path(path))
+                .collect();
+
+            if self.compiler_file_units_in_parallel(&units) {
+                return Err(());
+            }
+
+            reprocesses = reprocesses.saturating_add(1);
+        }
+
+        if thrustc_generics::has_pending_instantiations() {
+            return Err(());
+        }
+
+        Ok(())
+    }
+}
+
+impl ThrustCompiler<'_> {
+    fn merge_file_compilation(&mut self, file_compilation: FileCompilation) {
+        for (source, object) in file_compilation.get_source_objects().iter().cloned() {
+            if let Some(previous) = self.source_to_object.insert(source, object.clone()) {
+                self.linked_objects
+                    .retain(|candidate| candidate != &previous);
+
+                let _ = std::fs::remove_file(&previous);
+            }
+
+            self.linked_objects.push(object);
+        }
+
+        for sanitizer in file_compilation.get_sanitizers().iter().cloned() {
+            let already_linked: bool = sanitizer.is_none()
+                || self.linked_sanitizers.iter().any(|candidate| {
+                    std::mem::discriminant(candidate) == std::mem::discriminant(&sanitizer)
+                });
+
+            if !already_linked {
+                self.linked_sanitizers.push(sanitizer);
+            }
+        }
+
+        self.file_output_requested |= file_compilation.is_output_requested();
+
+        self.thrustc_frontend_time = self
+            .thrustc_frontend_time
+            .saturating_add(file_compilation.get_frontend_time());
+
+        self.thrustc_backend_time = self
+            .thrustc_backend_time
+            .saturating_add(file_compilation.get_backend_time());
+
+        self.thrustc_time = self.thrustc_time.saturating_add(file_compilation.get_total());
     }
 }
 
@@ -1515,11 +1715,6 @@ impl ThrustCompiler<'_> {
 
         self.linked_sanitizers.push(sanitizer);
     }
-
-    #[inline]
-    pub fn get_linked_sanitizers(&self) -> &[Sanitizer] {
-        &self.linked_sanitizers
-    }
 }
 
 impl ThrustCompiler<'_> {
@@ -1556,5 +1751,10 @@ impl ThrustCompiler<'_> {
     #[inline]
     pub fn get_compilation_options(&self) -> &CompilerOptions {
         self.options
+    }
+
+    #[inline]
+    pub fn get_linked_sanitizers(&self) -> &[Sanitizer] {
+        &self.linked_sanitizers
     }
 }

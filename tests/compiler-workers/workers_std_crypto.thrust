@@ -1,0 +1,17 @@
+/*
+ * A cryptography program compiles its std modules under workers.
+ */
+
+// test-compiler-args: -workers 4
+
+import std::cryptography::sha256;
+
+fn main() s32 @public {
+    var actual: array[u8; 32] = sha256::digestCString("abc");
+    var bytes: ptr[u8] = (ref actual) as ptr[u8];
+
+    if bytes->[0] != 186 { return 1; }
+    if bytes->[31] != 173 { return 2; }
+
+    return 0;
+}

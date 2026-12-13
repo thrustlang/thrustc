@@ -236,7 +236,7 @@ pub fn parse_import<'preprocessor>(
         submodule.set_only(only);
     }
 
-    parser.get_registry().borrow_mut().register(&submodule);
+    parser.get_registry().write().unwrap().register(&submodule);
 
     Ok(Some(submodule))
 }
@@ -303,7 +303,7 @@ fn parse_std_import<'preprocessor>(
                 module.set_only(only);
             }
 
-            parser.get_registry().borrow_mut().register(&module);
+            parser.get_registry().write().unwrap().register(&module);
 
             Ok(Some(module))
         }

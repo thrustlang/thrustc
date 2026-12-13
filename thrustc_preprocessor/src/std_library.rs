@@ -20,6 +20,7 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use ahash::AHashMap as HashMap;
 use ahash::AHashSet as HashSet;
@@ -57,10 +58,14 @@ pub enum StdModuleError {
     Unstable,
 }
 
+type StdLibraryKey = (PathBuf, String);
+type SharedStdLibrary = Arc<StdLibrary>;
+type StdLibraryMap = Mutex<HashMap<StdLibraryKey, SharedStdLibrary>>;
+
 #[derive(Debug)]
 pub struct StdLibrary {
     registry: SharedModuleRegistry,
-    imported: RefCell<Vec<Module>>,
+    imported: Mutex<Vec<Module>>,
 }
 
 #[derive(Debug)]
@@ -73,8 +78,9 @@ struct BuildingStd {
     parsing: RefCell<HashSet<PathBuf>>,
 }
 
+static STD_LIBRARIES: OnceLock<StdLibraryMap> = OnceLock::new();
+
 thread_local! {
-    static STD_LIBRARY: RefCell<Option<StdLibrary>> = const { RefCell::new(None) };
     static STD_BUILDING_STATE: RefCell<Option<Rc<BuildingStd>>> = const { RefCell::new(None) };
 }
 
@@ -99,52 +105,64 @@ pub fn find_std_module(
         return self::find_std_module_while_building_std_itself(&state, relative, options);
     }
 
-    self::ensure_whole_std_is_built(options).map_err(|_| StdModuleError::NotFound)?;
+    StdLibrary::prepare_std_library(options).map_err(|_| StdModuleError::NotFound)?;
 
-    STD_LIBRARY.with(|cell| {
-        let slot: std::cell::Ref<'_, Option<StdLibrary>> = cell.borrow();
-        let library: &StdLibrary = slot.as_ref().ok_or(StdModuleError::NotFound)?;
+    let key: StdLibraryKey = StdLibrary::library_key(options);
 
-        let root: Rc<Module> = library
-            .registry
-            .borrow()
-            .find_module("std")
-            .ok_or(StdModuleError::NotFound)?;
+    let libraries: std::sync::MutexGuard<'_, HashMap<StdLibraryKey, SharedStdLibrary>> =
+        STD_LIBRARIES
+            .get()
+            .ok_or(StdModuleError::NotFound)?
+            .lock()
+            .unwrap();
 
-        let module: Module = if relative.is_empty() {
-            (*root).clone()
-        } else {
-            root.find_submodule(relative.to_vec())
-                .ok_or(StdModuleError::NotFound)?
-                .clone()
-        };
+    let library: SharedStdLibrary = libraries
+        .get(&key)
+        .cloned()
+        .ok_or(StdModuleError::NotFound)?;
 
-        let module_path: std::path::PathBuf = module.get_path().to_path_buf();
+    drop(libraries);
 
-        let mut imported: std::cell::RefMut<'_, Vec<Module>> = library.imported.borrow_mut();
+    let root: Arc<Module> = library
+        .registry
+        .read()
+        .unwrap()
+        .find_module("std")
+        .ok_or(StdModuleError::NotFound)?;
 
-        let modules_to_track: Vec<Module> = if module_path.is_file() {
-            vec![module.clone()]
-        } else {
-            let mut leaves: Vec<Module> = Vec::new();
+    let module: Module = if relative.is_empty() {
+        (*root).clone()
+    } else {
+        root.find_submodule(relative.to_vec())
+            .ok_or(StdModuleError::NotFound)?
+            .clone()
+    };
 
-            self::collect_compileable_folder_import(&module, &mut leaves);
+    let module_path: PathBuf = module.get_path().to_path_buf();
 
-            leaves
-        };
+    let modules_to_track: Vec<Module> = if module_path.is_file() {
+        vec![module.clone()]
+    } else {
+        let mut leaves: Vec<Module> = Vec::new();
 
-        for tracked in modules_to_track {
-            let already_imported: bool = imported
-                .iter()
-                .any(|item| item.get_path() == tracked.get_path());
+        self::collect_compileable_folder_import(&module, &mut leaves);
 
-            if !already_imported {
-                imported.push(tracked);
-            }
+        leaves
+    };
+
+    let mut imported: std::sync::MutexGuard<'_, Vec<Module>> = library.imported.lock().unwrap();
+
+    for tracked in modules_to_track {
+        let already_imported: bool = imported
+            .iter()
+            .any(|item| item.get_path() == tracked.get_path());
+
+        if !already_imported {
+            imported.push(tracked);
         }
+    }
 
-        Ok(module)
-    })
+    Ok(module)
 }
 
 fn find_std_module_while_building_std_itself(
@@ -170,11 +188,12 @@ fn find_std_module_while_building_std_itself(
 
     let file_path: PathBuf =
         self::resolve_std_path(state, relative).map_err(|_| StdModuleError::NotFound)?;
+
     let module: Module =
         self::ensure_std_is_parsed_one_time_without_recursion(state, &file_path, options)
             .map_err(|_| StdModuleError::NotFound)?;
 
-    self::attach_into_root(state, &file_path, module.clone())
+    self::attach_module_into_the_remaining_std(state, &file_path, module.clone())
         .map_err(|_| StdModuleError::NotFound)?;
 
     Ok(module)
@@ -234,12 +253,16 @@ fn ensure_std_is_parsed_one_time_without_recursion(
         .borrow_mut()
         .insert(file_path.to_path_buf(), module.clone());
 
-    state.registry.borrow_mut().register(&module);
+    state.registry.write().unwrap().register(&module);
 
     Ok(module)
 }
 
-fn attach_into_root(state: &Rc<BuildingStd>, file_path: &Path, module: Module) -> Result<(), ()> {
+fn attach_module_into_the_remaining_std(
+    state: &Rc<BuildingStd>,
+    file_path: &Path,
+    module: Module,
+) -> Result<(), ()> {
     let relative: &Path = file_path
         .strip_prefix(state.version_dir.as_path())
         .map_err(|_| ())?;
@@ -286,36 +309,54 @@ fn collect_compileable_folder_import(module: &Module, out: &mut Vec<Module>) {
 }
 
 pub fn get_imported_std_modules() -> Vec<Module> {
-    STD_LIBRARY.with(|cell| {
-        cell.borrow()
-            .as_ref()
-            .map(|library| library.imported.borrow().clone())
-            .unwrap_or_default()
-    })
+    let libraries: Option<&StdLibraryMap> = STD_LIBRARIES.get();
+
+    let Some(libraries) = libraries else {
+        return Vec::new();
+    };
+
+    let guard: std::sync::MutexGuard<'_, HashMap<StdLibraryKey, SharedStdLibrary>> =
+        libraries.lock().unwrap();
+
+    let mut modules: Vec<Module> = Vec::new();
+
+    for library in guard.values() {
+        let imported: std::sync::MutexGuard<'_, Vec<Module>> = library.imported.lock().unwrap();
+
+        modules.extend(imported.iter().cloned());
+    }
+
+    modules
 }
 
-pub fn has_imported_std() -> bool {
-    STD_LIBRARY.with(|cell| {
-        cell.borrow()
-            .as_ref()
-            .is_some_and(|library| !library.imported.borrow().is_empty())
-    })
+impl StdLibrary {
+    fn library_key(options: &CompilerOptions) -> StdLibraryKey {
+        let root: PathBuf = thrustc_std::resolve_std_root(options.get_std_root_path());
+        let version: String = thrustc_std::resolve_target_version(options.get_std_version());
+
+        (root, version)
+    }
 }
 
-fn ensure_whole_std_is_built(options: &CompilerOptions) -> Result<(), ()> {
-    STD_LIBRARY.with(|cell| {
-        let mut slot: std::cell::RefMut<'_, Option<StdLibrary>> = cell.borrow_mut();
+impl StdLibrary {
+    pub fn prepare_std_library(options: &CompilerOptions) -> Result<(), ()> {
+        let key: StdLibraryKey = Self::library_key(options);
 
-        if slot.is_some() {
+        let libraries: &StdLibraryMap = STD_LIBRARIES.get_or_init(|| Mutex::new(HashMap::new()));
+
+        let mut guard: std::sync::MutexGuard<'_, HashMap<StdLibraryKey, SharedStdLibrary>> =
+            libraries.lock().unwrap();
+
+        if guard.contains_key(&key) {
             return Ok(());
         }
 
         let library: StdLibrary = self::build_library(options)?;
 
-        *slot = Some(library);
+        guard.insert(key, Arc::new(library));
 
         Ok(())
-    })
+    }
 }
 
 fn build_library(options: &CompilerOptions) -> Result<StdLibrary, ()> {
@@ -326,7 +367,7 @@ fn build_library(options: &CompilerOptions) -> Result<StdLibrary, ()> {
 
     thrustc_std::validate_version(&root, &version).map_err(|_| ())?;
 
-    let registry: SharedModuleRegistry = Rc::new(RefCell::new(ModuleRegistry::new()));
+    let registry: SharedModuleRegistry = Arc::new(std::sync::RwLock::new(ModuleRegistry::new()));
 
     let llvm_backend: &LLVMBackend = options.get_llvm_backend();
     let target: &LLVMTarget = llvm_backend.get_target();
@@ -359,11 +400,11 @@ fn build_library(options: &CompilerOptions) -> Result<StdLibrary, ()> {
 
     let root_borrow: std::cell::Ref<'_, Module> = state.root.borrow();
 
-    registry.borrow_mut().register(&root_borrow);
+    registry.write().unwrap().register(&root_borrow);
 
     Ok(StdLibrary {
         registry,
-        imported: RefCell::new(Vec::new()),
+        imported: Mutex::new(Vec::new()),
     })
 }
 
@@ -432,7 +473,7 @@ fn walk_and_attach(
             let module: Module =
                 self::ensure_std_is_parsed_one_time_without_recursion(state, &path, options)?;
 
-            self::attach_into_root(state, &path, module)?;
+            self::attach_module_into_the_remaining_std(state, &path, module)?;
         }
     }
 

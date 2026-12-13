@@ -1,0 +1,9 @@
+/*
+ * Second module that instantiates the shared generic.
+ */
+
+import "generic.thrust" as generic;
+
+fn doubled(value: s32) s32 @public {
+    return generic::identity[s32](value) * 2;
+}

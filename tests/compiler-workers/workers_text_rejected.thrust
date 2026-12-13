@@ -1,0 +1,10 @@
+/*
+ * A non numeric worker count is rejected by the command line parser.
+ */
+
+// test-compiler-args: -workers abc
+// test-expect-cli-error: -workers
+
+fn main() s32 @public {
+    return 0;
+}

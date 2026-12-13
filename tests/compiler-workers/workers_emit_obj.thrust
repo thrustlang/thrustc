@@ -1,0 +1,16 @@
+/*
+ * Workers with object emission produce artifacts and skip linking.
+ */
+
+// test-compiler-args: -workers 4 -emit obj
+// test-compile-only: true
+
+import "helpers/arithmetic.thrust" as arithmetic;
+
+fn main() s32 @public {
+    var value: s32 = arithmetic::addOne(0);
+
+    if value != 1 { return 1; }
+
+    return 0;
+}

@@ -1,0 +1,9 @@
+/*
+ * Second link of the cross module generic chain.
+ */
+
+import "generic_chain_a.thrust" as a;
+
+fn wrapB [T] (value: T) T @public {
+    return a::wrapA[T](value);
+}

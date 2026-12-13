@@ -153,7 +153,7 @@ pub fn parse_import_c<'preprocessor>(
     self::add_import_diagnostics(parser, &context, request.span());
     self::add_imported_symbols_to_module(&mut module, &context, request.span());
 
-    parser.get_registry().borrow_mut().register(&module);
+    parser.get_registry().write().unwrap().register(&module);
 
     Ok(Some(module))
 }

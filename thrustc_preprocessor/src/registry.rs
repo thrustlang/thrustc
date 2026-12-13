@@ -17,18 +17,17 @@
 
 */
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use std::sync::{Arc, RwLock};
 
 use ahash::AHashMap as HashMap;
 
 use crate::module::Module;
 
-pub type SharedModuleRegistry = Rc<RefCell<ModuleRegistry>>;
+pub type SharedModuleRegistry = Arc<RwLock<ModuleRegistry>>;
 
 #[derive(Debug, Default)]
 pub struct ModuleRegistry {
-    modules: HashMap<String, Vec<Rc<Module>>>,
+    modules: HashMap<String, Vec<Arc<Module>>>,
 }
 
 impl ModuleRegistry {
@@ -43,21 +42,21 @@ impl ModuleRegistry {
     pub fn register(&mut self, module: &Module) {
         let name: String = module.get_name().to_string();
 
-        let modules: &mut Vec<Rc<Module>> = self.modules.entry(name).or_default();
+        let modules: &mut Vec<Arc<Module>> = self.modules.entry(name).or_default();
 
         if let Some(index) = modules.iter().position(|candidate| {
             candidate.get_path() == module.get_path() && candidate.get_alias() == module.get_alias()
         }) {
-            modules[index] = Rc::new(module.clone());
+            modules[index] = Arc::new(module.clone());
         } else {
-            modules.push(Rc::new(module.clone()));
+            modules.push(Arc::new(module.clone()));
         }
     }
 }
 
 impl ModuleRegistry {
     #[inline]
-    pub fn find_module(&self, name: &str) -> Option<Rc<Module>> {
+    pub fn find_module(&self, name: &str) -> Option<Arc<Module>> {
         self.modules.get(name).and_then(|modules| {
             modules
                 .iter()
@@ -68,7 +67,7 @@ impl ModuleRegistry {
 }
 
 impl ModuleRegistry {
-    pub fn resolve(&self, access: &[String]) -> Option<Rc<Module>> {
+    pub fn resolve(&self, access: &[String]) -> Option<Arc<Module>> {
         for modules in self.modules.values() {
             for module in modules {
                 if let Some(length) = module.alias_prefix_len(access) {
@@ -79,7 +78,7 @@ impl ModuleRegistry {
                     }
 
                     if let Some(submodule) = module.find_submodule(rest.to_vec()) {
-                        return Some(Rc::new(submodule.clone()));
+                        return Some(Arc::new(submodule.clone()));
                     }
                 }
             }
@@ -87,7 +86,7 @@ impl ModuleRegistry {
 
         let first: &String = access.first()?;
 
-        let module: Rc<Module> = self.find_module(first)?;
+        let module: Arc<Module> = self.find_module(first)?;
 
         if access.len() == 1 {
             return Some(module);
@@ -95,6 +94,6 @@ impl ModuleRegistry {
 
         module
             .find_submodule(access[1..].to_vec())
-            .map(|submodule| Rc::new(submodule.clone()))
+            .map(|submodule| Arc::new(submodule.clone()))
     }
 }

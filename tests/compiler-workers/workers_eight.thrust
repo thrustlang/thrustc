@@ -1,0 +1,17 @@
+/*
+ * Eight workers with fewer files than workers.
+ */
+
+// test-compiler-args: -workers 8
+
+import "helpers/arithmetic.thrust" as arithmetic;
+
+fn main() s32 @public {
+    var value: s32 = arithmetic::addOne(0);
+    value = arithmetic::addTwo(value);
+    value = arithmetic::addThree(value);
+
+    if value != 6 { return 1; }
+
+    return 0;
+}

@@ -1,0 +1,15 @@
+/*
+ * Shared arithmetic helpers for the worker parallel compilation tests.
+ */
+
+fn addOne(value: s32) s32 @public {
+    return value + 1;
+}
+
+fn addTwo(value: s32) s32 @public {
+    return value + 2;
+}
+
+fn addThree(value: s32) s32 @public {
+    return value + 3;
+}

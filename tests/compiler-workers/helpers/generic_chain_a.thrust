@@ -1,0 +1,7 @@
+/*
+ * First link of the cross module generic chain.
+ */
+
+fn wrapA [T] (value: T) T @public {
+    return value;
+}

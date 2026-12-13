@@ -47,6 +47,9 @@ OPENSSL_RUNTIME_RE: re.Pattern[str] = re.compile(r'import\s+std::(?:net::(?:webs
 TEST_REQUIRES_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-requires:\s*(.+)$', re.MULTILINE)
 TEST_CPU_FEATURES_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-cpu-features:\s*(.+)$', re.MULTILINE)
 TEST_EXPECT_ERROR_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-expect-error:\s*(E\d+)\s*$', re.MULTILINE)
+TEST_COMPILER_ARGS_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-compiler-args:\s*(.+)$', re.MULTILINE)
+TEST_EXPECT_CLI_ERROR_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-expect-cli-error:\s*(.+)$', re.MULTILINE)
+TEST_COMPILE_ONLY_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-compile-only:\s*(true|false)\s*$', re.MULTILINE)
 ANSI_RE: re.Pattern[str] = re.compile(r'\x1b\[[0-9;]*m')
 TIMING_LINE_RE: re.Pattern[str] = re.compile(
     r'^(Thrust Compiler(?: - Frontend| - Backend \([^)]*\))?|Linking):\s*(\d+(?:\.\d+)?)\s*ms\s*$',
@@ -212,7 +215,12 @@ def discover_test_roots(
         if exclude_text and exclude_text in relative:
             continue
 
-        if has_main_function(path) or test_expected_error(path) is not None:
+        if (
+            has_main_function(path)
+            or test_expected_error(path) is not None
+            or test_expected_cli_error(path) is not None
+            or test_is_compile_only(path)
+        ):
             test_roots.append(path)
 
     return test_roots
@@ -540,6 +548,33 @@ def test_expected_error(test_path: Path) -> str | None:
 
     return match.group(1)
 
+def test_compiler_args(test_path: Path) -> list[str]:
+    content: str = test_path.read_text(encoding="utf-8")
+    match = TEST_COMPILER_ARGS_RE.search(content)
+
+    if match is None:
+        return []
+
+    return match.group(1).split()
+
+def test_expected_cli_error(test_path: Path) -> str | None:
+    content: str = test_path.read_text(encoding="utf-8")
+    match = TEST_EXPECT_CLI_ERROR_RE.search(content)
+
+    if match is None:
+        return None
+
+    return match.group(1).strip()
+
+def test_is_compile_only(test_path: Path) -> bool:
+    content: str = test_path.read_text(encoding="utf-8")
+    match = TEST_COMPILE_ONLY_RE.search(content)
+
+    if match is None:
+        return False
+
+    return match.group(1) == "true"
+
 def missing_requirements(requirements: list[str], compiler: Path) -> list[str]:
     architecture: str = host_architecture()
     features: frozenset[str] = host_cpu_features(compiler)
@@ -646,6 +681,7 @@ def compile_test(
 
     command.extend(compiletime_std_args(test_path, root))
     command.extend(args.compiler_arg)
+    command.extend(test_compiler_args(test_path))
     command.extend(test_cpu_features(test_path))
 
     for emit in args.emit:
@@ -973,6 +1009,53 @@ def run_test(
             run_stderr="",
         )
 
+    expected_cli_error: str | None = test_expected_cli_error(test_path)
+
+    if expected_cli_error is not None:
+        try:
+            compile_result, _binary_path, _dependencies = compile_test(
+                test_path, compiler, root, args
+            )
+        except subprocess.TimeoutExpired as error:
+            elapsed = time.monotonic() - start
+
+            return TestResult(
+                path=test_path,
+                kind="diagnostic",
+                passed=False,
+                compile_code=-1,
+                run_code=None,
+                elapsed=elapsed,
+                message=f"cli compile timeout after {args.compile_timeout:.2f}s",
+                compile_stdout=timeout_output(error.stdout),
+                compile_stderr=timeout_output(error.stderr),
+                run_stdout="",
+                run_stderr="",
+            )
+
+        output: str = compile_result.stdout + compile_result.stderr
+        passed: bool = compile_result.returncode != 0 and expected_cli_error in output
+        elapsed = time.monotonic() - start
+        message: str = (
+            f"ok ({expected_cli_error})"
+            if passed
+            else f"expected command line error with {expected_cli_error}"
+        )
+
+        return TestResult(
+            path=test_path,
+            kind="diagnostic",
+            passed=passed,
+            compile_code=compile_result.returncode,
+            run_code=None,
+            elapsed=elapsed,
+            message=message,
+            compile_stdout=compile_result.stdout,
+            compile_stderr=compile_result.stderr,
+            run_stdout="",
+            run_stderr="",
+        )
+
     expected_error: str | None = test_expected_error(test_path)
 
     if expected_error is not None:
@@ -1058,7 +1141,7 @@ def run_test(
         )
 
     if not binary_path.exists():
-        if args.emit:
+        if args.emit or test_is_compile_only(test_path):
             return TestResult(
                 path=test_path,
                 kind="positive",

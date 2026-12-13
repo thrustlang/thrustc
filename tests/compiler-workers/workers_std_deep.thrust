@@ -1,0 +1,16 @@
+/*
+ * A tstring program pulls the cstring, vector and tarray std modules.
+ */
+
+// test-compiler-args: -workers 4
+
+import std::tstring;
+
+fn main() s32 @public {
+    var text := tstring::fromCString("manana");
+
+    if tstring::len(ref text) != 6 { return 1; }
+    if !tstring::contains(ref text, "ana") { return 2; }
+
+    return 0;
+}

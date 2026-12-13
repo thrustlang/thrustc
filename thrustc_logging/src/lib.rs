@@ -19,6 +19,9 @@
 
 use colored::{ColoredString, Colorize};
 use std::io::{self, Write};
+use std::sync::Mutex;
+
+static OUTPUT_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Debug, Clone, Copy)]
 pub enum OutputIn {
@@ -43,33 +46,45 @@ pub enum LoggingType {
 
 #[inline]
 pub fn print_debug(ltype: LoggingType, msg: &str) {
+    let _guard: std::sync::MutexGuard<'_, ()> = OUTPUT_LOCK.lock().unwrap();
+
     let _ = io::stdout().write_all(format!("{} {}", ltype.as_styled(), msg).as_bytes());
 }
 
 #[inline]
 pub fn print_warning(ltype: LoggingType, msg: &str) {
+    let _guard: std::sync::MutexGuard<'_, ()> = OUTPUT_LOCK.lock().unwrap();
+
     let _ = io::stderr().write_all(format!("{} {}", ltype.as_styled(), msg).as_bytes());
 }
 
 #[inline]
 pub fn print_error(ltype: LoggingType, msg: &str) {
+    let _guard: std::sync::MutexGuard<'_, ()> = OUTPUT_LOCK.lock().unwrap();
+
     let _ = io::stderr().write_all(format!("{} {}\n", ltype.as_styled(), msg).as_bytes());
 }
 
 #[inline]
 pub fn print_frontend_panic(ltype: LoggingType, msg: &str) -> ! {
+    let _guard: std::sync::MutexGuard<'_, ()> = OUTPUT_LOCK.lock().unwrap();
+
     let _ = io::stderr().write_all(format!("\n{} {}", ltype.as_styled(), msg).as_bytes());
     std::process::exit(thrustc_constants::FAILURE_CODE);
 }
 
 #[inline]
 pub fn print_critical_error(ltype: LoggingType, msg: &str) -> ! {
+    let _guard: std::sync::MutexGuard<'_, ()> = OUTPUT_LOCK.lock().unwrap();
+
     let _ = io::stderr().write_all(format!("{} {}\n", ltype.as_styled(), msg).as_bytes());
     std::process::exit(thrustc_constants::FAILURE_CODE);
 }
 
 #[inline]
 pub fn print_backend_panic_not_exit(ltype: LoggingType, msg: &str) {
+    let _guard: std::sync::MutexGuard<'_, ()> = OUTPUT_LOCK.lock().unwrap();
+
     let _ = io::stderr().write_all(format!("\n{} {}", ltype.as_styled(), msg).as_bytes());
 
     let _ = io::stderr().write_all(
@@ -94,6 +109,8 @@ pub fn print_backend_panic_not_exit(ltype: LoggingType, msg: &str) {
 
 #[inline]
 pub fn print_backend_panic(ltype: LoggingType, msg: &str) -> ! {
+    let _guard: std::sync::MutexGuard<'_, ()> = OUTPUT_LOCK.lock().unwrap();
+
     let _ = io::stderr().write_all(format!("\n{} {}", ltype.as_styled(), msg).as_bytes());
 
     let _ = io::stderr().write_all(
@@ -120,6 +137,8 @@ pub fn print_backend_panic(ltype: LoggingType, msg: &str) -> ! {
 
 #[inline]
 pub fn print_backend_bug(ltype: LoggingType, msg: &str) -> ! {
+    let _guard: std::sync::MutexGuard<'_, ()> = OUTPUT_LOCK.lock().unwrap();
+
     let _ = io::stderr().write_all(format!("{} {}\n", ltype.as_styled(), msg).as_bytes());
 
     let _ = io::stderr().write_all(
@@ -139,6 +158,8 @@ pub fn print_backend_bug(ltype: LoggingType, msg: &str) -> ! {
 
 #[inline]
 pub fn write(output_in: OutputIn, text: &str) {
+    let _guard: std::sync::MutexGuard<'_, ()> = OUTPUT_LOCK.lock().unwrap();
+
     match output_in {
         OutputIn::Stdout => {
             let _ = io::stdout().write_all(text.as_bytes());

@@ -123,6 +123,17 @@ pub fn show_help() -> ! {
     thrustc_logging::write(
         thrustc_logging::OutputIn::Stderr,
         &format!(
+            "{} {} [{}] {}\n",
+            "•".bold(),
+            "-workers".custom_color((141, 141, 142)).bold(),
+            "4",
+            "Number of worker threads used to compile files in parallel.",
+        ),
+    );
+
+    thrustc_logging::write(
+        thrustc_logging::OutputIn::Stderr,
+        &format!(
             "{} {} {}\n",
             "•".bold(),
             "-tools-dir".custom_color((141, 141, 142)).bold(),

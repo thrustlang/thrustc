@@ -1,0 +1,29 @@
+/*
+ * Eight imported modules exercise the worker queue.
+ */
+
+// test-compiler-args: -workers 4
+
+import "helpers/m00.thrust" as m00;
+import "helpers/m01.thrust" as m01;
+import "helpers/m02.thrust" as m02;
+import "helpers/m03.thrust" as m03;
+import "helpers/m04.thrust" as m04;
+import "helpers/m05.thrust" as m05;
+import "helpers/m06.thrust" as m06;
+import "helpers/m07.thrust" as m07;
+
+fn main() s32 @public {
+    var total: s32 = m00::value0();
+    total = total + m01::value1();
+    total = total + m02::value2();
+    total = total + m03::value3();
+    total = total + m04::value4();
+    total = total + m05::value5();
+    total = total + m06::value6();
+    total = total + m07::value7();
+
+    if total != 28 { return 1; }
+
+    return 0;
+}

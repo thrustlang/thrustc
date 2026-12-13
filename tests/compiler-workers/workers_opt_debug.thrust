@@ -1,0 +1,17 @@
+/*
+ * Workers combine with an optimization level and debug information.
+ */
+
+// test-compiler-args: -workers 4 -opt O2 -dbg
+
+import "helpers/arithmetic.thrust" as arithmetic;
+
+fn main() s32 @public {
+    var value: s32 = arithmetic::addOne(0);
+    value = arithmetic::addTwo(value);
+    value = arithmetic::addThree(value);
+
+    if value != 6 { return 1; }
+
+    return 0;
+}

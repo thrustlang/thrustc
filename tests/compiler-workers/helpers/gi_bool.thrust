@@ -1,0 +1,9 @@
+/*
+ * Instantiates the shared generic with bool.
+ */
+
+import "generic.thrust" as generic;
+
+fn valueBool() bool @public {
+    return generic::identity[bool](true);
+}

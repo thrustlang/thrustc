@@ -230,7 +230,7 @@ pub fn parse_import<'module_parser>(parser: &mut ModuleParser<'module_parser>) -
         submodule.set_only(only);
     }
 
-    parser.get_registry().borrow_mut().register(&submodule);
+    parser.get_registry().write().unwrap().register(&submodule);
 
     parser.get_mut_module().merge_submodule(submodule);
 
@@ -297,7 +297,7 @@ fn parse_std_import<'module_parser>(parser: &mut ModuleParser<'module_parser>) -
                 module.set_only(only);
             }
 
-            parser.get_registry().borrow_mut().register(&module);
+            parser.get_registry().write().unwrap().register(&module);
 
             parser.get_mut_module().merge_submodule(module);
 

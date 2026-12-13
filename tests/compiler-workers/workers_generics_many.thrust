@@ -1,0 +1,21 @@
+/*
+ * Several modules instantiate the same generic with different types.
+ */
+
+// test-compiler-args: -workers 8
+
+import "helpers/generic.thrust" as generic;
+import "helpers/gi_s32.thrust" as s32v;
+import "helpers/gi_u64.thrust" as u64v;
+import "helpers/gi_bool.thrust" as boolv;
+
+fn main() s32 @public {
+    var direct: s32 = generic::identity[s32](3);
+
+    if direct != 3 { return 1; }
+    if s32v::valueS32() != 1 { return 2; }
+    if u64v::valueU64() != 2 { return 3; }
+    if !boolv::valueBool() { return 4; }
+
+    return 0;
+}

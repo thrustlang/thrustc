@@ -89,10 +89,11 @@ impl<'preprocessor> Preprocessor {
 
         let mut visited: std::rc::Rc<HashSet<std::path::PathBuf>> =
             std::rc::Rc::new(HashSet::with_capacity(u8::MAX as usize));
+
         std::rc::Rc::make_mut(&mut visited).insert(file_path);
 
-        let registry: crate::registry::SharedModuleRegistry = std::rc::Rc::new(
-            std::cell::RefCell::new(crate::registry::ModuleRegistry::new()),
+        let registry: crate::registry::SharedModuleRegistry = std::sync::Arc::new(
+            std::sync::RwLock::new(crate::registry::ModuleRegistry::new()),
         );
 
         let mut context: PreprocessorContext<'_> = PreprocessorContext::new(

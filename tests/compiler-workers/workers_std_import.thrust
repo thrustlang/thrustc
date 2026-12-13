@@ -1,0 +1,13 @@
+/*
+ * Standard library imports compile once and link under parallel workers.
+ */
+
+// test-compiler-args: -workers 4
+
+import std::cstring;
+
+fn main() s32 @public {
+    if cstring::length("abcd") != 4 { return 1; }
+
+    return 0;
+}

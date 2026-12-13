@@ -1,0 +1,9 @@
+/*
+ * Fourth link of the cross module generic chain.
+ */
+
+import "generic_chain_c.thrust" as c;
+
+fn wrapD [T] (value: T) T @public {
+    return c::wrapC[T](value);
+}

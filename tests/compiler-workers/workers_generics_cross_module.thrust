@@ -1,0 +1,18 @@
+/*
+ * A shared generic is instantiated from the root and from another module.
+ */
+
+// test-compiler-args: -workers 4
+
+import "helpers/generic.thrust" as generic;
+import "helpers/generic_user.thrust" as user;
+
+fn main() s32 @public {
+    var direct: s32 = generic::identity[s32](5);
+    var doubled: s32 = user::doubled(5);
+
+    if direct != 5 { return 1; }
+    if doubled != 10 { return 2; }
+
+    return 0;
+}

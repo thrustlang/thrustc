@@ -175,10 +175,10 @@ fn resolve_qualified_type(
         }
     }
 
-    let registry: std::rc::Rc<std::cell::RefCell<registry::ModuleRegistry>> = ctx.get_registry();
-    let registry: std::cell::Ref<'_, registry::ModuleRegistry> = registry.borrow();
+    let registry: std::sync::Arc<std::sync::RwLock<registry::ModuleRegistry>> = ctx.get_registry();
+    let registry: std::sync::RwLockReadGuard<'_, registry::ModuleRegistry> = registry.read().unwrap();
 
-    let module: std::rc::Rc<Module> = registry.resolve(module_access).ok_or(())?;
+    let module: std::sync::Arc<Module> = registry.resolve(module_access).ok_or(())?;
 
     self::resolve_type_from_module(ctx, &module, type_name, span)
 }

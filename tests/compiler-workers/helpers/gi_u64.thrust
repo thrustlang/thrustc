@@ -1,0 +1,9 @@
+/*
+ * Instantiates the shared generic with u64.
+ */
+
+import "generic.thrust" as generic;
+
+fn valueU64() u64 @public {
+    return generic::identity[u64](2);
+}

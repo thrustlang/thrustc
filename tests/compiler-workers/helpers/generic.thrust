@@ -1,0 +1,7 @@
+/*
+ * Generic helper instantiated from more than one module.
+ */
+
+fn identity [T] (value: T) T @public {
+    return value;
+}

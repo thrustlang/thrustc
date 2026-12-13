@@ -40,6 +40,7 @@ pub struct CompilerOptions {
     llvm_backend: LLVMBackend,
     files: Vec<CompilationUnit>,
     build_dir: PathBuf,
+    workers: usize,
 
     abi_configuration: ABIConfiguration,
     disable_all_warnings: bool,
@@ -171,6 +172,7 @@ impl CompilerOptions {
             printable: Vec::with_capacity(u8::MAX as usize),
 
             build_dir: "build".into(),
+            workers: 4,
 
             abi_configuration: ABIConfiguration::new(false, thrustc_abi::SpecificABI::None),
             disable_all_warnings: false,
@@ -241,6 +243,11 @@ impl CompilerOptions {
     #[inline]
     pub fn set_build_dir(&mut self, build_dir: PathBuf) {
         self.build_dir = build_dir;
+    }
+
+    #[inline]
+    pub fn set_compiler_workers(&mut self, workers: usize) {
+        self.workers = workers;
     }
 
     #[inline]
@@ -429,6 +436,11 @@ impl CompilerOptions {
         }
 
         &self.build_dir
+    }
+
+    #[inline]
+    pub fn get_compiler_workers(&self) -> usize {
+        self.workers
     }
 
     #[inline]

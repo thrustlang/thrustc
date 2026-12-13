@@ -1,0 +1,18 @@
+/*
+ * User helpers and std modules compile together under workers.
+ */
+
+// test-compiler-args: -workers 4
+
+import "helpers/arithmetic.thrust" as arithmetic;
+import std::tstring;
+
+fn main() s32 @public {
+    var text := tstring::fromCString("abc");
+    var value: s32 = arithmetic::addOne(0);
+
+    if tstring::len(ref text) != 3 { return 1; }
+    if value != 1 { return 2; }
+
+    return 0;
+}

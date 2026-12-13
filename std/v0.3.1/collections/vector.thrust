@@ -18,6 +18,7 @@
 */
 
 directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0030";
 
 import std::collections::tarray;
 import std::mem;

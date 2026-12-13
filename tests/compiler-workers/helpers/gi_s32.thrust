@@ -1,0 +1,9 @@
+/*
+ * Instantiates the shared generic with s32.
+ */
+
+import "generic.thrust" as generic;
+
+fn valueS32() s32 @public {
+    return generic::identity[s32](1);
+}

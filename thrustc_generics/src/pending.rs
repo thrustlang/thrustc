@@ -17,9 +17,9 @@
 
 */
 
-use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex, MutexGuard};
 
 use crate::hashing;
 use crate::solve::TypeEnv;
@@ -99,64 +99,63 @@ struct PendingInstantiations {
     dirty: HashSet<PathBuf>,
 }
 
-thread_local! {
-    static PENDING_INSTANTIATIONS: RefCell<PendingInstantiations> = RefCell::new(PendingInstantiations::default());
-}
+static PENDING_INSTANTIATIONS: LazyLock<Mutex<PendingInstantiations>> =
+    LazyLock::new(|| Mutex::new(PendingInstantiations::default()));
 
 pub fn record_pending(module: PathBuf, function: String, env: TypeEnv) {
-    PENDING_INSTANTIATIONS.with(|cell| {
-        let mut pending: std::cell::RefMut<'_, PendingInstantiations> = cell.borrow_mut();
+    let mut pending: MutexGuard<'_, PendingInstantiations> = PENDING_INSTANTIATIONS.lock().unwrap();
 
-        let key: String = hashing::get_type_env_hash_fingerprint(&env);
+    let key: String = hashing::get_type_env_hash_fingerprint(&env);
 
-        if !pending.required.iter().any(|entry| {
-            entry.get_module() == &module
-                && entry.get_function() == &function
-                && hashing::get_type_env_hash_fingerprint(entry.get_env()) == key
-        }) {
-            pending
-                .required
-                .push(PendingInstantiation::new(module.clone(), function, env));
+    if !pending.required.iter().any(|entry| {
+        entry.get_module() == &module
+            && entry.get_function() == &function
+            && hashing::get_type_env_hash_fingerprint(entry.get_env()) == key
+    }) {
+        pending
+            .required
+            .push(PendingInstantiation::new(module.clone(), function, env));
 
-            pending.dirty.insert(module);
-        }
-    });
+        pending.dirty.insert(module);
+    }
 }
 
 pub fn take_pending(module: &Path) -> Vec<PendingInstantiation> {
-    PENDING_INSTANTIATIONS.with(|cell| {
-        let mut pending: std::cell::RefMut<'_, PendingInstantiations> = cell.borrow_mut();
+    let mut pending: MutexGuard<'_, PendingInstantiations> = PENDING_INSTANTIATIONS.lock().unwrap();
 
-        pending.dirty.remove(module);
+    pending.dirty.remove(module);
 
-        pending
-            .required
-            .iter()
-            .filter(|entry| entry.get_module() == module)
-            .cloned()
-            .collect()
-    })
+    pending
+        .required
+        .iter()
+        .filter(|entry| entry.get_module() == module)
+        .cloned()
+        .collect()
 }
 
 pub fn pending_module_paths() -> Vec<PathBuf> {
-    PENDING_INSTANTIATIONS.with(|cell| cell.borrow().dirty.iter().cloned().collect())
+    PENDING_INSTANTIATIONS
+        .lock()
+        .unwrap()
+        .dirty
+        .iter()
+        .cloned()
+        .collect()
 }
 
 pub fn reset_pending_instantiations() {
-    PENDING_INSTANTIATIONS.with(|cell| {
-        let mut pending: std::cell::RefMut<'_, PendingInstantiations> = cell.borrow_mut();
+    let mut pending: MutexGuard<'_, PendingInstantiations> = PENDING_INSTANTIATIONS.lock().unwrap();
 
-        pending.required.clear();
-        pending.dirty.clear();
-    });
+    pending.required.clear();
+    pending.dirty.clear();
 }
 
 #[inline]
 pub fn has_pending_instantiations() -> bool {
-    PENDING_INSTANTIATIONS.with(|cell| !cell.borrow().dirty.is_empty())
+    !PENDING_INSTANTIATIONS.lock().unwrap().dirty.is_empty()
 }
 
 #[inline]
 pub fn has_pending_for(module: &Path) -> bool {
-    PENDING_INSTANTIATIONS.with(|cell| cell.borrow().dirty.contains(module))
+    PENDING_INSTANTIATIONS.lock().unwrap().dirty.contains(module)
 }

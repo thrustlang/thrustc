@@ -1,0 +1,16 @@
+/*
+ * Two imported modules compile in parallel and link together.
+ */
+
+// test-compiler-args: -workers 4
+
+import "helpers/arithmetic.thrust" as arithmetic;
+import "helpers/generic.thrust" as generic;
+
+fn main() s32 @public {
+    var value: s32 = generic::identity[s32](arithmetic::addOne(0));
+
+    if value != 1 { return 1; }
+
+    return 0;
+}

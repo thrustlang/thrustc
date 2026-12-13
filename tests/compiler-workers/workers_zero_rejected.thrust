@@ -1,0 +1,10 @@
+/*
+ * Zero workers is rejected by the command line parser.
+ */
+
+// test-compiler-args: -workers 0
+// test-expect-cli-error: -workers
+
+fn main() s32 @public {
+    return 0;
+}

@@ -1,0 +1,7 @@
+/*
+ * Single value helper for the many files worker test.
+ */
+
+fn value3() s32 @public {
+    return 3;
+}
