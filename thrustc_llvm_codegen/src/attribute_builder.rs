@@ -51,7 +51,7 @@ pub enum LLVMAttributeApplicant<'ctx> {
 }
 
 #[derive(Debug)]
-pub struct AttributeBuilder {}
+pub struct AttributeBuilder;
 
 impl<'ctx> AttributeBuilder {
     pub fn add_function_attributes(

@@ -182,6 +182,7 @@ def should_skip_path(path: Path, tests_dir: Path) -> bool:
         "scripts",
         "build",
         "c_transpile",
+        "jit",
         "stdroot",
         "stress",
     }
@@ -247,6 +248,32 @@ def discover_c_transpile_tests(
             continue
 
         if path.with_suffix(".expected.thrust").exists():
+            test_roots.append(path)
+
+    return test_roots
+
+def discover_jit_tests(
+    tests_dir: Path,
+    filter_text: str,
+    exclude_text: str,
+) -> list[Path]:
+    test_roots: list[Path] = []
+    root: Path = tests_dir / "jit"
+
+    if not root.exists():
+        return test_roots
+
+    for path in sorted(root.rglob("*.thrust")):
+
+        relative: str = path.relative_to(tests_dir).as_posix()
+
+        if filter_text and filter_text not in relative:
+            continue
+
+        if exclude_text and exclude_text in relative:
+            continue
+
+        if has_main_function(path):
             test_roots.append(path)
 
     return test_roots
@@ -1577,6 +1604,70 @@ def print_failure_details(result: TestResult, root: Path) -> None:
         print(result.run_stderr.rstrip())
 
 
+def run_jit_test(
+    test_path: Path,
+    compiler: Path,
+    root: Path,
+    args: argparse.Namespace,
+) -> TestResult:
+    start: float = time.monotonic()
+    identifier: str = test_identifier(test_path, root)
+    build_dir: Path = dist_root(root) / "build" / identifier
+
+    command: list[str] = [
+        str(compiler),
+        "-build-dir",
+        str(build_dir),
+        "-std",
+        str(root / "std"),
+    ]
+
+    command.extend(args.compiler_arg)
+    command.extend(["-jit", str(test_path.resolve())])
+
+    try:
+        result: subprocess.CompletedProcess[str] = subprocess.run(
+            command,
+            cwd=root,
+            capture_output=True,
+            text=True,
+            timeout=args.compile_timeout,
+        )
+    except subprocess.TimeoutExpired as error:
+        elapsed: float = time.monotonic() - start
+
+        return TestResult(
+            path=test_path,
+            kind="jit",
+            passed=False,
+            compile_code=-1,
+            run_code=None,
+            elapsed=elapsed,
+            message=f"jit timeout after {args.compile_timeout:.2f}s",
+            compile_stdout=timeout_output(error.stdout),
+            compile_stderr=timeout_output(error.stderr),
+            run_stdout="",
+            run_stderr="",
+        )
+
+    elapsed: float = time.monotonic() - start
+    passed: bool = result.returncode == 0
+    message: str = "ok" if passed else f"jit exited with status {result.returncode}"
+
+    return TestResult(
+        path=test_path,
+        kind="jit",
+        passed=passed,
+        compile_code=result.returncode,
+        run_code=None,
+        elapsed=elapsed,
+        message=message,
+        compile_stdout=result.stdout,
+        compile_stderr=result.stderr,
+        run_stdout="",
+        run_stderr="",
+    )
+
 def print_summary(results: list[TestResult], root: Path, args: argparse.Namespace) -> None:
 
     total: int = len(results)
@@ -1584,6 +1675,7 @@ def print_summary(results: list[TestResult], root: Path, args: argparse.Namespac
     failed: int = total - passed
     positives: int = sum(1 for result in results if result.kind == "positive")
     c_transpiles: int = sum(1 for result in results if result.kind == "c-transpile")
+    jits: int = sum(1 for result in results if result.kind == "jit")
     diagnostics: int = sum(1 for result in results if result.kind == "diagnostic")
     skipped: int = sum(1 for result in results if result.kind == "skip")
 
@@ -1593,6 +1685,7 @@ def print_summary(results: list[TestResult], root: Path, args: argparse.Namespac
     print(f"failed: {failed}", flush=True)
     print(f"positive: {positives}", flush=True)
     print(f"c-transpile: {c_transpiles}", flush=True)
+    print(f"jit: {jits}", flush=True)
     print(f"diagnostic: {diagnostics}", flush=True)
     print(f"skipped: {skipped}", flush=True)
 
@@ -1654,8 +1747,13 @@ def main() -> int:
         args.filter,
         args.exclude_only,
     )
+    jit_roots: list[Path] = discover_jit_tests(
+        tests_dir,
+        args.filter,
+        args.exclude_only,
+    )
 
-    if not test_roots and not c_transpile_roots:
+    if not test_roots and not c_transpile_roots and not jit_roots:
         print("no tests found", file=sys.stderr)
         return 1
 
@@ -1682,6 +1780,20 @@ def main() -> int:
                 print_running_test(test_path, root)
 
                 result = run_c_transpile_test(test_path, compiler, root, args)
+                results.append(result)
+
+                print_test_result(result, root, args)
+
+                if args.fail_fast and not result.passed:
+                    break
+
+        if not (args.fail_fast and results and not results[-1].passed):
+
+            for test_path in jit_roots:
+
+                print_running_test(test_path, root)
+
+                result = run_jit_test(test_path, compiler, root, args)
                 results.append(result)
 
                 print_test_result(result, root, args)

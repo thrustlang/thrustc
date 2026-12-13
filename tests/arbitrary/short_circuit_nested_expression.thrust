@@ -1,0 +1,27 @@
+/*
+ * Nested logical gates in expression position keep short circuit behavior.
+ */
+
+static mut calls: s32 = 0;
+
+fn track(value: bool) bool {
+    calls = calls + 1;
+
+    return value;
+}
+
+fn main() s32 @public {
+    var first: bool = true;
+    var nested: bool = first || track(false) && track(true);
+
+    if !nested { return 1; }
+    if calls != 0 { return 2; }
+
+    var second: bool = false;
+    var chained: bool = second || track(true);
+
+    if !chained { return 3; }
+    if calls != 1 { return 4; }
+
+    return 0;
+}

@@ -18,6 +18,7 @@
 use thrustc_code_location::Span;
 use thrustc_token_type::TokenType;
 use thrustc_typesystem::Type;
+use thrustc_typesystem::traits::TypeIsExtensions;
 
 use thrustc_ast::Ast;
 
@@ -58,9 +59,21 @@ pub fn fold(ast: &Ast) -> Option<BuiltinValue> {
     self::fold_resolving(ast, &mut |_, _| None)
 }
 
+pub fn fold_with_integer_signess(ast: &Ast, signed: bool) -> Option<BuiltinValue> {
+    self::fold_resolving_with_integer_signess(ast, &mut |_, _| None, signed)
+}
+
 pub fn fold_resolving(
     ast: &Ast,
     resolve: &mut dyn FnMut(&str, Span) -> Option<BuiltinValue>,
+) -> Option<BuiltinValue> {
+    self::fold_resolving_with_integer_signess(ast, resolve, false)
+}
+
+pub fn fold_resolving_with_integer_signess(
+    ast: &Ast,
+    resolve: &mut dyn FnMut(&str, Span) -> Option<BuiltinValue>,
+    signed: bool,
 ) -> Option<BuiltinValue> {
     match ast {
         Ast::Integer { value, .. } => Some(BuiltinValue::Integer(*value)),
@@ -70,17 +83,23 @@ pub fn fold_resolving(
         Ast::CString { bytes, .. } => Some(BuiltinValue::CString(bytes.clone())),
         Ast::CNString { bytes, .. } => Some(BuiltinValue::CNString(bytes.clone())),
         Ast::NullPtr { .. } => Some(BuiltinValue::NullPtr),
-        Ast::Group { node, .. } => self::fold_resolving(node, resolve),
+        Ast::Group { node, .. } => self::fold_resolving_with_integer_signess(node, resolve, signed),
         Ast::BinaryOp {
             left,
             operator,
             right,
+            kind,
             ..
         } => {
-            let left: BuiltinValue = self::fold_resolving(left, resolve)?;
-            let right: BuiltinValue = self::fold_resolving(right, resolve)?;
+            let left: BuiltinValue = self::fold_resolving_with_integer_signess(left, resolve, signed)?;
+            let right: BuiltinValue = self::fold_resolving_with_integer_signess(right, resolve, signed)?;
 
-            self::fold_binary(*operator, left, right)
+            self::fold_binary_expr(
+                *operator,
+                left,
+                right,
+                signed || kind.is_signed_integer_type(),
+            )
         }
 
         Ast::UnaryOp {
@@ -89,9 +108,9 @@ pub fn fold_resolving(
             before,
             ..
         } => {
-            let value: BuiltinValue = self::fold_resolving(node, resolve)?;
+            let value: BuiltinValue = self::fold_resolving_with_integer_signess(node, resolve, signed)?;
 
-            self::fold_unary(*operator, value, *before)
+            self::fold_unary_expr(*operator, value, *before)
         }
 
         Ast::Reference { name, span, .. } => resolve(name, *span),
@@ -100,29 +119,66 @@ pub fn fold_resolving(
     }
 }
 
-fn fold_binary(
+fn fold_binary_expr(
     operator: TokenType,
     left: BuiltinValue,
     right: BuiltinValue,
+    signed: bool,
 ) -> Option<BuiltinValue> {
     match (left, right) {
         (BuiltinValue::Integer(left), BuiltinValue::Integer(right)) => match operator {
-            TokenType::Plus => Some(BuiltinValue::Integer(left.saturating_add(right))),
-            TokenType::Minus => Some(BuiltinValue::Integer(left.saturating_sub(right))),
-            TokenType::Star => Some(BuiltinValue::Integer(left.saturating_mul(right))),
-            TokenType::Slash => Some(BuiltinValue::Integer(left.checked_div(right)?)),
-            TokenType::Arith => Some(BuiltinValue::Integer(left.checked_rem(right)?)),
+            TokenType::Plus => Some(BuiltinValue::Integer(left.wrapping_add(right))),
+            TokenType::Minus => Some(BuiltinValue::Integer(left.wrapping_sub(right))),
+            TokenType::Star => Some(BuiltinValue::Integer(left.wrapping_mul(right))),
+            TokenType::Slash => {
+                let value: u64 = if signed {
+                    (left as i64).checked_div(right as i64)? as u64
+                } else {
+                    left.checked_div(right)?
+                };
+
+                Some(BuiltinValue::Integer(value))
+            }
+            TokenType::Arith => {
+                let value: u64 = if signed {
+                    (left as i64).checked_rem(right as i64)? as u64
+                } else {
+                    left.checked_rem(right)?
+                };
+
+                Some(BuiltinValue::Integer(value))
+            }
             TokenType::LShift => Some(BuiltinValue::Integer(left.wrapping_shl(right as u32))),
-            TokenType::RShift => Some(BuiltinValue::Integer(left.wrapping_shr(right as u32))),
+            TokenType::RShift => Some(BuiltinValue::Integer(if signed {
+                ((left as i64) >> ((right as u32) & 63)) as u64
+            } else {
+                left.wrapping_shr(right as u32)
+            })),
             TokenType::BAnd => Some(BuiltinValue::Integer(left & right)),
             TokenType::Bor => Some(BuiltinValue::Integer(left | right)),
             TokenType::Xor => Some(BuiltinValue::Integer(left ^ right)),
             TokenType::EqEq => Some(BuiltinValue::Bool(left == right)),
             TokenType::BangEq => Some(BuiltinValue::Bool(left != right)),
-            TokenType::Less => Some(BuiltinValue::Bool(left < right)),
-            TokenType::LessEq => Some(BuiltinValue::Bool(left <= right)),
-            TokenType::Greater => Some(BuiltinValue::Bool(left > right)),
-            TokenType::GreaterEq => Some(BuiltinValue::Bool(left >= right)),
+            TokenType::Less => Some(BuiltinValue::Bool(if signed {
+                (left as i64) < (right as i64)
+            } else {
+                left < right
+            })),
+            TokenType::LessEq => Some(BuiltinValue::Bool(if signed {
+                (left as i64) <= (right as i64)
+            } else {
+                left <= right
+            })),
+            TokenType::Greater => Some(BuiltinValue::Bool(if signed {
+                (left as i64) > (right as i64)
+            } else {
+                left > right
+            })),
+            TokenType::GreaterEq => Some(BuiltinValue::Bool(if signed {
+                (left as i64) >= (right as i64)
+            } else {
+                left >= right
+            })),
             TokenType::And => Some(BuiltinValue::Bool(left != 0 && right != 0)),
             TokenType::Or => Some(BuiltinValue::Bool(left != 0 || right != 0)),
             _ => None,
@@ -160,7 +216,7 @@ fn fold_binary(
     }
 }
 
-fn fold_unary(operator: TokenType, value: BuiltinValue, before: bool) -> Option<BuiltinValue> {
+fn fold_unary_expr(operator: TokenType, value: BuiltinValue, before: bool) -> Option<BuiltinValue> {
     if !before {
         return None;
     }

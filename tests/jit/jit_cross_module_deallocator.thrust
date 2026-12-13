@@ -1,0 +1,14 @@
+/*
+ * Explicit cross module deallocator calls resolve in the JIT.
+ */
+
+import "helpers/dealloc.thrust" as dealloc;
+
+fn main() s32 @public {
+    var payload: dealloc::Payload = dealloc::createPayload();
+
+    if payload->value != 5 { return 1; }
+    dealloc::dropPayload(ref payload);
+
+    return 0;
+}

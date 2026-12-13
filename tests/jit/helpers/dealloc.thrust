@@ -1,0 +1,14 @@
+/*
+ * Cross module deallocator used by the JIT deallocator test.
+ */
+
+struct Payload @public {
+    value: s32
+}
+
+fn createPayload() Payload @public {
+    return new Payload { value: 5 };
+}
+
+fn dropPayload(payload: ptr[Payload]) void @public @deallocator {
+}

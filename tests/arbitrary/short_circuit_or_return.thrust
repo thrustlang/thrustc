@@ -1,0 +1,21 @@
+/*
+ * `return a || b` must skip b when a is true, even if b dereferences null.
+ */
+
+struct Node {
+    kind: s32
+}
+
+fn isString(node: ptr[Node]) bool {
+    return node == nullptr || node->kind == 1;
+}
+
+fn main() s32 @public {
+    if !isString(nullptr) { return 1; }
+
+    var node: Node = new Node { kind: 1 };
+
+    if !isString((ref node) as ptr[Node]) { return 2; }
+
+    return 0;
+}

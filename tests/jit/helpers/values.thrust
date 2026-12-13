@@ -1,0 +1,7 @@
+/*
+ * Cross module helper compiled only through JIT import discovery.
+ */
+
+fn answer() s32 @public {
+    return 42;
+}

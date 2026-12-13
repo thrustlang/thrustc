@@ -39,7 +39,7 @@ pub fn unary_precedence<'parser>(
         let operator: TokenType = operator_tk.kind;
         let span: Span = operator_tk.get_code_location();
 
-        let expr: Ast = precedences::indirect_call::indirect_precedence(ctx)?;
+        let expr: Ast = precedences::indexation::index_precedence(ctx)?;
         let expr_type: &Type = expr.get_value_type()?;
 
         let kind: Type = expr_type
@@ -63,7 +63,7 @@ pub fn unary_precedence<'parser>(
         let operator: TokenType = operator_tk.kind;
         let span: Span = operator_tk.get_code_location();
 
-        let expr: Ast = precedences::indirect_call::indirect_precedence(ctx)?;
+        let expr: Ast = precedences::indexation::index_precedence(ctx)?;
         let expr_type: &Type = expr.get_value_type()?;
 
         let kind: Type = expr_type.narrowing_cast();
@@ -85,7 +85,7 @@ pub fn unary_precedence<'parser>(
         let operator: TokenType = operator_tk.kind;
         let span: Span = operator_tk.get_code_location();
 
-        let expr: Ast = precedences::indirect_call::indirect_precedence(ctx)?;
+        let expr: Ast = precedences::indexation::index_precedence(ctx)?;
         let expr_type: Type = expr.get_value_type()?.clone();
 
         ctx.leave_expression();
@@ -212,7 +212,7 @@ pub fn unary_precedence<'parser>(
         });
     }
 
-    let instr: Ast = precedences::indirect_call::indirect_precedence(ctx)?;
+    let instr: Ast = precedences::indexation::index_precedence(ctx)?;
 
     ctx.leave_expression();
 

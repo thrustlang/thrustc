@@ -73,6 +73,8 @@ impl<'ctx> LLVMJITCompiler<'ctx> {
         self.load_with_libc()?;
         self.load_with_external_libraries();
 
+        self.verify_external_symbols()?;
+
         if !self.external_tls.is_empty() {
             return Err(JITError::ExternalTlsUnsupported(self.external_tls));
         }
@@ -90,6 +92,78 @@ impl<'ctx> LLVMJITCompiler<'ctx> {
         self.engine.run_static_destructors();
 
         Ok(result)
+    }
+}
+
+impl LLVMJITCompiler<'_> {
+    fn verify_external_symbols(&self) -> Result<(), JITError> {
+        let mut definitions: HashSet<Vec<u8>> = HashSet::with_capacity(u8::MAX as usize);
+
+        for (_, module) in self.modules.iter() {
+            for function in module.get_functions() {
+                if !function.as_global_value().is_declaration() {
+                    definitions.insert(function.get_name().to_bytes().to_vec());
+                }
+            }
+
+            for global in module.get_globals() {
+                if !global.is_declaration() {
+                    definitions.insert(global.get_name().to_bytes().to_vec());
+                }
+            }
+        }
+
+        let mut reported: HashSet<Vec<u8>> = HashSet::with_capacity(u8::MAX as usize);
+        let mut missing: Vec<(PathBuf, String)> = Vec::new();
+
+        for (path, module) in self.modules.iter() {
+            for function in module.get_functions() {
+                let name: &[u8] = function.get_name().to_bytes();
+
+                if !function.as_global_value().is_declaration()
+                    || definitions.contains(name)
+                    || self.mapped_symbols.contains(name)
+                    || name.starts_with(b"llvm.")
+                    || name.starts_with(b"__asan")
+                    || name.starts_with(b"__msan")
+                    || name.starts_with(b"__tsan")
+                    || name.starts_with(b"__hwasan")
+                    || name.starts_with(b"__memtag")
+                    || !reported.insert(name.to_vec())
+                {
+                    continue;
+                }
+
+                missing.push((path.clone(), String::from_utf8_lossy(name).to_string()));
+            }
+
+            for global in module.get_globals() {
+                let name: &[u8] = global.get_name().to_bytes();
+
+                if !global.is_declaration()
+                    || definitions.contains(name)
+                    || self.mapped_symbols.contains(name)
+                    || name.starts_with(b"llvm.")
+                    || !reported.insert(name.to_vec())
+                {
+                    continue;
+                }
+
+                missing.push((path.clone(), String::from_utf8_lossy(name).to_string()));
+            }
+        }
+
+        if missing.is_empty() {
+            return Ok(());
+        }
+
+        let mut message: String = String::from("The JIT could not resolve external symbols:");
+
+        for (path, name) in missing.iter() {
+            message.push_str(&format!("\n  '{}' in '{}'", name, path.display()));
+        }
+
+        Err(JITError::Other(message))
     }
 }
 

@@ -1,0 +1,11 @@
+/*
+ * The JIT must compile project imports when only the root is an input.
+ */
+
+import "helpers/values.thrust" as values;
+
+fn main() s32 @public {
+    if values::answer() != 42 { return 1; }
+
+    return 0;
+}

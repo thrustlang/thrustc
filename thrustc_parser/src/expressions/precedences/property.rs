@@ -30,7 +30,7 @@ pub fn property_precedence<'parser>(
 ) -> Result<Ast<'parser>, CompilationIssue> {
     ctx.enter_expression()?;
 
-    let mut expr: Ast = precedences::unary::unary_precedence(ctx)?;
+    let mut expr: Ast = precedences::indirect_call::indirect_precedence(ctx)?;
 
     if ctx.match_token(TokenType::Dot)? {
         expr = expressions::property::build_property(ctx, expr, false)?;

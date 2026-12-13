@@ -34,6 +34,7 @@ use thrustc_entities::{GlobalConstant, GlobalStatic, LocalConstant, LocalStatic,
 use thrustc_llvm_attribute_architecture::LLVMArchitectureAttribute;
 use thrustc_llvm_attributes::LLVMAttributes;
 use thrustc_llvm_target_triple::LLVMTargetTriple;
+use thrustc_token_type::TokenType;
 
 use crate::compiler_builtins::LLVMBuiltin;
 use crate::context::{CodeGenLocation, LLVMCodeGenContext};
@@ -44,6 +45,7 @@ use crate::pointer_anchor::PointerAnchor;
 use crate::rt;
 use crate::rt_dealloc;
 use crate::rt_dealloc::RTPendingRelease;
+use crate::short_circuit;
 use crate::statements::{conditional, forloop, infloop, whileloop};
 use crate::toplevel::{asm_function, function, intrinsic};
 use crate::traits::{AstLLVMGetType, LLVMFunctionExtensions};
@@ -1143,10 +1145,28 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                         None,
                     );
                 } else if ty.is_bool_type() {
-                    expressions::binaryop::boolean_operation::compile(
-                        self.context,
-                        (left, operator, right, *span),
-                    );
+                    match operator {
+                        TokenType::And => {
+                            short_circuit::compile_logical_short_circuit(
+                                self.context,
+                                (left, operator, right, *span),
+                                false,
+                            );
+                        }
+                        TokenType::Or => {
+                            short_circuit::compile_logical_short_circuit(
+                                self.context,
+                                (left, operator, right, *span),
+                                true,
+                            );
+                        }
+                        _ => {
+                            expressions::binaryop::boolean_operation::compile(
+                                self.context,
+                                (left, operator, right, *span),
+                            );
+                        }
+                    }
                 } else {
                     abort::abort_codegen(
                         self.context,
@@ -1563,10 +1583,22 @@ pub fn compile_as_value<'ctx>(
                     (left, operator, right, *span),
                     cast_type.as_ref(),
                 ),
-                t if t.is_bool_type() => expressions::binaryop::boolean_operation::compile(
-                    context,
-                    (left, operator, right, *span),
-                ),
+                t if t.is_bool_type() => match operator {
+                    TokenType::And => short_circuit::compile_logical_short_circuit(
+                        context,
+                        (left, operator, right, *span),
+                        false,
+                    ),
+                    TokenType::Or => short_circuit::compile_logical_short_circuit(
+                        context,
+                        (left, operator, right, *span),
+                        true,
+                    ),
+                    _ => expressions::binaryop::boolean_operation::compile(
+                        context,
+                        (left, operator, right, *span),
+                    ),
+                },
 
                 _ => {
                     abort::abort_codegen(

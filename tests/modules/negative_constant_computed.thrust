@@ -1,0 +1,24 @@
+/*
+ * Computed negative constants fold with signed arithmetic across modules.
+ */
+
+import "negative_constant_provider.thrust" as seed;
+
+fn main() s32 @public {
+    var expectedComputed: s64 = 0;
+    expectedComputed = expectedComputed - 300;
+
+    var expectedShifted: s64 = 0;
+    expectedShifted = expectedShifted - 1;
+    expectedShifted = expectedShifted >> 1;
+
+    var expectedQuotient: s64 = 0;
+    expectedQuotient = expectedQuotient - 9;
+    expectedQuotient = expectedQuotient / 2;
+
+    if seed::COMPUTED_NEGATIVE != expectedComputed { return 1; }
+    if seed::SHIFTED_NEGATIVE != expectedShifted { return 2; }
+    if seed::NEGATIVE_QUOTIENT != expectedQuotient { return 3; }
+
+    return 0;
+}

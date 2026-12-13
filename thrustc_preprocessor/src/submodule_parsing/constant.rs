@@ -24,6 +24,7 @@ use thrustc_errors::{CompilationIssue, CompilationIssueCode};
 use thrustc_token::{Token, traits::TokenExtensions};
 use thrustc_token_type::TokenType;
 use thrustc_typesystem::Type;
+use thrustc_typesystem::traits::TypeIsExtensions;
 
 use crate::{
     parser::ModuleParser,
@@ -65,7 +66,7 @@ pub fn parse_constant<'module_parser>(
     ctx.consume(TokenType::Eq)?;
 
     let value: Option<BuiltinValue> = match expressions::parse_expr(ctx) {
-        Ok(expression) => thrustc_compile_time::fold(&expression),
+        Ok(expression) => thrustc_compile_time::fold_with_integer_signess(&expression, r#type.is_signed_integer_type()),
         Err(()) => {
             ctx.advance_until(TokenType::SemiColon)?;
 

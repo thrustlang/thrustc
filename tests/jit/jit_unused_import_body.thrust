@@ -1,0 +1,13 @@
+/*
+ * An uncalled body that references an imported module must not poison the JIT.
+ */
+
+import "helpers/values.thrust" as values;
+
+fn unused() s32 {
+    return values::answer();
+}
+
+fn main() s32 @public {
+    return 0;
+}

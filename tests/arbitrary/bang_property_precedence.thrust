@@ -1,0 +1,16 @@
+/*
+ * Property access binds tighter than logical negation.
+ */
+
+struct Flags {
+    ok: bool
+}
+
+fn main() s32 @public {
+    var flags: Flags = new Flags { ok: false };
+    var pointer: ptr[Flags] = (ref flags) as ptr[Flags];
+
+    if !flags->ok && !pointer->ok { return 0; }
+
+    return 1;
+}

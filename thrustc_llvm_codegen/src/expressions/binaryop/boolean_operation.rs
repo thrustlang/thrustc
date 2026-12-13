@@ -207,9 +207,7 @@ pub fn compile<'ctx>(
         | TokenType::LessEq
         | TokenType::Less
         | TokenType::Greater
-        | TokenType::GreaterEq
-        | TokenType::And
-        | TokenType::Or,
+        | TokenType::GreaterEq,
         ..,
     ) = binary
     {
@@ -474,9 +472,7 @@ pub fn compile_constant<'ctx>(
         | TokenType::LessEq
         | TokenType::Less
         | TokenType::Greater
-        | TokenType::GreaterEq
-        | TokenType::And
-        | TokenType::Or,
+        | TokenType::GreaterEq,
         ..,
     ) = binary
     {

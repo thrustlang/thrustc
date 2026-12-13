@@ -1,0 +1,13 @@
+/*
+ * Exports negative and computed constants for cross module checks.
+ */
+
+const GOLDEN_RATIO_64: s64 @public = 0 - 7046029254386353131;
+const NEGATIVE_SMALL: s32 @public = 0 - 7;
+const COMPUTED_NEGATIVE: s64 @public = (0 - 100) * 3;
+const SHIFTED_NEGATIVE: s64 @public = (0 - 1) >> 1;
+const NEGATIVE_QUOTIENT: s64 @public = (0 - 9) / 2;
+
+fn localGolden() s64 @public {
+    return GOLDEN_RATIO_64;
+}

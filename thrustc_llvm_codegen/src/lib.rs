@@ -42,6 +42,7 @@ mod pointer_anchor;
 mod predicates;
 mod rt;
 mod rt_dealloc;
+mod short_circuit;
 mod stack_memory;
 mod statements;
 mod static_memory;

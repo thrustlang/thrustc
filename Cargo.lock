@@ -2104,7 +2104,6 @@ name = "thrustc_utils"
 version = "0.3.1"
 dependencies = [
  "fastrand 2.5.0",
- "walkdir",
 ]
 
 [[package]]

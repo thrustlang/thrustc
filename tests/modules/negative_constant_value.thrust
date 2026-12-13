@@ -1,0 +1,20 @@
+/*
+ * A negative public constant keeps its value across the module boundary.
+ */
+
+import "negative_constant_provider.thrust" as seed;
+
+fn main() s32 @public {
+    var expectedGolden: s64 = 0;
+    expectedGolden = expectedGolden - 7046029254386353131;
+
+    var expectedSmall: s32 = 0;
+    expectedSmall = expectedSmall - 7;
+
+    if seed::GOLDEN_RATIO_64 != expectedGolden { return 1; }
+    if seed::NEGATIVE_SMALL != expectedSmall { return 2; }
+    if seed::localGolden() != expectedGolden { return 3; }
+    if seed::GOLDEN_RATIO_64 >= 0 { return 4; }
+
+    return 0;
+}

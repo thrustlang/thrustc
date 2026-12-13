@@ -1,0 +1,16 @@
+/*
+ * Indexation binds tighter than logical negation.
+ */
+
+fn main() s32 @public {
+    var values: array[bool; 2];
+
+    values[0] = false;
+    values[1] = false;
+
+    var data: ptr[bool] = (ref values) as ptr[bool];
+
+    if !values->[0] && !data->[1] { return 0; }
+
+    return 1;
+}
