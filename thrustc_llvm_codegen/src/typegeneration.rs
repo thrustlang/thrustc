@@ -303,7 +303,12 @@ pub fn generate_type<'ctx>(
             ..
         } => {
             let vector_type: BasicTypeEnum = self::generate_type(context, element_type);
-            self::generate_native_vector_type(context, vector_type, *element_count, kind.get_code_location())
+            self::generate_native_vector_type(
+                context,
+                vector_type,
+                *element_count,
+                kind.get_code_location(),
+            )
         }
 
         any => abort::abort_codegen(
@@ -412,7 +417,12 @@ pub fn generate_dereference_type<'ctx>(
             ..
         } => {
             let vector_type: BasicTypeEnum = self::generate_dereference_type(context, element_type);
-            self::generate_native_vector_type(context, vector_type, *element_count, kind.get_code_location())
+            self::generate_native_vector_type(
+                context,
+                vector_type,
+                *element_count,
+                kind.get_code_location(),
+            )
         }
 
         any => abort::abort_codegen(
@@ -438,7 +448,10 @@ fn generate_native_vector_type<'ctx>(
 
         any => abort::abort_codegen(
             context,
-            &format!("Failed to compile '{:?}' as a native vector element type!", any),
+            &format!(
+                "Failed to compile '{:?}' as a native vector element type!",
+                any
+            ),
             span,
             PathBuf::from(file!()),
             line!(),
@@ -615,16 +628,36 @@ pub fn compile_as_dbg_type<'ctx>(
                 .as_type()
         }
 
-        _ => abort::abort_codegen_dbg(
-            context,
-            &format!("Failed to compile '{}' as a debuggable type!", from_type),
-            from_type.get_code_location(),
-            PathBuf::from(file!()),
-            line!(),
-        ),
+        BasicTypeEnum::VectorType(vector_ty) => {
+            let element_type: &Type = match from_type {
+                Type::NativeVector { element_type, .. } => element_type.as_ref(),
+                Type::Const(subtype, ..) => match subtype.as_ref() {
+                    Type::NativeVector { element_type, .. } => element_type.as_ref(),
+                    _ => from_type,
+                },
+                _ => from_type,
+            };
+
+            let inner_type: DIType<'_> =
+                self::compile_as_dbg_type(context, element_type, vector_ty.get_element_type());
+
+            let subscripts: Vec<std::ops::Range<i64>> =
+                std::iter::once(0..vector_ty.get_size() as i64).collect();
+
+            context
+                .get_debug_builder()
+                .create_array_type(
+                    inner_type,
+                    target_data.get_bit_size(&vector_ty),
+                    target_data.get_abi_alignment(&vector_ty),
+                    &subscripts,
+                )
+                .as_type()
+        }
     }
 }
 
+#[inline]
 fn dbg_type_encoding(ty: &Type) -> u32 {
     if ty.is_bool_type() {
         0x02

@@ -1,0 +1,11 @@
+/*
+ * The JIT must ignore unused platform extern declarations from std::file.
+ */
+
+import std::file;
+
+fn main() s32 @public {
+    if !file::exists(".") { return 1; }
+
+    return 0;
+}

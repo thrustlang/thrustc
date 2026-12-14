@@ -745,9 +745,10 @@ impl<'ctx> LLVMCodeGenContext<'_, 'ctx> {
         let mut dbg_opt: Option<LLVMDebugContext<'_, '_>> = self.dbg_context.take();
 
         if let Some(ref mut dbg) = dbg_opt {
-            if let Some(ty) = self::compile_supported_dbg_type(dbg, kind, llvm_type) {
-                dbg.emit_auto_variable(self, name, span, ty, storage);
-            }
+            let ty: inkwell::debug_info::DIType<'ctx> =
+                self::compile_supported_dbg_type(dbg, kind, llvm_type);
+
+            dbg.emit_auto_variable(self, name, span, ty, storage);
         }
 
         self.dbg_context = dbg_opt;
@@ -765,9 +766,10 @@ impl<'ctx> LLVMCodeGenContext<'_, 'ctx> {
         let mut dbg_opt: Option<LLVMDebugContext<'_, '_>> = self.dbg_context.take();
 
         if let Some(ref mut dbg) = dbg_opt {
-            if let Some(ty) = self::compile_supported_dbg_type(dbg, kind, llvm_type) {
-                dbg.emit_parameter_variable(self, name, position, span, ty, value);
-            }
+            let ty: inkwell::debug_info::DIType<'ctx> =
+                self::compile_supported_dbg_type(dbg, kind, llvm_type);
+
+            dbg.emit_parameter_variable(self, name, position, span, ty, value);
         }
 
         self.dbg_context = dbg_opt;
@@ -785,9 +787,10 @@ impl<'ctx> LLVMCodeGenContext<'_, 'ctx> {
         let mut dbg_opt: Option<LLVMDebugContext<'_, '_>> = self.dbg_context.take();
 
         if let Some(ref mut dbg) = dbg_opt {
-            if let Some(ty) = self::compile_supported_dbg_type(dbg, kind, llvm_type) {
-                dbg.emit_global_variable(self, global, name, linkage, span, ty);
-            }
+            let ty: inkwell::debug_info::DIType<'ctx> =
+                self::compile_supported_dbg_type(dbg, kind, llvm_type);
+
+            dbg.emit_global_variable(self, global, name, linkage, span, ty);
         }
 
         self.dbg_context = dbg_opt;
@@ -798,17 +801,8 @@ fn compile_supported_dbg_type<'ctx>(
     dbg: &mut LLVMDebugContext<'_, 'ctx>,
     kind: &Type,
     llvm_type: BasicTypeEnum<'ctx>,
-) -> Option<inkwell::debug_info::DIType<'ctx>> {
-    match llvm_type {
-        BasicTypeEnum::IntType(_)
-        | BasicTypeEnum::FloatType(_)
-        | BasicTypeEnum::PointerType(_)
-        | BasicTypeEnum::ArrayType(_)
-        | BasicTypeEnum::StructType(_) => Some(crate::typegeneration::compile_as_dbg_type(
-            dbg, kind, llvm_type,
-        )),
-        _ => None,
-    }
+) -> inkwell::debug_info::DIType<'ctx> {
+    crate::typegeneration::compile_as_dbg_type(dbg, kind, llvm_type)
 }
 
 impl<'ctx> LLVMCodeGenContext<'_, 'ctx> {

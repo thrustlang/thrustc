@@ -24,6 +24,7 @@ use thrustc_backends::llvm::jit::JITConfiguration;
 use inkwell::execution_engine::ExecutionEngine;
 use inkwell::module::Linkage;
 use inkwell::module::Module;
+use inkwell::values::BasicValue;
 use inkwell::values::FunctionValue;
 use inkwell::values::GlobalValue;
 
@@ -121,6 +122,7 @@ impl LLVMJITCompiler<'_> {
                 let name: &[u8] = function.get_name().to_bytes();
 
                 if !function.as_global_value().is_declaration()
+                    || function.as_global_value().get_first_use().is_none()
                     || definitions.contains(name)
                     || self.mapped_symbols.contains(name)
                     || name.starts_with(b"llvm.")
@@ -141,6 +143,7 @@ impl LLVMJITCompiler<'_> {
                 let name: &[u8] = global.get_name().to_bytes();
 
                 if !global.is_declaration()
+                    || global.get_first_use().is_none()
                     || definitions.contains(name)
                     || self.mapped_symbols.contains(name)
                     || name.starts_with(b"llvm.")

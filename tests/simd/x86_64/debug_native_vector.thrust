@@ -1,0 +1,18 @@
+/*
+ * NativeVector types compile and run with debug information.
+ */
+
+// test-requires: x86_64
+// test-cpu-features: +sse2
+// test-compiler-args: -dbg -mode unstable
+
+import std::simd::x86_64 as simd;
+
+fn main() s32 @public {
+    var value: simd::F32x4 = native[1.0, 2.0, 3.0, 4.0];
+    var result: simd::F32x4 = simd::addPackedSinglePrecision128(value, value);
+
+    if result[0] != 2.0 { return 1; }
+
+    return 0;
+}
