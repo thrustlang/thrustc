@@ -74,7 +74,7 @@ impl<'ctx> LLVMJITCompiler<'ctx> {
         self.load_with_libc()?;
         self.load_with_external_libraries();
 
-        self.verify_external_symbols()?;
+        self.verify_external_symbols_availability()?;
 
         if !self.external_tls.is_empty() {
             return Err(JITError::ExternalTlsUnsupported(self.external_tls));
@@ -97,7 +97,7 @@ impl<'ctx> LLVMJITCompiler<'ctx> {
 }
 
 impl LLVMJITCompiler<'_> {
-    fn verify_external_symbols(&self) -> Result<(), JITError> {
+    fn verify_external_symbols_availability(&self) -> Result<(), JITError> {
         let mut definitions: HashSet<Vec<u8>> = HashSet::with_capacity(u8::MAX as usize);
 
         for (_, module) in self.modules.iter() {
@@ -114,24 +114,28 @@ impl LLVMJITCompiler<'_> {
             }
         }
 
-        let mut reported: HashSet<Vec<u8>> = HashSet::with_capacity(u8::MAX as usize);
+        let mut existing: HashSet<Vec<u8>> = HashSet::with_capacity(u8::MAX as usize);
         let mut missing: Vec<(PathBuf, String)> = Vec::new();
 
         for (path, module) in self.modules.iter() {
             for function in module.get_functions() {
                 let name: &[u8] = function.get_name().to_bytes();
 
+                let is_compiler_intrinsic: bool = name.starts_with(b"llvm.");
+
+                let is_sanitizer_machinery: bool = name.starts_with(b"__asan")
+                    || name.starts_with(b"__msan")
+                    || name.starts_with(b"__tsan")
+                    || name.starts_with(b"__hwasan")
+                    || name.starts_with(b"__memtag");
+
                 if !function.as_global_value().is_declaration()
                     || function.as_global_value().get_first_use().is_none()
                     || definitions.contains(name)
                     || self.mapped_symbols.contains(name)
-                    || name.starts_with(b"llvm.")
-                    || name.starts_with(b"__asan")
-                    || name.starts_with(b"__msan")
-                    || name.starts_with(b"__tsan")
-                    || name.starts_with(b"__hwasan")
-                    || name.starts_with(b"__memtag")
-                    || !reported.insert(name.to_vec())
+                    || is_compiler_intrinsic
+                    || is_sanitizer_machinery
+                    || !existing.insert(name.to_vec())
                 {
                     continue;
                 }
@@ -147,7 +151,7 @@ impl LLVMJITCompiler<'_> {
                     || definitions.contains(name)
                     || self.mapped_symbols.contains(name)
                     || name.starts_with(b"llvm.")
-                    || !reported.insert(name.to_vec())
+                    || !existing.insert(name.to_vec())
                 {
                     continue;
                 }
@@ -187,10 +191,10 @@ impl LLVMJITCompiler<'_> {
 
 impl<'ctx> LLVMJITCompiler<'ctx> {
     fn load_with_libc(&mut self) -> Result<(), JITError> {
-        let libc: libloading::Library =
-            unsafe { libloading::Library::new(self.config.get_libc_path()) }.map_err(|error| {
-                JITError::Other(format!("The C runtime can't be loaded: '{}'.", error))
-            })?;
+        let libc: libloading::Library = unsafe {
+            libloading::Library::new(self.config.get_libc_path())
+        }
+        .map_err(|error| JITError::Other(format!("The C runtime can't be loaded: '{}'.", error)))?;
 
         self.map_library(&libc);
         self.libraries.push(libc);
@@ -234,7 +238,7 @@ impl<'ctx> LLVMJITCompiler<'ctx> {
 
         for (path, module) in modules.iter() {
             for function in module.get_functions() {
-                if !self::is_host_resolvable(function.as_global_value(), function.get_linkage()) {
+                if !self::is_resolvable_symbol(function.as_global_value(), function.get_linkage()) {
                     continue;
                 }
 
@@ -251,7 +255,7 @@ impl<'ctx> LLVMJITCompiler<'ctx> {
             }
 
             for global in module.get_globals() {
-                if !self::is_host_resolvable(global, global.get_linkage()) {
+                if !self::is_resolvable_symbol(global, global.get_linkage()) {
                     continue;
                 }
 
@@ -266,6 +270,7 @@ impl<'ctx> LLVMJITCompiler<'ctx> {
                         path.clone(),
                         global.get_name().to_string_lossy().to_string(),
                     ));
+
                     continue;
                 }
 
@@ -287,14 +292,12 @@ impl<'ctx> LLVMJITCompiler<'ctx> {
             .flat_map(|(_, module)| module.get_functions())
             .find(|function| function.get_name().to_bytes() == entrypoint_name)
             .ok_or_else(|| {
-                JITError::EntrypointNotFound(
-                    String::from_utf8_lossy(entrypoint_name).to_string(),
-                )
+                JITError::EntrypointNotFound(String::from_utf8_lossy(entrypoint_name).to_string())
             })
     }
 }
 
-fn is_host_resolvable(value: GlobalValue, linkage: Linkage) -> bool {
+fn is_resolvable_symbol(value: GlobalValue, linkage: Linkage) -> bool {
     let is_externally_visible: bool = matches!(
         linkage,
         Linkage::External

@@ -259,13 +259,24 @@ impl<'linter> LinterSymbolsTable<'linter> {
         self.parameters.contains_key(name)
             || self.global_constants.contains_key(name)
             || self.global_statics.contains_key(name)
-            || self.functions.contains_key(name)
-            || self.asm_functions.contains_key(name)
-            || self.intrinsics.contains_key(name)
+            || self
+                .functions
+                .iter()
+                .any(|(key, info)| !info.4 && *key == name)
+            || self
+                .asm_functions
+                .iter()
+                .any(|(key, info)| !info.3 && *key == name)
+            || self
+                .intrinsics
+                .iter()
+                .any(|(key, info)| !info.3 && *key == name)
             || self.enums.contains_key(name)
             || self.structs.contains_key(name)
     }
+}
 
+impl<'linter> LinterSymbolsTable<'linter> {
     #[inline]
     pub fn new_local(&mut self, name: &'linter str, info: LinterLocalInfo) {
         if let Some(scope) = self.locals.last_mut() {

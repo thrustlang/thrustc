@@ -630,17 +630,16 @@ impl Linter<'_> {
                     attributes,
                     ..
                 } => {
-                    if self.parser_table.get_import_origin(name).is_some() {
-                        continue;
-                    }
+                    let is_imported: bool = self.parser_table.get_import_origin(name).is_some();
 
                     self.symbols.new_function(
                         name,
                         (
                             *span,
-                            false,
-                            attributes.has_public_attribute(),
+                            is_imported,
+                            attributes.has_public_attribute() || is_imported,
                             original_name.as_deref().unwrap_or(name),
+                            is_imported,
                         ),
                     );
 
@@ -655,12 +654,17 @@ impl Linter<'_> {
                     attributes,
                     ..
                 } => {
-                    if self.parser_table.get_import_origin(name).is_some() {
-                        continue;
-                    }
+                    let is_imported: bool = self.parser_table.get_import_origin(name).is_some();
 
-                    self.symbols
-                        .new_intrinsic(name, (*span, false, attributes.has_public_attribute()));
+                    self.symbols.new_intrinsic(
+                        name,
+                        (
+                            *span,
+                            is_imported,
+                            attributes.has_public_attribute() || is_imported,
+                            is_imported,
+                        ),
+                    );
 
                     if attributes.has_noreturn_attribute() {
                         self.noreturn_functions.insert(name);
@@ -673,12 +677,17 @@ impl Linter<'_> {
                     attributes,
                     ..
                 } => {
-                    if self.parser_table.get_import_origin(name).is_some() {
-                        continue;
-                    }
+                    let is_imported: bool = self.parser_table.get_import_origin(name).is_some();
 
-                    self.symbols
-                        .new_asm_function(name, (*span, false, attributes.has_public_attribute()));
+                    self.symbols.new_asm_function(
+                        name,
+                        (
+                            *span,
+                            is_imported,
+                            attributes.has_public_attribute() || is_imported,
+                            is_imported,
+                        ),
+                    );
                 }
 
                 _ => (),
@@ -913,7 +922,12 @@ impl Linter<'_> {
             }
         }
 
-        for info in self.symbols.get_all_functions().values() {
+        for info in self
+            .symbols
+            .get_all_functions()
+            .values()
+            .filter(|info| !info.4)
+        {
             let span: Span = info.0;
             let used: bool = info.1;
             let display_name: &str = info.3;
@@ -931,7 +945,12 @@ impl Linter<'_> {
             }
         }
 
-        for (name, info) in self.symbols.get_all_asm_functions().iter() {
+        for (name, info) in self
+            .symbols
+            .get_all_asm_functions()
+            .iter()
+            .filter(|(_, info)| !info.3)
+        {
             let span: Span = info.0;
             let used: bool = info.1;
 
@@ -984,7 +1003,12 @@ impl Linter<'_> {
             }
         }
 
-        for (name, info) in self.symbols.get_all_intrinsics().iter() {
+        for (name, info) in self
+            .symbols
+            .get_all_intrinsics()
+            .iter()
+            .filter(|(_, info)| !info.3)
+        {
             let span: Span = info.0;
             let used: bool = info.1;
 

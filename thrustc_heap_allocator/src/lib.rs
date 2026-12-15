@@ -30,18 +30,6 @@ pub struct ThrustCompilerHeapAllocator;
 
 static MIMALLOC: MiMalloc = MiMalloc;
 
-impl ThrustCompilerHeapAllocator {
-    #[inline]
-    fn reserve(additional: usize) {
-        let current_usage: usize = ALLOCATED_BYTES.load(Ordering::Relaxed);
-        let limit: usize = HEAP_LIMIT_BYTES.load(Ordering::Relaxed);
-
-        if limit > 0 && current_usage.saturating_add(additional) > limit {
-            self::abort("Compiler out of heap space! Compilation failed.".as_bytes());
-        }
-    }
-}
-
 unsafe impl GlobalAlloc for ThrustCompilerHeapAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let alloc_size: usize = layout.size();
@@ -103,6 +91,18 @@ unsafe impl GlobalAlloc for ThrustCompilerHeapAllocator {
         }
 
         new_ptr
+    }
+}
+
+impl ThrustCompilerHeapAllocator {
+    #[inline]
+    fn reserve(additional: usize) {
+        let current_usage: usize = ALLOCATED_BYTES.load(Ordering::Relaxed);
+        let limit: usize = HEAP_LIMIT_BYTES.load(Ordering::Relaxed);
+
+        if limit > 0 && current_usage.saturating_add(additional) > limit {
+            self::abort("Compiler out of heap space! Compilation failed.".as_bytes());
+        }
     }
 }
 

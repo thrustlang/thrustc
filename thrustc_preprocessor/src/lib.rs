@@ -119,7 +119,7 @@ impl<'preprocessor> Preprocessor {
 
             if block_depth == 0 && context.check(TokenType::Import) {
                 match highmodule_parsing::import::parse_import(&mut context) {
-                    Ok(Some(module)) => self.merge_module(&mut merged, module),
+                    Ok(Some(module)) => self.merge_module_to_avoid_duplicates(&mut merged, module),
                     Ok(None) => (),
                     Err(()) => {
                         context.check_status()?;
@@ -132,7 +132,7 @@ impl<'preprocessor> Preprocessor {
 
             if block_depth == 0 && context.check(TokenType::ImportC) {
                 match highmodule_parsing::import_c::parse_import_c(&mut context) {
-                    Ok(Some(module)) => self.merge_module(&mut merged, module),
+                    Ok(Some(module)) => self.merge_module_to_avoid_duplicates(&mut merged, module),
                     Ok(None) => (),
                     Err(()) => (),
                 }
@@ -156,33 +156,7 @@ impl<'preprocessor> Preprocessor {
 }
 
 impl Preprocessor {
-    fn merge_active_import(
-        &mut self,
-        context: &mut PreprocessorContext<'_>,
-        merged: &mut ahash::AHashMap<(std::path::PathBuf, Option<Vec<String>>), usize>,
-    ) -> Result<(), ()> {
-        if context.check(TokenType::Import) {
-            match highmodule_parsing::import::parse_import(context) {
-                Ok(Some(module)) => self.merge_module(merged, module),
-                Ok(None) => (),
-                Err(()) => (),
-            }
-
-            return Ok(());
-        }
-
-        if context.check(TokenType::ImportC) {
-            match highmodule_parsing::import_c::parse_import_c(context) {
-                Ok(Some(module)) => self.merge_module(merged, module),
-                Ok(None) => (),
-                Err(()) => (),
-            }
-        }
-
-        Ok(())
-    }
-
-    fn merge_module(
+    fn merge_module_to_avoid_duplicates(
         &mut self,
         merged: &mut ahash::AHashMap<(std::path::PathBuf, Option<Vec<String>>), usize>,
         module: Module,
@@ -216,7 +190,7 @@ impl Preprocessor {
         let mut active: bool = false;
 
         if first_condition {
-            self.merge_active_import(context, merged)?;
+            self.merge_active_import_from_conditional_import(context, merged)?;
             active = true;
         } else {
             context.advance_until(TokenType::SemiColon)?;
@@ -230,7 +204,7 @@ impl Preprocessor {
                     highmodule_parsing::compiletime_conditional::evaluate_condition(context)?;
 
                 if !active && condition {
-                    self.merge_active_import(context, merged)?;
+                    self.merge_active_import_from_conditional_import(context, merged)?;
                     active = true;
                 } else {
                     context.advance_until(TokenType::SemiColon)?;
@@ -245,13 +219,39 @@ impl Preprocessor {
                 if active {
                     context.advance_until(TokenType::SemiColon)?;
                 } else {
-                    self.merge_active_import(context, merged)?;
+                    self.merge_active_import_from_conditional_import(context, merged)?;
                 }
 
                 break;
             }
 
             break;
+        }
+
+        Ok(())
+    }
+
+    fn merge_active_import_from_conditional_import(
+        &mut self,
+        context: &mut PreprocessorContext<'_>,
+        merged: &mut ahash::AHashMap<(std::path::PathBuf, Option<Vec<String>>), usize>,
+    ) -> Result<(), ()> {
+        if context.check(TokenType::Import) {
+            match highmodule_parsing::import::parse_import(context) {
+                Ok(Some(module)) => self.merge_module_to_avoid_duplicates(merged, module),
+                Ok(None) => (),
+                Err(()) => (),
+            }
+
+            return Ok(());
+        }
+
+        if context.check(TokenType::ImportC) {
+            match highmodule_parsing::import_c::parse_import_c(context) {
+                Ok(Some(module)) => self.merge_module_to_avoid_duplicates(merged, module),
+                Ok(None) => (),
+                Err(()) => (),
+            }
         }
 
         Ok(())

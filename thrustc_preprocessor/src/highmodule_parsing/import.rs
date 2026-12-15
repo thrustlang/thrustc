@@ -20,6 +20,7 @@
 use std::path::PathBuf;
 
 use thrustc_code_location::Span;
+use thrustc_diagnostician::Diagnostician;
 use thrustc_errors::{CompilationIssue, CompilationIssueCode};
 use thrustc_lexer::Lexer;
 use thrustc_options::{CompilationUnit, CompilerOptions};
@@ -202,7 +203,19 @@ pub fn parse_import<'preprocessor>(
     let file: CompilationUnit =
         CompilationUnit::new(name, module_path.clone(), content, base_name.clone());
 
-    let tokens: Vec<Token> = Lexer::lex_for_preprocessor(&file, options)?;
+    let tokens: Vec<Token> = match Lexer::lex_for_preprocessor(&file, options) {
+        Ok(tokens) => tokens,
+        Err(errors) => {
+            let mut diagnostician: Diagnostician = Diagnostician::new(&file, options);
+
+            for error in errors.iter() {
+                diagnostician.dispatch_diagnostic(error, thrustc_logging::LoggingType::Error);
+            }
+
+            return Err(());
+        }
+    };
+
     let directives =
         match thrustc_directive::apply_file_directives(&tokens, options.get_compiler_features()) {
             Ok(directives) => directives,

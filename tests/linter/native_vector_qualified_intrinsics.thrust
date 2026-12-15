@@ -1,0 +1,38 @@
+/*
+ * NativeVector and qualified intrinsic calls are analyzed by the linter.
+ */
+
+// test-requires: x86_64
+// test-cpu-features: +sse2
+// test-compiler-args: -mode unstable
+
+import std::intrinsics::float as intrinsicFloat;
+import std::intrinsics::int as intrinsicInt;
+import std::simd::x86_64 as simd;
+
+fn replicate(value: u8) simd::U8x16 @public @simd {
+    return native[value, value, value, value, value, value, value, value, value, value, value, value, value, value, value, value];
+}
+
+fn main() s32 @public {
+    var value: f64 = 9.0;
+    var root: f64 = intrinsicFloat::squareRoot[f64](value);
+
+    if root != 3.0 { return 1; }
+
+    var mask: u32 = 0x80000000;
+    var trailing: u32 = intrinsicInt::countTrailingZerosU32(mask, false);
+
+    if trailing != 31 { return 2; }
+
+    var packed: simd::F32x4 = native[1.0, 2.0, 3.0, 4.0];
+    var result: simd::F32x4 = simd::addPackedSinglePrecision128(packed, packed);
+
+    if result[0] != 2.0 { return 3; }
+
+    var bytes: simd::U8x16 = replicate(7);
+
+    if bytes[0] != 7 { return 4; }
+
+    return 0;
+}

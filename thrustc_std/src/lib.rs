@@ -20,6 +20,7 @@
 pub mod util;
 
 use std::{
+    fmt,
     fs::OpenOptions,
     io::Write,
     path::{Path, PathBuf},
@@ -196,8 +197,17 @@ pub fn dump_version_std(root: &Path, version: &str, overwrite: bool) -> Result<(
 }
 
 #[inline]
-pub fn resolve_std_root(custom: Option<&Path>) -> PathBuf {
-    custom.map_or_else(util::get_default_std_root, |path| path.to_path_buf())
+pub fn resolve_std_root(custom: Option<&Path>, version: &str) -> PathBuf {
+    let root: PathBuf = custom.map_or_else(util::get_default_std_root, Path::to_path_buf);
+    let version_dir_name: String = format!("v{version}");
+
+    if root.file_name().and_then(|name| name.to_str()) == Some(version_dir_name.as_str()) {
+        return root
+            .parent()
+            .map_or_else(|| root.clone(), Path::to_path_buf);
+    }
+
+    root
 }
 
 #[inline]
@@ -207,6 +217,21 @@ pub fn resolve_target_version(flag: Option<&str>) -> String {
         |version| version.to_string(),
     )
 }
+
+impl fmt::Display for StdError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            StdError::VersionNotFound(version) => write!(
+                formatter,
+                "The standard library version '{}' was not found.",
+                version
+            ),
+            StdError::Io(error) => write!(formatter, "{}", error),
+        }
+    }
+}
+
+impl std::error::Error for StdError {}
 
 impl From<std::io::Error> for StdError {
     fn from(error: std::io::Error) -> Self {

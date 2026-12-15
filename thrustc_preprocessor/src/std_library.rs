@@ -201,6 +201,14 @@ fn find_std_module_while_building_std_itself(
 
 fn resolve_std_path(state: &Rc<BuildingStd>, relative: &[String]) -> Result<PathBuf, ()> {
     if relative.is_empty() {
+        thrustc_logging::print_error(
+            thrustc_logging::LoggingType::Error,
+            &format!(
+                "The standard library module path is empty in '{}'.",
+                state.version_dir.display()
+            ),
+        );
+
         return Err(());
     }
 
@@ -222,6 +230,15 @@ fn resolve_std_path(state: &Rc<BuildingStd>, relative: &[String]) -> Result<Path
             }
         }
 
+        thrustc_logging::print_error(
+            thrustc_logging::LoggingType::Error,
+            &format!(
+                "The standard library module '{}' was not found in '{}'.",
+                relative.join("::"),
+                state.version_dir.display()
+            ),
+        );
+
         return Err(());
     }
 
@@ -238,6 +255,14 @@ fn ensure_std_is_parsed_one_time_without_recursion(
     }
 
     if !state.parsing.borrow_mut().insert(file_path.to_path_buf()) {
+        thrustc_logging::print_error(
+            thrustc_logging::LoggingType::Error,
+            &format!(
+                "A circular standard library import was detected at '{}'.",
+                file_path.display()
+            ),
+        );
+
         return Err(());
     }
 
@@ -265,7 +290,16 @@ fn attach_module_into_the_remaining_std(
 ) -> Result<(), ()> {
     let relative: &Path = file_path
         .strip_prefix(state.version_dir.as_path())
-        .map_err(|_| ())?;
+        .map_err(|_| {
+            thrustc_logging::print_error(
+                thrustc_logging::LoggingType::Error,
+                &format!(
+                    "The standard library file '{}' is outside '{}'.",
+                    file_path.display(),
+                    state.version_dir.display()
+                ),
+            );
+        })?;
 
     let components: Vec<String> = relative
         .components()
@@ -290,7 +324,16 @@ fn attach_module_into_the_remaining_std(
             current.add_submodule(Module::new(part.clone(), current_path.clone()));
         }
 
-        current = current.get_submodule_mut(part).ok_or(())?;
+        current = current.get_submodule_mut(part).ok_or_else(|| {
+            thrustc_logging::print_error(
+                thrustc_logging::LoggingType::Error,
+                &format!(
+                    "The standard library submodule '{}' could not be attached for '{}'.",
+                    part,
+                    file_path.display()
+                ),
+            );
+        })?;
     }
 
     current.merge_submodule(module);
@@ -331,8 +374,9 @@ pub fn get_imported_std_modules() -> Vec<Module> {
 
 impl StdLibrary {
     fn library_key(options: &CompilerOptions) -> StdLibraryKey {
-        let root: PathBuf = thrustc_std::resolve_std_root(options.get_std_root_path());
         let version: String = thrustc_std::resolve_target_version(options.get_std_version());
+        let root: PathBuf =
+            thrustc_std::resolve_std_root(options.get_std_root_path(), &version);
 
         (root, version)
     }
@@ -360,12 +404,31 @@ impl StdLibrary {
 }
 
 fn build_library(options: &CompilerOptions) -> Result<StdLibrary, ()> {
-    let root: PathBuf = thrustc_std::resolve_std_root(options.get_std_root_path());
     let version: String = thrustc_std::resolve_target_version(options.get_std_version());
+    let root: PathBuf = thrustc_std::resolve_std_root(options.get_std_root_path(), &version);
 
-    let version_dir: PathBuf = thrustc_std::ensure_std_present(&root, &version).map_err(|_| ())?;
+    let version_dir: PathBuf = thrustc_std::ensure_std_present(&root, &version).map_err(|error| {
+        thrustc_logging::print_error(
+            thrustc_logging::LoggingType::Error,
+            &format!(
+                "The standard library in '{}' could not be prepared: {}",
+                root.display(),
+                error
+            ),
+        );
+    })?;
 
-    thrustc_std::validate_version(&root, &version).map_err(|_| ())?;
+    thrustc_std::validate_version(&root, &version).map_err(|error| {
+        thrustc_logging::print_error(
+            thrustc_logging::LoggingType::Error,
+            &format!(
+                "The standard library version '{}' in '{}' could not be validated: {}",
+                version,
+                root.display(),
+                error
+            ),
+        );
+    })?;
 
     let registry: SharedModuleRegistry = Arc::new(std::sync::RwLock::new(ModuleRegistry::new()));
 
@@ -426,7 +489,18 @@ fn parse_std_module_file(
     let file: CompilationUnit =
         CompilationUnit::new(name, path.to_path_buf(), content, base_name.clone());
 
-    let tokens: Vec<Token> = Lexer::lex_for_preprocessor(&file, options).map_err(|_| ())?;
+    let tokens: Vec<Token> = match Lexer::lex_for_preprocessor(&file, options) {
+        Ok(tokens) => tokens,
+        Err(errors) => {
+            let mut diagnostician: Diagnostician = Diagnostician::new(&file, options);
+
+            for error in errors.iter() {
+                diagnostician.dispatch_diagnostic(error, thrustc_logging::LoggingType::Error);
+            }
+
+            return Err(());
+        }
+    };
     let directives: thrustc_directive::FileDirectives =
         thrustc_directive::apply_file_directives(&tokens, options.get_compiler_features())
             .map_err(|error| {
@@ -455,10 +529,42 @@ fn walk_and_attach(
     directory: &Path,
     options: &CompilerOptions,
 ) -> Result<(), ()> {
-    let entries: std::fs::ReadDir = std::fs::read_dir(directory).map_err(|_| ())?;
+    let entries: std::fs::ReadDir = match std::fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(error) => {
+            thrustc_logging::print_error(
+                thrustc_logging::LoggingType::Error,
+                &format!(
+                    "The standard library directory '{}' could not be read: {}",
+                    directory.display(),
+                    error
+                ),
+            );
+
+            return Err(());
+        }
+    };
+
+    let mut had_error: bool = false;
 
     for entry in entries {
-        let entry: std::fs::DirEntry = entry.map_err(|_| ())?;
+        let entry: std::fs::DirEntry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                thrustc_logging::print_error(
+                    thrustc_logging::LoggingType::Error,
+                    &format!(
+                        "An entry in the standard library directory '{}' could not be read: {}",
+                        directory.display(),
+                        error
+                    ),
+                );
+
+                had_error = true;
+                continue;
+            }
+        };
+
         let path: PathBuf = entry.path();
 
         if options.get_compiler_features().is_stable_mode()
@@ -468,16 +574,34 @@ fn walk_and_attach(
         }
 
         if path.is_dir() {
-            self::walk_and_attach(state, &path, options)?;
-        } else if self::is_thrust_file(&path) {
-            let module: Module =
-                self::ensure_std_is_parsed_one_time_without_recursion(state, &path, options)?;
+            let is_nested_version_dir: bool = path.file_name().and_then(|name| name.to_str())
+                == state
+                    .version_dir
+                    .file_name()
+                    .and_then(|name| name.to_str());
 
-            self::attach_module_into_the_remaining_std(state, &path, module)?;
+            if is_nested_version_dir {
+                continue;
+            }
+
+            if self::walk_and_attach(state, &path, options).is_err() {
+                had_error = true;
+            }
+        } else if self::is_thrust_file(&path) {
+            match self::ensure_std_is_parsed_one_time_without_recursion(state, &path, options) {
+                Ok(module) => {
+                    if self::attach_module_into_the_remaining_std(state, &path, module).is_err() {
+                        had_error = true;
+                    }
+                }
+                Err(()) => {
+                    had_error = true;
+                }
+            }
         }
     }
 
-    Ok(())
+    if had_error { Err(()) } else { Ok(()) }
 }
 
 fn is_unstable_std_path(version_dir: &Path, path: &Path) -> bool {

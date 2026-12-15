@@ -210,10 +210,9 @@ impl ThrustCompiler<'_> {
             return Vec::new();
         };
 
-        let Ok(directives) = thrustc_directive::apply_file_directives(
-            &tokens,
-            self.options.get_compiler_features(),
-        ) else {
+        let Ok(directives) =
+            thrustc_directive::apply_file_directives(&tokens, self.options.get_compiler_features())
+        else {
             return Vec::new();
         };
 
@@ -386,16 +385,18 @@ impl ThrustCompiler<'_> {
             return Ok(None);
         };
 
-        let module: Module<'a> = context.create_module_from_ir(memory_buffer).map_err(|error| {
-            thrustc_logging::print_error(
-                thrustc_logging::LoggingType::Error,
-                &format!(
-                    "The JIT could not parse the bitcode of '{}': '{}'.",
-                    unit.get_path().display(),
-                    error
-                ),
-            );
-        })?;
+        let module: Module<'a> = context
+            .create_module_from_ir(memory_buffer)
+            .map_err(|error| {
+                thrustc_logging::print_error(
+                    thrustc_logging::LoggingType::Error,
+                    &format!(
+                        "The JIT could not parse the bitcode of '{}': '{}'.",
+                        unit.get_path().display(),
+                        error
+                    ),
+                );
+            })?;
 
         let module_path: std::path::PathBuf = unit
             .get_path()
@@ -410,8 +411,7 @@ impl ThrustCompiler<'_> {
         context: &'a Context,
         paths: &[std::path::PathBuf],
     ) -> Result<Vec<(std::path::PathBuf, Module<'a>)>, ()> {
-        let mut modules: Vec<(std::path::PathBuf, Module<'a>)> =
-            Vec::with_capacity(paths.len());
+        let mut modules: Vec<(std::path::PathBuf, Module<'a>)> = Vec::with_capacity(paths.len());
 
         for path in paths.iter() {
             if !path.is_file() {
@@ -780,7 +780,7 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
         let target_info: TargetInfo = TargetInfo::new(llvm_target_triple.clone());
 
         let mut target_abi: Option<LLVMABIRepresentation> = thrustc_llvm_abi::get_abi(
-            self.options.abi_configuration().specific(),
+            self.options.abi_configuration().get_specific_abi(),
             file,
             self.options,
             &llvm_target_triple,
@@ -788,7 +788,7 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
             &target_data,
         );
 
-        if self.options.abi_configuration().disable() {
+        if self.options.abi_configuration().is_disable() {
             target_abi = None;
         }
 
@@ -1021,7 +1021,7 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
         }
 
         let reprocess_generics_result: Result<(), ()> = self
-            .reprocess_pending_generics_instantiations(|compiler, path| {
+            .reprocess_pending_generics_type_instantiations(|compiler, path| {
                 let name: String = path
                     .file_name()
                     .map_or_else(String::new, |name| name.to_string_lossy().to_string());
@@ -1031,6 +1031,7 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
                 });
 
                 let content: String = thrustc_reader::get_file_source_code(path);
+
                 let unit: CompilationUnit =
                     CompilationUnit::new(name, path.to_path_buf(), content, base_name);
 
@@ -1497,7 +1498,7 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
         let target_info: TargetInfo = TargetInfo::new(llvm_target_triple.clone());
 
         let mut target_abi: Option<LLVMABIRepresentation> = thrustc_llvm_abi::get_abi(
-            self.options.abi_configuration().specific(),
+            self.options.abi_configuration().get_specific_abi(),
             file,
             self.options,
             &llvm_target_triple,
@@ -1505,7 +1506,7 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
             &target_data,
         );
 
-        if self.options.abi_configuration().disable() {
+        if self.options.abi_configuration().is_disable() {
             target_abi = None;
         }
 
@@ -1639,7 +1640,10 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
 }
 
 impl<'thrustc> ThrustCompiler<'thrustc> {
-    fn reprocess_pending_generics_instantiations<F>(&mut self, mut compile: F) -> Result<(), ()>
+    fn reprocess_pending_generics_type_instantiations<F>(
+        &mut self,
+        mut compile: F,
+    ) -> Result<(), ()>
     where
         F: FnMut(&mut Self, &std::path::Path) -> Result<(), ()>,
     {
@@ -1741,10 +1745,8 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
 
                             let failed: bool = compiler.compile_unready_files();
 
-                            let mut source_objects: Vec<(
-                                std::path::PathBuf,
-                                std::path::PathBuf,
-                            )> = compiler.source_to_object.into_iter().collect();
+                            let mut source_objects: Vec<(std::path::PathBuf, std::path::PathBuf)> =
+                                compiler.source_to_object.into_iter().collect();
 
                             source_objects.sort();
 
@@ -1764,9 +1766,7 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
                     .unwrap_or_else(|error| {
                         thrustc_logging::print_critical_error(
                             thrustc_logging::LoggingType::Panic,
-                            &format!(
-                                "The compiler worker thread could not be started: '{error}'."
-                            ),
+                            &format!("The compiler worker thread could not be started: '{error}'."),
                         )
                     });
             }

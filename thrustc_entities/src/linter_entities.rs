@@ -20,10 +20,12 @@
 use ahash::AHashMap as HashMap;
 use thrustc_code_location::Span;
 
+// (span, is_used, is_mutable, was_mutated, is_public)
 pub type LinterStaticInfo = (Span, bool, bool, bool, bool);
 pub type LinterGlobalStatics<'linter> = HashMap<&'linter str, LinterStaticInfo>;
 pub type LinterLocalStatics<'linter> = Vec<HashMap<&'linter str, LinterStaticInfo>>;
 
+// (span, is_used, is_public)
 pub type LinterConstantInfo = (Span, bool, bool);
 pub type LinterGlobalConstants<'linter> = HashMap<&'linter str, LinterConstantInfo>;
 pub type LinterLocalConstants<'linter> = Vec<HashMap<&'linter str, LinterConstantInfo>>;
@@ -31,16 +33,18 @@ pub type LinterLocalConstants<'linter> = Vec<HashMap<&'linter str, LinterConstan
 pub type LinterLLIInfo<'symbol> = (Span, bool);
 pub type LinterLLIs<'symbol> = Vec<HashMap<&'symbol str, LinterLLIInfo<'symbol>>>;
 
-pub type LinterAssemblerFunctionInfo<'linter> = (Span, bool, bool);
+pub type LinterAssemblerFunctionInfo<'linter> = (Span, bool, bool, bool);
 pub type LinterAssemblerFunctions<'linter> =
     HashMap<&'linter str, LinterAssemblerFunctionInfo<'linter>>;
 
-pub type LinterFunctionInfo<'linter> = (Span, bool, bool, &'linter str);
+// (span, is_used, is_public, display_name, is_imported)
+pub type LinterFunctionInfo<'linter> = (Span, bool, bool, &'linter str, bool);
 pub type LinterFunctions<'linter> = HashMap<&'linter str, LinterFunctionInfo<'linter>>;
 
-pub type LinterIntrinsicInfo<'linter> = (Span, bool, bool);
+pub type LinterIntrinsicInfo<'linter> = (Span, bool, bool, bool);
 pub type LinterIntrinsics<'linter> = HashMap<&'linter str, LinterIntrinsicInfo<'linter>>;
 
+// (span, is_used, is_mutable, was_mutated)
 pub type LinterLocalInfo = (Span, bool, bool, bool);
 pub type LinterLocals<'linter> = Vec<HashMap<&'linter str, LinterLocalInfo>>;
 

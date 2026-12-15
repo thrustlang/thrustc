@@ -21,6 +21,7 @@ pub mod linkage;
 
 use crate::linkage::LinkingCompilersConfiguration;
 use thrustc_abi::ABIConfiguration;
+use thrustc_abi::SpecificABI;
 use thrustc_backends::CompilerFeaturesMode;
 use thrustc_backends::llvm::LLVMBackend;
 
@@ -346,23 +347,13 @@ impl CompilerOptions {
     }
 
     #[inline]
-    pub fn set_utilize_specific_abi(&mut self, specific: thrustc_abi::SpecificABI) {
-        self.abi_configuration.set_specific(specific);
+    pub fn set_utilize_specific_abi(&mut self, specific: SpecificABI) {
+        self.abi_configuration.set_specific_abi(specific);
     }
 
     #[inline]
     pub fn set_warnings_to_disable(&mut self, warnings: Vec<CompilationIssueCode>) {
         self.warnings_to_disable = warnings;
-    }
-
-    #[inline]
-    pub fn add_emit_option(&mut self, emit: EmitableUnit) {
-        self.emit.push(emit);
-    }
-
-    #[inline]
-    pub fn add_print_option(&mut self, printable: PrintableUnit) {
-        self.printable.push(printable);
     }
 
     #[inline]
@@ -400,6 +391,18 @@ impl CompilerOptions {
     #[inline]
     pub fn get_translate_c_to_thrust_inputs(&self) -> &[PathBuf] {
         self.translate_c_to_thrust.as_slice()
+    }
+}
+
+impl CompilerOptions {
+    #[inline]
+    pub fn add_emit_option(&mut self, emit: EmitableUnit) {
+        self.emit.push(emit);
+    }
+
+    #[inline]
+    pub fn add_print_option(&mut self, printable: PrintableUnit) {
+        self.printable.push(printable);
     }
 }
 

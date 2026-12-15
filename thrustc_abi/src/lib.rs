@@ -27,19 +27,19 @@ impl ABIConfiguration {
     }
 
     #[inline]
-    pub fn set_specific(&mut self, specific: SpecificABI) {
+    pub fn set_specific_abi(&mut self, specific: SpecificABI) {
         self.specific = specific;
     }
 }
 
 impl ABIConfiguration {
     #[inline]
-    pub fn disable(&self) -> bool {
+    pub fn is_disable(&self) -> bool {
         self.disable
     }
 
     #[inline]
-    pub fn specific(&self) -> SpecificABI {
+    pub fn get_specific_abi(&self) -> SpecificABI {
         self.specific
     }
 }

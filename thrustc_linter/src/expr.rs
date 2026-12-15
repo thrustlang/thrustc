@@ -177,7 +177,9 @@ pub fn analyze<'linter>(linter: &mut Linter<'linter>, expr: &'linter Ast) {
             crate::mark_as_used(linter, name);
         }
 
-        Ast::FixedArray { items, .. } | Ast::Array { items, .. } => {
+        Ast::FixedArray { items, .. }
+        | Ast::NativeVector { items, .. }
+        | Ast::Array { items, .. } => {
             items.iter().for_each(|item| {
                 linter.analyze_expr(item);
             });

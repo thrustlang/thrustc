@@ -45,12 +45,21 @@ impl ScoperContext {
     pub fn leave_loop(&mut self) {
         self.loop_depth = self.loop_depth.saturating_sub(1);
     }
+}
 
+impl ScoperContext {
     #[inline]
     pub fn enter_function(&mut self) {
         self.inside_function = true;
     }
 
+    #[inline]
+    pub fn leave_function(&mut self) {
+        self.inside_function = false;
+    }
+}
+
+impl ScoperContext {
     #[inline]
     pub fn enter_node(&mut self) {
         self.node_depth = self.node_depth.saturating_add(1);
@@ -67,8 +76,8 @@ impl ScoperContext {
     }
 
     #[inline]
-    pub fn leave_function(&mut self) {
-        self.inside_function = false;
+    pub fn get_node_depth(&self) -> u32 {
+        self.node_depth
     }
 }
 
@@ -81,10 +90,5 @@ impl ScoperContext {
     #[inline]
     pub fn is_inside_function(&self) -> bool {
         self.inside_function
-    }
-
-    #[inline]
-    pub fn get_node_depth(&self) -> u32 {
-        self.node_depth
     }
 }

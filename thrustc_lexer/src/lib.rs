@@ -74,7 +74,7 @@ impl Lexer {
     pub fn lex_for_preprocessor(
         file: &CompilationUnit,
         options: &CompilerOptions,
-    ) -> Result<Vec<Token>, ()> {
+    ) -> Result<Vec<Token>, Vec<CompilationIssue>> {
         let code: Vec<char> = file.get_unit_content().chars().collect();
 
         Self {
@@ -142,7 +142,7 @@ impl Lexer {
         Ok(std::mem::take(&mut self.tokens))
     }
 
-    fn start_for_preprocessor(&mut self) -> Result<Vec<Token>, ()> {
+    fn start_for_preprocessor(&mut self) -> Result<Vec<Token>, Vec<CompilationIssue>> {
         while !self.is_eof() {
             self.start = self.current;
             self.start_span();
@@ -153,7 +153,7 @@ impl Lexer {
         }
 
         if !self.errors.is_empty() {
-            return Err(());
+            return Err(std::mem::take(&mut self.errors));
         }
 
         self.tokens.push(Token {

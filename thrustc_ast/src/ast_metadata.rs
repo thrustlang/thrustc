@@ -236,7 +236,6 @@ impl ReferenceMetadata {
 #[derive(Debug, Clone, Copy, Serialize)]
 pub struct ConstantMetadata {
     is_global: bool,
-
     llvm_metadata: LLVMConstantMetadata,
 }
 
@@ -390,7 +389,9 @@ impl LocalMetadata {
     pub fn is_mutable(&self) -> bool {
         self.is_mutable
     }
+}
 
+impl LocalMetadata {
     #[inline]
     pub fn get_llvm_metadata(&self) -> LLVMLocalMetadata {
         self.llvm_metadata
@@ -463,7 +464,9 @@ impl StaticMetadata {
     pub fn is_global(&self) -> bool {
         self.is_global
     }
+}
 
+impl StaticMetadata {
     #[inline]
     pub fn get_llvm_metadata(&self) -> LLVMStaticMetadata {
         self.llvm_metadata
