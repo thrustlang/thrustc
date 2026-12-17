@@ -1,0 +1,16 @@
+import "support.thrust" only { arcLiveAllocations };
+
+struct Direct8 {
+    value: s32,
+}
+
+fn direct8(value: s32) Direct8 {
+    return new Direct8 { value: value };
+}
+
+fn main() s32 @public {
+    var item: Direct8 = direct8(8);
+    if item->value != 8 { return 1; }
+    if arcLiveAllocations() != 1 { return 2; }
+    return 0;
+}

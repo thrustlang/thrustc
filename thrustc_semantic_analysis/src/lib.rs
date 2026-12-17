@@ -25,6 +25,7 @@ use thrustc_general_analyzer::GeneralAnalyzer;
 use thrustc_linter::Linter;
 use thrustc_options::{CompilationPhase, CompilationUnit, CompilerOptions};
 use thrustc_parser_table::SymbolTable;
+use thrustc_runtime_arc_checker::ArcMemoryChecker;
 use thrustc_scoper::Scoper;
 use thrustc_typechecker::TypeChecker;
 
@@ -32,6 +33,7 @@ use thrustc_typechecker::TypeChecker;
 pub struct SemanticAnalysis<'semantic_analyzer> {
     type_checker: TypeChecker<'semantic_analyzer>,
     general_analyzer: GeneralAnalyzer<'semantic_analyzer>,
+    arc_memory_checker: ArcMemoryChecker<'semantic_analyzer>,
     attr_checker: AttributeChecker<'semantic_analyzer>,
     scoper: Scoper<'semantic_analyzer>,
     verifier: AstVerifier<'semantic_analyzer>,
@@ -52,6 +54,8 @@ impl<'semantic_analyzer> SemanticAnalysis<'semantic_analyzer> {
         let type_checker: TypeChecker<'_> = TypeChecker::new(ast, file, global, options);
         let general_analyzer: GeneralAnalyzer<'_> =
             GeneralAnalyzer::new(ast, file, global, options);
+        let arc_memory_checker: ArcMemoryChecker<'_> =
+            ArcMemoryChecker::new(ast, file, global, options);
         let attr_checker: AttributeChecker<'_> = AttributeChecker::new(ast, file, global, options);
         let scoper: Scoper<'_> = Scoper::new(ast, file, global);
         let verifier: AstVerifier<'_> = AstVerifier::new(ast, file, global);
@@ -60,6 +64,7 @@ impl<'semantic_analyzer> SemanticAnalysis<'semantic_analyzer> {
         Self {
             type_checker,
             general_analyzer,
+            arc_memory_checker,
             attr_checker,
             scoper,
             verifier,
@@ -126,9 +131,17 @@ impl<'semantic_analyzer> SemanticAnalysis<'semantic_analyzer> {
             return either::Either::Right(());
         }
 
+        let arc_memory_checker_failed: bool =
+            if self.options.is_arc_memory_safety_enabled() {
+                self.arc_memory_checker.start()
+            } else {
+                false
+            };
+
         if !type_checker_fail
             && !general_analyzer_failed
             && !attribute_checker_failed
+            && !arc_memory_checker_failed
             && !scoper_failed
             && !self.options.disable_all_warnings()
         {
@@ -142,6 +155,7 @@ impl<'semantic_analyzer> SemanticAnalysis<'semantic_analyzer> {
         let fail: bool = type_checker_fail
             || general_analyzer_failed
             || attribute_checker_failed
+            || arc_memory_checker_failed
             || scoper_failed;
 
         either::Either::Left(fail)

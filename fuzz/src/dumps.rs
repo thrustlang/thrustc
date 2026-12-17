@@ -299,6 +299,9 @@ fn contains_unstable_in_builtin(builtin: &AstBuiltin) -> bool {
         AstBuiltin::ArbitraryArgsCopy { source, .. } => contains_unstable_ast(&**source),
         AstBuiltin::ArbitraryArgsEnd { list, .. } => contains_unstable_ast(&**list),
         AstBuiltin::ArbitraryArgFrom { list, .. } => contains_unstable_ast(&**list),
+        AstBuiltin::ARCRTWeakDowngrade { value, .. }
+        | AstBuiltin::ARCRTWeakUpgrade { value, .. }
+        | AstBuiltin::ARCRTWeakIsNull { value, .. } => contains_unstable_ast(&**value),
         AstBuiltin::DeferredCompileTime { arguments, .. } => arguments.iter().any(|arg| match arg {
             DeferredBuiltinArgument::Value { expression, .. } => {
                 contains_unstable_ast(&**expression)

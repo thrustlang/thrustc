@@ -1996,6 +1996,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "thrustc_runtime"
+version = "0.3.1"
+
+[[package]]
+name = "thrustc_runtime_arc_checker"
+version = "0.3.1"
+dependencies = [
+ "either",
+ "thrustc_ast",
+ "thrustc_attributes",
+ "thrustc_code_location",
+ "thrustc_constants",
+ "thrustc_diagnostician",
+ "thrustc_directive",
+ "thrustc_errors",
+ "thrustc_logging",
+ "thrustc_options",
+ "thrustc_std",
+ "thrustc_token_type",
+ "thrustc_typesystem",
+]
+
+[[package]]
 name = "thrustc_scoper"
 version = "0.3.1"
 dependencies = [
@@ -2021,6 +2044,7 @@ dependencies = [
  "thrustc_linter",
  "thrustc_options",
  "thrustc_parser_table",
+ "thrustc_runtime_arc_checker",
  "thrustc_scoper",
  "thrustc_typechecker",
 ]

@@ -1,0 +1,54 @@
+import "support.thrust" only { arcLiveAllocations };
+import std::rt::weak as wk;
+
+struct Node {
+    value: s32,
+}
+
+struct Holder {
+    link: wk::Weak[Node],
+}
+
+fn createDead(value: s32) wk::Weak[Node] {
+    var node: Node = new Node { value: value };
+    return wk::downgrade[Node](node);
+}
+
+fn run() s32 {
+    var node: Node = new Node { value: 12 };
+    var holder: Holder = new Holder { link: wk::downgrade[Node](node) };
+    var link: wk::Weak[Node] = wk::downgrade[Node](node);
+
+    if arcLiveAllocations() != 2 { return 1; }
+    if wk::isNull[Node](holder->link) { return 2; }
+    if wk::isNull[Node](link) { return 3; }
+
+    var upgraded: Node = wk::upgrade[Node](holder->link);
+
+    if upgraded->value != 12 { return 4; }
+
+    var index: s32 = 0;
+
+    while index < 3 {
+        var copy: Node = wk::upgrade[Node](link);
+
+        if copy->value != 12 { return 5; }
+        index = index + 1;
+    }
+
+    var dead: wk::Weak[Node] = createDead(3);
+
+    if arcLiveAllocations() != 3 { return 6; }
+    if !wk::isNull[Node](dead) { return 7; }
+
+    var deadUpgrade: Node = wk::upgrade[Node](dead);
+
+    if arcLiveAllocations() != 3 { return 8; }
+    return 0;
+}
+
+fn main() s32 @public {
+    if run() != 0 { return 1; }
+    if arcLiveAllocations() != 0 { return 2; }
+    return 0;
+}

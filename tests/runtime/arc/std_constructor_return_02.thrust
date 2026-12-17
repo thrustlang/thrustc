@@ -1,0 +1,16 @@
+import "support.thrust" only { arcLiveAllocations };
+
+struct Direct2 {
+    value: s32,
+}
+
+fn direct2(value: s32) Direct2 {
+    return new Direct2 { value: value };
+}
+
+fn main() s32 @public {
+    var item: Direct2 = direct2(2);
+    if item->value != 2 { return 1; }
+    if arcLiveAllocations() != 1 { return 2; }
+    return 0;
+}

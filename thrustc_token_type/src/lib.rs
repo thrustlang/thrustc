@@ -222,6 +222,11 @@ pub enum TokenType {
     HasDeallocator,
     DeallocatorOf,
 
+    // -- ARC Weak Builtins --
+    ARCRTWeakDowngrade,
+    ARCRTWeakUpgrade,
+    ARCRTWeakIsNull,
+
     // -- Variadic Builtins --
     ArbitraryArgsStart,
     ArbitraryArgsCopy,

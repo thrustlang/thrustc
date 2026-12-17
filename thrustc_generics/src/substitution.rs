@@ -1098,6 +1098,20 @@ fn substitute_builtin<'ast>(builtin: &AstBuiltin<'ast>, env: &TypeEnv) -> AstBui
             ty: self::substitute(ty, env),
             span: *span,
         },
+        AstBuiltin::ARCRTWeakDowngrade { value, ty, span } => AstBuiltin::ARCRTWeakDowngrade {
+            value: std::boxed::Box::new(self::substitute_ast(value.as_ref(), env)),
+            ty: self::substitute(ty, env),
+            span: *span,
+        },
+        AstBuiltin::ARCRTWeakUpgrade { value, ty, span } => AstBuiltin::ARCRTWeakUpgrade {
+            value: std::boxed::Box::new(self::substitute_ast(value.as_ref(), env)),
+            ty: self::substitute(ty, env),
+            span: *span,
+        },
+        AstBuiltin::ARCRTWeakIsNull { value, span } => AstBuiltin::ARCRTWeakIsNull {
+            value: std::boxed::Box::new(self::substitute_ast(value.as_ref(), env)),
+            span: *span,
+        },
         AstBuiltin::ArbitraryArgsStart { span } => AstBuiltin::ArbitraryArgsStart { span: *span },
         AstBuiltin::ArbitraryArgsCopy { source, span } => AstBuiltin::ArbitraryArgsCopy {
             source: std::boxed::Box::new(self::substitute_ast(source.as_ref(), env)),
@@ -1509,6 +1523,14 @@ fn collect_unresolved_builtin_hints(
         AstBuiltin::AtomicFence { .. } => (),
         AstBuiltin::HasDeallocator { ty, .. } | AstBuiltin::DeallocatorOf { ty, .. } => {
             self::collect_unresolved_type_hints(ty, out);
+        }
+        AstBuiltin::ARCRTWeakDowngrade { value, ty, .. }
+        | AstBuiltin::ARCRTWeakUpgrade { value, ty, .. } => {
+            self::collect_unresolved_type_hints(ty, out);
+            self::collect_unresolved_ast_hints(value, out);
+        }
+        AstBuiltin::ARCRTWeakIsNull { value, .. } => {
+            self::collect_unresolved_ast_hints(value, out);
         }
         AstBuiltin::ArbitraryArgFrom { list, ty, .. } => {
             self::collect_unresolved_type_hints(ty, out);

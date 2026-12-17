@@ -1,0 +1,800 @@
+/*
+
+    Copyright (C) 2026  Stevens Benavides
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+use inkwell::AddressSpace;
+use inkwell::basic_block::BasicBlock;
+use inkwell::context::Context;
+use inkwell::types::{BasicTypeEnum, FunctionType, IntType, PointerType, StructType, VoidType};
+use inkwell::values::{BasicValueEnum, FunctionValue, PointerValue};
+use thrustc_ast::Ast;
+use thrustc_ast::ast_logic_data::{ConstructorData, PropertyData};
+use thrustc_ast::ast_metadata::PropertyMetadata;
+use thrustc_ast::traits::{AstCodeLocation, AstPropertyDataFieldExtensions};
+use thrustc_code_location::Span;
+use thrustc_typesystem::Type;
+use thrustc_typesystem::traits::{ConstantTypeExtensions, TypeIsExtensions, TypeStructExtensions};
+
+use crate::abort;
+use crate::codegen;
+use crate::context::{CodeGenLocation, LLVMCodeGenContext};
+use crate::memory;
+use crate::traits::AstLLVMGetType;
+use crate::typegeneration;
+
+use std::hash::{Hash, Hasher};
+
+pub fn compile_constructor<'ctx>(
+    context: &mut LLVMCodeGenContext<'_, 'ctx>,
+    data: &'ctx ConstructorData,
+    struct_type: &Type,
+    span: Span,
+) -> BasicValueEnum<'ctx> {
+    let llvm_context: &Context = context.get_llvm_context();
+
+    let ptr_type: PointerType<'_> = llvm_context.ptr_type(AddressSpace::default());
+    let size_type: IntType<'_> = llvm_context.ptr_sized_int_type(context.get_target_data(), None);
+
+    let payload_type: BasicTypeEnum =
+        self::generate_payload_type_for_arc_header(context, struct_type);
+
+    let payload_size: u64 = context.get_target_data().get_store_size(&payload_type);
+    let payload_align: u32 = context.get_target_data().get_abi_alignment(&payload_type);
+    let payload_offset: u64 = self::get_payload_offset(context, &payload_type);
+    let total_size: u64 = payload_offset.saturating_add(payload_size);
+
+    let alloc: FunctionValue =
+        if let Some(function) = context.get_llvm_module().get_function("thrustc_alloc") {
+            function
+        } else {
+            let function_type: FunctionType =
+                ptr_type.fn_type(&[size_type.into(), size_type.into()], false);
+
+            context
+                .get_llvm_module()
+                .add_function("thrustc_alloc", function_type, None)
+        };
+
+    let arc_drop: FunctionValue = self::get_or_create_drop_function(context, struct_type, span);
+
+    let alloc_args: [inkwell::values::BasicMetadataValueEnum; 2] = [
+        size_type.const_int(total_size, false).into(),
+        size_type.const_int(payload_align as u64, false).into(),
+    ];
+
+    let box_ptr: PointerValue = context
+        .get_llvm_builder()
+        .build_call(alloc, &alloc_args, "")
+        .unwrap_or_else(|_| {
+            abort::abort_codegen(
+                context,
+                "Failed to call ARC allocator!",
+                span,
+                std::path::PathBuf::from(file!()),
+                line!(),
+            )
+        })
+        .try_as_basic_value()
+        .left()
+        .unwrap_or_else(|| {
+            abort::abort_codegen(
+                context,
+                "ARC allocator did not return a pointer!",
+                span,
+                std::path::PathBuf::from(file!()),
+                line!(),
+            )
+        })
+        .into_pointer_value();
+
+    let header_ptr: PointerValue = box_ptr;
+
+    let payload_ptr: PointerValue = unsafe {
+        context
+            .get_llvm_builder()
+            .build_gep(
+                llvm_context.i8_type(),
+                box_ptr,
+                &[llvm_context.i64_type().const_int(payload_offset, false)],
+                "",
+            )
+            .unwrap_or_else(|_| {
+                abort::abort_codegen(
+                    context,
+                    "Failed to get ARC payload pointer!",
+                    span,
+                    std::path::PathBuf::from(file!()),
+                    line!(),
+                )
+            })
+    };
+
+    let header_size_word: u64 = context.get_target_data().get_store_size(&size_type);
+    let header_weak_offset: u64 = header_size_word;
+    let header_drop_offset: u64 = header_size_word.saturating_mul(2);
+    let header_weak_ptr: PointerValue = unsafe {
+        context
+            .get_llvm_builder()
+            .build_gep(
+                llvm_context.i8_type(),
+                header_ptr,
+                &[llvm_context.i64_type().const_int(header_weak_offset, false)],
+                "",
+            )
+            .unwrap_or_else(|_| {
+                abort::abort_codegen(
+                    context,
+                    "Failed to get ARC weak count pointer!",
+                    span,
+                    std::path::PathBuf::from(file!()),
+                    line!(),
+                )
+            })
+    };
+
+    let header_drop_ptr: PointerValue = unsafe {
+        context
+            .get_llvm_builder()
+            .build_gep(
+                llvm_context.i8_type(),
+                header_ptr,
+                &[llvm_context.i64_type().const_int(header_drop_offset, false)],
+                "",
+            )
+            .unwrap_or_else(|_| {
+                abort::abort_codegen(
+                    context,
+                    "Failed to get ARC drop function pointer!",
+                    span,
+                    std::path::PathBuf::from(file!()),
+                    line!(),
+                )
+            })
+    };
+
+    context
+        .get_llvm_builder()
+        .build_store(header_ptr, size_type.const_int(1, false))
+        .unwrap_or_else(|_| {
+            abort::abort_codegen(
+                context,
+                "Failed to initialize ARC strong count!",
+                span,
+                std::path::PathBuf::from(file!()),
+                line!(),
+            )
+        });
+
+    context
+        .get_llvm_builder()
+        .build_store(header_weak_ptr, size_type.const_int(1, false))
+        .unwrap_or_else(|_| {
+            abort::abort_codegen(
+                context,
+                "Failed to initialize ARC weak count!",
+                span,
+                std::path::PathBuf::from(file!()),
+                line!(),
+            )
+        });
+
+    context
+        .get_llvm_builder()
+        .build_store(
+            header_drop_ptr,
+            arc_drop.as_global_value().as_pointer_value(),
+        )
+        .unwrap_or_else(|_| {
+            abort::abort_codegen(
+                context,
+                "Failed to initialize ARC drop function!",
+                span,
+                std::path::PathBuf::from(file!()),
+                line!(),
+            )
+        });
+
+    let fields_types: &[Type] = struct_type.get_struct_fields().unwrap_or(&[]);
+
+    let fields: Vec<BasicValueEnum<'ctx>> = data
+        .iter()
+        .zip(fields_types)
+        .map(|((_, field, ..), field_target_type)| {
+            context.add_codegen_location(CodeGenLocation::RValue);
+            let value: BasicValueEnum<'ctx> =
+                codegen::compile_as_value(context, field, Some(field_target_type));
+            context.pop_current_codegen_location();
+
+            value
+        })
+        .collect();
+
+    for (index, (field_entry, value)) in data.iter().zip(fields.iter()).enumerate() {
+        if let Ast::Reference {
+            kind: field_kind, ..
+        } = &field_entry.1
+        {
+            if self::is_arc_managed_struct_type(context, &fields_types[index])
+                && self::is_arc_managed_struct_type(context, field_kind)
+            {
+                self::emit_retain_box_function_call(context, value.into_pointer_value(), span);
+            }
+
+            if self::is_arc_weak_struct_type(context, &fields_types[index])
+                && self::is_arc_weak_struct_type(context, field_kind)
+            {
+                self::emit_weak_retain_box_function_call(context, value.into_pointer_value(), span);
+            }
+        }
+
+        let field_ptr: PointerValue = context
+            .get_llvm_builder()
+            .build_struct_gep(
+                payload_type,
+                payload_ptr,
+                u32::try_from(index).unwrap_or(0),
+                "",
+            )
+            .unwrap_or_else(|_| {
+                abort::abort_codegen(
+                    context,
+                    "Failed to get ARC field pointer!",
+                    span,
+                    std::path::PathBuf::from(file!()),
+                    line!(),
+                )
+            });
+
+        memory::store(context, field_ptr, *value, span);
+    }
+
+    box_ptr.into()
+}
+
+pub fn get_or_create_drop_function<'ctx>(
+    context: &mut LLVMCodeGenContext<'_, 'ctx>,
+    struct_type: &Type,
+    span: Span,
+) -> FunctionValue<'ctx> {
+    let mut hasher: std::hash::DefaultHasher = std::collections::hash_map::DefaultHasher::new();
+
+    format!("{}", struct_type).hash(&mut hasher);
+
+    let name: String = format!("__thrustc_arc_drop_{:x}", hasher.finish());
+
+    if let Some(function) = context.get_llvm_module().get_function(&name) {
+        return function;
+    }
+
+    let llvm_context: &Context = context.get_llvm_context();
+
+    let ptr_type: PointerType<'_> = llvm_context.ptr_type(AddressSpace::default());
+    let i32_type: IntType<'_> = llvm_context.i32_type();
+    let void_type: inkwell::types::VoidType<'_> = llvm_context.void_type();
+
+    let function_type: FunctionType = i32_type.fn_type(&[ptr_type.into()], false);
+    let function: FunctionValue =
+        context
+            .get_llvm_module()
+            .add_function(&name, function_type, None);
+
+    let entry: BasicBlock<'_> = llvm_context.append_basic_block(function, "entry");
+    let saved_block: Option<BasicBlock<'_>> = context.get_llvm_builder().get_insert_block();
+
+    context.get_llvm_builder().position_at_end(entry);
+
+    let payload_ptr: PointerValue<'_> = function
+        .get_nth_param(0)
+        .unwrap_or_else(|| {
+            abort::abort_codegen(
+                context,
+                "Missing ARC drop payload parameter!",
+                span,
+                std::path::PathBuf::from(file!()),
+                line!(),
+            )
+        })
+        .into_pointer_value();
+
+    let payload_type: BasicTypeEnum =
+        self::generate_payload_type_for_arc_header(context, struct_type);
+
+    let fields: Vec<Type> = struct_type.get_struct_fields().unwrap_or(&[]).to_vec();
+
+    let release: FunctionValue = if let Some(function) = context
+        .get_llvm_module()
+        .get_function("thrustc_arc_release")
+    {
+        function
+    } else {
+        let release_type: FunctionType = void_type.fn_type(&[ptr_type.into()], false);
+
+        context
+            .get_llvm_module()
+            .add_function("thrustc_arc_release", release_type, None)
+    };
+    let weak_release: FunctionValue = if let Some(function) = context
+        .get_llvm_module()
+        .get_function("thrustc_arc_weak_release")
+    {
+        function
+    } else {
+        let release_type: FunctionType = void_type.fn_type(&[ptr_type.into()], false);
+
+        context
+            .get_llvm_module()
+            .add_function("thrustc_arc_weak_release", release_type, None)
+    };
+
+    for (index, field_type) in fields.iter().enumerate().rev() {
+        let is_strong: bool = self::is_arc_managed_struct_type(context, field_type);
+        let is_weak: bool = self::is_arc_weak_struct_type(context, field_type);
+
+        if !is_strong && !is_weak {
+            continue;
+        }
+
+        let field_ptr = context
+            .get_llvm_builder()
+            .build_struct_gep(payload_type, payload_ptr, index as u32, "")
+            .unwrap_or_else(|_| {
+                abort::abort_codegen(
+                    context,
+                    "Failed to get ARC field slot pointer!",
+                    span,
+                    std::path::PathBuf::from(file!()),
+                    line!(),
+                )
+            });
+        let field_release: FunctionValue = if is_strong { release } else { weak_release };
+
+        context
+            .get_llvm_builder()
+            .build_call(field_release, &[field_ptr.into()], "")
+            .unwrap_or_else(|_| {
+                abort::abort_codegen(
+                    context,
+                    "Failed to release ARC field!",
+                    span,
+                    std::path::PathBuf::from(file!()),
+                    line!(),
+                )
+            });
+    }
+
+    context
+        .get_llvm_builder()
+        .build_return(Some(&i32_type.const_zero()))
+        .unwrap_or_else(|_| {
+            abort::abort_codegen(
+                context,
+                "Failed to terminate ARC drop function!",
+                span,
+                std::path::PathBuf::from(file!()),
+                line!(),
+            )
+        });
+
+    if let Some(block) = saved_block {
+        context.get_llvm_builder().position_at_end(block);
+    }
+
+    function
+}
+
+pub fn generate_payload_type_for_arc_header<'ctx>(
+    context: &mut LLVMCodeGenContext<'_, 'ctx>,
+    kind: &Type,
+) -> BasicTypeEnum<'ctx> {
+    let fields: &[Type] = kind.get_struct_fields().unwrap_or(&[]);
+
+    let mut field_types: Vec<BasicTypeEnum<'ctx>> = Vec::with_capacity(fields.len());
+
+    for field in fields.iter() {
+        field_types.push(typegeneration::generate_type(context, field));
+    }
+
+    context
+        .get_llvm_context()
+        .struct_type(&field_types, false)
+        .into()
+}
+
+pub fn get_payload_offset<'ctx>(
+    context: &LLVMCodeGenContext<'_, 'ctx>,
+    payload_type: &BasicTypeEnum<'ctx>,
+) -> u64 {
+    let llvm_context: &Context = context.get_llvm_context();
+
+    let ptr_type: PointerType<'_> = llvm_context.ptr_type(AddressSpace::default());
+    let size_type: IntType<'_> = llvm_context.ptr_sized_int_type(context.get_target_data(), None);
+
+    let header_type: StructType<'_> = llvm_context.struct_type(
+        &[size_type.into(), size_type.into(), ptr_type.into()],
+        false,
+    );
+    let header_size: u64 = context.get_target_data().get_store_size(&header_type);
+
+    let payload_align: u64 = context
+        .get_target_data()
+        .get_abi_alignment(payload_type)
+        .max(1) as u64;
+
+    header_size.div_ceil(payload_align) * payload_align
+}
+
+pub fn is_arc_managed_struct_type(context: &LLVMCodeGenContext<'_, '_>, kind: &Type) -> bool {
+    if !context
+        .get_file_options()
+        .is_arc_memory_safety_enabled()
+    {
+        return false;
+    }
+
+    let stripped: Type = kind.remove_all_constant_type();
+
+    if !stripped.is_struct_type() {
+        return false;
+    }
+
+    let Some(name) = stripped.get_struct_name() else {
+        return false;
+    };
+
+    let Some(origin) = stripped.get_struct_origin() else {
+        return false;
+    };
+
+    let module_path: &str = origin.get_module_path();
+
+    if module_path == "std::rt::weak" && name == "Weak" {
+        return false;
+    }
+
+    !module_path.starts_with("std::")
+}
+
+pub fn is_arc_weak_struct_type(context: &LLVMCodeGenContext<'_, '_>, kind: &Type) -> bool {
+    if !context
+        .get_file_options()
+        .is_arc_memory_safety_enabled()
+    {
+        return false;
+    }
+
+    let stripped: Type = kind.remove_all_constant_type();
+
+    if !stripped.is_struct_type() {
+        return false;
+    }
+
+    let Some(name) = stripped.get_struct_name() else {
+        return false;
+    };
+
+    let Some(origin) = stripped.get_struct_origin() else {
+        return false;
+    };
+
+    origin.get_module_path() == "std::rt::weak" && name == "Weak"
+}
+
+pub fn get_payload_ptr<'ctx>(
+    context: &mut LLVMCodeGenContext<'_, 'ctx>,
+    box_ptr: PointerValue<'ctx>,
+    struct_type: &Type,
+    span: Span,
+) -> PointerValue<'ctx> {
+    let llvm_context: &Context = context.get_llvm_context();
+
+    let payload_type: BasicTypeEnum =
+        self::generate_payload_type_for_arc_header(context, struct_type);
+
+    let payload_offset: u64 = self::get_payload_offset(context, &payload_type);
+
+    unsafe {
+        context
+            .get_llvm_builder()
+            .build_gep(
+                llvm_context.i8_type(),
+                box_ptr,
+                &[llvm_context.i64_type().const_int(payload_offset, false)],
+                "",
+            )
+            .unwrap_or_else(|_| {
+                abort::abort_codegen(
+                    context,
+                    "Failed to get ARC payload pointer!",
+                    span,
+                    std::path::PathBuf::from(file!()),
+                    line!(),
+                )
+            })
+    }
+}
+
+pub fn compile_property<'ctx>(
+    context: &mut LLVMCodeGenContext<'_, 'ctx>,
+    source: &'ctx Ast<'ctx>,
+    data: &'ctx PropertyData,
+    metadata: &PropertyMetadata,
+) -> BasicValueEnum<'ctx> {
+    let source_type: &Type = source.get_type_for_llvm();
+    let span: Span = source.get_code_location();
+
+    context.add_codegen_location(CodeGenLocation::RValue);
+    let source_value: BasicValueEnum = codegen::compile_as_value(context, source, None);
+    context.pop_current_codegen_location();
+
+    let mut current_type: Type = source_type.clone();
+
+    let mut current_ptr: PointerValue = self::get_payload_ptr(
+        context,
+        source_value.into_pointer_value(),
+        &current_type,
+        span,
+    );
+
+    let field_count: usize = data.len();
+    let mut address: PointerValue = current_ptr;
+
+    for (position, field) in data.iter().enumerate() {
+        let property_type: BasicTypeEnum =
+            self::generate_payload_type_for_arc_header(context, &current_type);
+
+        let index: u32 = field.get_index();
+
+        address = context
+            .get_llvm_builder()
+            .build_struct_gep(property_type, current_ptr, index, "")
+            .unwrap_or_else(|_| {
+                abort::abort_codegen(
+                    context,
+                    "Failed to get the ARC field pointer!",
+                    span,
+                    std::path::PathBuf::from(file!()),
+                    line!(),
+                )
+            });
+
+        if position + 1 < field_count {
+            let field_type: Type = field.get_property_type();
+
+            if self::is_arc_managed_struct_type(context, &field_type) {
+                let field_handle = context
+                    .get_llvm_builder()
+                    .build_load(
+                        context.get_llvm_context().ptr_type(AddressSpace::default()),
+                        address,
+                        "",
+                    )
+                    .unwrap_or_else(|_| {
+                        abort::abort_codegen(
+                            context,
+                            "Failed to load ARC field handle!",
+                            span,
+                            std::path::PathBuf::from(file!()),
+                            line!(),
+                        )
+                    })
+                    .into_pointer_value();
+
+                current_ptr = self::get_payload_ptr(context, field_handle, &field_type, span);
+                current_type = field_type;
+            } else {
+                current_ptr = address;
+                current_type = field_type;
+            }
+        }
+    }
+
+    if context.get_codegen_location().is_direct_behavior() {
+        return address.into();
+    }
+
+    let value_type: Type = data
+        .last()
+        .map(|field| field.get_property_type())
+        .unwrap_or_else(|| {
+            abort::abort_codegen(
+                context,
+                "Failed to get the ARC property type!",
+                span,
+                std::path::PathBuf::from(file!()),
+                line!(),
+            )
+        });
+
+    let _ = metadata;
+
+    memory::load(context, address, &value_type, span)
+}
+
+pub fn emit_retain_function_call<'ctx>(
+    context: &mut LLVMCodeGenContext<'_, 'ctx>,
+    slot_ptr: PointerValue<'ctx>,
+    span: Span,
+) {
+    let llvm_context: &Context = context.get_llvm_context();
+    let ptr_type: PointerType<'_> = llvm_context.ptr_type(AddressSpace::default());
+    let void_type: VoidType<'_> = llvm_context.void_type();
+
+    let function: FunctionValue =
+        if let Some(function) = context.get_llvm_module().get_function("thrustc_arc_retain") {
+            function
+        } else {
+            let function_type: FunctionType = void_type.fn_type(&[ptr_type.into()], false);
+
+            context
+                .get_llvm_module()
+                .add_function("thrustc_arc_retain", function_type, None)
+        };
+
+    context
+        .get_llvm_builder()
+        .build_call(function, &[slot_ptr.into()], "")
+        .unwrap_or_else(|_| {
+            abort::abort_codegen(
+                context,
+                "Failed to call ARC retain!",
+                span,
+                std::path::PathBuf::from(file!()),
+                line!(),
+            )
+        });
+}
+
+pub fn emit_release_function_call<'ctx>(
+    context: &mut LLVMCodeGenContext<'_, 'ctx>,
+    slot_ptr: PointerValue<'ctx>,
+    span: Span,
+) {
+    let llvm_context: &Context = context.get_llvm_context();
+
+    let ptr_type: PointerType<'_> = llvm_context.ptr_type(AddressSpace::default());
+    let void_type: VoidType<'_> = llvm_context.void_type();
+
+    let function: FunctionValue = if let Some(function) = context
+        .get_llvm_module()
+        .get_function("thrustc_arc_release")
+    {
+        function
+    } else {
+        let function_type: FunctionType = void_type.fn_type(&[ptr_type.into()], false);
+
+        context
+            .get_llvm_module()
+            .add_function("thrustc_arc_release", function_type, None)
+    };
+
+    context
+        .get_llvm_builder()
+        .build_call(function, &[slot_ptr.into()], "")
+        .unwrap_or_else(|_| {
+            abort::abort_codegen(
+                context,
+                "Failed to call ARC release!",
+                span,
+                std::path::PathBuf::from(file!()),
+                line!(),
+            )
+        });
+}
+
+pub fn emit_retain_box_function_call<'ctx>(
+    context: &mut LLVMCodeGenContext<'_, 'ctx>,
+    box_ptr: PointerValue<'ctx>,
+    span: Span,
+) {
+    let llvm_context: &Context = context.get_llvm_context();
+    let ptr_type = llvm_context.ptr_type(AddressSpace::default());
+    let function: FunctionValue = if let Some(function) = context
+        .get_llvm_module()
+        .get_function("thrustc_arc_retain_box")
+    {
+        function
+    } else {
+        let function_type: FunctionType = ptr_type.fn_type(&[ptr_type.into()], false);
+
+        context
+            .get_llvm_module()
+            .add_function("thrustc_arc_retain_box", function_type, None)
+    };
+
+    context
+        .get_llvm_builder()
+        .build_call(function, &[box_ptr.into()], "")
+        .unwrap_or_else(|_| {
+            abort::abort_codegen(
+                context,
+                "Failed to call ARC box retain!",
+                span,
+                std::path::PathBuf::from(file!()),
+                line!(),
+            )
+        });
+}
+
+pub fn emit_weak_retain_box_function_call<'ctx>(
+    context: &mut LLVMCodeGenContext<'_, 'ctx>,
+    box_ptr: PointerValue<'ctx>,
+    span: Span,
+) {
+    let llvm_context: &Context = context.get_llvm_context();
+    let ptr_type = llvm_context.ptr_type(AddressSpace::default());
+    let function: FunctionValue = if let Some(function) = context
+        .get_llvm_module()
+        .get_function("thrustc_arc_weak_retain")
+    {
+        function
+    } else {
+        let function_type: FunctionType = ptr_type.fn_type(&[ptr_type.into()], false);
+
+        context
+            .get_llvm_module()
+            .add_function("thrustc_arc_weak_retain", function_type, None)
+    };
+
+    context
+        .get_llvm_builder()
+        .build_call(function, &[box_ptr.into()], "")
+        .unwrap_or_else(|_| {
+            abort::abort_codegen(
+                context,
+                "Failed to call ARC weak retain!",
+                span,
+                std::path::PathBuf::from(file!()),
+                line!(),
+            )
+        });
+}
+
+pub fn emit_weak_release_function_call<'ctx>(
+    context: &mut LLVMCodeGenContext<'_, 'ctx>,
+    slot_ptr: PointerValue<'ctx>,
+    span: Span,
+) {
+    let llvm_context: &Context = context.get_llvm_context();
+    let ptr_type = llvm_context.ptr_type(AddressSpace::default());
+    let void_type = llvm_context.void_type();
+    let function: FunctionValue = if let Some(function) = context
+        .get_llvm_module()
+        .get_function("thrustc_arc_weak_release")
+    {
+        function
+    } else {
+        let function_type: FunctionType = void_type.fn_type(&[ptr_type.into()], false);
+
+        context
+            .get_llvm_module()
+            .add_function("thrustc_arc_weak_release", function_type, None)
+    };
+
+    context
+        .get_llvm_builder()
+        .build_call(function, &[slot_ptr.into()], "")
+        .unwrap_or_else(|_| {
+            abort::abort_codegen(
+                context,
+                "Failed to call ARC weak release!",
+                span,
+                std::path::PathBuf::from(file!()),
+                line!(),
+            )
+        });
+}

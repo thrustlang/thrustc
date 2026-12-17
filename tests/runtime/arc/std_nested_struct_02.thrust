@@ -1,0 +1,24 @@
+import "support.thrust" only { arcLiveAllocations };
+
+struct Inner2 {
+    value: s32,
+}
+
+struct Outer2 {
+    inner: Inner2,
+    tag: s32,
+}
+
+fn nested2() s32 {
+    var outer: Outer2 = new Outer2 { inner: new Inner2 { value: 2 }, tag: 3 };
+    if arcLiveAllocations() != 2 { return 1; }
+    outer->inner->value = outer->inner->value + 4;
+    if outer->inner->value != 6 { return 2; }
+    return 0;
+}
+
+fn main() s32 @public {
+    if nested2() != 0 { return 1; }
+    if arcLiveAllocations() != 0 { return 2; }
+    return 0;
+}

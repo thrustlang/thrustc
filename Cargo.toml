@@ -65,6 +65,8 @@ members = [
     "thrustc_c_transpiler_macro",
     "thrustc_c_transpiler_macro_api",
     "thrustc_c_transpiler",
+    "thrustc_runtime",
+    "thrustc_runtime_arc_checker",
 ]
 
 default-members = ["thrustc"]

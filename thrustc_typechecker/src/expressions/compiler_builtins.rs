@@ -85,6 +85,14 @@ pub fn validate_node<'type_checker>(
 
         AstBuiltin::HasDeallocator { .. } | AstBuiltin::DeallocatorOf { .. } => Ok(()),
 
+        AstBuiltin::ARCRTWeakDowngrade { value, .. }
+        | AstBuiltin::ARCRTWeakUpgrade { value, .. }
+        | AstBuiltin::ARCRTWeakIsNull { value, .. } => {
+            typechecker.analyze_expr(value)?;
+
+            Ok(())
+        }
+
         AstBuiltin::ArbitraryArgsStart { span }
             if !typechecker
                 .get_type_context()

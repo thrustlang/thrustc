@@ -1,0 +1,17 @@
+import "support.thrust" only { arcLiveAllocations };
+
+struct Box4 {
+    value: s64,
+}
+
+fn scope4() s32 {
+    var item: Box4 = new Box4 { value: 1 };
+    if arcLiveAllocations() != 1 { return 1; }
+    return 0;
+}
+
+fn main() s32 @public {
+    if scope4() != 0 { return 1; }
+    if arcLiveAllocations() != 0 { return 2; }
+    return 0;
+}

@@ -17,6 +17,8 @@
 
 */
 
+#![allow(clippy::too_many_arguments)]
+
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -29,6 +31,7 @@ pub struct FileCompilation {
     source_objects: Vec<(PathBuf, PathBuf)>,
     sanitizers: Vec<Sanitizer>,
     output_requested: bool,
+    requires_arc_runtime: bool,
     success: bool,
     frontend_time: Duration,
     backend_time: Duration,
@@ -40,6 +43,7 @@ impl FileCompilation {
         source_objects: Vec<(PathBuf, PathBuf)>,
         sanitizers: Vec<Sanitizer>,
         output_requested: bool,
+        requires_arc_runtime: bool,
         success: bool,
         frontend_time: Duration,
         backend_time: Duration,
@@ -49,6 +53,7 @@ impl FileCompilation {
             source_objects,
             sanitizers,
             output_requested,
+            requires_arc_runtime,
             success,
             frontend_time,
             backend_time,
@@ -93,5 +98,12 @@ impl FileCompilation {
     #[inline]
     pub fn is_success(&self) -> bool {
         self.success
+    }
+}
+
+impl FileCompilation {
+    #[inline]
+    pub fn requires_arc_runtime(&self) -> bool {
+        self.requires_arc_runtime
     }
 }

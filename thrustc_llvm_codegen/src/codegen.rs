@@ -42,7 +42,6 @@ use crate::expressions::unary_expr;
 use crate::memory::SymbolAllocated;
 use crate::metadata::LLVMMetadata;
 use crate::pointer_anchor::PointerAnchor;
-use crate::rt;
 use crate::rt_dealloc;
 use crate::rt_dealloc::RTPendingRelease;
 use crate::short_circuit;
@@ -54,6 +53,7 @@ use crate::{
     abort, block, codegen, compiler_builtins, expressions, memory, stack_memory, static_memory,
     type_cast, typegeneration,
 };
+use crate::{rt, rt_arc};
 use thrustc_llvm_codegen_atomic::modificators::LLVMAtomicModificators;
 
 use thrustc_ast::Ast;
@@ -651,6 +651,11 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
 
                     let kind: &Type = var.2;
 
+                    let is_arc_managed_struct_type: bool =
+                        rt_arc::is_arc_managed_struct_type(self.context, kind);
+                    let is_arc_weak_struct_type: bool =
+                        rt_arc::is_arc_weak_struct_type(self.context, kind);
+
                     let attributes: &ThrustAttributes = var.4;
                     let metadata: LocalMetadata = var.5;
                     let span: Span = var.6;
@@ -668,6 +673,17 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                         attributes,
                         span,
                     );
+
+                    if is_arc_managed_struct_type || is_arc_weak_struct_type {
+                        let null_value: BasicValueEnum = self
+                            .get_mut_context()
+                            .get_llvm_context()
+                            .ptr_type(inkwell::AddressSpace::default())
+                            .const_null()
+                            .into();
+
+                        memory::store(self.get_mut_context(), ptr, null_value, span);
+                    }
 
                     let symbol: SymbolAllocated = SymbolAllocated::new_local(
                         ptr,
@@ -688,6 +704,18 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                     if let Some(runtime) = rt::is_runtime_dealloction_type(kind) {
                         self.context
                             .push_rt_release(RTPendingRelease::new(runtime, ptr, span));
+                    } else if is_arc_managed_struct_type {
+                        self.context.push_rt_release(RTPendingRelease::new(
+                            rt::RtRuntime::ManagedArc,
+                            ptr,
+                            span,
+                        ));
+                    } else if is_arc_weak_struct_type {
+                        self.context.push_rt_release(RTPendingRelease::new(
+                            rt::RtRuntime::ManagedWeak,
+                            ptr,
+                            span,
+                        ));
                     }
                 } else {
                     let var: LocalVariable = thrustc_entities::local_variable_from_ast(node);
@@ -696,11 +724,17 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                     let ascii_name: &str = &var.1.replace("\0", "");
 
                     let kind: &Type = var.2;
+
                     let value: Option<&Ast> = var.3;
 
                     let attributes: &ThrustAttributes = var.4;
                     let metadata: LocalMetadata = var.5;
                     let span: Span = var.6;
+
+                    let is_arc_managed_struct_type: bool =
+                        rt_arc::is_arc_managed_struct_type(self.context, kind);
+
+                    let weak_struct: bool = rt_arc::is_arc_weak_struct_type(self.context, kind);
 
                     let llvm_attributes: Vec<thrustc_llvm_attributes::LLVMAttribute<'_>> =
                         thrustc_llvm_attributes::into_llvm_attributes(attributes);
@@ -715,6 +749,17 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                         attributes,
                         span,
                     );
+
+                    if is_arc_managed_struct_type || weak_struct {
+                        let null_value: BasicValueEnum = self
+                            .get_mut_context()
+                            .get_llvm_context()
+                            .ptr_type(inkwell::AddressSpace::default())
+                            .const_null()
+                            .into();
+
+                        memory::store(self.get_mut_context(), ptr, null_value, span);
+                    }
 
                     let symbol: SymbolAllocated = SymbolAllocated::new_local(
                         ptr,
@@ -735,6 +780,18 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                     if let Some(runtime) = rt::is_runtime_dealloction_type(kind) {
                         self.context
                             .push_rt_release(RTPendingRelease::new(runtime, ptr, span));
+                    } else if is_arc_managed_struct_type {
+                        self.context.push_rt_release(RTPendingRelease::new(
+                            rt::RtRuntime::ManagedArc,
+                            ptr,
+                            span,
+                        ));
+                    } else if weak_struct {
+                        self.context.push_rt_release(RTPendingRelease::new(
+                            rt::RtRuntime::ManagedWeak,
+                            ptr,
+                            span,
+                        ));
                     }
 
                     let Some(expr) = value else {
@@ -749,8 +806,8 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                         root_expression = node;
                     }
 
-                    let direct_constructor: bool =
-                        matches!(root_expression, Ast::Constructor { .. });
+                    let direct_constructor: bool = !is_arc_managed_struct_type
+                        && matches!(root_expression, Ast::Constructor { .. });
 
                     if direct_constructor {
                         self.context
@@ -782,6 +839,43 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                     }
 
                     self.context.clear_pointer_anchor();
+
+                    if is_arc_managed_struct_type {
+                        if let Ast::Reference {
+                            name: source_name,
+                            kind: source_kind,
+                            ..
+                        } = root_expression
+                        {
+                            if crate::rt_arc::is_arc_managed_struct_type(self.context, source_kind)
+                            {
+                                let source_symbol =
+                                    self.context.get_table().get_symbol(source_name);
+                                let source_ptr: PointerValue = source_symbol.get_ptr_value();
+
+                                crate::rt_arc::emit_retain_function_call(
+                                    self.get_mut_context(),
+                                    source_ptr,
+                                    span,
+                                );
+                            }
+                        }
+                    }
+
+                    if weak_struct {
+                        if let Ast::Reference {
+                            kind: source_kind, ..
+                        } = root_expression
+                        {
+                            if crate::rt_arc::is_arc_weak_struct_type(self.context, source_kind) {
+                                crate::rt_arc::emit_weak_retain_box_function_call(
+                                    self.get_mut_context(),
+                                    value.into_pointer_value(),
+                                    span,
+                                );
+                            }
+                        }
+                    }
                 }
             }
             Ast::Const { .. } => {
@@ -973,6 +1067,29 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                     None
                 };
 
+                if let (Some(value), Some(expression)) = (return_value, expression) {
+                    let current_function: LLVMFunction = self.context.get_current_function(*span);
+                    let return_type: &Type = current_function.get_return_type();
+
+                    if crate::rt_arc::is_arc_managed_struct_type(self.context, return_type)
+                        && matches!(expression.as_ref(), Ast::Reference { .. })
+                    {
+                        crate::rt_arc::emit_retain_box_function_call(
+                            self.get_mut_context(),
+                            value.into_pointer_value(),
+                            *span,
+                        );
+                    } else if crate::rt_arc::is_arc_weak_struct_type(self.context, return_type)
+                        && matches!(expression.as_ref(), Ast::Reference { .. })
+                    {
+                        crate::rt_arc::emit_weak_retain_box_function_call(
+                            self.get_mut_context(),
+                            value.into_pointer_value(),
+                            *span,
+                        );
+                    }
+                }
+
                 self.codegen_pending_defers();
 
                 let current_function: LLVMFunction = self.context.get_current_function(*span);
@@ -984,7 +1101,10 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                     )
                 );
 
-                if has_abi && (!current_function.is_variadic() || lowers_variadic_functions) {
+                if has_abi
+                    && current_function.get_abi_configuration().is_some()
+                    && (!current_function.is_variadic() || lowers_variadic_functions)
+                {
                     let abi: &thrustc_llvm_abi_representation::LLVMABIRepresentation<'_> =
                         self.context.get_abi().unwrap_or_else(|| {
                             abort::abort_codegen(
@@ -1281,9 +1401,12 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                 let ptr: BasicValueEnum = self::compile_as_ptr_value(self.context, source, None);
                 self.context.pop_current_codegen_location();
 
+                let mutation_value: &Ast = value.as_ref();
+
                 let value: BasicValueEnum =
                     codegen::compile_as_value(self.context, value, Some(&cast_type));
 
+                // atomic config
                 let mut atomic_config: Option<LLVMAtomicModificators> = match source.as_ref() {
                     Ast::Reference { name, .. } => self
                         .context
@@ -1294,21 +1417,74 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                     _ => None,
                 };
 
-                let source_is_volatile: bool = match source.as_ref() {
-                    Ast::Property { metadata, .. } => metadata.is_volatile(),
-                    Ast::Index { metadata, .. } => metadata.is_volatile(),
-                    _ => false,
-                };
+                // atomic stuff
+                {
+                    let source_is_volatile: bool = match source.as_ref() {
+                        Ast::Property { metadata, .. } => metadata.is_volatile(),
+                        Ast::Index { metadata, .. } => metadata.is_volatile(),
+                        _ => false,
+                    };
 
-                if source_is_volatile {
-                    let atomic_ord: Option<inkwell::AtomicOrdering> =
-                        atomic_config.and_then(|config| config.get_atomic_ord());
+                    if source_is_volatile {
+                        let atomic_ord: Option<inkwell::AtomicOrdering> =
+                            atomic_config.and_then(|config| config.get_atomic_ord());
 
-                    atomic_config = Some(LLVMAtomicModificators::new(true, atomic_ord));
+                        atomic_config = Some(LLVMAtomicModificators::new(true, atomic_ord));
+                    }
                 }
 
-                if let Some(config) = atomic_config {
-                    self.context.push_atomic_modificators(config);
+                // arc
+                {
+                    if rt_arc::is_arc_managed_struct_type(self.context, &cast_type) {
+                        if let Ast::Reference {
+                            name: source_name,
+                            kind: source_kind,
+                            ..
+                        } = mutation_value
+                        {
+                            if rt_arc::is_arc_managed_struct_type(self.context, source_kind) {
+                                let source_symbol =
+                                    self.context.get_table().get_symbol(source_name.as_str());
+
+                                let source_ptr: PointerValue = source_symbol.get_ptr_value();
+
+                                rt_arc::emit_retain_function_call(
+                                    self.get_mut_context(),
+                                    source_ptr,
+                                    *span,
+                                );
+                            }
+                        }
+
+                        rt_arc::emit_release_function_call(
+                            self.get_mut_context(),
+                            ptr.into_pointer_value(),
+                            *span,
+                        );
+                    } else if rt_arc::is_arc_weak_struct_type(self.context, &cast_type) {
+                        if let Ast::Reference {
+                            kind: source_kind, ..
+                        } = mutation_value
+                        {
+                            if rt_arc::is_arc_weak_struct_type(self.context, source_kind) {
+                                rt_arc::emit_weak_retain_box_function_call(
+                                    self.get_mut_context(),
+                                    value.into_pointer_value(),
+                                    *span,
+                                );
+                            }
+                        }
+
+                        rt_arc::emit_weak_release_function_call(
+                            self.get_mut_context(),
+                            ptr.into_pointer_value(),
+                            *span,
+                        );
+                    }
+
+                    if let Some(config) = atomic_config {
+                        self.context.push_atomic_modificators(config);
+                    }
                 }
 
                 memory::store(self.context, ptr.into_pointer_value(), value, *span);

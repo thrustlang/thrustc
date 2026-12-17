@@ -209,6 +209,7 @@ pub fn parse_import<'module_parser>(parser: &mut ModuleParser<'module_parser>) -
             return Err(());
         }
     };
+
     let directives =
         match thrustc_directive::apply_file_directives(&tokens, options.get_compiler_features()) {
             Ok(directives) => directives,

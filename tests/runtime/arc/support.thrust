@@ -1,0 +1,1 @@
+fn arcLiveAllocations() usize @public @extern("thrustc_live_allocations") @convention("C");

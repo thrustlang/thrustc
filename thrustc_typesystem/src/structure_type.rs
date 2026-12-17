@@ -19,7 +19,7 @@
 
 use thrustc_code_location::Span;
 
-use crate::{Type, traits::TypeStructExtensions, type_metadata::StructTypeMetadata};
+use crate::{Type, traits::TypeStructExtensions, type_metadata::{StructTypeMetadata, StructTypeOrigin}};
 
 impl TypeStructExtensions for Type {
     #[inline]
@@ -43,6 +43,33 @@ impl TypeStructExtensions for Type {
     fn get_struct_fields(&self) -> Option<&[Type]> {
         if let Type::Struct { fields, .. } = self {
             return Some(fields);
+        }
+
+        None
+    }
+
+    #[inline]
+    fn get_struct_name(&self) -> Option<&str> {
+        if let Type::Struct { name, .. } = self {
+            return Some(name);
+        }
+
+        None
+    }
+
+    #[inline]
+    fn get_struct_metadata(&self) -> Option<&StructTypeMetadata> {
+        if let Type::Struct { metadata, .. } = self {
+            return Some(metadata);
+        }
+
+        None
+    }
+
+    #[inline]
+    fn get_struct_origin(&self) -> Option<&StructTypeOrigin> {
+        if let Type::Struct { metadata, .. } = self {
+            return Some(metadata.get_origin());
         }
 
         None

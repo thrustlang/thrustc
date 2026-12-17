@@ -27,6 +27,7 @@ use thrustc_backends::llvm::Sanitizer;
 use thrustc_options::linkage::LinkingCompilersConfiguration;
 
 use crate::ThrustCompiler;
+use crate::rt;
 
 #[derive(Debug)]
 pub struct ClangLinker<'clang> {
@@ -242,8 +243,12 @@ pub fn link_with_clang(compiler: &mut ThrustCompiler) -> Result<(), ()> {
     let all_compiled_files: &[std::path::PathBuf] = compiler.get_compiled_files();
     let sanitizers: &[Sanitizer] = compiler.get_linked_sanitizers();
 
+    let mut link_files: Vec<std::path::PathBuf> = all_compiled_files.to_vec();
+
+    rt::append_arc_runtime_static_library_to_linking(compiler, &mut link_files)?;
+
     if let Ok(clang_time) = ClangLinker::new(
-        all_compiled_files,
+        &link_files,
         linking_compiler_config,
         llvm_backend,
         sanitizers,
@@ -288,12 +293,12 @@ pub fn link_with_gcc(compiler: &mut ThrustCompiler) -> Result<(), ()> {
     let all_compiled_files: &[std::path::PathBuf] = compiler.get_compiled_files();
     let sanitizers: &[Sanitizer] = compiler.get_linked_sanitizers();
 
-    if let Ok(gcc_time) = GCCLinker::new(
-        all_compiled_files,
-        linking_compiler_configuration,
-        sanitizers,
-    )
-    .link()
+    let mut link_files: Vec<std::path::PathBuf> = all_compiled_files.to_vec();
+
+    rt::append_arc_runtime_static_library_to_linking(compiler, &mut link_files)?;
+
+    if let Ok(gcc_time) =
+        GCCLinker::new(&link_files, linking_compiler_configuration, sanitizers).link()
     {
         compiler.linking_time = compiler.linking_time.saturating_add(gcc_time);
 

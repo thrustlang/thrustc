@@ -384,6 +384,16 @@ pub fn show_help() -> ! {
     thrustc_logging::write(
         thrustc_logging::OutputIn::Stderr,
         &format!(
+            "{} {} {}\n",
+            "•".bold(),
+            "-safe".custom_color((141, 141, 142)).bold(),
+            "Enable the ARC memory safety feature. Requires '-mode unstable'.",
+        ),
+    );
+
+    thrustc_logging::write(
+        thrustc_logging::OutputIn::Stderr,
+        &format!(
             "{} {} [{}] {}\n",
             "•".bold(),
             "-std".custom_color((141, 141, 142)).bold(),

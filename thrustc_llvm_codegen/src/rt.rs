@@ -22,7 +22,8 @@ use inkwell::types::FunctionType;
 use inkwell::values::{FunctionValue, PointerValue};
 use thrustc_code_location::Span;
 use thrustc_typesystem::Type;
-use thrustc_typesystem::traits::ConstantTypeExtensions;
+use thrustc_typesystem::traits::{ConstantTypeExtensions, TypeStructExtensions};
+use thrustc_typesystem::type_metadata::StructTypeOrigin;
 
 use crate::abort;
 use crate::context::LLVMCodeGenContext;
@@ -31,6 +32,8 @@ use crate::context::LLVMCodeGenContext;
 pub enum RtRuntime {
     Rc,
     Arc,
+    ManagedArc,
+    ManagedWeak,
 }
 
 impl RtRuntime {
@@ -39,6 +42,8 @@ impl RtRuntime {
         match self {
             RtRuntime::Rc => "std::rt::rc",
             RtRuntime::Arc => "std::rt::arc",
+            RtRuntime::ManagedArc => "std::rt::arc",
+            RtRuntime::ManagedWeak => "std::rt::weak",
         }
     }
 }
@@ -49,6 +54,8 @@ impl RtRuntime {
         match self {
             RtRuntime::Rc => "Rc",
             RtRuntime::Arc => "Arc",
+            RtRuntime::ManagedArc => "Arc",
+            RtRuntime::ManagedWeak => "Weak",
         }
     }
 }
@@ -59,6 +66,8 @@ impl RtRuntime {
         match self {
             RtRuntime::Rc => "rc.rtRcRelease",
             RtRuntime::Arc => "arc.rtArcRelease",
+            RtRuntime::ManagedArc => "thrustc_arc_release",
+            RtRuntime::ManagedWeak => "thrustc_arc_weak_release",
         }
     }
 }
@@ -112,11 +121,9 @@ pub fn emit_release_function_call<'a, 'ctx>(
 pub fn is_runtime_dealloction_type(ty: &Type) -> Option<RtRuntime> {
     let stripped: Type = ty.remove_all_constant_type();
 
-    let Type::Struct { name, metadata, .. } = &stripped else {
-        return None;
-    };
-
-    let module_path: &str = metadata.get_origin().get_module_path();
+    let name: &str = stripped.get_struct_name()?;
+    let origin: &StructTypeOrigin = stripped.get_struct_origin()?;
+    let module_path: &str = origin.get_module_path();
 
     [RtRuntime::Rc, RtRuntime::Arc].into_iter().find(|runtime| {
         module_path == runtime.get_module_path() && name == runtime.get_handle_name()

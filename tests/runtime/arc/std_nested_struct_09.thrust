@@ -1,0 +1,24 @@
+import "support.thrust" only { arcLiveAllocations };
+
+struct Inner9 {
+    value: s32,
+}
+
+struct Outer9 {
+    inner: Inner9,
+    tag: s32,
+}
+
+fn nested9() s32 {
+    var outer: Outer9 = new Outer9 { inner: new Inner9 { value: 9 }, tag: 10 };
+    if arcLiveAllocations() != 2 { return 1; }
+    outer->inner->value = outer->inner->value + 4;
+    if outer->inner->value != 13 { return 2; }
+    return 0;
+}
+
+fn main() s32 @public {
+    if nested9() != 0 { return 1; }
+    if arcLiveAllocations() != 0 { return 2; }
+    return 0;
+}

@@ -46,6 +46,7 @@ use crate::block;
 use crate::codegen::LLVMCodegen;
 use crate::context::LLVMCodeGenContext;
 use crate::memory;
+use crate::rt_arc;
 use crate::traits::LLVMFunctionExtensions;
 use crate::typegeneration;
 use crate::types::LLVMDBGFunction;
@@ -110,7 +111,9 @@ pub fn compile_top<'ctx>(context: &mut LLVMCodeGenContext<'_, 'ctx>, function: F
         return_type,
         parameters,
         ignore_args,
-        attributes.iter().any(|attribute| attribute.is_extern_attribute())
+        attributes
+            .iter()
+            .any(|attribute| attribute.is_extern_attribute())
             && !name.contains("__generic_"),
         function.7.has_no_arg_count_attribute(),
         CompilerFunctionVariant::PureFunction,
@@ -252,6 +255,17 @@ pub fn compile_body<'ctx>(codegen: &mut LLVMCodegen<'_, 'ctx>, function: Functio
         .iter()
         .any(|attribute| attribute.is_no_arg_count_attribute());
 
+    let has_arc_managed_struct_type_signature: bool =
+        rt_arc::is_arc_managed_struct_type(codegen.get_context(), function_type)
+            || rt_arc::is_arc_weak_struct_type(codegen.get_context(), function_type)
+            || function_parameters.iter().any(|parameter| match parameter {
+                Ast::FunctionParameter { kind, .. } => {
+                    rt_arc::is_arc_managed_struct_type(codegen.get_context(), kind)
+                        || rt_arc::is_arc_weak_struct_type(codegen.get_context(), kind)
+                }
+                _ => false,
+            });
+
     let has_hidden_count: bool =
         is_variadic && !has_extern && !has_no_arg_count && !lowers_variadic_functions;
 
@@ -289,9 +303,8 @@ pub fn compile_body<'ctx>(codegen: &mut LLVMCodegen<'_, 'ctx>, function: Functio
                 .emit_va_start(span);
 
             if has_hidden_count {
-                let count_value: BasicValueEnum<'_> = function_value
-                    .get_nth_param(0)
-                    .unwrap_or_else(|| {
+                let count_value: BasicValueEnum<'_> =
+                    function_value.get_nth_param(0).unwrap_or_else(|| {
                         abort::abort_codegen(
                             codegen.get_mut_context(),
                             "Failed to get the hidden variable arguments count parameter!",
@@ -309,9 +322,12 @@ pub fn compile_body<'ctx>(codegen: &mut LLVMCodegen<'_, 'ctx>, function: Functio
         }
 
         {
-            let hidden_count_offset: u32 = if has_hidden_count { 1 } else { 0 };
+            let hidden_vaarg_count_offset: u32 = if has_hidden_count { 1 } else { 0 };
 
-            if has_abi && (!is_variadic || lowers_variadic_functions) {
+            if has_abi
+                && !has_arc_managed_struct_type_signature
+                && (!is_variadic || lowers_variadic_functions)
+            {
                 let abi: &thrustc_llvm_abi_representation::LLVMABIRepresentation<'_> =
                     codegen.get_context().get_abi().unwrap_or_else(|| {
                         abort::abort_codegen(
@@ -389,7 +405,9 @@ pub fn compile_body<'ctx>(codegen: &mut LLVMCodegen<'_, 'ctx>, function: Functio
 
                         let span: Span = parameter.4;
 
-                        if let Some(parameter_value) = function_value.get_nth_param(position + hidden_count_offset) {
+                        if let Some(parameter_value) =
+                            function_value.get_nth_param(position + hidden_vaarg_count_offset)
+                        {
                             codegen.get_mut_context().add_parameter(
                                 name,
                                 ascii_name,
@@ -413,7 +431,9 @@ pub fn compile_body<'ctx>(codegen: &mut LLVMCodegen<'_, 'ctx>, function: Functio
 
                     let span: Span = parameter.4;
 
-                    if let Some(parameter_value) = function_value.get_nth_param(position + hidden_count_offset) {
+                    if let Some(parameter_value) =
+                        function_value.get_nth_param(position + hidden_vaarg_count_offset)
+                    {
                         codegen.get_mut_context().add_parameter(
                             name,
                             ascii_name,

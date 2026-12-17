@@ -56,6 +56,7 @@ pub struct CompilerOptions {
     omit_default_optimizations: bool,
 
     compiler_features: CompilerFeaturesMode,
+    safe: bool,
 
     warnings_to_disable: Vec<CompilationIssueCode>,
     export_diagnostics_path: PathBuf,
@@ -184,6 +185,7 @@ impl CompilerOptions {
             omit_default_optimizations: false,
 
             compiler_features: CompilerFeaturesMode::Stable,
+            safe: false,
 
             warnings_to_disable: Vec::with_capacity(u8::MAX as usize),
             export_diagnostics_path: "diagnostics".into(),
@@ -361,6 +363,11 @@ impl CompilerOptions {
         self.compiler_features = mode;
 
         thrustc_backends::set_compiler_features(mode);
+    }
+
+    #[inline]
+    pub fn set_safe_mode(&mut self, safe: bool) {
+        self.safe = safe;
     }
 
     #[inline]
@@ -569,6 +576,16 @@ impl CompilerOptions {
     #[inline]
     pub fn get_std_version(&self) -> Option<&str> {
         self.std_version.as_deref()
+    }
+
+    #[inline]
+    pub fn is_safe_mode(&self) -> bool {
+        self.safe
+    }
+
+    #[inline]
+    pub fn is_arc_memory_safety_enabled(&self) -> bool {
+        self.compiler_features.is_unstable_mode() && self.safe
     }
 
     #[inline]

@@ -1393,6 +1393,20 @@ pub fn resolve_builtin<'parser>(
         AstBuiltin::AtomicFence { ordering, span } => AstBuiltin::AtomicFence { ordering, span },
         AstBuiltin::HasDeallocator { ty, span } => AstBuiltin::HasDeallocator { ty, span },
         AstBuiltin::DeallocatorOf { ty, span } => AstBuiltin::DeallocatorOf { ty, span },
+        AstBuiltin::ARCRTWeakDowngrade { value, ty, span } => AstBuiltin::ARCRTWeakDowngrade {
+            value: std::boxed::Box::new(self::resolve_ast(ctx, *value, templates, memo, output)),
+            ty,
+            span,
+        },
+        AstBuiltin::ARCRTWeakUpgrade { value, ty, span } => AstBuiltin::ARCRTWeakUpgrade {
+            value: std::boxed::Box::new(self::resolve_ast(ctx, *value, templates, memo, output)),
+            ty,
+            span,
+        },
+        AstBuiltin::ARCRTWeakIsNull { value, span } => AstBuiltin::ARCRTWeakIsNull {
+            value: std::boxed::Box::new(self::resolve_ast(ctx, *value, templates, memo, output)),
+            span,
+        },
         AstBuiltin::ArbitraryArgsStart { span } => AstBuiltin::ArbitraryArgsStart { span },
         AstBuiltin::ArbitraryArgsCopy { source, span } => AstBuiltin::ArbitraryArgsCopy {
             source: std::boxed::Box::new(self::resolve_ast(ctx, *source, templates, memo, output)),

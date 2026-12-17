@@ -21,7 +21,7 @@ use thrustc_code_location::Span;
 use thrustc_token_type::TokenType;
 
 use crate::Type;
-use crate::type_metadata::StructTypeMetadata;
+use crate::type_metadata::{StructTypeMetadata, StructTypeOrigin};
 
 pub trait TypeIsExtensions {
     fn is_char_type(&self) -> bool;
@@ -82,6 +82,7 @@ pub trait TypeArrayEntensions {
 
 pub trait TypePointerExtensions {
     fn is_ptr_like_type(&self) -> bool;
+    fn is_just_ptr_type(&self) -> bool;
     fn is_ptr_composite_type(&self) -> bool;
     fn is_ptr_aggregate_value_like_type(&self) -> bool;
     fn is_ptr_aggregate_like_type(&self) -> bool;
@@ -99,6 +100,10 @@ pub trait TypePointerExtensions {
 
 pub trait TypeStructExtensions {
     fn get_struct_fields(&self) -> Option<&[Type]>;
+    fn get_struct_name(&self) -> Option<&str>;
+    fn get_struct_metadata(&self) -> Option<&StructTypeMetadata>;
+    fn get_struct_origin(&self) -> Option<&StructTypeOrigin>;
+
     fn create_struct_type(
         name: String,
         fields: &[Type],

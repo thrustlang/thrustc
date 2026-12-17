@@ -1943,6 +1943,51 @@ second = rc::clone[Vector[s32]](ref first);
 """##);
 
         explanations.insert(
+            CompilationIssueCode::W0037,
+            r##"This construct bypasses ARC memory tracking in safe mode. The compiler allows it, but values allocated or accessed this way are not managed by ARC.
+
+Use managed values when possible. If the escape is intentional, release the resource manually and keep the raw pointer or foreign value inside the smallest scope you can.
+
+Incorrect:
+"""
+var buffer: ptr[u8] = halloc(u8);
+"""
+
+Correct:
+"""
+var buffer: ptr[u8] = halloc(u8);
+freeMemory(buffer);
+"""##,
+        );
+
+        explanations.insert(
+            CompilationIssueCode::E0063,
+            r##"Manual destruction is not allowed when ARC memory safety is enabled. The compiler releases managed values automatically, so manual deallocators conflict with ARC.
+
+Remove the deallocator attribute or the manual drop call. Managed values are released when their last reference goes away.
+
+Incorrect:
+"""
+fn dropValue(value: ptr[Session]) void @deallocator {
+    ...
+}
+"""
+
+Correct:
+"""
+var session: Session = new Session { ... };
+// Session is released automatically when it leaves scope.
+"""##,
+        );
+
+        explanations.insert(
+            CompilationIssueCode::E0064,
+            r##"This value was already moved or released. A managed handle can be used only while it still owns its reference.
+
+Clone the handle before using it again, or remove the use after the move."##,
+        );
+
+        explanations.insert(
             CompilationIssueCode::E0100,
             r##"The compiler could not import C declarations through `importC`. Clang probably reported an error or fatal error while parsing the header.
 
@@ -2081,6 +2126,8 @@ pub enum CompilationIssueCode {
     E0060,
     E0061,
     E0062,
+    E0063,
+    E0064,
 
     // importC / cbindgen
     E0100,
@@ -2129,6 +2176,7 @@ pub enum CompilationIssueCode {
     W0034,
     W0035,
     W0036,
+    W0037,
 
     // importC / cbindgen
     W0100,
@@ -2328,6 +2376,12 @@ impl CompilationIssueCode {
                     "E0062".bright_red()
                 )
             }
+            CompilationIssueCode::E0063 => {
+                format!("ARC MANUAL DESTRUCTION - {}", "E0063".bright_red())
+            }
+            CompilationIssueCode::E0064 => {
+                format!("ARC INVALID USE - {}", "E0064".bright_red())
+            }
 
             CompilationIssueCode::E0100 => {
                 format!("C IMPORT FAILED - {}", "E0100".bright_red())
@@ -2448,6 +2502,9 @@ impl CompilationIssueCode {
             CompilationIssueCode::W0036 => {
                 format!("RUNTIME HANDLE ASSIGNMENT - {}", "W0036".bright_yellow())
             }
+            CompilationIssueCode::W0037 => {
+                format!("ARC MEMORY ESCAPE - {}", "W0037".bright_yellow())
+            }
 
             CompilationIssueCode::W0100 => {
                 format!("C IMPORT CLANG DIAGNOSTIC - {}", "W0100".bright_yellow())
@@ -2553,6 +2610,8 @@ impl CompilationIssueCode {
             "E0060" => Ok(CompilationIssueCode::E0060),
             "E0061" => Ok(CompilationIssueCode::E0061),
             "E0062" => Ok(CompilationIssueCode::E0062),
+            "E0063" => Ok(CompilationIssueCode::E0063),
+            "E0064" => Ok(CompilationIssueCode::E0064),
 
             "E0100" => Ok(CompilationIssueCode::E0100),
 
@@ -2598,6 +2657,7 @@ impl CompilationIssueCode {
             "W0034" => Ok(CompilationIssueCode::W0034),
             "W0035" => Ok(CompilationIssueCode::W0035),
             "W0036" => Ok(CompilationIssueCode::W0036),
+            "W0037" => Ok(CompilationIssueCode::W0037),
 
             "W0100" => Ok(CompilationIssueCode::W0100),
             "W0101" => Ok(CompilationIssueCode::W0101),

@@ -18,9 +18,10 @@
 */
 
 use inkwell::{
+    AddressSpace,
     builder::Builder,
-    types::BasicTypeEnum,
-    values::{BasicValueEnum, IntValue, PointerValue},
+    types::{BasicTypeEnum, FunctionType},
+    values::{BasicValueEnum, FunctionValue, IntValue, PointerValue},
 };
 use thrustc_ast::traits::AstCodeLocation;
 use thrustc_atomic_ordering::{ThrustAtomicOrdering, ThrustAtomicRMWOperation};
@@ -100,6 +101,20 @@ pub enum LLVMBuiltin<'ctx> {
     },
     AtomicFence {
         ordering: ThrustAtomicOrdering,
+        span: Span,
+    },
+    ARCRTWeakDowngrade {
+        value: &'ctx Ast<'ctx>,
+        ty: &'ctx Type,
+        span: Span,
+    },
+    ARCRTWeakUpgrade {
+        value: &'ctx Ast<'ctx>,
+        ty: &'ctx Type,
+        span: Span,
+    },
+    ARCRTWeakIsNull {
+        value: &'ctx Ast<'ctx>,
         span: Span,
     },
     ArbitraryArgsStart {
@@ -197,6 +212,20 @@ pub fn into_llvm_builtin<'ctx>(ast_builtin: &'ctx AstBuiltin) -> LLVMBuiltin<'ct
         AstBuiltin::HasDeallocator { span, .. } | AstBuiltin::DeallocatorOf { span, .. } => {
             LLVMBuiltin::DeferredCompileTime { span: *span }
         }
+        AstBuiltin::ARCRTWeakDowngrade { value, ty, span } => LLVMBuiltin::ARCRTWeakDowngrade {
+            value: value.as_ref(),
+            ty,
+            span: *span,
+        },
+        AstBuiltin::ARCRTWeakUpgrade { value, ty, span } => LLVMBuiltin::ARCRTWeakUpgrade {
+            value: value.as_ref(),
+            ty,
+            span: *span,
+        },
+        AstBuiltin::ARCRTWeakIsNull { value, span } => LLVMBuiltin::ARCRTWeakIsNull {
+            value: value.as_ref(),
+            span: *span,
+        },
         AstBuiltin::ArbitraryArgsStart { span } => LLVMBuiltin::ArbitraryArgsStart { span: *span },
         AstBuiltin::ArbitraryArgsCopy { source, span } => LLVMBuiltin::ArbitraryArgsCopy {
             source,
@@ -554,6 +583,166 @@ pub fn compile<'ctx>(
                 .const_null()
                 .into()
         }
+        LLVMBuiltin::ARCRTWeakDowngrade { value, ty, span } => {
+            let llvm_builder: &Builder = context.get_llvm_builder();
+
+            let ptr_type: inkwell::types::PointerType<'_> =
+                context.get_llvm_context().ptr_type(AddressSpace::default());
+
+            let box_ptr: PointerValue = {
+                context.add_codegen_location(CodeGenLocation::CallArgExpr);
+                let argument: BasicValueEnum = codegen::compile_as_value(context, value, None);
+                context.pop_current_codegen_location();
+
+                argument.into_pointer_value()
+            };
+
+            let weak_function: FunctionValue<'_> = context
+                .get_llvm_module()
+                .get_function("thrustc_arc_downgrade")
+                .unwrap_or_else(|| {
+                    let function_type: FunctionType = ptr_type.fn_type(&[ptr_type.into()], false);
+
+                    context.get_llvm_module().add_function(
+                        "thrustc_arc_downgrade",
+                        function_type,
+                        None,
+                    )
+                });
+
+            let result: BasicValueEnum = llvm_builder
+                .build_call(weak_function, &[box_ptr.into()], "")
+                .unwrap_or_else(|_| {
+                    abort::abort_codegen(
+                        context,
+                        "Failed to compile ARCRTWeakDowngrade builtin!",
+                        span,
+                        std::path::PathBuf::from(file!()),
+                        line!(),
+                    )
+                })
+                .try_as_basic_value()
+                .left()
+                .unwrap_or_else(|| {
+                    abort::abort_codegen(
+                        context,
+                        "ARCRTWeakDowngrade did not return a value!",
+                        span,
+                        std::path::PathBuf::from(file!()),
+                        line!(),
+                    )
+                });
+
+            type_cast::try_smart_cast(context, cast_type, ty, result, span)
+        }
+        LLVMBuiltin::ARCRTWeakUpgrade { value, ty, span } => {
+            let llvm_builder: &Builder = context.get_llvm_builder();
+
+            let ptr_type: inkwell::types::PointerType<'_> =
+                context.get_llvm_context().ptr_type(AddressSpace::default());
+
+            let box_ptr: PointerValue = {
+                context.add_codegen_location(CodeGenLocation::CallArgExpr);
+                let argument: BasicValueEnum = codegen::compile_as_value(context, value, None);
+                context.pop_current_codegen_location();
+                argument.into_pointer_value()
+            };
+
+            let weak_function: FunctionValue<'_> = context
+                .get_llvm_module()
+                .get_function("thrustc_arc_upgrade")
+                .unwrap_or_else(|| {
+                    let function_type: FunctionType = ptr_type.fn_type(&[ptr_type.into()], false);
+
+                    context.get_llvm_module().add_function(
+                        "thrustc_arc_upgrade",
+                        function_type,
+                        None,
+                    )
+                });
+
+            let result: BasicValueEnum = llvm_builder
+                .build_call(weak_function, &[box_ptr.into()], "")
+                .unwrap_or_else(|_| {
+                    abort::abort_codegen(
+                        context,
+                        "Failed to compile ARCRTWeakUpgrade builtin!",
+                        span,
+                        std::path::PathBuf::from(file!()),
+                        line!(),
+                    )
+                })
+                .try_as_basic_value()
+                .left()
+                .unwrap_or_else(|| {
+                    abort::abort_codegen(
+                        context,
+                        "ARCRTWeakUpgrade did not return a value!",
+                        span,
+                        std::path::PathBuf::from(file!()),
+                        line!(),
+                    )
+                });
+
+            type_cast::try_smart_cast(context, cast_type, ty, result, span)
+        }
+        LLVMBuiltin::ARCRTWeakIsNull { value, span } => {
+            let llvm_builder: &Builder = context.get_llvm_builder();
+
+            let ptr_type: inkwell::types::PointerType<'_> =
+                context.get_llvm_context().ptr_type(AddressSpace::default());
+
+            let box_ptr: PointerValue = {
+                context.add_codegen_location(CodeGenLocation::CallArgExpr);
+                let argument: BasicValueEnum = codegen::compile_as_value(context, value, None);
+                context.pop_current_codegen_location();
+
+                argument.into_pointer_value()
+            };
+
+            let weak_function: FunctionValue<'_> = context
+                .get_llvm_module()
+                .get_function("thrustc_arc_weak_is_null")
+                .unwrap_or_else(|| {
+                    let function_type: FunctionType = context
+                        .get_llvm_context()
+                        .bool_type()
+                        .fn_type(&[ptr_type.into()], false);
+
+                    context.get_llvm_module().add_function(
+                        "thrustc_arc_weak_is_null",
+                        function_type,
+                        None,
+                    )
+                });
+
+            let result: BasicValueEnum = llvm_builder
+                .build_call(weak_function, &[box_ptr.into()], "")
+                .unwrap_or_else(|_| {
+                    abort::abort_codegen(
+                        context,
+                        "Failed to compile ARCRTWeakIsNull builtin!",
+                        span,
+                        std::path::PathBuf::from(file!()),
+                        line!(),
+                    )
+                })
+                .try_as_basic_value()
+                .left()
+                .unwrap_or_else(|| {
+                    abort::abort_codegen(
+                        context,
+                        "ARCRTWeakIsNull did not return a value!",
+                        span,
+                        std::path::PathBuf::from(file!()),
+                        line!(),
+                    )
+                });
+
+            let bool_type: Type = Type::Bool { span };
+
+            type_cast::try_smart_cast(context, cast_type, &bool_type, result, span)
+        }
         LLVMBuiltin::ArbitraryArgsStart { span } => context
             .get_mut_variatic_context()
             .emit_va_start(span)
@@ -595,6 +784,7 @@ pub fn compile<'ctx>(
             .get_mut_variatic_context()
             .get_current_va_arg_count(span)
             .into(),
+
         LLVMBuiltin::DeferredCompileTime { span } => abort::abort_codegen(
             context,
             "Deferred compile-time builtin must be resolved before codegen",

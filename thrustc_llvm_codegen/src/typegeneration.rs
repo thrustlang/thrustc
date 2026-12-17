@@ -45,6 +45,7 @@ use crate::abort;
 use crate::context::CodeGenLocation;
 use crate::context::LLVMCodeGenContext;
 use crate::debug_context::LLVMDebugContext;
+use crate::rt_arc;
 use crate::toplevel::function::CompilerFunctionVariant;
 
 #[inline]
@@ -60,6 +61,7 @@ pub fn compile_as_function_type<'ctx>(
     let llvm_context: &Context = context.get_llvm_context();
 
     let has_available_abi: bool = context.has_abi();
+
     let lowers_variadic_functions: bool = matches!(
         context.get_abi(),
         Some(thrustc_llvm_abi_representation::LLVMABIRepresentation::WebAssemblyABI { .. })
@@ -67,6 +69,19 @@ pub fn compile_as_function_type<'ctx>(
 
     let has_hidden_count: bool =
         is_variatic && !has_extern && !has_no_arg_count && !lowers_variadic_functions;
+
+    let has_arc_managed_struct_type_signature: bool =
+        rt_arc::is_arc_managed_struct_type(context, kind)
+            || rt_arc::is_arc_weak_struct_type(context, kind)
+            || parameters.iter().any(|parameter| match parameter {
+                Ast::FunctionParameter { kind, .. }
+                | Ast::CompilerIntrinsicParameter { kind, .. }
+                | Ast::AssemblerFunctionParameter { kind, .. } => {
+                    rt_arc::is_arc_managed_struct_type(context, kind)
+                        || rt_arc::is_arc_weak_struct_type(context, kind)
+                }
+                _ => false,
+            });
 
     let mut standard_type_generation = |parameters: &[Ast<'ctx>], return_kind: &Type| {
         let mut llvm_parameters_types: Vec<BasicMetadataTypeEnum<'ctx>> =
@@ -112,7 +127,7 @@ pub fn compile_as_function_type<'ctx>(
         }
     };
 
-    if !has_available_abi {
+    if !has_available_abi || has_arc_managed_struct_type_signature {
         standard_type_generation(parameters, kind)
     } else {
         if variant.is_assembler_function() {
@@ -276,6 +291,12 @@ pub fn generate_type<'ctx>(
         Type::Struct {
             fields, metadata, ..
         } => {
+            if rt_arc::is_arc_managed_struct_type(context, kind)
+                || rt_arc::is_arc_weak_struct_type(context, kind)
+            {
+                return llvm_context.ptr_type(AddressSpace::default()).into();
+            }
+
             let mut field_types: Vec<BasicTypeEnum> = Vec::with_capacity(u8::MAX as usize);
 
             let modifications: &StructureTypeModificator = metadata.get_struct_type_modificator();

@@ -669,7 +669,7 @@ pub enum ModuleExpressionValues<'ast> {
 }
 
 #[cfg_attr(feature = "fuzz", derive(Arbitrary))]
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 pub struct NodeId {
     discriminat: u64,
 }

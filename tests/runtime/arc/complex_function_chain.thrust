@@ -1,0 +1,16 @@
+import "support.thrust" only { arcLiveAllocations };
+
+struct Value { n: s32 }
+fn f0(v: Value) Value { v->n = v->n + 1; return v; }
+fn f1(v: Value) Value { v->n = v->n + 2; return v; }
+fn f2(v: Value) Value { v->n = v->n + 3; return v; }
+fn f3(v: Value) Value { v->n = v->n + 4; return v; }
+fn f4(v: Value) Value { v->n = v->n + 5; return v; }
+fn run() s32 {
+    var v: Value = new Value { n: 0 };
+    v = f0(v); v = f1(v); v = f2(v); v = f3(v); v = f4(v);
+    if v->n != 15 { return 1; }
+    if arcLiveAllocations() != 1 { return 2; }
+    return 0;
+}
+fn main() s32 @public { if run() != 0 { return 1; } if arcLiveAllocations() != 0 { return 2; } return 0; }

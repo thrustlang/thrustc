@@ -47,15 +47,18 @@ pub struct FileDirectives {
     emit: Vec<EmitableUnit>,
     print: Vec<PrintableUnit>,
     stack_protector: bool,
+    safe: bool,
     symbol_linkage_strategy: Option<SymbolLinkageMergeStrategy>,
     denormal_fp: Option<(DenormalFloatingPointBehavior, DenormalFloatingPointBehavior)>,
     denormal_fp_32: Option<(
         DenormalFloatingPointBehavior32BitFloatingPoint,
         DenormalFloatingPointBehavior32BitFloatingPoint,
     )>,
+
     sanitizer: Option<Sanitizer>,
     no_sanitize_bounds: bool,
     no_sanitize_coverage: bool,
+
     disable_all_sanitizers: bool,
     disable_frame_pointer: bool,
     disable_uwtable: bool,
@@ -64,10 +67,13 @@ pub struct FileDirectives {
     disable_safe_trapping_math: bool,
     disable_safe_math: bool,
     disable_default_optimizations: bool,
+
     opt_passes: Option<String>,
     modificator_opt_passes: Option<Vec<LLVMModificatorPasses>>,
+
     warnings_to_disable: Vec<CompilationIssueCode>,
     disable_all_warnings: bool,
+
     no_obfuscate_archive_names: bool,
     no_obfuscate_ir: bool,
 
@@ -124,18 +130,13 @@ impl FileDirectives {
     }
 
     #[inline]
-    pub fn add_emit(&mut self, emit: EmitableUnit) {
-        self.emit.push(emit);
-    }
-
-    #[inline]
-    pub fn add_print(&mut self, printable: PrintableUnit) {
-        self.print.push(printable);
-    }
-
-    #[inline]
     pub fn set_stack_protector(&mut self, value: bool) {
         self.stack_protector = value;
+    }
+
+    #[inline]
+    pub fn set_safe_mode(&mut self, value: bool) {
+        self.safe = value;
     }
 
     #[inline]
@@ -231,13 +232,6 @@ impl FileDirectives {
     }
 
     #[inline]
-    pub fn add_warning_to_disable(&mut self, code: CompilationIssueCode) {
-        if !self.warnings_to_disable.contains(&code) {
-            self.warnings_to_disable.push(code);
-        }
-    }
-
-    #[inline]
     pub fn set_disable_all_warnings(&mut self, value: bool) {
         self.disable_all_warnings = value;
     }
@@ -250,6 +244,25 @@ impl FileDirectives {
     #[inline]
     pub fn set_no_obfuscate_ir(&mut self, value: bool) {
         self.no_obfuscate_ir = value;
+    }
+}
+
+impl FileDirectives {
+    #[inline]
+    pub fn add_emit(&mut self, emit: EmitableUnit) {
+        self.emit.push(emit);
+    }
+
+    #[inline]
+    pub fn add_print(&mut self, printable: PrintableUnit) {
+        self.print.push(printable);
+    }
+
+    #[inline]
+    pub fn add_warning_to_disable(&mut self, code: CompilationIssueCode) {
+        if !self.warnings_to_disable.contains(&code) {
+            self.warnings_to_disable.push(code);
+        }
     }
 }
 
@@ -307,6 +320,11 @@ impl FileDirectives {
     #[inline]
     pub fn stack_protector(&self) -> bool {
         self.stack_protector
+    }
+
+    #[inline]
+    pub fn is_safe_mode(&self) -> bool {
+        self.safe
     }
 
     #[inline]
@@ -405,7 +423,9 @@ impl FileDirectives {
     pub fn disable_all_warnings(&self) -> bool {
         self.disable_all_warnings
     }
+}
 
+impl FileDirectives {
     #[inline]
     pub fn no_obfuscate_archive_names(&self) -> bool {
         self.no_obfuscate_archive_names
@@ -440,7 +460,9 @@ impl<'global, 'local> FileOptions<'global, 'local> {
     pub fn directives(&self) -> &'local FileDirectives {
         self.local
     }
+}
 
+impl<'global, 'local> FileOptions<'global, 'local> {
     #[inline]
     pub fn stop_compilation_at(&self, phase: CompilationPhase) -> bool {
         self.local.stop_at().map_or_else(
@@ -665,6 +687,18 @@ impl<'global, 'local> FileOptions<'global, 'local> {
     }
 }
 
+impl<'global, 'local> FileOptions<'global, 'local> {
+    #[inline]
+    pub fn is_safe_mode(&self) -> bool {
+        self.local.is_safe_mode() || self.global.is_safe_mode()
+    }
+
+    #[inline]
+    pub fn is_arc_memory_safety_enabled(&self) -> bool {
+        self.global.get_compiler_features().is_unstable_mode() && self.is_safe_mode()
+    }
+}
+
 pub fn parse_warning_codes(value: &str) -> Result<Vec<CompilationIssueCode>, String> {
     let mut warnings: Vec<CompilationIssueCode> = Vec::new();
 
@@ -754,18 +788,20 @@ pub fn apply_directive(
         ));
     }
 
-    if matches!(
-        flag,
-        "--import-c-include"
-            | "--import-c-system-include"
-            | "--import-c-define"
-            | "--import-c-undef"
-            | "--import-c-scope"
-            | "--import-c-target"
-            | "--import-c-sysroot"
-            | "--import-c-std"
-            | "--import-c-arg"
-    ) && !mode.is_unstable_mode()
+    if (flag == "-safe"
+        || matches!(
+            flag,
+            "--import-c-include"
+                | "--import-c-system-include"
+                | "--import-c-define"
+                | "--import-c-undef"
+                | "--import-c-scope"
+                | "--import-c-target"
+                | "--import-c-sysroot"
+                | "--import-c-std"
+                | "--import-c-arg"
+        ))
+        && !mode.is_unstable_mode()
     {
         return Err(format!(
             "Directive flag '{}' requires '-mode unstable'.",
@@ -949,6 +985,16 @@ pub fn apply_directive(
 
             directives.set_stack_protector(true);
         }
+        "-safe" => {
+            if value.is_some() {
+                return Err(format!(
+                    "Directive flag '{}' does not accept a value.",
+                    flag
+                ));
+            }
+
+            directives.set_safe_mode(true);
+        }
         "--symbol-linkage-strategy" => {
             let value: &str = value
                 .filter(|value| !value.is_empty())
@@ -1126,7 +1172,9 @@ pub fn apply_directive(
     Ok(())
 }
 
-pub fn combine_import_c_options(options: &FileOptions<'_, '_>) -> thrustc_options::ImportCOptions {
+pub fn add_directives_to_import_c_options(
+    options: &FileOptions<'_, '_>,
+) -> thrustc_options::ImportCOptions {
     let mut combined: thrustc_options::ImportCOptions =
         options.global().get_import_c_options().clone();
 

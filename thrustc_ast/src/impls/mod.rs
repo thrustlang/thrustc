@@ -203,6 +203,9 @@ impl AstStandardExtensions for Ast<'_> {
                 AstBuiltin::AtomicRMW { .. }
                     | AstBuiltin::AtomicCompareAndSwap { .. }
                     | AstBuiltin::AtomicFence { .. }
+                    | AstBuiltin::ARCRTWeakDowngrade { .. }
+                    | AstBuiltin::ARCRTWeakUpgrade { .. }
+                    | AstBuiltin::ARCRTWeakIsNull { .. }
             ),
 
             Ast::Call { name, .. } => Self::is_unstable_builtin(name),

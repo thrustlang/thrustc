@@ -1,0 +1,25 @@
+import "support.thrust" only { arcLiveAllocations };
+
+struct Choice8 {
+    value: s32,
+}
+
+fn choose8(flag: bool) s32 {
+    if flag {
+        var item: Choice8 = new Choice8 { value: 8 };
+        if item->value != 8 { return 1; }
+        if arcLiveAllocations() != 1 { return 2; }
+    } else {
+        var item: Choice8 = new Choice8 { value: 9 };
+        if item->value != 9 { return 3; }
+        if arcLiveAllocations() != 1 { return 4; }
+    }
+    if arcLiveAllocations() != 0 { return 5; }
+    return 0;
+}
+
+fn main() s32 @public {
+    if choose8(true) != 0 { return 1; }
+    if choose8(false) != 0 { return 2; }
+    return 0;
+}

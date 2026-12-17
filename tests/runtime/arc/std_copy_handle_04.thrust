@@ -1,0 +1,22 @@
+import "support.thrust" only { arcLiveAllocations };
+
+struct Pair4 {
+    first: s32,
+    second: s32,
+}
+
+fn copy4() s32 {
+    var original: Pair4 = new Pair4 { first: 4, second: 5 };
+    var alias: Pair4 = original;
+    alias->first = alias->first + 4;
+    if original->first != 8 { return 1; }
+    if alias->first != 8 { return 2; }
+    if arcLiveAllocations() != 1 { return 3; }
+    return 0;
+}
+
+fn main() s32 @public {
+    if copy4() != 0 { return 1; }
+    if arcLiveAllocations() != 0 { return 2; }
+    return 0;
+}

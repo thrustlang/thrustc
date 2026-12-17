@@ -518,13 +518,13 @@ fn parse_import_c_request(parser: &mut PreprocessorContext) -> Result<ImportC, (
     parser.consume(TokenType::SemiColon)?;
 
     let file_options: &thrustc_directive::FileOptions<'_, '_> = parser.get_file_options();
-    let import_opts: thrustc_options::ImportCOptions =
-        thrustc_directive::combine_import_c_options(file_options);
+
+    let import_c_opts: thrustc_options::ImportCOptions =
+        thrustc_directive::add_directives_to_import_c_options(file_options);
 
     let header_is_relative: bool = header_path.is_relative();
 
     let local_candidate: PathBuf = current_dir.join(&import_str);
-
     let local_exists: bool = header_is_relative && local_candidate.exists();
 
     if local_exists {
@@ -534,10 +534,10 @@ fn parse_import_c_request(parser: &mut PreprocessorContext) -> Result<ImportC, (
     let should_search_import_paths: bool = header_is_relative && !local_exists;
 
     let found: Option<PathBuf> = if should_search_import_paths {
-        import_opts
+        import_c_opts
             .include_paths()
             .iter()
-            .chain(import_opts.system_include_paths().iter())
+            .chain(import_c_opts.system_include_paths().iter())
             .map(|include_dir| include_dir.join(&import_str))
             .find(|candidate| candidate.exists())
     } else {
@@ -610,7 +610,7 @@ fn parse_import_c_request(parser: &mut PreprocessorContext) -> Result<ImportC, (
         resolved_from_import_search,
         parse_outside_header,
         alias,
-        import_opts,
+        import_c_opts,
         span,
     );
 

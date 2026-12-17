@@ -1,0 +1,26 @@
+import "support.thrust" only { arcLiveAllocations };
+import std::rt::weak as wk;
+
+struct Node {
+    value: s32,
+}
+
+fn run() s32 {
+    var node: Node = new Node { value: 7 };
+    var handle: wk::Weak[Node] = wk::downgrade[Node](node);
+
+    if arcLiveAllocations() != 1 { return 1; }
+    if wk::isNull[Node](handle) { return 2; }
+
+    var strong: Node = wk::upgrade[Node](handle);
+
+    if strong->value != 7 { return 3; }
+    if arcLiveAllocations() != 1 { return 4; }
+    return 0;
+}
+
+fn main() s32 @public {
+    if run() != 0 { return 1; }
+    if arcLiveAllocations() != 0 { return 2; }
+    return 0;
+}

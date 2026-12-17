@@ -115,6 +115,20 @@ pub enum AstBuiltin<'compiler_builtin> {
         ty: Type,
         span: Span,
     },
+    ARCRTWeakDowngrade {
+        value: std::boxed::Box<Ast<'compiler_builtin>>,
+        ty: Type,
+        span: Span,
+    },
+    ARCRTWeakUpgrade {
+        value: std::boxed::Box<Ast<'compiler_builtin>>,
+        ty: Type,
+        span: Span,
+    },
+    ARCRTWeakIsNull {
+        value: std::boxed::Box<Ast<'compiler_builtin>>,
+        span: Span,
+    },
     ArbitraryArgsStart {
         span: Span,
     },

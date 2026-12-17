@@ -41,6 +41,7 @@ pub mod optimizer;
 mod pointer_anchor;
 mod predicates;
 mod rt;
+mod rt_arc;
 mod rt_dealloc;
 mod short_circuit;
 mod stack_memory;

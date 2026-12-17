@@ -1,0 +1,22 @@
+import "support.thrust" only { arcLiveAllocations };
+
+struct Result5 {
+    value: s32,
+}
+
+fn make5(value: s32) Result5 {
+    var item: Result5 = new Result5 { value: value };
+    return item;
+}
+
+fn bump5(item: Result5) s32 {
+    item->value = item->value + 5;
+    return item->value;
+}
+
+fn main() s32 @public {
+    var item: Result5 = make5(5);
+    if bump5(item) != 10 { return 1; }
+    if arcLiveAllocations() != 1 { return 2; }
+    return 0;
+}

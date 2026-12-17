@@ -1,0 +1,22 @@
+import "support.thrust" only { arcLiveAllocations };
+
+struct Early3 {
+    value: s32,
+}
+
+fn early3(flag: bool) s32 {
+    var item: Early3 = new Early3 { value: 3 };
+    if flag {
+        if item->value != 3 { return 1; }
+        return 0;
+    }
+    if item->value != 3 { return 2; }
+    return 0;
+}
+
+fn main() s32 @public {
+    if early3(true) != 0 { return 1; }
+    if early3(false) != 0 { return 2; }
+    if arcLiveAllocations() != 0 { return 3; }
+    return 0;
+}

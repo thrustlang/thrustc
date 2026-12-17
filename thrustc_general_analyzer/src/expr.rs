@@ -306,6 +306,14 @@ pub fn validate_node<'analyzer>(
 
             AstBuiltin::HasDeallocator { .. } | AstBuiltin::DeallocatorOf { .. } => Ok(()),
 
+            AstBuiltin::ARCRTWeakDowngrade { value, .. }
+            | AstBuiltin::ARCRTWeakUpgrade { value, .. }
+            | AstBuiltin::ARCRTWeakIsNull { value, .. } => {
+                analyzer.analyze_expr(value)?;
+
+                Ok(())
+            }
+
             AstBuiltin::AtomicFence { ordering, span } => {
                 self::validate_fence_ordering(analyzer, *ordering, *span)?;
 

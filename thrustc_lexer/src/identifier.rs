@@ -53,6 +53,9 @@ const UNSTABLE_COMPILER_FEATURES_LEXEMES: &[&str] = &[
     "atomicUnsignedMinimum",
     "atomicCompareAndSwap",
     "atomicFence",
+    "ARCRTWeakDowngrade",
+    "ARCRTWeakUpgrade",
+    "ARCRTWeakIsNull",
 ];
 
 lazy_static! {
@@ -166,6 +169,11 @@ lazy_static! {
             builtins.insert("atomicUnsignedMinimum", TokenType::AtomicUnsignedMinimum);
             builtins.insert("atomicCompareAndSwap", TokenType::AtomicCompareAndSwap);
             builtins.insert("atomicFence", TokenType::AtomicFence);
+
+            // atomic arc runtime
+            builtins.insert("ARCRTWeakDowngrade", TokenType::ARCRTWeakDowngrade);
+            builtins.insert("ARCRTWeakUpgrade", TokenType::ARCRTWeakUpgrade);
+            builtins.insert("ARCRTWeakIsNull", TokenType::ARCRTWeakIsNull);
         }
 
         builtins.insert("arbitraryArgsStart", TokenType::ArbitraryArgsStart);

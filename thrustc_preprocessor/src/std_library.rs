@@ -48,6 +48,7 @@ const UNSTABLE_STD_MODULES: &[&[&str]] = &[
     &["net", "httpx"],
     &["net", "httpx_simd"],
     &["rt", "arc"],
+    &["rt", "weak"],
     &["threads"],
     &["async"],
 ];
@@ -375,8 +376,7 @@ pub fn get_imported_std_modules() -> Vec<Module> {
 impl StdLibrary {
     fn library_key(options: &CompilerOptions) -> StdLibraryKey {
         let version: String = thrustc_std::resolve_target_version(options.get_std_version());
-        let root: PathBuf =
-            thrustc_std::resolve_std_root(options.get_std_root_path(), &version);
+        let root: PathBuf = thrustc_std::resolve_std_root(options.get_std_root_path(), &version);
 
         (root, version)
     }
@@ -407,16 +407,17 @@ fn build_library(options: &CompilerOptions) -> Result<StdLibrary, ()> {
     let version: String = thrustc_std::resolve_target_version(options.get_std_version());
     let root: PathBuf = thrustc_std::resolve_std_root(options.get_std_root_path(), &version);
 
-    let version_dir: PathBuf = thrustc_std::ensure_std_present(&root, &version).map_err(|error| {
-        thrustc_logging::print_error(
-            thrustc_logging::LoggingType::Error,
-            &format!(
-                "The standard library in '{}' could not be prepared: {}",
-                root.display(),
-                error
-            ),
-        );
-    })?;
+    let version_dir: PathBuf =
+        thrustc_std::ensure_std_present(&root, &version).map_err(|error| {
+            thrustc_logging::print_error(
+                thrustc_logging::LoggingType::Error,
+                &format!(
+                    "The standard library in '{}' could not be prepared: {}",
+                    root.display(),
+                    error
+                ),
+            );
+        })?;
 
     thrustc_std::validate_version(&root, &version).map_err(|error| {
         thrustc_logging::print_error(
@@ -575,10 +576,7 @@ fn walk_and_attach(
 
         if path.is_dir() {
             let is_nested_version_dir: bool = path.file_name().and_then(|name| name.to_str())
-                == state
-                    .version_dir
-                    .file_name()
-                    .and_then(|name| name.to_str());
+                == state.version_dir.file_name().and_then(|name| name.to_str());
 
             if is_nested_version_dir {
                 continue;

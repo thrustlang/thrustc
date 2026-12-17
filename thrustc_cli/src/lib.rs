@@ -1025,6 +1025,12 @@ impl CommandLine {
                 self.advance();
             }
 
+            "-safe" => {
+                self.advance();
+
+                self.get_mut_options().set_safe_mode(true);
+            }
+
             "-std" => {
                 self.advance();
 

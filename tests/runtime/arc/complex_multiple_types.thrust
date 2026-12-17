@@ -1,0 +1,14 @@
+import "support.thrust" only { arcLiveAllocations };
+
+struct A { v: s32 }
+struct B { v: s32 }
+struct C { a: A, b: B }
+fn run() s32 {
+    var c: C = new C { a: new A { v: 1 }, b: new B { v: 2 } };
+    var a2: A = c->a;
+    var b2: B = c->b;
+    if a2->v != 1 { return 1; }
+    if b2->v != 2 { return 2; }
+    return 0;
+}
+fn main() s32 @public { if run() != 0 { return 1; } if arcLiveAllocations() != 0 { return 2; } return 0; }

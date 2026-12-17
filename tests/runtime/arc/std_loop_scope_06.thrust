@@ -1,0 +1,22 @@
+import "support.thrust" only { arcLiveAllocations };
+
+struct Iter6 {
+    index: s32,
+}
+
+fn loop6(count: s32) s32 {
+    var index: s32 = 0;
+    while index < count {
+        var item: Iter6 = new Iter6 { index: index };
+        if item->index != index { return 1; }
+        if arcLiveAllocations() != 1 { return 2; }
+        index = index + 1;
+    }
+    if arcLiveAllocations() != 0 { return 3; }
+    return 0;
+}
+
+fn main() s32 @public {
+    if loop6(7) != 0 { return 1; }
+    return 0;
+}

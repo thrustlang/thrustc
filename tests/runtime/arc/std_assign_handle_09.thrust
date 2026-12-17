@@ -1,0 +1,21 @@
+import "support.thrust" only { arcLiveAllocations };
+
+struct Item9 {
+    value: s32,
+}
+
+fn assign9() s32 {
+    var left: Item9 = new Item9 { value: 9 };
+    var right: Item9 = new Item9 { value: 19 };
+    if arcLiveAllocations() != 2 { return 1; }
+    left = right;
+    if left->value != 19 { return 2; }
+    if arcLiveAllocations() != 1 { return 3; }
+    return 0;
+}
+
+fn main() s32 @public {
+    if assign9() != 0 { return 1; }
+    if arcLiveAllocations() != 0 { return 2; }
+    return 0;
+}

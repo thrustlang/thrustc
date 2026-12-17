@@ -1,0 +1,17 @@
+import "support.thrust" only { arcLiveAllocations };
+
+struct Shared { value: s32 }
+fn run() s32 {
+    var origin: Shared = new Shared { value: 5 };
+    var i: s32 = 0;
+    while i < 100 {
+        var copy: Shared = origin;
+        if copy->value != 5 { return 1; }
+        if arcLiveAllocations() != 1 { return 2; }
+        i = i + 1;
+    }
+    origin->value = 6;
+    if arcLiveAllocations() != 1 { return 3; }
+    return 0;
+}
+fn main() s32 @public { if run() != 0 { return 1; } if arcLiveAllocations() != 0 { return 2; } return 0; }

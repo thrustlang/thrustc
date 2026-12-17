@@ -1,0 +1,11 @@
+import "support.thrust" only { arcLiveAllocations };
+
+struct Box { v: s32 }
+fn main() s32 @public {
+    var base: usize = arcLiveAllocations();
+    var a: Box = new Box { v: 1 };
+    if arcLiveAllocations() != base + 1 { return 1; }
+    var b: Box = new Box { v: 2 };
+    if arcLiveAllocations() != base + 2 { return 2; }
+    return 0;
+}

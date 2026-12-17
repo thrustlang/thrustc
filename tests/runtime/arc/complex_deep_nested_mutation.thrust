@@ -1,0 +1,13 @@
+import "support.thrust" only { arcLiveAllocations };
+
+struct L1 { v: s32 }
+struct L2 { a: L1 }
+struct L3 { b: L2 }
+fn bump(x: L3) s32 { x->b->a->v = x->b->a->v + 10; return x->b->a->v; }
+fn run() s32 {
+    var x: L3 = new L3 { b: new L2 { a: new L1 { v: 1 } } };
+    if bump(x) != 11 { return 1; }
+    if x->b->a->v != 11 { return 2; }
+    return 0;
+}
+fn main() s32 @public { if run() != 0 { return 1; } if arcLiveAllocations() != 0 { return 2; } return 0; }

@@ -26,6 +26,7 @@ use thrustc_options::CompilerOptions;
 #[derive(Clone, Debug)]
 pub struct LSPConfiguration {
     mode: CompilerFeaturesMode,
+    safe: bool,
     cpu: String,
     cpu_features: String,
     std_version: String,
@@ -36,6 +37,7 @@ impl LSPConfiguration {
     pub fn new() -> Self {
         Self {
             mode: CompilerFeaturesMode::Stable,
+            safe: false,
             cpu: String::new(),
             cpu_features: String::new(),
             std_version: String::new(),
@@ -74,6 +76,11 @@ impl LSPConfiguration {
             Some("unstable") => CompilerFeaturesMode::Unstable,
             _ => CompilerFeaturesMode::Stable,
         };
+
+        let safe: bool = options
+            .get("safe")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
 
         let cpu: String = options
             .get("cpu")
@@ -130,6 +137,7 @@ impl LSPConfiguration {
 
         Self {
             mode,
+            safe,
             cpu,
             cpu_features,
             std_version,
@@ -143,6 +151,7 @@ impl LSPConfiguration {
         let mut options: CompilerOptions = CompilerOptions::new();
 
         options.set_compiler_feature_mode(self.mode);
+        options.set_safe_mode(self.safe);
 
         if !self.cpu.is_empty() {
             options
@@ -167,6 +176,13 @@ impl LSPConfiguration {
         }
 
         options
+    }
+}
+
+impl LSPConfiguration {
+    #[inline]
+    pub fn is_safe_mode(&self) -> bool {
+        self.safe
     }
 }
 

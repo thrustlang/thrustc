@@ -53,7 +53,16 @@ impl TypePointerExtensions for Type {
 
     #[inline]
     fn is_flat_ptr_type(&self) -> bool {
-        matches!(self, Type::Ptr { .. } | Type::Fn { .. })
+        let non_constant_type: Type = self.remove_all_constant_type();
+
+        matches!(non_constant_type, Type::Ptr { .. } | Type::Fn { .. })
+    }
+
+    #[inline]
+    fn is_just_ptr_type(&self) -> bool {
+        let non_constant_type: Type = self.remove_all_constant_type();
+
+        matches!(non_constant_type, Type::Ptr { .. })
     }
 
     #[inline]

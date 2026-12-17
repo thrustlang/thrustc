@@ -26,6 +26,7 @@ pub mod interrupt;
 pub mod linkage;
 pub mod print;
 pub mod printers;
+pub mod rt;
 pub mod starter;
 pub mod utils;
 pub mod validate;
@@ -90,7 +91,9 @@ pub struct ThrustCompiler<'thrustc> {
     source_to_object: std::collections::HashMap<std::path::PathBuf, std::path::PathBuf>,
     compiled_std_modules: std::collections::HashSet<std::path::PathBuf>,
     linked_sanitizers: Vec<Sanitizer>,
+
     file_output_requested: bool,
+    requires_arc_runtime: bool,
 
     options: &'thrustc CompilerOptions,
 
@@ -119,7 +122,9 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
             source_to_object: std::collections::HashMap::with_capacity(units.len()),
             compiled_std_modules: std::collections::HashSet::with_capacity(u8::MAX as usize),
             linked_sanitizers: Vec::with_capacity(5),
+
             file_output_requested: false,
+            requires_arc_runtime: false,
 
             options,
 
@@ -572,6 +577,10 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
         };
 
         let file_options: FileOptions<'_, '_> = FileOptions::new(self.options, &directives);
+
+        if file_options.is_arc_memory_safety_enabled() {
+            self.requires_arc_runtime = true;
+        }
 
         self.register_linked_sanitizer(&file_options);
 
@@ -1303,6 +1312,10 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
 
         let file_options: FileOptions<'_, '_> = FileOptions::new(self.options, &directives);
 
+        if file_options.is_arc_memory_safety_enabled() {
+            self.requires_arc_runtime = true;
+        }
+
         self.register_linked_sanitizer(&file_options);
 
         self.file_output_requested |=
@@ -1754,6 +1767,7 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
                                 source_objects,
                                 compiler.linked_sanitizers,
                                 compiler.file_output_requested,
+                                compiler.requires_arc_runtime,
                                 !failed,
                                 compiler.thrustc_frontend_time,
                                 compiler.thrustc_backend_time,
@@ -1850,6 +1864,8 @@ impl ThrustCompiler<'_> {
 
         self.file_output_requested |= file_compilation.is_output_requested();
 
+        self.requires_arc_runtime |= file_compilation.requires_arc_runtime();
+
         self.thrustc_frontend_time = self
             .thrustc_frontend_time
             .saturating_add(file_compilation.get_frontend_time());
@@ -1940,7 +1956,6 @@ impl ThrustCompiler<'_> {
         &self.linked_objects
     }
 
-    #[inline]
     pub fn get_compilation_options(&self) -> &CompilerOptions {
         self.options
     }
@@ -1948,5 +1963,12 @@ impl ThrustCompiler<'_> {
     #[inline]
     pub fn get_linked_sanitizers(&self) -> &[Sanitizer] {
         &self.linked_sanitizers
+    }
+}
+
+impl ThrustCompiler<'_> {
+    #[inline]
+    pub fn requires_arc_runtime(&self) -> bool {
+        self.requires_arc_runtime
     }
 }

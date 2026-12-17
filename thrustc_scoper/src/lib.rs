@@ -541,6 +541,12 @@ impl<'scoper> Scoper<'scoper> {
                 AstBuiltin::AtomicFence { .. } => (),
                 AstBuiltin::HasDeallocator { .. } | AstBuiltin::DeallocatorOf { .. } => (),
 
+                AstBuiltin::ARCRTWeakDowngrade { value, .. }
+                | AstBuiltin::ARCRTWeakUpgrade { value, .. }
+                | AstBuiltin::ARCRTWeakIsNull { value, .. } => {
+                    self.analyze_local_node(value);
+                }
+
                 // No envuelven ninguna subexpresión: operan sobre
                 // tipos, no sobre valores.
                 AstBuiltin::Halloc { .. }

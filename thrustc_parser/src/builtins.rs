@@ -74,8 +74,13 @@ pub fn build_compiler_builtin<'parser>(
         }
         TokenType::AtomicCompareAndSwap => self::build_atomic_compare_and_swap(ctx),
         TokenType::AtomicFence => self::build_atomic_fence(ctx),
+
         TokenType::HasDeallocator => self::build_has_deallocator(ctx),
         TokenType::DeallocatorOf => self::build_deallocator_of(ctx),
+
+        TokenType::ARCRTWeakDowngrade => self::build_arc_rt_weak_downgrade(ctx),
+        TokenType::ARCRTWeakUpgrade => self::build_arc_rt_weak_upgrade(ctx),
+        TokenType::ARCRTWeakIsNull => self::build_arc_rt_weak_is_null(ctx),
 
         TokenType::ArbitraryArgsStart => self::build_arbitrary_args_start(ctx),
         TokenType::ArbitraryArgsCopy => self::build_arbitrary_args_copy(ctx),
@@ -945,6 +950,132 @@ pub fn build_has_deallocator<'parser>(
 
     Ok(Ast::Builtin {
         builtin: AstBuiltin::HasDeallocator { ty, span },
+        kind: Type::Bool { span },
+        span,
+        id: NodeId::new(),
+    })
+}
+
+pub fn build_arc_rt_weak_downgrade<'parser>(
+    ctx: &mut ParserContext<'parser>,
+) -> Result<Ast<'parser>, CompilationIssue> {
+    let tk: &Token = ctx.consume(
+        TokenType::ARCRTWeakDowngrade,
+        CompilationIssueCode::E0001,
+        "Expected 'ARCRTWeakDowngrade' keyword.".into(),
+    )?;
+
+    let span: Span = tk.get_code_location();
+
+    ctx.consume(
+        TokenType::LParen,
+        CompilationIssueCode::E0001,
+        "Expected '('.".into(),
+    )?;
+
+    let value: Ast = expressions::parse_expr(ctx)?;
+
+    ctx.consume(
+        TokenType::Comma,
+        CompilationIssueCode::E0001,
+        "Expected ','.".into(),
+    )?;
+
+    let ty: Type = typegeneration::build_type(ctx, true)?;
+
+    ctx.consume(
+        TokenType::RParen,
+        CompilationIssueCode::E0001,
+        "Expected ')'.".into(),
+    )?;
+
+    Ok(Ast::Builtin {
+        builtin: AstBuiltin::ARCRTWeakDowngrade {
+            value: value.into(),
+            ty: ty.clone(),
+            span,
+        },
+        kind: ty,
+        span,
+        id: NodeId::new(),
+    })
+}
+
+pub fn build_arc_rt_weak_upgrade<'parser>(
+    ctx: &mut ParserContext<'parser>,
+) -> Result<Ast<'parser>, CompilationIssue> {
+    let tk: &Token = ctx.consume(
+        TokenType::ARCRTWeakUpgrade,
+        CompilationIssueCode::E0001,
+        "Expected 'ARCRTWeakUpgrade' keyword.".into(),
+    )?;
+
+    let span: Span = tk.get_code_location();
+
+    ctx.consume(
+        TokenType::LParen,
+        CompilationIssueCode::E0001,
+        "Expected '('.".into(),
+    )?;
+
+    let value: Ast = expressions::parse_expr(ctx)?;
+
+    ctx.consume(
+        TokenType::Comma,
+        CompilationIssueCode::E0001,
+        "Expected ','.".into(),
+    )?;
+
+    let ty: Type = typegeneration::build_type(ctx, true)?;
+
+    ctx.consume(
+        TokenType::RParen,
+        CompilationIssueCode::E0001,
+        "Expected ')'.".into(),
+    )?;
+
+    Ok(Ast::Builtin {
+        builtin: AstBuiltin::ARCRTWeakUpgrade {
+            value: value.into(),
+            ty: ty.clone(),
+            span,
+        },
+        kind: ty,
+        span,
+        id: NodeId::new(),
+    })
+}
+
+pub fn build_arc_rt_weak_is_null<'parser>(
+    ctx: &mut ParserContext<'parser>,
+) -> Result<Ast<'parser>, CompilationIssue> {
+    let tk: &Token = ctx.consume(
+        TokenType::ARCRTWeakIsNull,
+        CompilationIssueCode::E0001,
+        "Expected 'ARCRTWeakIsNull' keyword.".into(),
+    )?;
+
+    let span: Span = tk.get_code_location();
+
+    ctx.consume(
+        TokenType::LParen,
+        CompilationIssueCode::E0001,
+        "Expected '('.".into(),
+    )?;
+
+    let value: Ast = expressions::parse_expr(ctx)?;
+
+    ctx.consume(
+        TokenType::RParen,
+        CompilationIssueCode::E0001,
+        "Expected ')'.".into(),
+    )?;
+
+    Ok(Ast::Builtin {
+        builtin: AstBuiltin::ARCRTWeakIsNull {
+            value: value.into(),
+            span,
+        },
         kind: Type::Bool { span },
         span,
         id: NodeId::new(),

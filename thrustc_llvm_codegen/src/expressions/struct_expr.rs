@@ -27,7 +27,7 @@ use thrustc_typesystem::traits::TypeStructExtensions;
 use crate::context::{CodeGenLocation, LLVMCodeGenContext};
 use crate::memory::LLVMAllocationSite;
 use crate::pointer_anchor::PointerAnchor;
-use crate::{abort, codegen, memory, typegeneration};
+use crate::{abort, codegen, memory, rt_arc, typegeneration};
 
 pub fn compile<'ctx>(
     context: &mut LLVMCodeGenContext<'_, 'ctx>,
@@ -35,6 +35,10 @@ pub fn compile<'ctx>(
     struct_type: &Type,
     span: Span,
 ) -> BasicValueEnum<'ctx> {
+    if rt_arc::is_arc_managed_struct_type(context, struct_type) {
+        return rt_arc::compile_constructor(context, data, struct_type, span);
+    }
+
     match context.get_pointer_anchor() {
         Some(anchor) if !anchor.is_triggered() => {
             self::compile_with_anchor(context, data, struct_type, span, *anchor)

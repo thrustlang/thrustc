@@ -21,7 +21,7 @@ use thrustc_ast::Ast;
 use thrustc_ast::ast_metadata::ReferenceType;
 use thrustc_errors::CompilationIssueCode;
 use thrustc_typesystem::Type;
-use thrustc_typesystem::traits::ConstantTypeExtensions;
+use thrustc_typesystem::traits::{ConstantTypeExtensions, TypeStructExtensions};
 
 use super::rule::UndefinedBehaviorRule;
 use super::warning::UBFound;
@@ -33,14 +33,15 @@ pub enum RuntimeHandler {
 }
 
 impl RuntimeHandler {
-    pub fn identify(ty: &Type) -> Option<RuntimeHandler> {
+    pub fn identify_type_as_std_rt(ty: &Type) -> Option<RuntimeHandler> {
         let stripped: Type = ty.remove_all_constant_type();
 
-        let Type::Struct { name, metadata, .. } = &stripped else {
-            return None;
-        };
+        let name: &str = stripped.get_struct_name()?;
 
-        let module_path: &str = metadata.get_origin().get_module_path();
+        let origin: &thrustc_typesystem::type_metadata::StructTypeOrigin =
+            stripped.get_struct_origin()?;
+
+        let module_path: &str = origin.get_module_path();
 
         if module_path == "std::rt::rc" && name == "Rc" {
             return Some(RuntimeHandler::Rc);
@@ -89,7 +90,7 @@ impl UndefinedBehaviorRule for RuntimeHandlerCopyRule {
             return None;
         };
 
-        RuntimeHandler::identify(kind)?;
+        RuntimeHandler::identify_type_as_std_rt(kind)?;
 
         let mut source: &Ast = value;
 
@@ -104,7 +105,7 @@ impl UndefinedBehaviorRule for RuntimeHandlerCopyRule {
             return None;
         };
 
-        let source_handle: RuntimeHandler = RuntimeHandler::identify(source_kind)?;
+        let source_handle: RuntimeHandler = RuntimeHandler::identify_type_as_std_rt(source_kind)?;
 
         Some(UBFound::new(
             "Copying a runtime handle does not retain it. Both copies release the same box, so the second release operates on freed memory.".to_string(),
@@ -156,7 +157,7 @@ impl UndefinedBehaviorRule for RuntimeHandlerReturnRule {
             return None;
         };
 
-        let handle: RuntimeHandler = RuntimeHandler::identify(kind)?;
+        let handle: RuntimeHandler = RuntimeHandler::identify_type_as_std_rt(kind)?;
 
         let (message, help): (String, String) = match metadata.get_type() {
             ReferenceType::Local => (
@@ -211,7 +212,7 @@ impl UndefinedBehaviorRule for RuntimeHandlerAssignmentRule {
             return None;
         };
 
-        RuntimeHandler::identify(kind)?;
+        RuntimeHandler::identify_type_as_std_rt(kind)?;
 
         let mut assigned: &Ast = value;
 
@@ -227,7 +228,8 @@ impl UndefinedBehaviorRule for RuntimeHandlerAssignmentRule {
             return None;
         };
 
-        let assigned_handle: RuntimeHandler = RuntimeHandler::identify(assigned_kind)?;
+        let assigned_handle: RuntimeHandler =
+            RuntimeHandler::identify_type_as_std_rt(assigned_kind)?;
 
         Some(UBFound::new(
             "Assigning a runtime handle does not retain it. The destination and the source release the same box, so one of the releases operates on freed memory.".to_string(),

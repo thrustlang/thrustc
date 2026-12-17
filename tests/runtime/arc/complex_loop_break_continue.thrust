@@ -1,0 +1,16 @@
+import "support.thrust" only { arcLiveAllocations };
+
+struct Box { v: s32 }
+fn run() s32 {
+    var i: s32 = 0;
+    while i < 20 {
+        i = i + 1;
+        if i == 5 { continue; }
+        if i == 12 { break; }
+        var box: Box = new Box { v: i };
+        if box->v != i { return 1; }
+    }
+    if arcLiveAllocations() != 0 { return 2; }
+    return 0;
+}
+fn main() s32 @public { if run() != 0 { return 1; } return 0; }

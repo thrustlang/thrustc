@@ -34,7 +34,7 @@ use thrustc_typesystem::traits::{IndexExtensions, TypeIsExtensions};
 
 use crate::context::{CodeGenLocation, LLVMCodeGenContext};
 use crate::traits::AstLLVMGetType;
-use crate::{abort, codegen, memory, typegeneration};
+use crate::{abort, codegen, memory, rt_arc, typegeneration};
 
 pub fn compile<'ctx>(
     context: &mut LLVMCodeGenContext<'_, 'ctx>,
@@ -43,6 +43,10 @@ pub fn compile<'ctx>(
     metadata: &PropertyMetadata,
 ) -> BasicValueEnum<'ctx> {
     let source_type: &Type = source.get_type_for_llvm();
+
+    if rt_arc::is_arc_managed_struct_type(context, source_type) {
+        return rt_arc::compile_property(context, source, data, metadata);
+    }
 
     let is_allocated: bool = source.is_memory_assigned_value().unwrap_or_else(|_| {
         abort::abort_codegen(

@@ -1,0 +1,39 @@
+import "support.thrust" only { arcLiveAllocations };
+import std::rt::weak as wk;
+
+struct Inner {
+    value: s32,
+}
+
+struct Middle {
+    inner: Inner,
+}
+
+struct Outer {
+    middle: Middle,
+    weakInner: wk::Weak[Inner],
+}
+
+fn run() s32 {
+    var inner: Inner = new Inner { value: 33 };
+    var middle: Middle = new Middle { inner: inner };
+    var outer: Outer = new Outer {
+        middle: middle,
+        weakInner: wk::downgrade[Inner](inner)
+    };
+
+    if outer->middle->inner->value != 33 { return 1; }
+    if arcLiveAllocations() != 3 { return 2; }
+
+    var upgraded: Inner = wk::upgrade[Inner](outer->weakInner);
+
+    if upgraded->value != 33 { return 3; }
+    if arcLiveAllocations() != 3 { return 4; }
+    return 0;
+}
+
+fn main() s32 @public {
+    if run() != 0 { return 1; }
+    if arcLiveAllocations() != 0 { return 2; }
+    return 0;
+}

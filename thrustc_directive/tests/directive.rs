@@ -170,3 +170,30 @@ fn import_c_directive_is_allowed_in_unstable_mode() {
 
     assert!(result.is_ok());
 }
+
+#[test]
+fn safe_directive_requires_unstable_mode() {
+    let mut directives: FileDirectives = FileDirectives::default();
+    let error: String =
+        apply_directive("-safe", &mut directives, CompilerFeaturesMode::Stable).unwrap_err();
+
+    assert!(error.contains("-mode unstable"));
+}
+
+#[test]
+fn safe_directive_enables_arc_for_the_file() {
+    let mut directives: FileDirectives = FileDirectives::default();
+
+    apply_directive("-safe", &mut directives, CompilerFeaturesMode::Unstable).unwrap();
+
+    let global: CompilerOptions = {
+        let mut options: CompilerOptions = CompilerOptions::new();
+        options.set_compiler_feature_mode(CompilerFeaturesMode::Unstable);
+        options
+    };
+    let effective: FileOptions<'_, '_> = FileOptions::new(&global, &directives);
+
+    assert!(directives.is_safe_mode());
+    assert!(effective.is_safe_mode());
+    assert!(effective.is_arc_memory_safety_enabled());
+}

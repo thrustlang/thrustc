@@ -271,6 +271,9 @@ impl TokenTypeBuiltinExtensions for TokenType {
                 | TokenType::AtomicFence
                 | TokenType::HasDeallocator
                 | TokenType::DeallocatorOf
+                | TokenType::ARCRTWeakDowngrade
+                | TokenType::ARCRTWeakUpgrade
+                | TokenType::ARCRTWeakIsNull
                 | TokenType::ArbitraryArgsStart
                 | TokenType::ArbitraryArgsCopy
                 | TokenType::ArbitraryArgsEnd
@@ -493,6 +496,11 @@ impl std::fmt::Display for TokenType {
             TokenType::AtomicFence => write!(f, "atomicFence"),
             TokenType::HasDeallocator => write!(f, "hasDeallocator"),
             TokenType::DeallocatorOf => write!(f, "deallocatorOf"),
+
+            // ARC Weak Builtins
+            TokenType::ARCRTWeakDowngrade => write!(f, "ARCRTWeakDowngrade"),
+            TokenType::ARCRTWeakUpgrade => write!(f, "ARCRTWeakUpgrade"),
+            TokenType::ARCRTWeakIsNull => write!(f, "ARCRTWeakIsNull"),
 
             // Variadic Builtins
             TokenType::ArbitraryArgsStart => write!(f, "arbitraryArgsStart"),

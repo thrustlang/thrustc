@@ -728,6 +728,13 @@ impl<'ast_verifier> AstVerifier<'ast_verifier> {
                     self.analyze_expression(size);
                 }
 
+                AstBuiltin::ARCRTWeakDowngrade { value, .. }
+                | AstBuiltin::ARCRTWeakUpgrade { value, .. }
+                | AstBuiltin::ARCRTWeakIsNull { value, .. } => {
+                    self.expected_expression(value);
+                    self.analyze_expression(value);
+                }
+
                 _ => (),
             },
 

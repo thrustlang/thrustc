@@ -1,0 +1,16 @@
+import "support.thrust" only { arcLiveAllocations };
+
+struct Direct4 {
+    value: s32,
+}
+
+fn direct4(value: s32) Direct4 {
+    return new Direct4 { value: value };
+}
+
+fn main() s32 @public {
+    var item: Direct4 = direct4(4);
+    if item->value != 4 { return 1; }
+    if arcLiveAllocations() != 1 { return 2; }
+    return 0;
+}

@@ -636,7 +636,16 @@ def build_compiler(root: Path) -> int:
         text=True,
     )
 
-    return result.returncode
+    if result.returncode != 0:
+        return result.returncode
+
+    runtime_build: subprocess.CompletedProcess[str] = subprocess.run(
+        ["cargo", "build", "-p", "thrustc_runtime"],
+        cwd=root,
+        text=True,
+    )
+
+    return runtime_build.returncode
 
 def quote_cc_arg(argument: str) -> str:
     if not any(char.isspace() or char == ";" for char in argument):
@@ -682,6 +691,11 @@ def compile_test(
     native_vector_test: bool = uses_native_vector(files)
     unstable_std_test: bool = uses_unstable_std_runtime(files)
     arc_runtime_test: bool = uses_arc_runtime(files)
+    relative_parts: tuple[str, ...] = test_path.relative_to(tests_root(root)).parts
+    arc_memory_test: bool = (
+        ("runtime" in relative_parts and "arc" in relative_parts)
+        or relative_parts[:3] == ("std", "rt", "weak")
+    )
     thread_runtime_test: bool = uses_thread_runtime(files)
     async_runtime_test: bool = uses_async_runtime(files)
 
@@ -721,10 +735,14 @@ def compile_test(
         or native_vector_test
         or unstable_std_test
         or arc_runtime_test
+        or arc_memory_test
         or thread_runtime_test
         or async_runtime_test
     ):
         command.extend(["-mode", "unstable"])
+
+        if arc_memory_test:
+            command.append("-safe")
 
     if import_c_test:
         for include_dir in detect_clang_system_include_dirs():
