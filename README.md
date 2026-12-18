@@ -189,5 +189,6 @@ The code of conduct for project contributors is in [Thrust Programming Language 
 
 Thrust Compiler is distributed under the terms of the GNU General Public License (version 3). See LICENSE.txt file for details.
 
-<img width="264" height="84" alt="image" src="https://github.com/user-attachments/assets/a759da0a-c420-42f7-b909-4e646cc93a2c" />
+<img src= "https://github.com/thrustlang/.github/blob/main/assets/standard-text-separator.png" alt= "standard-separator" style= "width: 1hv;"> </img>
 
+<img width="264" height="84" alt="image" src="https://github.com/user-attachments/assets/a759da0a-c420-42f7-b909-4e646cc93a2c" />
