@@ -1,0 +1,225 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+ /*
+
+    Taken from the JSON Pointer standard, RFC 6901
+    (https://www.rfc-editor.org/rfc/rfc6901).
+
+    The module reads a written address segment by segment and descends
+    as far as it goes.
+
+    For example, in {"tienda": ["pan", {"precio": 5}]}, the address
+    "/tienda/1/precio" reaches 5 directly. An empty address, written
+    as "", covers the whole document, and one that leads nowhere
+    finds nothing.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::cstring;
+import std::json::json_file;
+import std::json::json_number;
+import std::json::json_value;
+import std::optional;
+import std::tstring;
+
+fn getPointerRange(file: ptr[json_file::JsonFile], node: u32, data: ptr[char], count: usize) u32 {
+    if count == 0 {
+        return node;
+    }
+
+    if data->[0] != '/' {
+        return json_value::JSON_NONE;
+    }
+
+    var current: u32 = node;
+    var index: usize = 1;
+
+    while true {
+        var start: usize = index;
+
+        while index < count && data->[index] != '/' {
+            index = index + 1;
+        }
+
+        var token: tstring::TString = tstring::newTString();
+
+        if !(decodePointerToken(data, start, index - start, ref token)) {
+            tstring::dropTString(ref token);
+
+            return json_value::JSON_NONE;
+        }
+
+        var kind: u8 = json_value::kind(file, current);
+
+        if kind == json_value::JsonKind=>Array {
+            var parsed: optional::Optional[u64] = json_number::parseUnsigned(tstring::toCString(ref token));
+
+            if !(optional::isSome(ref parsed)) {
+                tstring::dropTString(ref token);
+
+                return json_value::JSON_NONE;
+            }
+
+            var parsedIndex: u64 = optional::unwrap(ref parsed);
+            var countValue: optional::Optional[usize] = json_value::arrayLengthAt(file, current);
+
+            if !(optional::isSome(ref countValue)) {
+                tstring::dropTString(ref token);
+
+                return json_value::JSON_NONE;
+            }
+
+            var arrayCount: usize = optional::unwrap(ref countValue);
+
+            if parsedIndex >= arrayCount as u64 {
+                tstring::dropTString(ref token);
+
+                return json_value::JSON_NONE;
+            }
+
+            current = json_value::arrayGet(file, current, parsedIndex as usize);
+        } else if kind == json_value::JsonKind=>Object {
+            current = json_value::atKeyTString(file, current, ref token);
+        } else {
+            tstring::dropTString(ref token);
+
+            return json_value::JSON_NONE;
+        }
+
+        tstring::dropTString(ref token);
+
+        if current == json_value::JSON_NONE {
+            return json_value::JSON_NONE;
+        }
+
+        if index >= count {
+            return current;
+        }
+
+        index = index + 1;
+    }
+
+    return json_value::JSON_NONE;
+}
+
+fn decodePointerToken(data: ptr[char], start: usize, count: usize, outToken: ptr[tstring::TString]) bool {
+    var index: usize = start;
+    var end: usize = start + count;
+
+    while index < end {
+        var value: char = data->[index];
+
+        if value == '~' {
+            if index + 1 >= end {
+                return false;
+            }
+
+            var escaped: char = data->[index + 1];
+
+            if escaped == '0' {
+                tstring::pushUnicodeCodePoint(outToken, '~' as u32);
+            } else if escaped == '1' {
+                tstring::pushUnicodeCodePoint(outToken, '/' as u32);
+            } else {
+                return false;
+            }
+
+            index = index + 2;
+        } else {
+            if (value as u8) < 0x80 {
+                tstring::pushUnicodeCodePoint(outToken, (value as u8) as u32);
+            } else {
+                appendRawByte(outToken, value);
+            }
+
+            index = index + 1;
+        }
+    }
+
+    return true;
+}
+
+fn escapePointerToken(token: CString) tstring::TString @public {
+    var output: tstring::TString = tstring::newTString();
+    var count: usize = cstring::length(token);
+    var index: usize = 0;
+
+    while index < count {
+        var value: char = token->[index];
+
+        if value == '~' {
+            tstring::appendCString(ref output, "~0");
+        } else if value == '/' {
+            tstring::appendCString(ref output, "~1");
+        } else if (value as u8) < 0x80 {
+            tstring::pushUnicodeCodePoint(ref output, (value as u8) as u32);
+        } else {
+            appendRawByte(ref output, value);
+        }
+
+        index = index + 1;
+    }
+
+    return output;
+}
+
+fn unescapePointerToken(token: CString) tstring::TString @public {
+    var output: tstring::TString = tstring::newTString();
+    var count: usize = cstring::length(token);
+
+    if !(decodePointerToken(token as ptr[char], 0, count, ref output)) {
+        tstring::clear(ref output);
+    }
+
+    return output;
+}
+
+fn appendRawByte(text: ptr[tstring::TString], value: char) void {
+    var buffer: array[char; 2];
+
+    buffer[0] = value;
+    buffer[1] = '\0';
+
+    tstring::appendCString(text, (ref buffer) as CString);
+}
+
+fn getPointerTString(file: ptr[json_file::JsonFile], node: u32, pointer: ptr[tstring::TString]) u32 @public {
+    return getPointerRange(file, node, tstring::toCString(pointer) as ptr[char], tstring::len(pointer));
+}
+
+fn getPointer(file: ptr[json_file::JsonFile], node: u32, pointer: CString) u32 @public {
+    return getPointerRange(file, node, pointer as ptr[char], cstring::length(pointer));
+}
+
+fn hasPointerTString(file: ptr[json_file::JsonFile], node: u32, pointer: ptr[tstring::TString]) bool @public {
+    return getPointerTString(file, node, pointer) != json_value::JSON_NONE;
+}
+
+fn hasPointer(file: ptr[json_file::JsonFile], node: u32, pointer: CString) bool @public {
+    return getPointer(file, node, pointer) != json_value::JSON_NONE;
+}
+

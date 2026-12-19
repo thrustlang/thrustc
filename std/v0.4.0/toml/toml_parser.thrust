@@ -1,0 +1,1670 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::collections::vector as vec;
+import std::cstring;
+import std::toml::toml_datetime;
+import std::toml::toml_error;
+import std::toml::toml_file;
+import std::toml::toml_key;
+import std::toml::toml_node;
+import std::toml::toml_number;
+import std::toml::toml_string;
+import std::toml::toml_value;
+import std::optional;
+import std::tstring;
+
+const TOML_DEFAULT_MAX_DEPTH: usize @public = 512;
+
+struct TomlParseOptions @public {
+    maxDepth: usize
+}
+
+type KeySegments = vec::Vector[tstring::TString];
+
+struct TomlParser {
+    data: ptr[char],
+    count: usize,
+    index: usize,
+    line: u32,
+    column: u32,
+    maxDepth: usize,
+    nodes: vec::Vector[toml_node::TomlNode],
+    root: u32,
+    currentTable: u32,
+    ok: bool,
+    errorKind: u8,
+    errorOffset: usize,
+    errorLine: u32,
+    errorColumn: u32
+}
+
+fn defaultTomlParseOptions() TomlParseOptions @public {
+    return new TomlParseOptions {
+        maxDepth: TOML_DEFAULT_MAX_DEPTH
+    };
+}
+
+fn newTomlParser(data: ptr[char], count: usize, maxDepth: usize) TomlParser {
+    return new TomlParser {
+        data: data,
+        count: count,
+        index: 0,
+        line: 1,
+        column: 1,
+        maxDepth: maxDepth,
+        nodes: vec::newVector[toml_node::TomlNode](),
+        root: toml_node::TOML_NONE,
+        currentTable: toml_node::TOML_NONE,
+        ok: true,
+        errorKind: toml_error::TomlErrorKind=>None,
+        errorOffset: 0,
+        errorLine: 1,
+        errorColumn: 1
+    };
+}
+
+fn newParserNode(kind: u8, numberKind: u8, datetimeKind: u8, flags: u8, boolean: bool, signedValue: s64, numberValue: f64) toml_node::TomlNode {
+    return new toml_node::TomlNode {
+        kind: kind,
+        numberKind: numberKind,
+        datetimeKind: datetimeKind,
+        flags: flags,
+        boolean: boolean,
+        signedValue: signedValue,
+        numberValue: numberValue,
+        text: tstring::newTString(),
+        key: tstring::newTString(),
+        firstChild: toml_node::TOML_NONE,
+        nextSibling: toml_node::TOML_NONE
+    };
+}
+
+fn parseDocument(parser: ptr[TomlParser]) bool {
+    var root: u32 = appendNode(parser, newParserNode(
+        toml_value::TomlKind=>Table,
+        toml_number::TomlNumberKind=>None,
+        toml_datetime::TomlDateTimeKind=>None,
+        toml_node::TOML_FLAG_TABLE_EXPLICIT,
+        false,
+        0,
+        0.0
+    ));
+
+    parser->root = root;
+    parser->currentTable = root;
+
+    while parser->index < parser->count {
+        skipHorizontalWhitespace(parser);
+
+        if parser->index >= parser->count {
+            break;
+        }
+
+        var value: char = parser->data->[parser->index];
+
+        if value == '\n' {
+            advanceParser(parser);
+            continue;
+        }
+
+        if value == '\r' {
+            advanceParser(parser);
+            continue;
+        }
+
+        if value == '#' {
+            skipComment(parser);
+            continue;
+        }
+
+        if value == '[' {
+            if !(parseTableHeader(parser)) {
+                return false;
+            }
+        } else {
+            if !(parseKeyValue(parser, parser->currentTable)) {
+                return false;
+            }
+        }
+
+        skipHorizontalWhitespace(parser);
+
+        if parser->index < parser->count && parser->data->[parser->index] == '#' {
+            skipComment(parser);
+        }
+
+        if parser->index < parser->count && parser->data->[parser->index] == '\r' {
+            advanceParser(parser);
+        }
+
+        if parser->index < parser->count && parser->data->[parser->index] == '\n' {
+            advanceParser(parser);
+            continue;
+        }
+
+        if parser->index >= parser->count {
+            break;
+        }
+
+        return failParser(parser, toml_error::TomlErrorKind=>TrailingData);
+    }
+
+    return true;
+}
+
+fn parseTableHeader(parser: ptr[TomlParser]) bool {
+    if parser->index >= parser->count || parser->data->[parser->index] != '[' {
+        return failParser(parser, toml_error::TomlErrorKind=>InvalidTableHeader);
+    }
+
+    advanceParser(parser);
+
+    var arrayOfTables: bool = false;
+
+    if parser->index < parser->count && parser->data->[parser->index] == '[' {
+        arrayOfTables = true;
+        advanceParser(parser);
+    }
+
+    var segments: KeySegments = vec::newVector[tstring::TString]();
+
+    if !(parseKeyPath(parser, ref segments)) {
+        freeKeySegments(ref segments);
+        return false;
+    }
+
+    skipHorizontalWhitespace(parser);
+
+    if parser->index >= parser->count || parser->data->[parser->index] != ']' {
+        freeKeySegments(ref segments);
+        return failParser(parser, toml_error::TomlErrorKind=>InvalidTableHeader);
+    }
+
+    advanceParser(parser);
+
+    if arrayOfTables {
+        if parser->index >= parser->count || parser->data->[parser->index] != ']' {
+            freeKeySegments(ref segments);
+            return failParser(parser, toml_error::TomlErrorKind=>InvalidTableHeader);
+        }
+
+        advanceParser(parser);
+    }
+
+    var table: u32 = resolveTableHeader(parser, ref segments, arrayOfTables);
+
+    freeKeySegments(ref segments);
+
+    if table == toml_node::TOML_NONE {
+        return false;
+    }
+
+    parser->currentTable = table;
+
+    return true;
+}
+
+fn parseKeyValue(parser: ptr[TomlParser], table: u32) bool {
+    var segments: KeySegments = vec::newVector[tstring::TString]();
+
+    if !(parseKeyPath(parser, ref segments)) {
+        freeKeySegments(ref segments);
+        return false;
+    }
+
+    skipHorizontalWhitespace(parser);
+
+    if parser->index >= parser->count || parser->data->[parser->index] != '=' {
+        freeKeySegments(ref segments);
+        return failParser(parser, toml_error::TomlErrorKind=>MissingEquals);
+    }
+
+    advanceParser(parser);
+    skipHorizontalWhitespace(parser);
+
+    var value: u32 = toml_node::TOML_NONE;
+
+    if !(parseValue(parser, 0, ref value)) {
+        freeKeySegments(ref segments);
+        return false;
+    }
+
+    var result: bool = resolveDottedKey(parser, table, ref segments, value);
+
+    freeKeySegments(ref segments);
+
+    return result;
+}
+
+fn parseValue(parser: ptr[TomlParser], depth: usize, outNode: ptr[u32]) bool {
+    if depth > parser->maxDepth {
+        return failParser(parser, toml_error::TomlErrorKind=>DepthLimit);
+    }
+
+    skipHorizontalWhitespace(parser);
+
+    if parser->index >= parser->count {
+        return failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+    }
+
+    var value: char = parser->data->[parser->index];
+
+    if value == '"' {
+        var text: tstring::TString = tstring::newTString();
+
+        if !(parseBasicString(parser, ref text)) {
+            tstring::dropTString(ref text);
+            return false;
+        }
+
+        var node: u32 = appendNode(parser, newParserNode(
+            toml_value::TomlKind=>String,
+            toml_number::TomlNumberKind=>None,
+            toml_datetime::TomlDateTimeKind=>None,
+            0,
+            false,
+            0,
+            0.0
+        ));
+
+        setNodeText(parser, node, text);
+        outNode[0] = node;
+
+        return true;
+    }
+
+    if value == '\'' {
+        var text: tstring::TString = tstring::newTString();
+
+        if !(parseLiteralString(parser, ref text)) {
+            tstring::dropTString(ref text);
+            return false;
+        }
+
+        var node: u32 = appendNode(parser, newParserNode(
+            toml_value::TomlKind=>String,
+            toml_number::TomlNumberKind=>None,
+            toml_datetime::TomlDateTimeKind=>None,
+            0,
+            false,
+            0,
+            0.0
+        ));
+
+        setNodeText(parser, node, text);
+        outNode[0] = node;
+
+        return true;
+    }
+
+    if value == '[' {
+        return parseArray(parser, depth, outNode);
+    }
+
+    if value == '{' {
+        return parseInlineTable(parser, depth, outNode);
+    }
+
+    if value == 't' {
+        if !(parseLiteral(parser, "true")) {
+            return false;
+        }
+
+        var node: u32 = appendNode(parser, newParserNode(
+            toml_value::TomlKind=>Boolean,
+            toml_number::TomlNumberKind=>None,
+            toml_datetime::TomlDateTimeKind=>None,
+            0,
+            true,
+            0,
+            0.0
+        ));
+
+        outNode[0] = node;
+
+        return ensureValueDelimiter(parser);
+    }
+
+    if value == 'f' {
+        if !(parseLiteral(parser, "false")) {
+            return false;
+        }
+
+        var node: u32 = appendNode(parser, newParserNode(
+            toml_value::TomlKind=>Boolean,
+            toml_number::TomlNumberKind=>None,
+            toml_datetime::TomlDateTimeKind=>None,
+            0,
+            false,
+            0,
+            0.0
+        ));
+
+        outNode[0] = node;
+
+        return ensureValueDelimiter(parser);
+    }
+
+    if value >= '0' && value <= '9' {
+        var handled: bool = false;
+
+        if !(tryParseDateTimeValue(parser, outNode, ref handled)) {
+            return false;
+        }
+
+        if handled {
+            return true;
+        }
+    }
+
+    return parseNumberValue(parser, outNode);
+}
+
+fn parseArray(parser: ptr[TomlParser], depth: usize, outNode: ptr[u32]) bool {
+    var node: u32 = appendNode(parser, newParserNode(
+        toml_value::TomlKind=>Array,
+        toml_number::TomlNumberKind=>None,
+        toml_datetime::TomlDateTimeKind=>None,
+        0,
+        false,
+        0,
+        0.0
+    ));
+
+    outNode[0] = node;
+    advanceParser(parser);
+    skipArrayWhitespace(parser);
+
+    if parser->index < parser->count && parser->data->[parser->index] == ']' {
+        advanceParser(parser);
+
+        return true;
+    }
+
+    while true {
+        skipArrayWhitespace(parser);
+
+        if parser->index >= parser->count {
+            return failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+        }
+
+        var child: u32 = toml_node::TOML_NONE;
+
+        if !(parseValue(parser, depth + 1, ref child)) {
+            return false;
+        }
+
+        appendChild(parser, node, child);
+        skipArrayWhitespace(parser);
+
+        if parser->index >= parser->count {
+            return failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+        }
+
+        var separator: char = parser->data->[parser->index];
+
+        if separator == ',' {
+            advanceParser(parser);
+            skipArrayWhitespace(parser);
+
+            if parser->index < parser->count && parser->data->[parser->index] == ']' {
+                advanceParser(parser);
+
+                return true;
+            }
+
+            continue;
+        }
+
+        if separator == ']' {
+            advanceParser(parser);
+
+            return true;
+        }
+
+        return failParser(parser, toml_error::TomlErrorKind=>InvalidArray);
+    }
+
+    return false;
+}
+
+fn parseInlineTable(parser: ptr[TomlParser], depth: usize, outNode: ptr[u32]) bool {
+    var node: u32 = appendNode(parser, newParserNode(
+        toml_value::TomlKind=>Table,
+        toml_number::TomlNumberKind=>None,
+        toml_datetime::TomlDateTimeKind=>None,
+        toml_node::TOML_FLAG_TABLE_INLINE | toml_node::TOML_FLAG_TABLE_SEALED,
+        false,
+        0,
+        0.0
+    ));
+
+    outNode[0] = node;
+    advanceParser(parser);
+    skipHorizontalWhitespace(parser);
+
+    if parser->index < parser->count && parser->data->[parser->index] == '}' {
+        advanceParser(parser);
+
+        return true;
+    }
+
+    while true {
+        skipHorizontalWhitespace(parser);
+
+        if parser->index >= parser->count {
+            return failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+        }
+
+        if parser->data->[parser->index] == '\n' || parser->data->[parser->index] == '\r' {
+            return failParser(parser, toml_error::TomlErrorKind=>InvalidInlineTable);
+        }
+
+        var segments: KeySegments = vec::newVector[tstring::TString]();
+
+        if !(parseKeyPath(parser, ref segments)) {
+            freeKeySegments(ref segments);
+            return false;
+        }
+
+        skipHorizontalWhitespace(parser);
+
+        if parser->index >= parser->count || parser->data->[parser->index] != '=' {
+            freeKeySegments(ref segments);
+            return failParser(parser, toml_error::TomlErrorKind=>MissingEquals);
+        }
+
+        advanceParser(parser);
+        skipHorizontalWhitespace(parser);
+
+        var child: u32 = toml_node::TOML_NONE;
+
+        if !(parseValue(parser, depth + 1, ref child)) {
+            freeKeySegments(ref segments);
+            return false;
+        }
+
+        if !(resolveDottedKey(parser, node, ref segments, child)) {
+            freeKeySegments(ref segments);
+            return false;
+        }
+
+        freeKeySegments(ref segments);
+        skipHorizontalWhitespace(parser);
+
+        if parser->index >= parser->count {
+            return failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+        }
+
+        var separator: char = parser->data->[parser->index];
+
+        if separator == ',' {
+            advanceParser(parser);
+            skipHorizontalWhitespace(parser);
+
+            if parser->index < parser->count && parser->data->[parser->index] == '}' {
+                return failParser(parser, toml_error::TomlErrorKind=>InvalidInlineTable);
+            }
+
+            continue;
+        }
+
+        if separator == '}' {
+            advanceParser(parser);
+            sealTableTree(parser, node);
+
+            return true;
+        }
+
+        return failParser(parser, toml_error::TomlErrorKind=>InvalidInlineTable);
+    }
+
+    return false;
+}
+
+fn parseBasicString(parser: ptr[TomlParser], outText: ptr[tstring::TString]) bool {
+    if parser->index + 2 < parser->count
+        && parser->data->[parser->index] == '"'
+        && parser->data->[parser->index + 1] == '"'
+        && parser->data->[parser->index + 2] == '"'
+    {
+        return parseMultilineBasicString(parser, outText);
+    }
+
+    if parser->index >= parser->count || parser->data->[parser->index] != '"' {
+        return failParser(parser, toml_error::TomlErrorKind=>InvalidString);
+    }
+
+    advanceParser(parser);
+
+    var raw: tstring::TString = tstring::newTString();
+    var closed: bool = false;
+
+    while parser->index < parser->count {
+        var value: char = parser->data->[parser->index];
+
+        if value == '\\' {
+            appendRawByte(ref raw, value);
+            advanceParser(parser);
+
+            if parser->index >= parser->count {
+                tstring::dropTString(ref raw);
+                return failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+            }
+
+            appendRawByte(ref raw, parser->data->[parser->index]);
+            advanceParser(parser);
+            continue;
+        }
+
+        if value == '"' {
+            advanceParser(parser);
+            closed = true;
+            break;
+        }
+
+        if (value as u8) < 0x20 && value != '\t' {
+            tstring::dropTString(ref raw);
+            return failParser(parser, toml_error::TomlErrorKind=>InvalidString);
+        }
+
+        if (value as u8) == 0x7F {
+            tstring::dropTString(ref raw);
+            return failParser(parser, toml_error::TomlErrorKind=>InvalidString);
+        }
+
+        appendRawByte(ref raw, value);
+        advanceParser(parser);
+    }
+
+    if !closed {
+        tstring::dropTString(ref raw);
+        return failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+    }
+
+    var decoded: tstring::TString = tstring::newTString();
+    var valid: bool = toml_string::unescapeBasicInto(tstring::toCString(ref raw), ref decoded);
+
+    tstring::dropTString(ref raw);
+
+    if !valid {
+        tstring::dropTString(ref decoded);
+        return failParser(parser, toml_error::TomlErrorKind=>InvalidEscape);
+    }
+
+    outText[0] = decoded;
+
+    return true;
+}
+
+fn parseLiteralString(parser: ptr[TomlParser], outText: ptr[tstring::TString]) bool {
+    if parser->index + 2 < parser->count
+        && parser->data->[parser->index] == '\''
+        && parser->data->[parser->index + 1] == '\''
+        && parser->data->[parser->index + 2] == '\''
+    {
+        return parseMultilineLiteralString(parser, outText);
+    }
+
+    if parser->index >= parser->count || parser->data->[parser->index] != '\'' {
+        return failParser(parser, toml_error::TomlErrorKind=>InvalidString);
+    }
+
+    advanceParser(parser);
+
+    var raw: tstring::TString = tstring::newTString();
+    var closed: bool = false;
+
+    while parser->index < parser->count {
+        var value: char = parser->data->[parser->index];
+
+        if value == '\'' {
+            advanceParser(parser);
+            closed = true;
+            break;
+        }
+
+        appendRawByte(ref raw, value);
+        advanceParser(parser);
+    }
+
+    if !closed {
+        tstring::dropTString(ref raw);
+        return failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+    }
+
+    var decoded: tstring::TString = tstring::newTString();
+    var valid: bool = toml_string::unescapeLiteralInto(tstring::toCString(ref raw), ref decoded);
+
+    tstring::dropTString(ref raw);
+
+    if !valid {
+        tstring::dropTString(ref decoded);
+        return failParser(parser, toml_error::TomlErrorKind=>InvalidString);
+    }
+
+    outText[0] = decoded;
+
+    return true;
+}
+
+fn parseMultilineBasicString(parser: ptr[TomlParser], outText: ptr[tstring::TString]) bool {
+    advanceParser(parser);
+    advanceParser(parser);
+    advanceParser(parser);
+
+    if parser->index < parser->count && parser->data->[parser->index] == '\r' {
+        advanceParser(parser);
+    }
+
+    if parser->index < parser->count && parser->data->[parser->index] == '\n' {
+        advanceParser(parser);
+    }
+
+    var raw: tstring::TString = tstring::newTString();
+    var closed: bool = false;
+
+    while parser->index < parser->count {
+        if parser->index + 2 < parser->count
+            && parser->data->[parser->index] == '"'
+            && parser->data->[parser->index + 1] == '"'
+            && parser->data->[parser->index + 2] == '"'
+        {
+            advanceParser(parser);
+            advanceParser(parser);
+            advanceParser(parser);
+            closed = true;
+            break;
+        }
+
+        var value: char = parser->data->[parser->index];
+
+        if value == '\\' {
+            appendRawByte(ref raw, value);
+            advanceParser(parser);
+
+            if parser->index >= parser->count {
+                tstring::dropTString(ref raw);
+                return failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+            }
+
+            appendRawByte(ref raw, parser->data->[parser->index]);
+            advanceParser(parser);
+            continue;
+        }
+
+        appendRawByte(ref raw, value);
+        advanceParser(parser);
+    }
+
+    if !closed {
+        tstring::dropTString(ref raw);
+        return failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+    }
+
+    var decoded: tstring::TString = tstring::newTString();
+    var valid: bool = toml_string::unescapeMultilineBasicInto(tstring::toCString(ref raw), ref decoded);
+
+    tstring::dropTString(ref raw);
+
+    if !valid {
+        tstring::dropTString(ref decoded);
+        return failParser(parser, toml_error::TomlErrorKind=>InvalidEscape);
+    }
+
+    outText[0] = decoded;
+
+    return true;
+}
+
+fn parseMultilineLiteralString(parser: ptr[TomlParser], outText: ptr[tstring::TString]) bool {
+    advanceParser(parser);
+    advanceParser(parser);
+    advanceParser(parser);
+
+    if parser->index < parser->count && parser->data->[parser->index] == '\r' {
+        advanceParser(parser);
+    }
+
+    if parser->index < parser->count && parser->data->[parser->index] == '\n' {
+        advanceParser(parser);
+    }
+
+    var raw: tstring::TString = tstring::newTString();
+    var closed: bool = false;
+
+    while parser->index < parser->count {
+        if parser->index + 2 < parser->count
+            && parser->data->[parser->index] == '\''
+            && parser->data->[parser->index + 1] == '\''
+            && parser->data->[parser->index + 2] == '\''
+        {
+            advanceParser(parser);
+            advanceParser(parser);
+            advanceParser(parser);
+            closed = true;
+            break;
+        }
+
+        appendRawByte(ref raw, parser->data->[parser->index]);
+        advanceParser(parser);
+    }
+
+    if !closed {
+        tstring::dropTString(ref raw);
+        return failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+    }
+
+    var decoded: tstring::TString = tstring::newTString();
+    var valid: bool = toml_string::unescapeMultilineLiteralInto(tstring::toCString(ref raw), ref decoded);
+
+    tstring::dropTString(ref raw);
+
+    if !valid {
+        tstring::dropTString(ref decoded);
+        return failParser(parser, toml_error::TomlErrorKind=>InvalidString);
+    }
+
+    outText[0] = decoded;
+
+    return true;
+}
+
+fn tryParseDateTimeValue(parser: ptr[TomlParser], outNode: ptr[u32], handled: ptr[bool]) bool {
+    handled[0] = false;
+
+    var start: usize = parser->index;
+
+    if !(hasDateAt(parser, start)) && !(hasTimeAt(parser, start)) {
+        return true;
+    }
+
+    handled[0] = true;
+
+    if hasDateAt(parser, start) {
+        parser->index = parser->index + 10;
+
+        if parser->index < parser->count
+            && (parser->data->[parser->index] == 'T' || parser->data->[parser->index] == 't')
+        {
+            parser->index = parser->index + 1;
+
+            if !(consumeTime(parser, true)) {
+                return failParser(parser, toml_error::TomlErrorKind=>InvalidDateTime);
+            }
+        } else if parser->index + 1 < parser->count
+            && parser->data->[parser->index] == ' '
+            && hasTimeAt(parser, parser->index + 1)
+        {
+            parser->index = parser->index + 1;
+
+            if !(consumeTime(parser, true)) {
+                return failParser(parser, toml_error::TomlErrorKind=>InvalidDateTime);
+            }
+        }
+    } else {
+        if !(consumeTime(parser, false)) {
+            return failParser(parser, toml_error::TomlErrorKind=>InvalidTime);
+        }
+    }
+
+    var raw: tstring::TString = tstring::newTString();
+    appendRange(ref raw, parser->data, start, parser->index);
+
+    var parsed: optional::Optional[toml_datetime::TomlDateTime] = toml_datetime::parseDateTime(tstring::toCString(ref raw));
+
+    if !(optional::isSome(ref parsed)) {
+        tstring::dropTString(ref raw);
+        return failParser(parser, toml_error::TomlErrorKind=>InvalidDateTime);
+    }
+
+    if !(isValueDelimiterAt(parser, parser->index)) {
+        tstring::dropTString(ref raw);
+        return failParser(parser, toml_error::TomlErrorKind=>InvalidDateTime);
+    }
+
+    var dateTime: toml_datetime::TomlDateTime = optional::unwrap(ref parsed);
+    var node: u32 = appendNode(parser, newParserNode(
+        toml_value::TomlKind=>DateTime,
+        toml_number::TomlNumberKind=>None,
+        dateTime->kind,
+        0,
+        false,
+        0,
+        0.0
+    ));
+
+    setNodeText(parser, node, raw);
+    outNode[0] = node;
+
+    return true;
+}
+
+fn consumeTime(parser: ptr[TomlParser], allowOffset: bool) bool {
+    if !(hasTimeAt(parser, parser->index)) {
+        return false;
+    }
+
+    parser->index = parser->index + 8;
+
+    if parser->index < parser->count && parser->data->[parser->index] == '.' {
+        parser->index = parser->index + 1;
+
+        var digits: usize = 0;
+
+        while parser->index < parser->count {
+            var value: char = parser->data->[parser->index];
+
+            if value < '0' || value > '9' {
+                break;
+            }
+
+            digits = digits + 1;
+            parser->index = parser->index + 1;
+        }
+
+        if digits == 0 {
+            return false;
+        }
+    }
+
+    if allowOffset && parser->index < parser->count {
+        if parser->data->[parser->index] == 'Z' || parser->data->[parser->index] == 'z' {
+            parser->index = parser->index + 1;
+        } else if parser->data->[parser->index] == '+' || parser->data->[parser->index] == '-' {
+            if parser->index + 6 > parser->count {
+                return false;
+            }
+
+            if parser->data->[parser->index + 3] != ':' {
+                return false;
+            }
+
+            parser->index = parser->index + 6;
+        }
+    }
+
+    return true;
+}
+
+fn parseNumberValue(parser: ptr[TomlParser], outNode: ptr[u32]) bool {
+    var start: usize = parser->index;
+    var raw: tstring::TString = tstring::newTString();
+
+    while parser->index < parser->count {
+        var value: char = parser->data->[parser->index];
+
+        if isValueDelimiter(value) {
+            break;
+        }
+
+        appendRawByte(ref raw, value);
+        advanceParser(parser);
+    }
+
+    if tstring::len(ref raw) == 0 {
+        tstring::dropTString(ref raw);
+        return failParser(parser, toml_error::TomlErrorKind=>InvalidNumber);
+    }
+
+    var rawText: CString = tstring::toCString(ref raw);
+    var integer: optional::Optional[s64] = toml_number::parseInteger(rawText);
+
+    if optional::isSome(ref integer) {
+        var node: u32 = appendNode(parser, newParserNode(
+            toml_value::TomlKind=>Integer,
+            toml_number::TomlNumberKind=>Integer,
+            toml_datetime::TomlDateTimeKind=>None,
+            0,
+            false,
+            optional::unwrap(ref integer),
+            0.0
+        ));
+
+        setNodeText(parser, node, raw);
+        outNode[0] = node;
+
+        return ensureValueDelimiter(parser);
+    }
+
+    var floatValue: optional::Optional[f64] = toml_number::parseFloat(rawText);
+
+    if optional::isSome(ref floatValue) {
+        var node: u32 = appendNode(parser, newParserNode(
+            toml_value::TomlKind=>Float,
+            toml_number::TomlNumberKind=>Float,
+            toml_datetime::TomlDateTimeKind=>None,
+            0,
+            false,
+            0,
+            optional::unwrap(ref floatValue)
+        ));
+
+        setNodeText(parser, node, raw);
+        outNode[0] = node;
+
+        return ensureValueDelimiter(parser);
+    }
+
+    tstring::dropTString(ref raw);
+    parser->index = start;
+
+    return failParser(parser, toml_error::TomlErrorKind=>InvalidNumber);
+}
+
+fn parseKeyPath(parser: ptr[TomlParser], segments: ptr[KeySegments]) bool {
+    skipHorizontalWhitespace(parser);
+
+    while true {
+        var segment: tstring::TString = tstring::newTString();
+
+        if !(parseKeySegment(parser, ref segment)) {
+            tstring::dropTString(ref segment);
+            return false;
+        }
+
+        vec::push[tstring::TString](segments, segment);
+        skipHorizontalWhitespace(parser);
+
+        if parser->index < parser->count && parser->data->[parser->index] == '.' {
+            advanceParser(parser);
+            skipHorizontalWhitespace(parser);
+            continue;
+        }
+
+        break;
+    }
+
+    return true;
+}
+
+fn parseKeySegment(parser: ptr[TomlParser], outSegment: ptr[tstring::TString]) bool {
+    if parser->index >= parser->count {
+        return failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+    }
+
+    var value: char = parser->data->[parser->index];
+
+    if value == '"' {
+        if !(parseBasicString(parser, outSegment)) {
+            return false;
+        }
+
+        if tstring::len(outSegment) == 0 {
+            return true;
+        }
+
+        return true;
+    }
+
+    if value == '\'' {
+        if !(parseLiteralString(parser, outSegment)) {
+            return false;
+        }
+
+        return true;
+    }
+
+    var start: usize = parser->index;
+
+    while parser->index < parser->count && toml_key::isBareKeyChar(parser->data->[parser->index]) {
+        advanceParser(parser);
+    }
+
+    if parser->index == start {
+        return failParser(parser, toml_error::TomlErrorKind=>InvalidKey);
+    }
+
+    appendRange(outSegment, parser->data, start, parser->index);
+
+    return true;
+}
+
+fn resolveTableHeader(parser: ptr[TomlParser], segments: ptr[KeySegments], arrayOfTables: bool) u32 {
+    var count: usize = vec::getLength[tstring::TString](segments);
+
+    if count == 0 {
+        failParser(parser, toml_error::TomlErrorKind=>InvalidTableHeader);
+
+        return toml_node::TOML_NONE;
+    }
+
+    var current: u32 = parser->root;
+    var index: usize = 0;
+
+    while index < count {
+        var segment: tstring::TString = vec::at[tstring::TString](segments, index);
+        var last: bool = index + 1 == count;
+        var child: u32 = findChild(parser, current, ref segment);
+
+        if last {
+            if arrayOfTables {
+                if child == toml_node::TOML_NONE {
+                    child = appendNode(parser, newParserNode(
+                        toml_value::TomlKind=>Array,
+                        toml_number::TomlNumberKind=>None,
+                        toml_datetime::TomlDateTimeKind=>None,
+                        toml_node::TOML_FLAG_ARRAY_OF_TABLES,
+                        false,
+                        0,
+                        0.0
+                    ));
+
+                    setNodeKey(parser, child, tstring::copy(ref segment));
+                    appendChild(parser, current, child);
+                } else if !(isArrayOfTablesNode(parser, child)) {
+                    failParser(parser, toml_error::TomlErrorKind=>InvalidArrayOfTables);
+
+                    return toml_node::TOML_NONE;
+                }
+
+                var table: u32 = appendNode(parser, newParserNode(
+                    toml_value::TomlKind=>Table,
+                    toml_number::TomlNumberKind=>None,
+                    toml_datetime::TomlDateTimeKind=>None,
+                    toml_node::TOML_FLAG_AOT_ELEMENT,
+                    false,
+                    0,
+                    0.0
+                ));
+
+                appendChild(parser, child, table);
+
+                return table;
+            }
+
+            if child == toml_node::TOML_NONE {
+                child = appendNode(parser, newParserNode(
+                    toml_value::TomlKind=>Table,
+                    toml_number::TomlNumberKind=>None,
+                    toml_datetime::TomlDateTimeKind=>None,
+                    toml_node::TOML_FLAG_TABLE_EXPLICIT,
+                    false,
+                    0,
+                    0.0
+                ));
+
+                setNodeKey(parser, child, tstring::copy(ref segment));
+                appendChild(parser, current, child);
+
+                return child;
+            }
+
+            if !(isTableNode(parser, child)) {
+                failParser(parser, toml_error::TomlErrorKind=>InvalidTable);
+
+                return toml_node::TOML_NONE;
+            }
+
+            if isInlineTableNode(parser, child) || isSealedTableNode(parser, child) {
+                failParser(parser, toml_error::TomlErrorKind=>TableRedefinition);
+
+                return toml_node::TOML_NONE;
+            }
+
+            if isImplicitTableNode(parser, child) {
+                markTableExplicit(parser, child);
+
+                return child;
+            }
+
+            if isExplicitTableNode(parser, child) {
+                failParser(parser, toml_error::TomlErrorKind=>TableRedefinition);
+
+                return toml_node::TOML_NONE;
+            }
+
+            return child;
+        }
+
+        if child == toml_node::TOML_NONE {
+            child = appendNode(parser, newParserNode(
+                toml_value::TomlKind=>Table,
+                toml_number::TomlNumberKind=>None,
+                toml_datetime::TomlDateTimeKind=>None,
+                toml_node::TOML_FLAG_TABLE_IMPLICIT,
+                false,
+                0,
+                0.0
+            ));
+
+            setNodeKey(parser, child, tstring::copy(ref segment));
+            appendChild(parser, current, child);
+            current = child;
+        } else if isArrayOfTablesNode(parser, child) {
+            var lastElement: u32 = lastChild(parser, child);
+
+            if lastElement == toml_node::TOML_NONE {
+                failParser(parser, toml_error::TomlErrorKind=>InvalidArrayOfTables);
+
+                return toml_node::TOML_NONE;
+            }
+
+            current = lastElement;
+        } else if isTableNode(parser, child) {
+            if isInlineTableNode(parser, child) || isSealedTableNode(parser, child) {
+                failParser(parser, toml_error::TomlErrorKind=>InlineTableSealed);
+
+                return toml_node::TOML_NONE;
+            }
+
+            current = child;
+        } else {
+            failParser(parser, toml_error::TomlErrorKind=>InvalidTable);
+
+            return toml_node::TOML_NONE;
+        }
+
+        index = index + 1;
+    }
+
+    return current;
+}
+
+fn resolveDottedKey(parser: ptr[TomlParser], table: u32, segments: ptr[KeySegments], value: u32) bool {
+    var count: usize = vec::getLength[tstring::TString](segments);
+
+    if count == 0 {
+        return failParser(parser, toml_error::TomlErrorKind=>InvalidKey);
+    }
+
+    var current: u32 = table;
+    var index: usize = 0;
+
+    while index + 1 < count {
+        var segment: tstring::TString = vec::at[tstring::TString](segments, index);
+        var child: u32 = findChild(parser, current, ref segment);
+
+        if child == toml_node::TOML_NONE {
+            child = appendNode(parser, newParserNode(
+                toml_value::TomlKind=>Table,
+                toml_number::TomlNumberKind=>None,
+                toml_datetime::TomlDateTimeKind=>None,
+                toml_node::TOML_FLAG_TABLE_IMPLICIT,
+                false,
+                0,
+                0.0
+            ));
+
+            setNodeKey(parser, child, tstring::copy(ref segment));
+            appendChild(parser, current, child);
+            current = child;
+        } else if isArrayOfTablesNode(parser, child) {
+            var lastElement: u32 = lastChild(parser, child);
+
+            if lastElement == toml_node::TOML_NONE {
+                return failParser(parser, toml_error::TomlErrorKind=>DottedKeyConflict);
+            }
+
+            current = lastElement;
+        } else if isTableNode(parser, child) {
+            if isInlineTableNode(parser, child) || isSealedTableNode(parser, child) {
+                return failParser(parser, toml_error::TomlErrorKind=>InlineTableSealed);
+            }
+
+            current = child;
+        } else {
+            return failParser(parser, toml_error::TomlErrorKind=>DottedKeyConflict);
+        }
+
+        index = index + 1;
+    }
+
+    var lastSegment: tstring::TString = vec::at[tstring::TString](segments, count - 1);
+
+    if findChild(parser, current, ref lastSegment) != toml_node::TOML_NONE {
+        return failParser(parser, toml_error::TomlErrorKind=>DuplicateKey);
+    }
+
+    setNodeKey(parser, value, tstring::copy(ref lastSegment));
+    appendChild(parser, current, value);
+
+    return true;
+}
+
+fn findChild(parser: ptr[TomlParser], parent: u32, key: ptr[tstring::TString]) u32 {
+    var parentNode: toml_node::TomlNode = parserNodeAt(parser, parent);
+    var current: u32 = parentNode->firstChild;
+
+    while current != toml_node::TOML_NONE {
+        var node: toml_node::TomlNode = parserNodeAt(parser, current);
+
+        if tstring::equals(node.key, key) {
+            return current;
+        }
+
+        current = node->nextSibling;
+    }
+
+    return toml_node::TOML_NONE;
+}
+
+fn appendChild(parser: ptr[TomlParser], parent: u32, child: u32) void {
+    var parentNode: toml_node::TomlNode = parserNodeAt(parser, parent);
+
+    if parentNode->firstChild == toml_node::TOML_NONE {
+        setNodeFirstChild(parser, parent, child);
+
+        return;
+    }
+
+    var current: u32 = parentNode->firstChild;
+
+    while true {
+        var node: toml_node::TomlNode = parserNodeAt(parser, current);
+
+        if node->nextSibling == toml_node::TOML_NONE {
+            setNodeNextSibling(parser, current, child);
+
+            return;
+        }
+
+        current = node->nextSibling;
+    }
+}
+
+fn lastChild(parser: ptr[TomlParser], parent: u32) u32 {
+    var parentNode: toml_node::TomlNode = parserNodeAt(parser, parent);
+    var current: u32 = parentNode->firstChild;
+
+    if current == toml_node::TOML_NONE {
+        return toml_node::TOML_NONE;
+    }
+
+    var currentNode: toml_node::TomlNode = parserNodeAt(parser, current);
+    var next: u32 = currentNode->nextSibling;
+
+    while next != toml_node::TOML_NONE {
+        current = next;
+        currentNode = parserNodeAt(parser, current);
+        next = currentNode->nextSibling;
+    }
+
+    return current;
+}
+
+fn sealTableTree(parser: ptr[TomlParser], node: u32) void {
+    var current: toml_node::TomlNode = parserNodeAt(parser, node);
+
+    if current->kind == toml_value::TomlKind=>Table {
+        var data: ptr[toml_node::TomlNode] = vec::getDataPointer[toml_node::TomlNode](parser.nodes);
+        current->flags = current->flags | toml_node::TOML_FLAG_TABLE_INLINE | toml_node::TOML_FLAG_TABLE_SEALED;
+        data[node as usize] = current;
+    }
+
+    var child: u32 = current->firstChild;
+
+    while child != toml_node::TOML_NONE {
+        var childNode: toml_node::TomlNode = parserNodeAt(parser, child);
+
+        sealTableTree(parser, child);
+        child = childNode->nextSibling;
+    }
+}
+
+fn markTableExplicit(parser: ptr[TomlParser], node: u32) void {
+    var data: ptr[toml_node::TomlNode] = vec::getDataPointer[toml_node::TomlNode](parser.nodes);
+    var current: toml_node::TomlNode = data->[node as usize];
+
+    current->flags = (current->flags | toml_node::TOML_FLAG_TABLE_EXPLICIT) & 0xFD;
+    data[node as usize] = current;
+}
+
+fn isTableNode(parser: ptr[TomlParser], node: u32) bool {
+    var current: toml_node::TomlNode = parserNodeAt(parser, node);
+
+    return current->kind == toml_value::TomlKind=>Table;
+}
+
+fn isInlineTableNode(parser: ptr[TomlParser], node: u32) bool {
+    var current: toml_node::TomlNode = parserNodeAt(parser, node);
+
+    return current->kind == toml_value::TomlKind=>Table
+        && (current->flags & toml_node::TOML_FLAG_TABLE_INLINE) != 0;
+}
+
+fn isSealedTableNode(parser: ptr[TomlParser], node: u32) bool {
+    var current: toml_node::TomlNode = parserNodeAt(parser, node);
+
+    return current->kind == toml_value::TomlKind=>Table
+        && (current->flags & toml_node::TOML_FLAG_TABLE_SEALED) != 0;
+}
+
+fn isImplicitTableNode(parser: ptr[TomlParser], node: u32) bool {
+    var current: toml_node::TomlNode = parserNodeAt(parser, node);
+
+    return current->kind == toml_value::TomlKind=>Table
+        && (current->flags & toml_node::TOML_FLAG_TABLE_IMPLICIT) != 0;
+}
+
+fn isExplicitTableNode(parser: ptr[TomlParser], node: u32) bool {
+    var current: toml_node::TomlNode = parserNodeAt(parser, node);
+
+    return current->kind == toml_value::TomlKind=>Table
+        && (current->flags & toml_node::TOML_FLAG_TABLE_EXPLICIT) != 0;
+}
+
+fn isArrayOfTablesNode(parser: ptr[TomlParser], node: u32) bool {
+    var current: toml_node::TomlNode = parserNodeAt(parser, node);
+
+    return current->kind == toml_value::TomlKind=>Array
+        && (current->flags & toml_node::TOML_FLAG_ARRAY_OF_TABLES) != 0;
+}
+
+fn parseLiteral(parser: ptr[TomlParser], expected: CString) bool {
+    var count: usize = cstring::length(expected);
+    var index: usize = 0;
+
+    while index < count {
+        if parser->index >= parser->count || parser->data->[parser->index] != expected->[index] {
+            return failParser(parser, toml_error::TomlErrorKind=>InvalidValue);
+        }
+
+        advanceParser(parser);
+        index = index + 1;
+    }
+
+    return ensureValueDelimiter(parser);
+}
+
+fn ensureValueDelimiter(parser: ptr[TomlParser]) bool {
+    if !(isValueDelimiterAt(parser, parser->index)) {
+        return failParser(parser, toml_error::TomlErrorKind=>InvalidValue);
+    }
+
+    return true;
+}
+
+fn isValueDelimiterAt(parser: ptr[TomlParser], index: usize) bool {
+    if index >= parser->count {
+        return true;
+    }
+
+    return isValueDelimiter(parser->data->[index]);
+}
+
+fn isValueDelimiter(value: char) bool {
+    return value == ' ' || value == '\t' || value == '\n' || value == '\r'
+        || value == '#' || value == ',' || value == ']' || value == '}';
+}
+
+fn hasDateAt(parser: ptr[TomlParser], index: usize) bool {
+    if index + 10 > parser->count {
+        return false;
+    }
+
+    return isDigit(parser->data->[index])
+        && isDigit(parser->data->[index + 1])
+        && isDigit(parser->data->[index + 2])
+        && isDigit(parser->data->[index + 3])
+        && parser->data->[index + 4] == '-'
+        && isDigit(parser->data->[index + 5])
+        && isDigit(parser->data->[index + 6])
+        && parser->data->[index + 7] == '-'
+        && isDigit(parser->data->[index + 8])
+        && isDigit(parser->data->[index + 9]);
+}
+
+fn hasTimeAt(parser: ptr[TomlParser], index: usize) bool {
+    if index + 8 > parser->count {
+        return false;
+    }
+
+    return isDigit(parser->data->[index])
+        && isDigit(parser->data->[index + 1])
+        && parser->data->[index + 2] == ':'
+        && isDigit(parser->data->[index + 3])
+        && isDigit(parser->data->[index + 4])
+        && parser->data->[index + 5] == ':'
+        && isDigit(parser->data->[index + 6])
+        && isDigit(parser->data->[index + 7]);
+}
+
+fn isDigit(value: char) bool {
+    return value >= '0' && value <= '9';
+}
+
+fn appendRange(text: ptr[tstring::TString], data: ptr[char], start: usize, end: usize) void {
+    var index: usize = start;
+
+    while index < end {
+        appendRawByte(text, data->[index]);
+        index = index + 1;
+    }
+}
+
+fn appendRawByte(text: ptr[tstring::TString], value: char) void {
+    var buffer: array[char; 2];
+
+    buffer[0] = value;
+    buffer[1] = '\0';
+
+    tstring::appendCString(text, (ref buffer) as CString);
+}
+
+fn skipHorizontalWhitespace(parser: ptr[TomlParser]) void {
+    while parser->index < parser->count {
+        var value: char = parser->data->[parser->index];
+
+        if value != ' ' && value != '\t' {
+            break;
+        }
+
+        advanceParser(parser);
+    }
+}
+
+fn skipArrayWhitespace(parser: ptr[TomlParser]) void {
+    while parser->index < parser->count {
+        var value: char = parser->data->[parser->index];
+
+        if value == ' ' || value == '\t' || value == '\n' || value == '\r' {
+            advanceParser(parser);
+            continue;
+        }
+
+        if value == '#' {
+            skipComment(parser);
+            continue;
+        }
+
+        break;
+    }
+}
+
+fn skipComment(parser: ptr[TomlParser]) void {
+    while parser->index < parser->count {
+        var value: char = parser->data->[parser->index];
+
+        if value == '\n' || value == '\r' {
+            break;
+        }
+
+        advanceParser(parser);
+    }
+}
+
+fn advanceParser(parser: ptr[TomlParser]) void {
+    if parser->index >= parser->count {
+        return;
+    }
+
+    var value: char = parser->data->[parser->index];
+
+    if value == '\n' {
+        parser->line = parser->line + 1;
+        parser->column = 1;
+    } else {
+        parser->column = parser->column + 1;
+    }
+
+    parser->index = parser->index + 1;
+}
+
+fn appendNode(parser: ptr[TomlParser], node: toml_node::TomlNode) u32 {
+    vec::push[toml_node::TomlNode](parser.nodes, node);
+
+    return (vec::getLength[toml_node::TomlNode](parser.nodes) - 1) as u32;
+}
+
+fn parserNodeAt(parser: ptr[TomlParser], node: u32) toml_node::TomlNode {
+    var data: ptr[toml_node::TomlNode] = vec::getDataPointer[toml_node::TomlNode](parser.nodes);
+
+    return data->[node as usize];
+}
+
+fn setNodeText(parser: ptr[TomlParser], node: u32, text: tstring::TString) void {
+    var data: ptr[toml_node::TomlNode] = vec::getDataPointer[toml_node::TomlNode](parser.nodes);
+    var current: toml_node::TomlNode = data->[node as usize];
+
+    current->text = text;
+    data[node as usize] = current;
+}
+
+fn setNodeKey(parser: ptr[TomlParser], node: u32, key: tstring::TString) void {
+    var data: ptr[toml_node::TomlNode] = vec::getDataPointer[toml_node::TomlNode](parser.nodes);
+    var current: toml_node::TomlNode = data->[node as usize];
+
+    current->key = key;
+    data[node as usize] = current;
+}
+
+fn setNodeFirstChild(parser: ptr[TomlParser], node: u32, child: u32) void {
+    var data: ptr[toml_node::TomlNode] = vec::getDataPointer[toml_node::TomlNode](parser.nodes);
+    var current: toml_node::TomlNode = data->[node as usize];
+
+    current->firstChild = child;
+    data[node as usize] = current;
+}
+
+fn setNodeNextSibling(parser: ptr[TomlParser], node: u32, sibling: u32) void {
+    var data: ptr[toml_node::TomlNode] = vec::getDataPointer[toml_node::TomlNode](parser.nodes);
+    var current: toml_node::TomlNode = data->[node as usize];
+
+    current->nextSibling = sibling;
+    data[node as usize] = current;
+}
+
+fn freeKeySegments(segments: ptr[KeySegments]) void {
+    var count: usize = vec::getLength[tstring::TString](segments);
+    var index: usize = 0;
+
+    while index < count {
+        var segment: tstring::TString = vec::at[tstring::TString](segments, index);
+
+        tstring::dropTString(ref segment);
+        index = index + 1;
+    }
+
+    vec::dropVector[tstring::TString](segments);
+}
+
+fn parserFailure(parser: ptr[TomlParser]) toml_file::TomlFile {
+    var partial: toml_file::TomlFile = toml_file::newTomlFile();
+
+    partial->nodes = parser->nodes;
+    toml_file::dropTomlFile(ref partial);
+
+    return toml_file::newTomlFileWithError(
+        parser->errorKind,
+        parser->errorOffset,
+        parser->errorLine,
+        parser->errorColumn
+    );
+}
+
+fn failParser(parser: ptr[TomlParser], kind: u8) bool {
+    if parser->ok {
+        parser->ok = false;
+        parser->errorKind = kind;
+        parser->errorOffset = parser->index;
+        parser->errorLine = parser->line;
+        parser->errorColumn = parser->column;
+    }
+
+    return false;
+}
+
+fn parseBytesWithOptions(data: ptr[char], count: usize, options: ptr[TomlParseOptions]) toml_file::TomlFile @public {
+    if options == nullptr {
+        var defaults: TomlParseOptions = defaultTomlParseOptions();
+
+        return parseBytesWithOptions(data, count, ref defaults);
+    }
+
+    var parser: TomlParser = newTomlParser(data, count, options->maxDepth);
+
+    if !(parseDocument(ref parser)) {
+        return parserFailure(ref parser);
+    }
+
+    var file: toml_file::TomlFile = toml_file::newTomlFile();
+
+    file->nodes = parser->nodes;
+    file->root = parser->root;
+    file->ok = true;
+
+    return file;
+}
+
+fn parseBytesWithDepth(data: ptr[char], count: usize, maxDepth: usize) toml_file::TomlFile @public {
+    var options: TomlParseOptions = defaultTomlParseOptions();
+
+    options->maxDepth = maxDepth;
+
+    return parseBytesWithOptions(data, count, ref options);
+}
+
+fn parseBytes(data: ptr[char], count: usize) toml_file::TomlFile @public {
+    var options: TomlParseOptions = defaultTomlParseOptions();
+
+    return parseBytesWithOptions(data, count, ref options);
+}
+
+fn parseCStringWithOptions(text: CString, options: ptr[TomlParseOptions]) toml_file::TomlFile @public {
+    return parseBytesWithOptions(text as ptr[char], cstring::length(text), options);
+}
+
+fn parseCStringWithDepth(text: CString, maxDepth: usize) toml_file::TomlFile @public {
+    return parseBytesWithDepth(text as ptr[char], cstring::length(text), maxDepth);
+}
+
+fn parseCString(text: CString) toml_file::TomlFile @public {
+    return parseBytes(text as ptr[char], cstring::length(text));
+}
+
+fn parseTStringWithOptions(text: ptr[tstring::TString], options: ptr[TomlParseOptions]) toml_file::TomlFile @public {
+    return parseBytesWithOptions(tstring::toCString(text) as ptr[char], tstring::len(text), options);
+}
+
+fn parseTStringWithDepth(text: ptr[tstring::TString], maxDepth: usize) toml_file::TomlFile @public {
+    return parseBytesWithDepth(tstring::toCString(text) as ptr[char], tstring::len(text), maxDepth);
+}
+
+fn parseTString(text: ptr[tstring::TString]) toml_file::TomlFile @public {
+    return parseBytes(tstring::toCString(text) as ptr[char], tstring::len(text));
+}

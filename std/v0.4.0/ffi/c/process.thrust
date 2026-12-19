@@ -1,0 +1,220 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+type Pid @public = s32;
+type FileDescriptor @public = s32;
+
+const POSIX_STDIN_FILENO: s32 @public = 0;
+const POSIX_STDOUT_FILENO: s32 @public = 1;
+const POSIX_STDERR_FILENO: s32 @public = 2;
+
+const POSIX_WNOHANG: s32 @public = 1;
+const POSIX_F_GETFD: s32 @public = 1;
+const POSIX_F_SETFD: s32 @public = 2;
+const POSIX_FD_CLOEXEC: s32 @public = 1;
+
+const POSIX_POLLIN: s16 @public = 0x0001;
+const POSIX_POLLERR: s16 @public = 0x0008;
+const POSIX_POLLHUP: s16 @public = 0x0010;
+
+const POSIX_SIGHUP: s32 @public = 1;
+const POSIX_SIGINT: s32 @public = 2;
+const POSIX_SIGQUIT: s32 @public = 3;
+const POSIX_SIGABRT: s32 @public = 6;
+const POSIX_SIGKILL: s32 @public = 9;
+const POSIX_SIGTERM: s32 @public = 15;
+
+const POSIX_EPERM: s32 @public = 1;
+const POSIX_ENOENT: s32 @public = 2;
+const POSIX_EINTR: s32 @public = 4;
+const POSIX_ECHILD: s32 @public = 10;
+const POSIX_EACCES: s32 @public = 13;
+const POSIX_EINVAL: s32 @public = 22;
+const POSIX_EPIPE: s32 @public = 32;
+
+const POSIX_EXEC_FAILURE_STATUS: s32 @public = 127;
+
+const WIN_STARTF_USESTDHANDLES: u32 @public = 0x00000100;
+const WIN_HANDLE_FLAG_INHERIT: u32 @public = 0x00000001;
+const WIN_INFINITE: u32 @public = 0xFFFFFFFF;
+const WIN_WAIT_OBJECT_0: u32 @public = 0;
+const WIN_WAIT_TIMEOUT: u32 @public = 0x00000102;
+const WIN_WAIT_FAILED: u32 @public = 0xFFFFFFFF;
+const WIN_STILL_ACTIVE: u32 @public = 259;
+const WIN_CREATE_UNICODE_ENVIRONMENT: u32 @public = 0x00000400;
+const WIN_DUPLICATE_SAME_ACCESS: u32 @public = 0x00000002;
+
+const WIN_STD_INPUT_HANDLE: u32 @public = 0xFFFFFFF6;
+const WIN_STD_OUTPUT_HANDLE: u32 @public = 0xFFFFFFF5;
+const WIN_STD_ERROR_HANDLE: u32 @public = 0xFFFFFFF4;
+
+const WIN_ERROR_FILE_NOT_FOUND: s32 @public = 2;
+const WIN_ERROR_ACCESS_DENIED: s32 @public = 5;
+const WIN_ERROR_NOT_ENOUGH_MEMORY: s32 @public = 8;
+const WIN_ERROR_BROKEN_PIPE: s32 @public = 109;
+const WIN_ERROR_HANDLE_EOF: s32 @public = 38;
+const WIN_ERROR_INVALID_PARAMETER: s32 @public = 87;
+const WIN_ERROR_BAD_EXE_FORMAT: s32 @public = 193;
+
+struct PollFd @public {
+    descriptor: s32,
+    events: s16,
+    revents: s16
+}
+
+struct StartupInfoW @public {
+    size: u32,
+    reserved: ptr[u16],
+    desktop: ptr[u16],
+    title: ptr[u16],
+    x: u32,
+    y: u32,
+    xSize: u32,
+    ySize: u32,
+    xCountChars: u32,
+    yCountChars: u32,
+    fillAttribute: u32,
+    flags: u32,
+    showWindow: u16,
+    reserved2Size: u16,
+    reserved2: ptr[u8],
+    stdInput: ptr,
+    stdOutput: ptr,
+    stdError: ptr
+}
+
+struct ProcessInformation @public {
+    process: ptr,
+    thread: ptr,
+    processId: u32,
+    threadId: u32
+}
+
+@if(isUnix()) fn unixFork() s32 @public @extern("fork") @convention("C");
+@else const hasUnixFork: bool @public = false;
+
+@if(isUnix()) fn unixExecvp(file: CString, argv: ptr[ptr[char]]) s32 @public @extern("execvp") @convention("C");
+@else const hasUnixExecvp: bool @public = false;
+
+@if(isUnix()) fn unixExecve(path: CString, argv: ptr[ptr[char]], envp: ptr[ptr[char]]) s32 @public @extern("execve") @convention("C");
+@else const hasUnixExecve: bool @public = false;
+
+@if(isUnix()) fn unixWaitpid(pid: s32, status: ptr[s32], options: s32) s32 @public @extern("waitpid") @convention("C");
+@else const hasUnixWaitpid: bool @public = false;
+
+@if(isUnix()) fn unixPipe(descriptors: ptr[s32]) s32 @public @extern("pipe") @convention("C");
+@else const hasUnixPipe: bool @public = false;
+
+@if(isUnix()) fn unixFcntl(descriptor: s32, command: s32, argument: s32) s32 @public @extern("fcntl") @convention("C");
+@else const hasUnixFcntl: bool @public = false;
+
+@if(isUnix()) fn unixDup2(oldDescriptor: s32, newDescriptor: s32) s32 @public @extern("dup2") @convention("C");
+@else const hasUnixDup2: bool @public = false;
+
+@if(isUnix()) fn unixKill(pid: s32, signal: s32) s32 @public @extern("kill") @convention("C");
+@else const hasUnixKill: bool @public = false;
+
+@if(isUnix()) fn unixAbort() void @public @extern("abort") @convention("C");
+@else const hasUnixAbort: bool @public = false;
+
+@if(isUnix()) fn unixExit(status: s32) void @public @extern("_exit") @convention("C");
+@else const hasUnixExit: bool @public = false;
+
+@if(isUnix()) fn unixGetpid() s32 @public @extern("getpid") @convention("C");
+@else const hasUnixGetpid: bool @public = false;
+
+@if(isUnix()) fn unixPoll(descriptors: ptr[PollFd], count: usize, timeout: s32) s32 @public @extern("poll") @convention("C");
+@else const hasUnixPoll: bool @public = false;
+
+@if(isWindows()) fn winCreateProcess(
+    applicationName: ptr[u16],
+    commandLine: ptr[u16],
+    processAttributes: ptr,
+    threadAttributes: ptr,
+    inheritHandles: s32,
+    creationFlags: u32,
+    environment: ptr,
+    currentDirectory: ptr[u16],
+    startupInfo: ptr[StartupInfoW],
+    processInformation: ptr[ProcessInformation]
+) s32 @public @extern("CreateProcessW") @convention("C");
+@else const hasWinCreateProcess: bool @public = false;
+
+@if(isWindows()) fn winCreatePipe(readPipe: ptr[ptr], writePipe: ptr[ptr], attributes: ptr, size: u32) s32 @public @extern("CreatePipe") @convention("C");
+@else const hasWinCreatePipe: bool @public = false;
+
+@if(isWindows()) fn winSetHandleInformation(handle: ptr, mask: u32, flags: u32) s32 @public @extern("SetHandleInformation") @convention("C");
+@else const hasWinSetHandleInformation: bool @public = false;
+
+@if(isWindows()) fn winDuplicateHandle(
+    sourceProcess: ptr,
+    sourceHandle: ptr,
+    targetProcess: ptr,
+    targetHandle: ptr[ptr],
+    access: u32,
+    inheritHandle: s32,
+    options: u32
+) s32 @public @extern("DuplicateHandle") @convention("C");
+@else const hasWinDuplicateHandle: bool @public = false;
+
+@if(isWindows()) fn winGetCurrentProcess() ptr @public @extern("GetCurrentProcess") @convention("C");
+@else const hasWinGetCurrentProcess: bool @public = false;
+
+@if(isWindows()) fn winGetCurrentProcessId() u32 @public @extern("GetCurrentProcessId") @convention("C");
+@else const hasWinGetCurrentProcessId: bool @public = false;
+
+@if(isWindows()) fn winGetExitCodeProcess(handle: ptr, exitCode: ptr[u32]) s32 @public @extern("GetExitCodeProcess") @convention("C");
+@else const hasWinGetExitCodeProcess: bool @public = false;
+
+@if(isWindows()) fn winTerminateProcess(handle: ptr, exitCode: u32) s32 @public @extern("TerminateProcess") @convention("C");
+@else const hasWinTerminateProcess: bool @public = false;
+
+@if(isWindows()) fn winReadFile(handle: ptr, buffer: ptr, length: u32, read: ptr[u32], overlapped: ptr) s32 @public @extern("ReadFile") @convention("C");
+@else const hasWinReadFile: bool @public = false;
+
+@if(isWindows()) fn winWriteFile(handle: ptr, buffer: ptr, length: u32, written: ptr[u32], overlapped: ptr) s32 @public @extern("WriteFile") @convention("C");
+@else const hasWinWriteFile: bool @public = false;
+
+@if(isWindows()) fn winPeekNamedPipe(handle: ptr, buffer: ptr, length: u32, available: ptr[u32], left: ptr[u32], reserved: ptr) s32 @public @extern("PeekNamedPipe") @convention("C");
+@else const hasWinPeekNamedPipe: bool @public = false;
+
+@if(isWindows()) fn winGetStdHandle(kind: u32) ptr @public @extern("GetStdHandle") @convention("C");
+@else const hasWinGetStdHandle: bool @public = false;
+
+@if(isWindows()) fn winGetOsFileHandle(descriptor: s32) s64 @public @extern("_get_osfhandle") @convention("C");
+@else const hasWinGetOsFileHandle: bool @public = false;
+
+@if(isWindows()) fn winGetEnvironmentStringsW() ptr[u16] @public @extern("GetEnvironmentStringsW") @convention("C");
+@else const hasWinGetEnvironmentStringsW: bool @public = false;
+
+@if(isWindows()) fn winFreeEnvironmentStringsW(block: ptr[u16]) s32 @public @extern("FreeEnvironmentStringsW") @convention("C");
+@else const hasWinFreeEnvironmentStringsW: bool @public = false;
+
+@if(isWindows()) fn winExitProcess(code: u32) void @public @extern("ExitProcess") @convention("C");
+@else const hasWinExitProcess: bool @public = false;
+
+@if(isWindows()) fn winAbort() void @public @extern("abort") @convention("C");
+@else const hasWinAbort: bool @public = false;

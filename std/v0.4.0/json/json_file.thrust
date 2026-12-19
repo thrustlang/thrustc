@@ -1,0 +1,86 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0024";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::collections::vector as vec;
+import std::json::json_error;
+import std::json::json_node;
+import std::tstring;
+
+// Must match json_value::JSON_NONE.
+const JSON_NONE: u32 = 0xFFFFFFFF;
+
+struct JsonFile @public {
+    nodes: vec::Vector[json_node::JsonNode],
+    root: u32,
+    ok: bool,
+    error: json_error::JsonError
+}
+
+fn newJsonFile() JsonFile @public {
+    return new JsonFile {
+        nodes: vec::newVector[json_node::JsonNode](),
+        root: JSON_NONE,
+        ok: true,
+        error: json_error::newJsonError()
+    };
+}
+
+fn newJsonFileWithError(kind: u8, offset: usize, line: u32, column: u32) JsonFile @public {
+    var file: JsonFile = newJsonFile();
+
+    file->ok = false;
+    file->error = json_error::makeJsonError(kind, offset, line, column);
+
+    return file;
+}
+
+fn dropJsonFile(file: ptr[JsonFile]) void @public @deallocator {
+    if file == nullptr {
+        return;
+    }
+
+    var nodes: vec::Vector[json_node::JsonNode] = file->nodes;
+    var data: ptr[json_node::JsonNode] = vec::getDataPointer[json_node::JsonNode](ref nodes);
+    var count: usize = vec::getLength[json_node::JsonNode](ref nodes);
+    var index: usize = 0;
+
+    while index < count {
+        var node: json_node::JsonNode = data->[index];
+
+        tstring::dropTString(node.text);
+        tstring::dropTString(node.key);
+
+        index = index + 1;
+    }
+
+    vec::dropVector[json_node::JsonNode](ref nodes);
+
+    file->nodes = vec::newVector[json_node::JsonNode]();
+    file->root = JSON_NONE;
+    file->ok = false;
+    file->error = json_error::newJsonError();
+}

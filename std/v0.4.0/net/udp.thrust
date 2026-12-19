@@ -1,0 +1,264 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::error;
+import std::ffi::c::net as c;
+import std::mem;
+import std::net::socket as socket;
+import std::result;
+
+const INVALID_HANDLE: s64 @public = -1;
+const MSG_NOSIGNAL_LINUX: s32 @public = 0x4000;
+
+struct UdpSocket @public {
+    handle: s64
+}
+
+fn newUdpSocket(handle: s64) UdpSocket @public {
+    return new UdpSocket {
+        handle: handle
+    };
+}
+
+fn dropUdpSocket(socket: ptr[UdpSocket]) void @public @deallocator {
+    if socket->handle != INVALID_HANDLE {
+        socket::closeHandle(socket->handle);
+    }
+
+    socket->handle = INVALID_HANDLE;
+}
+
+fn bind(host: CString, port: u16) result::Result[UdpSocket, error::Error] @public {
+    socket::initSocket();
+
+    var rawSockaddr: ptr = socket::createSocketAddress(host, port);
+
+    if rawSockaddr == nullptr {
+        return failure(newUdpSocket(INVALID_HANDLE), -1);
+    }
+
+    var handle: s64 = INVALID_HANDLE;
+    var status: s32 = 0;
+
+    @if(isWindows()) {
+        var raw: usize = c::winSocket(c::AF_INET, c::SOCK_DGRAM, c::IPPROTO_UDP);
+
+        if raw == (0xFFFFFFFFFFFFFFFF as usize) {
+            mem::freeMemory(rawSockaddr);
+            return failure(newUdpSocket(INVALID_HANDLE), c::winGetLastError());
+        }
+
+        handle = raw as s64;
+        status = c::winBind(raw, rawSockaddr, 16);
+    } @else {
+        var raw: s32 = c::unixSocket(c::AF_INET, c::SOCK_DGRAM, c::IPPROTO_UDP);
+
+        if raw < 0 {
+            mem::freeMemory(rawSockaddr);
+            return failure(newUdpSocket(INVALID_HANDLE), socket::lastErrorCode());
+        }
+
+        handle = raw as s64;
+        status = c::unixBind(raw, rawSockaddr, 16);
+    }
+
+    mem::freeMemory(rawSockaddr);
+
+    if status != 0 {
+        var code: s32 = socket::lastErrorCode();
+
+        socket::closeHandle(handle);
+
+        return failure(newUdpSocket(INVALID_HANDLE), code);
+    }
+
+    return error::ok(newUdpSocket(handle));
+}
+
+fn recvFrom(socket: ptr[UdpSocket], buffer: ptr[u8], length: usize) result::Result[usize, error::Error] @public {
+    var rawSockaddr: ptr = mem::allocateInitializedMemory(16, sizeOf(u8));
+    var winLength: s32 = 16;
+    var unixLength: u32 = 16;
+    var received: ssize = 0 as ssize;
+
+    @if(isWindows()) {
+        received = c::winRecvFrom(
+            socket->handle as usize,
+            buffer as ptr,
+            length as s32,
+            0,
+            rawSockaddr,
+            ref winLength
+        ) as ssize;
+    } @else {
+        received = c::unixRecvFrom(
+            socket->handle as s32,
+            buffer as ptr,
+            length,
+            0,
+            rawSockaddr,
+            ref unixLength
+        );
+    }
+
+    mem::freeMemory(rawSockaddr);
+
+    if received < 0 {
+        return failure(0, socket::lastErrorCode());
+    }
+
+    return error::ok(received as usize);
+}
+
+fn sendTo(socket: ptr[UdpSocket], buffer: ptr[u8], length: usize, host: CString, port: u16) result::Result[usize, error::Error] @public {
+    var rawSockaddr: ptr = socket::createSocketAddress(host, port);
+
+    if rawSockaddr == nullptr {
+        return failure(0, -1);
+    }
+
+    var sent: ssize = 0 as ssize;
+
+    @if(isWindows()) {
+        sent = c::winSendTo(
+            socket->handle as usize,
+            buffer as ptr,
+            length as s32,
+            0,
+            rawSockaddr,
+            16
+        ) as ssize;
+    } @else {
+        sent = c::unixSendTo(socket->handle as s32, buffer as ptr, length, 0, rawSockaddr, 16);
+    }
+
+    mem::freeMemory(rawSockaddr);
+
+    if sent < 0 {
+        return failure(0, socket::lastErrorCode());
+    }
+
+    return error::ok(sent as usize);
+}
+
+fn localPort(socket: ptr[UdpSocket]) result::Result[u16, error::Error] @public {
+    var rawSockaddr: ptr = mem::allocateInitializedMemory(16, sizeOf(u8));
+    var winLength: s32 = 16;
+    var unixLength: u32 = 16;
+    var status: s32 = 0;
+
+    @if(isWindows()) {
+        status = c::winGetSockName(socket->handle as usize, rawSockaddr, ref winLength);
+    } @else {
+        status = c::unixGetSockName(socket->handle as s32, rawSockaddr, ref unixLength);
+    }
+
+    if status != 0 {
+        var code: s32 = socket::lastErrorCode();
+
+        mem::freeMemory(rawSockaddr);
+
+        return failure(0, code);
+    }
+
+    var port: u16 = socket::readPort(rawSockaddr);
+
+    mem::freeMemory(rawSockaddr);
+
+    return error::ok(port);
+}
+
+fn connect(socket: ptr[UdpSocket], host: CString, port: u16) result::Result[bool, error::Error] @public {
+    var rawSockaddr: ptr = socket::createSocketAddress(host, port);
+
+    if rawSockaddr == nullptr {
+        return failure(false, -1);
+    }
+
+    var status: s32 = 0;
+
+    @if(isWindows()) {
+        status = c::winConnect(socket->handle as usize, rawSockaddr, 16);
+    } @else {
+        status = c::unixConnect(socket->handle as s32, rawSockaddr, 16);
+    }
+
+    mem::freeMemory(rawSockaddr);
+
+    if status != 0 {
+        return failure(false, socket::lastErrorCode());
+    }
+
+    return error::ok(true);
+}
+
+fn recv(socket: ptr[UdpSocket], buffer: ptr[u8], length: usize) result::Result[usize, error::Error] @public {
+    if length == 0 {
+        return error::ok(0);
+    }
+
+    var received: ssize = 0 as ssize;
+
+    @if(isWindows()) {
+        received = c::winRecv(socket->handle as usize, buffer as ptr, length as s32, 0) as ssize;
+    } @else {
+        received = c::unixRecv(socket->handle as s32, buffer as ptr, length, 0);
+    }
+
+    if received < 0 {
+        return failure(0, socket::lastErrorCode());
+    }
+
+    return error::ok(received as usize);
+}
+
+fn send(socket: ptr[UdpSocket], buffer: ptr[u8], length: usize) result::Result[usize, error::Error] @public {
+    if length == 0 {
+        return error::ok(0);
+    }
+
+    var sent: ssize = 0 as ssize;
+
+    @if(isWindows()) {
+        sent = c::winSend(socket->handle as usize, buffer as ptr, length as s32, 0) as ssize;
+    } @else {
+        sent = c::unixSend(socket->handle as s32, buffer as ptr, length, 0);
+    }
+
+    if sent < 0 {
+        return failure(0, socket::lastErrorCode());
+    }
+
+    return error::ok(sent as usize);
+}
+
+fn close(socket: ptr[UdpSocket]) void @public {
+    dropUdpSocket(socket);
+}
+
+fn failure [T] (value: T, code: s32) result::Result[T, error::Error] {
+    return error::err[T](value, error::withCode(error::ErrorKind=>Network, code));
+}

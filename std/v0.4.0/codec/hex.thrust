@@ -1,0 +1,209 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::collections::tarray;
+import std::collections::vector as vec;
+import std::cstring;
+import std::mem;
+import std::tstring;
+
+struct HexDecodeResult @public {
+    data: tarray::TArray[u8],
+    ok: bool
+}
+
+fn newHexDecodeResult() HexDecodeResult @public {
+    return new HexDecodeResult {
+        data: tarray::newTArray[u8](),
+        ok: false
+    };
+}
+
+fn decode(text: ptr[char], length: usize) HexDecodeResult @public {
+    if length == 0 {
+        return new HexDecodeResult {
+            data: tarray::newTArray[u8](),
+            ok: true
+        };
+    }
+
+    if length % 2 != 0 {
+        return newHexDecodeResult();
+    }
+
+    var output: ptr[u8] = mem::allocateMemory(length / 2) as ptr[u8];
+    var inputIndex: usize = 0;
+    var outputIndex: usize = 0;
+
+    while inputIndex < length {
+        var high: s32 = decodeNibble(text->[inputIndex]);
+        var low: s32 = decodeNibble(text->[inputIndex + 1]);
+
+        if high < 0 || low < 0 {
+            mem::freeMemory(output as ptr);
+
+            return newHexDecodeResult();
+        }
+
+        output[outputIndex] = (((high << 4) | low) as u8);
+        inputIndex = inputIndex + 2;
+        outputIndex = outputIndex + 1;
+    }
+
+    return new HexDecodeResult {
+        data: new tarray::TArray[u8] {
+            data: output,
+            length: outputIndex
+        },
+        ok: true
+    };
+}
+
+fn encodeUpper(data: ptr[u8], length: usize) tstring::TString @public {
+    var output: vec::Vector[char] = vec::withCapacity[char](encodedLength(length) + 1);
+
+    if length > 0 {
+        var inputIndex: usize = 0;
+
+        while inputIndex < length {
+            var value: u8 = data->[inputIndex];
+
+            vec::push[char](ref output, nibbleChar((value >> 4) & 0x0F, true));
+            vec::push[char](ref output, nibbleChar(value & 0x0F, true));
+            inputIndex = inputIndex + 1;
+        }
+    }
+
+    var text: tstring::TString = tstring::fromVector[char](ref output);
+
+    vec::dropVector[char](ref output);
+
+    return text;
+}
+
+fn encode(data: ptr[u8], length: usize) tstring::TString @public {
+    var output: vec::Vector[char] = vec::withCapacity[char](encodedLength(length) + 1);
+
+    if length > 0 {
+        var inputIndex: usize = 0;
+
+        while inputIndex < length {
+            var value: u8 = data->[inputIndex];
+
+            vec::push[char](ref output, nibbleChar((value >> 4) & 0x0F, false));
+            vec::push[char](ref output, nibbleChar(value & 0x0F, false));
+            inputIndex = inputIndex + 1;
+        }
+    }
+
+    var text: tstring::TString = tstring::fromVector[char](ref output);
+
+    vec::dropVector[char](ref output);
+
+    return text;
+}
+
+fn decodeInto(text: ptr[char], length: usize, output: ptr[u8]) ssize @public {
+    var decoded: HexDecodeResult = decode(text, length);
+
+    if !(decoded->ok) {
+        return (-1) as ssize;
+    }
+
+    var data: tarray::TArray[u8] = decoded->data;
+
+    if data->length > 0 {
+        mem::copyMemory(output as ptr, data->data as ptr, data->length);
+    }
+
+    var written: ssize = data->length as ssize;
+
+    tarray::dropTArray[u8](ref data);
+
+    return written;
+}
+
+fn decodeNibble(value: char) s32 {
+    if value >= '0' && value <= '9' {
+        return (value as s32) - ('0' as s32);
+    }
+
+    if value >= 'a' && value <= 'f' {
+        return (value as s32) - ('a' as s32) + 10;
+    }
+
+    if value >= 'A' && value <= 'F' {
+        return (value as s32) - ('A' as s32) + 10;
+    }
+
+    return -1;
+}
+
+fn encodeInto(data: ptr[u8], length: usize, output: ptr[char]) usize @public {
+    var index: usize = 0;
+
+    while index < length {
+        var value: u8 = data->[index];
+
+        output[index * 2] = nibbleChar((value >> 4) & 0x0F, false);
+        output[index * 2 + 1] = nibbleChar(value & 0x0F, false);
+        index = index + 1;
+    }
+
+    return length * 2;
+}
+
+fn nibbleChar(value: u8, upper: bool) char {
+    if value < 10 {
+        return (('0' as u8) + value) as char;
+    }
+
+    if upper {
+        return (('A' as u8) + (value - 10)) as char;
+    }
+
+    return (('a' as u8) + (value - 10)) as char;
+}
+
+fn decodeCString(text: CString) HexDecodeResult @public {
+    return decode(text as ptr[char], cstring::length(text));
+}
+
+fn toTString(data: ptr[u8], length: usize) tstring::TString @public {
+    return encode(data, length);
+}
+
+fn toCString(text: ptr[tstring::TString]) CString @public {
+    return tstring::toCString(text);
+}
+
+fn encodedLength(length: usize) usize @public {
+    return length * 2;
+}
+
+fn decodedLength(length: usize) usize @public {
+    return length / 2;
+}

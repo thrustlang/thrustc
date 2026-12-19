@@ -1,0 +1,290 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::cstring;
+import std::intrinsics::int as int;
+import std::mem;
+
+const DIGEST_SIZE: usize @public = 32;
+const BLOCK_SIZE: usize @public = 64;
+
+const K: array[u32; 64] = fixed[
+    0x428A2F98, 0x71374491, 0xB5C0FBCF, 0xE9B5DBA5,
+    0x3956C25B, 0x59F111F1, 0x923F82A4, 0xAB1C5ED5,
+    0xD807AA98, 0x12835B01, 0x243185BE, 0x550C7DC3,
+    0x72BE5D74, 0x80DEB1FE, 0x9BDC06A7, 0xC19BF174,
+    0xE49B69C1, 0xEFBE4786, 0x0FC19DC6, 0x240CA1CC,
+    0x2DE92C6F, 0x4A7484AA, 0x5CB0A9DC, 0x76F988DA,
+    0x983E5152, 0xA831C66D, 0xB00327C8, 0xBF597FC7,
+    0xC6E00BF3, 0xD5A79147, 0x06CA6351, 0x14292967,
+    0x27B70A85, 0x2E1B2138, 0x4D2C6DFC, 0x53380D13,
+    0x650A7354, 0x766A0ABB, 0x81C2C92E, 0x92722C85,
+    0xA2BFE8A1, 0xA81A664B, 0xC24B8B70, 0xC76C51A3,
+    0xD192E819, 0xD6990624, 0xF40E3585, 0x106AA070,
+    0x19A4C116, 0x1E376C08, 0x2748774C, 0x34B0BCB5,
+    0x391C0CB3, 0x4ED8AA4A, 0x5B9CCA4F, 0x682E6FF3,
+    0x748F82EE, 0x78A5636F, 0x84C87814, 0x8CC70208,
+    0x90BEFFFA, 0xA4506CEB, 0xBEF9A3F7, 0xC67178F2
+];
+
+struct Sha256 @public {
+    state: ptr[u32],
+    buffer: ptr[u8],
+    totalLength: u64,
+    bufferLength: usize
+}
+
+fn newSha256() Sha256 @public {
+    var context: Sha256 = new Sha256 {
+        state: mem::allocateInitializedMemory(8, sizeOf(u32)) as ptr[u32],
+        buffer: mem::allocateInitializedMemory(64, sizeOf(u8)) as ptr[u8],
+        totalLength: 0,
+        bufferLength: 0
+    };
+
+    reset(ref context);
+
+    return context;
+}
+
+fn dropSha256(context: ptr[Sha256]) void @public @deallocator {
+    if context->state != nullptr {
+        mem::freeMemory(context->state as ptr);
+    }
+
+    if context->buffer != nullptr {
+        mem::freeMemory(context->buffer as ptr);
+    }
+
+    context->state = nullptr;
+    context->buffer = nullptr;
+    context->totalLength = 0;
+    context->bufferLength = 0;
+}
+
+fn compress(context: ptr[Sha256]) void {
+    var words: array[u32; 64];
+    var index: usize = 0;
+
+    while index < 16 {
+        var offset: usize = index * 4;
+
+        words[index] = ((context->buffer->[offset] as u32) << 24)
+            | ((context->buffer->[offset + 1] as u32) << 16)
+            | ((context->buffer->[offset + 2] as u32) << 8)
+            | (context->buffer->[offset + 3] as u32);
+        index = index + 1;
+    }
+
+    while index < 64 {
+        var s0: u32 = rotateRight(words->[index - 15], 7)
+            ^ rotateRight(words->[index - 15], 18)
+            ^ (words->[index - 15] >> 3);
+        var s1: u32 = rotateRight(words->[index - 2], 17)
+            ^ rotateRight(words->[index - 2], 19)
+            ^ (words->[index - 2] >> 10);
+
+        words[index] = int::wrappingAddU32(
+            int::wrappingAddU32(words->[index - 16], s0),
+            int::wrappingAddU32(words->[index - 7], s1)
+        );
+        index = index + 1;
+    }
+
+    var a: u32 = context->state->[0];
+    var b: u32 = context->state->[1];
+    var c: u32 = context->state->[2];
+    var d: u32 = context->state->[3];
+    var e: u32 = context->state->[4];
+    var f: u32 = context->state->[5];
+    var g: u32 = context->state->[6];
+    var h: u32 = context->state->[7];
+
+    index = 0;
+
+    while index < 64 {
+        var s1: u32 = rotateRight(e, 6) ^ rotateRight(e, 11) ^ rotateRight(e, 25);
+        var choice: u32 = (e & f) ^ ((~e) & g);
+        var temp1: u32 = int::wrappingAddU32(
+            int::wrappingAddU32(
+                int::wrappingAddU32(h, s1),
+                int::wrappingAddU32(choice, K->[index])
+            ),
+            words->[index]
+        );
+        var s0: u32 = rotateRight(a, 2) ^ rotateRight(a, 13) ^ rotateRight(a, 22);
+        var majority: u32 = (a & b) ^ (a & c) ^ (b & c);
+        var temp2: u32 = int::wrappingAddU32(s0, majority);
+
+        h = g;
+        g = f;
+        f = e;
+        e = int::wrappingAddU32(d, temp1);
+        d = c;
+        c = b;
+        b = a;
+        a = int::wrappingAddU32(temp1, temp2);
+        index = index + 1;
+    }
+
+    context->state[0] = int::wrappingAddU32(context->state->[0], a);
+    context->state[1] = int::wrappingAddU32(context->state->[1], b);
+    context->state[2] = int::wrappingAddU32(context->state->[2], c);
+    context->state[3] = int::wrappingAddU32(context->state->[3], d);
+    context->state[4] = int::wrappingAddU32(context->state->[4], e);
+    context->state[5] = int::wrappingAddU32(context->state->[5], f);
+    context->state[6] = int::wrappingAddU32(context->state->[6], g);
+    context->state[7] = int::wrappingAddU32(context->state->[7], h);
+}
+
+fn finish(context: ptr[Sha256], digest: ptr[u8]) void @public {
+    var bitLength: u64 = context->totalLength * 8;
+    var index: usize = context->bufferLength;
+
+    context->buffer[index] = 0x80;
+    index = index + 1;
+
+    if index > 56 {
+        while index < BLOCK_SIZE {
+            context->buffer[index] = 0;
+            index = index + 1;
+        }
+
+        compress(context);
+        index = 0;
+    }
+
+    while index < 56 {
+        context->buffer[index] = 0;
+        index = index + 1;
+    }
+
+    var shift: u32 = 56;
+
+    while shift != 0 {
+        context->buffer[63 - (shift / 8)] = (bitLength >> shift) as u8;
+        shift = shift - 8;
+    }
+
+    context->buffer[56] = (bitLength >> 56) as u8;
+    context->buffer[57] = (bitLength >> 48) as u8;
+    context->buffer[58] = (bitLength >> 40) as u8;
+    context->buffer[59] = (bitLength >> 32) as u8;
+    context->buffer[60] = (bitLength >> 24) as u8;
+    context->buffer[61] = (bitLength >> 16) as u8;
+    context->buffer[62] = (bitLength >> 8) as u8;
+    context->buffer[63] = bitLength as u8;
+
+    compress(context);
+
+    index = 0;
+
+    while index < 8 {
+        var word: u32 = context->state->[index];
+
+        digest[index * 4] = (word >> 24) as u8;
+        digest[index * 4 + 1] = (word >> 16) as u8;
+        digest[index * 4 + 2] = (word >> 8) as u8;
+        digest[index * 4 + 3] = word as u8;
+        index = index + 1;
+    }
+}
+
+fn update(context: ptr[Sha256], data: ptr[u8], length: usize) void @public {
+    var offset: usize = 0;
+
+    context->totalLength = context->totalLength + (length as u64);
+
+    while offset < length {
+        var available: usize = BLOCK_SIZE - context->bufferLength;
+        var remaining: usize = length - offset;
+        var take: usize = available;
+
+        if remaining < take {
+            take = remaining;
+        }
+
+        var index: usize = 0;
+
+        while index < take {
+            context->buffer[context->bufferLength + index] = data->[offset + index];
+            index = index + 1;
+        }
+
+        context->bufferLength = context->bufferLength + take;
+        offset = offset + take;
+
+        if context->bufferLength == BLOCK_SIZE {
+            compress(context);
+            context->bufferLength = 0;
+        }
+    }
+}
+
+fn reset(context: ptr[Sha256]) void @public {
+    context->state[0] = 0x6A09E667;
+    context->state[1] = 0xBB67AE85;
+    context->state[2] = 0x3C6EF372;
+    context->state[3] = 0xA54FF53A;
+    context->state[4] = 0x510E527F;
+    context->state[5] = 0x9B05688C;
+    context->state[6] = 0x1F83D9AB;
+    context->state[7] = 0x5BE0CD19;
+    context->totalLength = 0;
+    context->bufferLength = 0;
+}
+
+fn digestInto(data: ptr[u8], length: usize, digest: ptr[u8]) void @public {
+    var context: Sha256 = newSha256();
+
+    update(ref context, data, length);
+    finish(ref context, digest);
+    dropSha256(ref context);
+}
+
+fn digest(data: ptr[u8], length: usize) array[u8; 32] @public {
+    var result: array[u8; 32];
+
+    digestInto(data, length, (ref result) as ptr[u8]);
+
+    return result;
+}
+
+fn init(context: ptr[Sha256]) void @public {
+    reset(context);
+}
+
+fn digestCStringInto(text: CString, digest: ptr[u8]) void @public {
+    digestInto(text as ptr[u8], cstring::length(text), digest);
+}
+
+fn digestCString(text: CString) array[u8; 32] @public {
+    return digest(text as ptr[u8], cstring::length(text));
+}
+
+fn rotateRight(value: u32, bits: u32) u32 {
+    return (value >> bits) | (value << (32 - bits));
+}

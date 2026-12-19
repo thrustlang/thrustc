@@ -1,0 +1,159 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+ /*
+
+    PBKDF2 derives a key from a password and a salt, following RFC 2898.
+    It repeatedly applies a pseudorandom function (HMAC) to slow down
+    brute-force attacks. The iteration count controls the cost.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::cryptography::hmac_sha1;
+import std::cryptography::hmac_sha256;
+import std::mem;
+import std::cstring;
+
+fn pbkdf2HmacSha256(password: ptr[u8], passwordLength: usize, salt: ptr[u8], saltLength: usize, iterations: u32, output: ptr[u8], outputLength: usize) void @public {
+    var hashLength: usize = 32;
+
+    var blockCount: usize = (outputLength + hashLength - 1) / hashLength;
+    var blockIndex: usize = 0;
+
+    while blockIndex < blockCount {
+        var saltBlock: ptr[u8] = mem::allocateMemory(saltLength + 4) as ptr[u8];
+        var u: array[u8; 32];
+        var t: array[u8; 32];
+        var i: u32 = 0;
+
+        mem::copyMemory(saltBlock as ptr, salt as ptr, saltLength);
+
+        saltBlock[saltLength] = ((blockIndex + 1) >> 24) as u8;
+        saltBlock[saltLength + 1] = (((blockIndex + 1) >> 16) & 0xFF) as u8;
+        saltBlock[saltLength + 2] = (((blockIndex + 1) >> 8) & 0xFF) as u8;
+        saltBlock[saltLength + 3] = ((blockIndex + 1) & 0xFF) as u8;
+
+        var uResult: array[u8; 32] = hmac_sha256::sha256(password, passwordLength, saltBlock, saltLength + 4);
+        var k: usize = 0;
+
+        while k < hashLength {
+            u[k] = uResult->[k];
+            t[k] = uResult->[k];
+
+            k = k + 1;
+        }
+
+        var iter: u32 = 1;
+
+        while iter < iterations {
+            uResult = hmac_sha256::sha256(password, passwordLength, (ref u) as ptr[u8], hashLength);
+
+            k = 0;
+
+            while k < hashLength {
+                u[k] = uResult->[k];
+                t[k] = t->[k] ^ u->[k];
+                k = k + 1;
+            }
+
+            iter = iter + 1;
+        }
+
+        var outputOffset: usize = blockIndex * hashLength;
+     
+        k = 0;
+     
+        while k < hashLength && outputOffset + k < outputLength {
+            output[outputOffset + k] = t->[k];
+            k = k + 1;
+        }
+
+        mem::freeMemory(saltBlock as ptr);
+        blockIndex = blockIndex + 1;
+    }
+}
+
+fn pbkdf2HmacSha1(password: ptr[u8], passwordLength: usize, salt: ptr[u8], saltLength: usize, iterations: u32, output: ptr[u8], outputLength: usize) void @public {
+    var hashLength: usize = 20;
+
+    var blockCount: usize = (outputLength + hashLength - 1) / hashLength;
+    var blockIndex: usize = 0;
+
+    while blockIndex < blockCount {
+        var saltBlock: ptr[u8] = mem::allocateMemory(saltLength + 4) as ptr[u8];
+        var u: array[u8; 20];
+        var t: array[u8; 20];
+        var i: u32 = 0;
+
+        mem::copyMemory(saltBlock as ptr, salt as ptr, saltLength);
+
+        saltBlock[saltLength] = ((blockIndex + 1) >> 24) as u8;
+        saltBlock[saltLength + 1] = (((blockIndex + 1) >> 16) & 0xFF) as u8;
+        saltBlock[saltLength + 2] = (((blockIndex + 1) >> 8) & 0xFF) as u8;
+        saltBlock[saltLength + 3] = ((blockIndex + 1) & 0xFF) as u8;
+
+        var uResult: array[u8; 20] = hmac_sha1::sha1(password, passwordLength, saltBlock, saltLength + 4);
+        var k: usize = 0;
+
+        while k < hashLength {
+            u[k] = uResult->[k];
+            t[k] = uResult->[k];
+            k = k + 1;
+        }
+
+        var iter: u32 = 1;
+
+        while iter < iterations {
+            uResult = hmac_sha1::sha1(password, passwordLength, (ref u) as ptr[u8], hashLength);
+
+            k = 0;
+            
+            while k < hashLength {
+                u[k] = uResult->[k];
+                t[k] = t->[k] ^ u->[k];
+                k = k + 1;
+            }
+
+            iter = iter + 1;
+        }
+
+        var outputOffset: usize = blockIndex * hashLength;
+        
+        k = 0;
+        
+        while k < hashLength && outputOffset + k < outputLength {
+            output[outputOffset + k] = t->[k];
+            k = k + 1;
+        }
+
+        mem::freeMemory(saltBlock as ptr);
+        blockIndex = blockIndex + 1;
+    }
+}
+
+fn pbkdf2HmacSha256CString(password: CString, salt: ptr[u8], saltLength: usize, iterations: u32, output: ptr[u8], outputLength: usize) void @public {
+    pbkdf2HmacSha256(password as ptr[u8], cstring::length(password), salt, saltLength, iterations, output, outputLength);
+}
