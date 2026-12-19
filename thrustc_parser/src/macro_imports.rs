@@ -207,8 +207,7 @@ pub fn synthesize_reference<'parser>(
                 access,
                 name,
                 variant,
-            )
-            .cloned() else {
+            ) else {
                 return Err(CompilationIssue::Error(
                     CompilationIssueCode::E0028,
                     format!("'{}::{}' not found.", access.join("::"), name),
@@ -232,7 +231,7 @@ pub fn synthesize_reference<'parser>(
                         attributes,
                         ..
                     } => (
-                        kind,
+                        kind.clone(),
                         parameters.iter().map(|(_, ty, _)| ty.clone()).collect(),
                         attributes.has_ignore_attribute(),
                     ),
@@ -289,7 +288,6 @@ pub fn synthesize_reference<'parser>(
                     name,
                     Variant::Constant,
                 )
-                .cloned()
             else {
                 return Err(CompilationIssue::Error(
                     CompilationIssueCode::E0028,
@@ -303,7 +301,7 @@ pub fn synthesize_reference<'parser>(
             Ok(Ast::Reference {
                 name: qualified_symbol,
                 generic_args: Vec::with_capacity(0),
-                kind,
+                kind: kind.clone(),
                 span,
                 metadata: ReferenceMetadata::new(true, false, ReferenceType::Constant, false, None),
                 id: NodeId::new(),
@@ -330,7 +328,6 @@ pub fn synthesize_reference<'parser>(
                 name,
                 Variant::Static,
             )
-            .cloned()
             else {
                 return Err(CompilationIssue::Error(
                     CompilationIssueCode::E0028,
@@ -342,15 +339,15 @@ pub fn synthesize_reference<'parser>(
             };
 
             let metadata: StaticMetadata = thrustc_import::synthesis::build_static_metadata(
-                is_mutable,
-                &attributes,
-                &modificators,
+                *is_mutable,
+                attributes,
+                modificators,
             );
 
             Ok(Ast::Reference {
                 name: qualified_symbol,
                 generic_args: Vec::with_capacity(0),
-                kind,
+                kind: kind.clone(),
                 span,
                 metadata: ReferenceMetadata::new(
                     true,
@@ -424,7 +421,6 @@ pub fn synthesize_type<'parser>(
                     name,
                     Variant::Struct,
                 )
-                .cloned()
             else {
                 return Err(CompilationIssue::Error(
                     CompilationIssueCode::E0042,
@@ -435,7 +431,7 @@ pub fn synthesize_type<'parser>(
                 ));
             };
 
-            Ok(kind)
+            Ok(kind.clone())
         }
         Variant::CustomType => {
             let Some(Signature::CustomType { kind, .. }) =
@@ -445,7 +441,6 @@ pub fn synthesize_type<'parser>(
                     name,
                     Variant::CustomType,
                 )
-                .cloned()
             else {
                 return Err(CompilationIssue::Error(
                     CompilationIssueCode::E0042,
@@ -456,7 +451,7 @@ pub fn synthesize_type<'parser>(
                 ));
             };
 
-            Ok(kind)
+            Ok(kind.clone())
         }
         Variant::Enum => Ok(Type::Void { span }),
         _ => Err(CompilationIssue::Error(

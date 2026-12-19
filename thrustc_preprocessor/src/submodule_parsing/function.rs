@@ -108,7 +108,7 @@ pub fn parse_function<'module_parser>(
     let symbol: Symbol = Symbol::new(
         name,
         Signature::Function {
-            kind: return_type.clone(),
+            kind: return_type,
             invalid_kind: Type::Void { span },
             demangling_name,
             type_params,

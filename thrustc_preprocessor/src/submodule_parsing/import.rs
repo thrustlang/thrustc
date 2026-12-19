@@ -86,11 +86,8 @@ pub fn parse_import<'module_parser>(parser: &mut ModuleParser<'module_parser>) -
 
     parser.consume(TokenType::SemiColon)?;
 
-    let mut current_file_path: PathBuf = current_path.clone();
-
-    if let Ok(canonicalized_current) = current_path.canonicalize() {
-        current_file_path = canonicalized_current;
-    }
+    let current_file_path: PathBuf =
+        current_path.canonicalize().unwrap_or(current_path);
 
     if module_path == current_file_path {
         parser.add_error(CompilationIssue::Error(

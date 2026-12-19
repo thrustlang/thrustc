@@ -264,7 +264,7 @@ fn build_type_inner<'parser>(
                     let env: thrustc_generics::TypeEnv =
                         self::parse_generic_type_arguments(ctx, &type_params, span)?;
 
-                    if let Some(generic) = ctx.get_symbols().get_generic_struct(name).cloned() {
+                    if let Some(generic) = ctx.get_symbols().get_generic_struct(name) {
                         let fields: Vec<Type> = generic
                             .get_field_types()
                             .iter()
@@ -291,8 +291,7 @@ fn build_type_inner<'parser>(
                     let env: thrustc_generics::TypeEnv =
                         self::parse_generic_type_arguments(ctx, &type_params, span)?;
 
-                    if let Some(generic) = ctx.get_symbols().get_generic_custom_type(name).cloned()
-                    {
+                    if let Some(generic) = ctx.get_symbols().get_generic_custom_type(name) {
                         return Ok(thrustc_generics::substitute(generic.get_kind(), &env));
                     }
                 }
@@ -399,7 +398,7 @@ fn build_type_inner<'parser>(
                     let reference: Result<&LocalSymbol, CompilationIssue> =
                         ctx.get_symbols().get_local_by_id(id, scope_idx, span);
 
-                    let Ok(object) = reference.cloned() else {
+                    let Ok(object) = reference else {
                         return Err(CompilationIssue::Error(
                             CompilationIssueCode::E0001,
                             format!("Unknown type '{}'.", name),
@@ -409,7 +408,7 @@ fn build_type_inner<'parser>(
                         ));
                     };
 
-                    let object_type: Type = object.0;
+                    let object_type: Type = object.0.clone();
 
                     Ok(object_type)
                 }

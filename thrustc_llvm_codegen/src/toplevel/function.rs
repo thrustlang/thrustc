@@ -269,8 +269,8 @@ pub fn compile_body<'ctx>(codegen: &mut LLVMCodegen<'_, 'ctx>, function: Functio
     let has_hidden_count: bool =
         is_variadic && !has_extern && !has_no_arg_count && !lowers_variadic_functions;
 
-    let abi_configuration: Option<thrustc_llvm_abi::LLVMABIConfiguration> =
-        prototype.get_abi_configuration().cloned();
+    let abi_configuration: Option<&thrustc_llvm_abi::LLVMABIConfiguration> =
+        prototype.get_abi_configuration();
 
     let span: Span = prototype.get_code_location();
 
@@ -339,7 +339,7 @@ pub fn compile_body<'ctx>(codegen: &mut LLVMCodegen<'_, 'ctx>, function: Functio
                         )
                     });
 
-                let configuration: &thrustc_llvm_abi::LLVMABIConfiguration = &abi_configuration
+                let configuration: &thrustc_llvm_abi::LLVMABIConfiguration = abi_configuration
                     .unwrap_or_else(|| {
                         abort::abort_codegen(
                             codegen.get_mut_context(),

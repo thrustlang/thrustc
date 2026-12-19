@@ -94,7 +94,7 @@ pub fn parse_intrinsic<'module_parser>(
     Ok(Symbol::new(
         name,
         Signature::CompilerIntrinsic {
-            kind: return_type.clone(),
+            kind: return_type,
             invalid_kind: Type::Void { span },
             external_name,
             parameters,

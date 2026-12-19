@@ -279,18 +279,19 @@ pub fn build_reference<'parser>(
                             metadata.get_llvm_metadata().atomic_ord,
                         );
 
-                        let reference: Ast = Ast::Reference {
-                            name: name.to_string(),
-                            generic_args: Vec::with_capacity(0),
-                            kind: local_type.clone(),
-                            span,
-                            metadata,
-                            id: NodeId::new(),
-                        };
+                        let is_increment_or_decrement: bool = ctx.match_token(TokenType::PlusPlus)?
+                            || ctx.match_token(TokenType::MinusMinus)?;
 
-                        if ctx.match_token(TokenType::PlusPlus)?
-                            || ctx.match_token(TokenType::MinusMinus)?
-                        {
+                        if is_increment_or_decrement {
+                            let reference: Ast = Ast::Reference {
+                                name: name.to_string(),
+                                generic_args: Vec::with_capacity(0),
+                                kind: local_type.clone(),
+                                span,
+                                metadata,
+                                id: NodeId::new(),
+                            };
+
                             let operator_tk: &Token = ctx.previous();
                             let operator: TokenType = operator_tk.get_type();
                             let span: Span = operator_tk.get_code_location();
@@ -307,7 +308,14 @@ pub fn build_reference<'parser>(
                             return Ok(unaryop);
                         }
 
-                        return Ok(reference);
+                        return Ok(Ast::Reference {
+                            name: name.to_string(),
+                            generic_args: Vec::with_capacity(0),
+                            kind: local_type,
+                            span,
+                            metadata,
+                            id: NodeId::new(),
+                        });
                     }
 
                     Err(error) => {

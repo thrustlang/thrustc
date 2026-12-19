@@ -158,7 +158,7 @@ fn build_dealloc_defer<'parser>(
     let mut deallocator_name: Option<String> = None;
     let mut generic_args: Vec<Type> = Vec::with_capacity(4);
 
-    if let Some(deallocator) = deallocator {
+    if let Some(mut deallocator) = deallocator {
         if let Some(name) = deallocator.last() {
             deallocator_name = if deallocator.len() > 1 {
                 let access: &[String] = &deallocator[..deallocator.len().saturating_sub(1)];
@@ -167,7 +167,7 @@ fn build_dealloc_defer<'parser>(
                     access, name,
                 ))
             } else {
-                Some(name.clone())
+                deallocator.pop()
             };
         }
     } else if let Some((name, args)) =
@@ -192,7 +192,6 @@ fn build_dealloc_defer<'parser>(
         if let Some(entry) = ctx
             .get_symbols()
             .get_generic_function(&deallocator_name)
-            .cloned()
         {
             let expected_arg: Type = Type::Ptr {
                 subtype: Some(std::boxed::Box::new(kind.clone())),

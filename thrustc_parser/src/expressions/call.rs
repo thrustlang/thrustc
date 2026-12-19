@@ -345,15 +345,13 @@ fn build_imported_call<'parser>(
                     span,
                 )?;
 
-            let Some(Signature::CompilerIntrinsic {
-                kind, parameters, ..
-            }) = thrustc_import::synthesis::resolve_signature(
-                &ctx.import_context(),
-                access,
-                symbol.get_name(),
-                Variant::CompilerIntrinsic,
-            )
-            .cloned()
+            let Some(Signature::CompilerIntrinsic { kind, .. }) =
+                thrustc_import::synthesis::resolve_signature(
+                    &ctx.import_context(),
+                    access,
+                    symbol.get_name(),
+                    Variant::CompilerIntrinsic,
+                )
             else {
                 return Err(CompilationIssue::Error(
                     CompilationIssueCode::E0028,
@@ -374,14 +372,11 @@ fn build_imported_call<'parser>(
                 ));
             }
 
-            let _parameter_types: Vec<Type> =
-                parameters.iter().map(|(_, ty, _)| ty.clone()).collect();
-
             Ok(Ast::Call {
                 name: qualified_symbol,
                 args: arguments.positional,
                 generic_args: Vec::new(),
-                kind,
+                kind: kind.clone(),
                 span,
                 id: NodeId::new(),
             })
@@ -407,7 +402,6 @@ fn build_imported_call<'parser>(
                 symbol.get_name(),
                 Variant::Function,
             )
-            .cloned()
             else {
                 return Err(CompilationIssue::Error(
                     CompilationIssueCode::E0028,
@@ -432,10 +426,8 @@ fn build_imported_call<'parser>(
                 ));
             }
 
-            let parameter_names: Vec<String> =
-                parameters.iter().map(|(name, ..)| name.clone()).collect();
             let parameter_names_refs: Vec<&str> =
-                parameter_names.iter().map(String::as_str).collect();
+                parameters.iter().map(|(name, ..)| name.as_str()).collect();
             let has_ignore: bool = attributes.has_ignore_attribute();
 
             let args: Vec<Ast> = match self::reorder_call_arguments(
@@ -456,7 +448,7 @@ fn build_imported_call<'parser>(
                 name: qualified_symbol,
                 args,
                 generic_args: Vec::new(),
-                kind,
+                kind: kind.clone(),
                 span,
                 id: NodeId::new(),
             })
@@ -626,10 +618,11 @@ pub fn build_anonymous_call<'parser>(
 
     let expr_type: &Type = expr.get_value_type()?;
     let return_type: Type = expr_type.get_function_reference_return_type();
+    let function_type: Type = expr_type.clone();
 
     Ok(Ast::IndirectCall {
-        function: expr.clone().into(),
-        function_type: expr_type.clone(),
+        function: expr.into(),
+        function_type,
         args: arguments.positional,
         kind: return_type,
         span,

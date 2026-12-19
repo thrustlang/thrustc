@@ -130,12 +130,12 @@ impl<'a, 'ctx> LLVMCodeGenContext<'a, 'ctx> {
         let target_triple_formatted: String = target_triple.as_str().to_string_lossy().to_string();
 
         let llvm_target_triple: LLVMTargetTriple =
-            LLVMTargetTriple::new(target_triple_formatted.clone());
-
-        let target_info: TargetInfo = TargetInfo::new(llvm_target_triple.clone());
+            LLVMTargetTriple::new(target_triple_formatted);
 
         let variatic_context: LLVMVariaticContext =
             LLVMVariaticContext::new(module, context, builder, &llvm_target_triple, file, options);
+
+        let target_info: TargetInfo = TargetInfo::new(llvm_target_triple);
 
         let atomic_context: LLVMAtomicCodeGenContext<'ctx> =
             LLVMAtomicCodeGenContext::new(builder, target_data, file, options);
@@ -203,15 +203,13 @@ impl<'ctx> LLVMCodeGenContext<'_, 'ctx> {
 }
 
 impl LLVMCodeGenContext<'_, '_> {
-    #[inline]
-    pub fn clear_local_llvm_names(&mut self) {
-        self.local_llvm_names.clear();
-    }
-
-    pub fn reserve_local_llvm_name(&mut self, base_name: &str, _span: Span) -> String {
+    #[must_use]
+    pub fn get_new_local_llvm_name(&mut self, base_name: &str) -> String {
         let base_name: String = format!("local.{}", base_name);
 
-        if self.local_llvm_names.insert(base_name.clone()) {
+        if !self.local_llvm_names.contains(&base_name) {
+            self.local_llvm_names.insert(base_name.clone());
+
             return base_name;
         }
 
@@ -231,12 +229,19 @@ impl LLVMCodeGenContext<'_, '_> {
                 base_name.trim_start_matches("local.")
             );
 
-            if self.local_llvm_names.insert(name.clone()) {
+            if !self.local_llvm_names.contains(&name) {
+                self.local_llvm_names.insert(name.clone());
+
                 return name;
             }
 
             attempt = attempt.saturating_add(1);
         }
+    }
+
+    #[inline]
+    pub fn clear_local_llvm_names(&mut self) {
+        self.local_llvm_names.clear();
     }
 }
 

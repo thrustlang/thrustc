@@ -37,7 +37,7 @@ pub fn allocate_variable<'ctx>(
     attributes: &ThrustAttributes,
     span: Span,
 ) -> PointerValue<'ctx> {
-    let llvm_name: String = context.reserve_local_llvm_name(llvm_name, span);
+    let llvm_name: String = context.get_new_local_llvm_name(llvm_name);
     let llvm_type: BasicTypeEnum = typegeneration::generate_type(context, kind);
 
     let ptr: PointerValue<'ctx> = if attributes.has_heap_attr() {

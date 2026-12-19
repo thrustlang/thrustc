@@ -85,7 +85,7 @@ pub fn build_custom_type<'parser>(
         if is_generic {
             ctx.get_mut_symbols().new_generic_custom_type(
                 name.to_string(),
-                GenericCustomType::new(type_params, custom_type.clone()),
+                GenericCustomType::new(type_params, custom_type),
             );
         } else {
             ctx.get_mut_symbols()

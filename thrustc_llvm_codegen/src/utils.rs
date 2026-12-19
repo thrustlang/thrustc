@@ -40,6 +40,7 @@ pub fn generate_string(
         String::new()
     } else {
         let length: usize = fastrand::usize(range);
+
         let mut random_string: String = String::with_capacity(length);
 
         for _ in 0..length {
@@ -62,26 +63,14 @@ pub fn clean_llvm_name(name: &std::ffi::CStr) -> std::borrow::Cow<'_, str> {
     let s: std::borrow::Cow<'_, str> = name.to_string_lossy();
 
     if let Some(dot_pos) = s.rfind('.') {
-        let suffix = &s[dot_pos + 1..];
+        let suffix: &str = &s[dot_pos + 1..];
+
         if !suffix.is_empty() && suffix.chars().all(|c| c.is_ascii_digit()) {
             return std::borrow::Cow::Owned(s[..dot_pos].to_string());
         }
     }
 
     s
-}
-
-#[inline]
-pub fn get_direct_called_fn_value<'ctx>(
-    callsite: CallSiteValue<'ctx>,
-) -> Option<FunctionValue<'ctx>> {
-    let called_value = unsafe { LLVMGetCalledValue(callsite.as_value_ref()) };
-
-    if unsafe { LLVMIsAFunction(called_value) }.is_null() {
-        None
-    } else {
-        Some(callsite.get_called_fn_value())
-    }
 }
 
 pub fn get_functions_by_ordered_calls<'ctx>(
@@ -93,7 +82,7 @@ pub fn get_functions_by_ordered_calls<'ctx>(
     let allowed: HashSet<CString> = functions.iter().map(|f| f.get_name().to_owned()).collect();
 
     for function in &functions {
-        dfs_post_order(function, &allowed, &mut visited, &mut ordered);
+        self::dfs_post_order(function, &allowed, &mut visited, &mut ordered);
     }
 
     ordered
@@ -111,7 +100,7 @@ fn dfs_post_order<'ctx>(
         return;
     }
 
-    visited.insert(name.clone());
+    visited.insert(name);
 
     for basic_block in function.get_basic_blocks() {
         let mut instr: Option<InstructionValue<'_>> = basic_block.get_first_instruction();
@@ -120,11 +109,11 @@ fn dfs_post_order<'ctx>(
             if current_instr.get_opcode() == InstructionOpcode::Call {
                 let callsite: CallSiteValue<'_> =
                     unsafe { CallSiteValue::new(current_instr.as_value_ref()) };
-                if let Some(called_fn) = get_direct_called_fn_value(callsite) {
+                if let Some(called_fn) = self::get_direct_called_fn_value(callsite) {
                     let called_name: CString = called_fn.get_name().to_owned();
 
                     if allowed.contains(&called_name) {
-                        dfs_post_order(&called_fn, allowed, visited, ordered);
+                        self::dfs_post_order(&called_fn, allowed, visited, ordered);
                     }
                 }
             }
@@ -134,4 +123,18 @@ fn dfs_post_order<'ctx>(
     }
 
     ordered.push(*function);
+}
+
+#[inline]
+pub fn get_direct_called_fn_value<'ctx>(
+    callsite: CallSiteValue<'ctx>,
+) -> Option<FunctionValue<'ctx>> {
+    let called_value: *mut inkwell::llvm_sys::LLVMValue =
+        unsafe { LLVMGetCalledValue(callsite.as_value_ref()) };
+
+    if unsafe { LLVMIsAFunction(called_value) }.is_null() {
+        None
+    } else {
+        Some(callsite.get_called_fn_value())
+    }
 }

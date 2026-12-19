@@ -218,7 +218,7 @@ fn decompose_struct_property<'parser>(
         indices.push((
             current_type.clone(),
             (
-                adjusted_inner_type.clone(),
+                adjusted_inner_type,
                 u32::try_from(index).unwrap_or(u32::MAX),
             ),
         ));
@@ -237,15 +237,13 @@ fn decompose_struct_property<'parser>(
 
         {
             for (base_subtype, ..) in nested_indices.iter_mut() {
-                *base_subtype = if (is_parent_ptr || source.is_memory_assigned_value()?) && !deref {
-                    Type::Ptr {
+                if (is_parent_ptr || source.is_memory_assigned_value()?) && !deref {
+                    *base_subtype = Type::Ptr {
                         subtype: Some(base_subtype.clone().into()),
                         address_space: base_subtype.get_address_space(),
                         span: base_subtype.get_code_location(),
-                    }
-                } else {
-                    base_subtype.clone()
-                };
+                    };
+                }
             }
         }
 
@@ -253,10 +251,13 @@ fn decompose_struct_property<'parser>(
 
         let adjusted_inner_type: Type =
             if (is_parent_ptr || source.is_memory_assigned_value()?) && !deref {
+                let address_space = field_inner_type.get_address_space();
+                let location: Span = field_inner_type.get_code_location();
+
                 Type::Ptr {
-                    subtype: Some(field_inner_type.clone().into()),
-                    address_space: field_inner_type.get_address_space(),
-                    span: field_inner_type.get_code_location(),
+                    subtype: Some(field_inner_type.into()),
+                    address_space,
+                    span: location,
                 }
             } else {
                 field_inner_type

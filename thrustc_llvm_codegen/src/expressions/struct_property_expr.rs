@@ -239,7 +239,7 @@ fn compile_gep_property<'ctx>(
     }
 
     if context.get_codegen_location().is_load_behavior() {
-        let element_type: Type = ptr_type.calculate_index_type(1).clone();
+        let element_type: &Type = ptr_type.calculate_index_type(1);
 
         if element_type.is_ptr_like_type()
             && !element_type.is_struct_type()

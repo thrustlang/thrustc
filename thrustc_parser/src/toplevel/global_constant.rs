@@ -96,7 +96,7 @@ pub fn build_global_const<'parser>(
 
     if parse_forward {
         ctx.get_mut_symbols()
-            .new_global_constant(name.to_string(), (constant_type, attributes, Some(value.clone())))?;
+            .new_global_constant(name.to_string(), (constant_type, attributes, Some(value)))?;
 
         Ok(Ast::new_nullptr(span))
     } else {

@@ -380,7 +380,7 @@ fn parse_qualified_constant_reference(
     let symbol: &Symbol = ctx
         .get_module()
         .find_submodule(vec![module_name.to_string()])
-        .and_then(|module| module.search_symbol(name.clone(), Variant::Constant))
+        .and_then(|module| module.search_symbol(name, Variant::Constant))
         .ok_or(())?;
 
     let Signature::Constant {

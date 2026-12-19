@@ -18,9 +18,7 @@
 */
 
 use thrustc_ast::traits::AstGetType;
-use thrustc_ast::{
-    Ast, NodeId, ast_logic_data::ConstructorData, traits::AstStructureDataExtensions,
-};
+use thrustc_ast::{Ast, NodeId, ast_logic_data::ConstructorData};
 use thrustc_attributes::ThrustAttributes;
 use thrustc_code_location::Span;
 use thrustc_entities::parser_entities::{FoundSymbolId, Struct};
@@ -206,7 +204,7 @@ pub fn build_constructor<'parser>(
 
             ctx.add_ast_node(Ast::Struct {
                 name: symbol.to_string(),
-                data: (symbol.to_string(), data.clone(), metadata.clone(), span),
+                data: (symbol.to_string(), data, metadata.clone(), span),
                 kind: kind.clone(),
                 attributes: ThrustAttributes::new(),
                 span,
@@ -218,7 +216,7 @@ pub fn build_constructor<'parser>(
                     .add_import_symbol_origin(symbol.to_string(), path.clone());
             }
         }
-    } else if let Some(generic) = ctx.get_symbols().get_generic_struct(symbol).cloned() {
+    } else if let Some(generic) = ctx.get_symbols().get_generic_struct(symbol) {
         type_params = Some(generic.get_type_params().clone());
 
         metadata = generic.get_metadata();
@@ -263,8 +261,8 @@ pub fn build_constructor<'parser>(
 
         let struct_data: thrustc_ast::ast_logic_data::StructureData = object.get_data();
 
-        for (name, ty, ..) in struct_data.get_struct_fields().iter() {
-            fields.push((name.to_string(), ty.clone()));
+        for (name, ty, ..) in struct_data.1 {
+            fields.push((name, ty));
         }
     }
 

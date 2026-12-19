@@ -60,7 +60,7 @@ pub fn build_index<'parser>(
                 span,
             }
         } else {
-            index_type.calculate_index_type(1).clone()
+            inner_index_type
         }
     };
 

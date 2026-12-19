@@ -125,7 +125,7 @@ impl ImportC {
 pub fn parse_import_c<'preprocessor>(
     parser: &mut PreprocessorContext<'preprocessor>,
 ) -> Result<Option<Module>, ()> {
-    let request: ImportC = self::parse_import_c_request(parser)?;
+    let mut request: ImportC = self::parse_import_c_request(parser)?;
 
     let base_name: String = Path::new(if request.outside_header() {
         request.import_path()
@@ -137,7 +137,7 @@ pub fn parse_import_c<'preprocessor>(
 
     let mut module: Module = Module::new(base_name, request.header_path().clone());
 
-    if let Some(alias) = request.alias().clone() {
+    if let Some(alias) = request.alias.take() {
         module.set_alias(alias);
     }
 
@@ -560,11 +560,8 @@ fn parse_import_c_request(parser: &mut PreprocessorContext) -> Result<ImportC, (
         header_path = canonicalized;
     }
 
-    let mut current_file_path: PathBuf = current_path.clone();
-
-    if let Ok(canonicalized_current) = current_path.canonicalize() {
-        current_file_path = canonicalized_current;
-    }
+    let current_file_path: PathBuf =
+        current_path.canonicalize().unwrap_or(current_path);
 
     if !outside_header && header_path == current_file_path {
         parser.add_error(CompilationIssue::Error(
@@ -729,10 +726,10 @@ fn synthesize_imported_header(
 
         let import_str: &String = import_c.import_str();
 
-        let header_display: String = if outside_header {
-            import_str.clone()
+        let header_display: std::borrow::Cow<'_, str> = if outside_header {
+            std::borrow::Cow::Borrowed(import_str)
         } else {
-            import_c.header_path().display().to_string()
+            std::borrow::Cow::Owned(import_c.header_path().display().to_string())
         };
 
         let help: String = if outside_header {

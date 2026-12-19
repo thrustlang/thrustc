@@ -111,7 +111,6 @@ pub fn build_enum_value<'parser>(
                         imported_symbol.get_name(),
                         Variant::Enum,
                     )
-                    .cloned()
                 else {
                     return Err(CompilationIssue::Error(
                         CompilationIssueCode::E0028,

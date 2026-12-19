@@ -120,8 +120,7 @@ impl<'module_parser> ModuleParser<'module_parser> {
             let _ = self.start();
         }
 
-        let warning_scope: thrustc_directive::WarningScope =
-            self.module.get_warning_scope().clone();
+        let warning_scope: &thrustc_directive::WarningScope = self.module.get_warning_scope();
 
         if warning_scope.is_all_disabled() {
             self.warnings.clear();

@@ -135,8 +135,8 @@ pub fn build_import<'parser>(
     if !only_names.is_empty() {
         let access: Vec<String> = if !alias_parts.is_empty() {
             alias_parts
-        } else if let Some(last) = path_segments.last() {
-            vec![last.clone()]
+        } else if let Some(last) = path_segments.into_iter().last() {
+            vec![last]
         } else if let Some(path) = &string_path {
             vec![
                 Path::new(path)

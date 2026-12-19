@@ -55,9 +55,11 @@ pub fn parse_return_stmt<'parser>(
         "Expected ';'.".into(),
     )?;
 
+    let kind: Type = kind.clone();
+
     Ok(Ast::Return {
-        expression: Some(value.clone().into()),
-        kind: kind.clone(),
+        expression: Some(value.into()),
+        kind,
         span,
         id: NodeId::new(),
     })

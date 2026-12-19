@@ -71,7 +71,7 @@ pub fn parse_static<'module_parser>(ctx: &mut ModuleParser<'module_parser>) -> R
     let symbol: Symbol = Symbol::new(
         name,
         Signature::Static {
-            kind: r#type.clone(),
+            kind: r#type,
             invalid_kind: Type::Void { span },
             is_mutable,
             attributes,

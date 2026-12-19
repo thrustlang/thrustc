@@ -146,7 +146,7 @@ pub fn compile<'ctx>(
                 return ptr.into();
             }
 
-            let element_type: Type = ptr_type.calculate_index_type(1).clone();
+            let element_type: &Type = ptr_type.calculate_index_type(1);
             let atomic_config: thrustc_llvm_codegen_atomic::modificators::LLVMAtomicModificators =
                 thrustc_llvm_codegen_atomic::modificators::LLVMAtomicModificators::new(
                     metadata.is_volatile(),
@@ -155,7 +155,7 @@ pub fn compile<'ctx>(
 
             context.push_atomic_modificators(atomic_config);
 
-            let value: BasicValueEnum = memory::dereference(context, ptr, &element_type, span);
+            let value: BasicValueEnum = memory::dereference(context, ptr, element_type, span);
 
             context.pop_atomic_modificators();
 
@@ -163,7 +163,7 @@ pub fn compile<'ctx>(
         }
 
         if context.get_codegen_location().is_load_behavior() {
-            let element_type: Type = ptr_type.calculate_index_type(1).clone();
+            let element_type: &Type = ptr_type.calculate_index_type(1);
 
             if element_type.is_ptr_like_type()
                 && !element_type.is_struct_type()

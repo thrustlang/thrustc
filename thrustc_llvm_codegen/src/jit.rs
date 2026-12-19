@@ -115,7 +115,7 @@ impl LLVMJITCompiler<'_> {
         }
 
         let mut existing: HashSet<Vec<u8>> = HashSet::with_capacity(u8::MAX as usize);
-        let mut missing: Vec<(PathBuf, String)> = Vec::new();
+        let mut missing: Vec<(&PathBuf, String)> = Vec::new();
 
         for (path, module) in self.modules.iter() {
             for function in module.get_functions() {
@@ -140,7 +140,7 @@ impl LLVMJITCompiler<'_> {
                     continue;
                 }
 
-                missing.push((path.clone(), String::from_utf8_lossy(name).to_string()));
+                missing.push((path, String::from_utf8_lossy(name).to_string()));
             }
 
             for global in module.get_globals() {
@@ -156,7 +156,7 @@ impl LLVMJITCompiler<'_> {
                     continue;
                 }
 
-                missing.push((path.clone(), String::from_utf8_lossy(name).to_string()));
+                missing.push((path, String::from_utf8_lossy(name).to_string()));
             }
         }
 

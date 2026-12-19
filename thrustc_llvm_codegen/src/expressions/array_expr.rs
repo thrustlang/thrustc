@@ -154,10 +154,15 @@ fn compile_array_without_anchor<'ctx>(
         FixedArrayTypeMetadata::new(array_type.get_address_space());
 
     let fixed_array_type: Type = Type::FixedArray {
-        base_type: base_type.clone().into(),
+        base_type: base_type.into(),
         size: array_size,
         metadata,
         span,
+    };
+
+    let base_ref: &Type = match &fixed_array_type {
+        Type::FixedArray { base_type, .. } => base_type.as_ref(),
+        _ => unreachable!(),
     };
 
     let llvm_type: BasicTypeEnum = typegeneration::generate_type(context, &fixed_array_type);
@@ -171,7 +176,7 @@ fn compile_array_without_anchor<'ctx>(
     } else {
         let items: Vec<BasicValueEnum> = items
             .iter()
-            .map(|item| codegen::compile_as_value(context, item, Some(&base_type)))
+            .map(|item| codegen::compile_as_value(context, item, Some(base_ref)))
             .collect();
 
         for (n, value) in items.iter().enumerate() {
@@ -231,10 +236,15 @@ fn compile_array_with_anchor<'ctx>(
         FixedArrayTypeMetadata::new(array_type.get_address_space());
 
     let fixed_array_type: Type = Type::FixedArray {
-        base_type: base_type.clone().into(),
+        base_type: base_type.into(),
         size: array_size,
         metadata,
         span,
+    };
+
+    let base_ref: &Type = match &fixed_array_type {
+        Type::FixedArray { base_type, .. } => base_type.as_ref(),
+        _ => unreachable!(),
     };
 
     let llvm_type: BasicTypeEnum = typegeneration::generate_type(context, &fixed_array_type);
@@ -249,7 +259,7 @@ fn compile_array_with_anchor<'ctx>(
     } else {
         let items: Vec<BasicValueEnum> = items
             .iter()
-            .map(|item| codegen::compile_as_value(context, item, Some(&base_type)))
+            .map(|item| codegen::compile_as_value(context, item, Some(base_ref)))
             .collect();
 
         let ptr_value: Option<PointerValue> = items

@@ -76,10 +76,13 @@ pub fn detect_host_system_include_dirs() -> Vec<PathBuf> {
     let mut push_unique = |candidate: PathBuf| {
         let canonical: PathBuf = candidate
             .canonicalize()
-            .unwrap_or_else(|_| candidate.clone());
+            .unwrap_or(candidate);
 
         let already: bool = collected.iter().any(|known: &PathBuf| {
-            known.canonicalize().unwrap_or_else(|_| known.clone()) == canonical
+            match known.canonicalize() {
+                Ok(known_canonical) => known_canonical == canonical,
+                Err(_) => *known == canonical,
+            }
         });
 
         if !already && canonical.is_dir() {

@@ -238,7 +238,7 @@ pub fn build_function_deallocator<'parser>(
             derived_name,
             (
                 Type::Void { span },
-                FunctionParametersTypes(vec![parameter_type.clone()]),
+                FunctionParametersTypes(vec![parameter_type]),
                 FunctionParameterNames(vec!["value".to_string()]),
                 false,
             ),

@@ -195,7 +195,6 @@ fn resolve_type_from_module(
         } = symbol.get_signature()
         {
             let kind: Type = kind.clone();
-            let type_params: Option<Vec<String>> = type_params.clone();
 
             return self::finish_resolved_type(ctx, type_params.as_deref(), kind, span);
         }
@@ -207,7 +206,6 @@ fn resolve_type_from_module(
         } = symbol.get_signature()
         {
             let kind: Type = kind.clone();
-            let type_params: Option<Vec<String>> = type_params.clone();
 
             return self::finish_resolved_type(ctx, type_params.as_deref(), kind, span);
         }

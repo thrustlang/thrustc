@@ -1389,16 +1389,16 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
 
                 let source_type: &Type = source.get_type_for_llvm();
 
-                let cast_type: Type = {
+                let cast_type: std::borrow::Cow<'_, Type> = {
                     // determinates the cast type from source type in mutation.
                     if let Ast::Index { metadata, .. } = source.as_ref() {
                         if !metadata.is_deref() {
-                            source_type.dereference()
+                            std::borrow::Cow::Owned(source_type.dereference())
                         } else {
-                            source_type.clone()
+                            std::borrow::Cow::Borrowed(source_type)
                         }
                     } else {
-                        source_type.clone()
+                        std::borrow::Cow::Borrowed(source_type)
                     }
                 };
 

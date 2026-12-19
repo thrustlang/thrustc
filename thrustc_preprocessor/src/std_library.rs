@@ -469,21 +469,17 @@ fn build_library(options: &CompilerOptions) -> Result<StdLibrary, ()> {
     let builtins: BuiltinRegistry = default_registry(target_info);
 
     let state: Rc<BuildingStd> = Rc::new(BuildingStd {
-        root: RefCell::new(Module::new("std".to_string(), root.clone())),
+        root: RefCell::new(Module::new("std".to_string(), root)),
         registry: registry.clone(),
         builtins,
-        version_dir: version_dir.clone(),
+        version_dir,
         parsed: RefCell::new(HashMap::with_capacity(u8::MAX as usize)),
         parsing: RefCell::new(HashSet::with_capacity(u8::MAX as usize)),
     });
 
     STD_BUILDING_STATE.with(|cell| *cell.borrow_mut() = Some(state.clone()));
 
-    let result: Result<(), ()> = {
-        let version_dir: PathBuf = state.version_dir.clone();
-
-        self::walk_and_attach(&state, &version_dir, options)
-    };
+    let result: Result<(), ()> = self::walk_and_attach(&state, &state.version_dir, options);
 
     STD_BUILDING_STATE.with(|cell| *cell.borrow_mut() = None);
 
@@ -646,11 +642,11 @@ fn is_unstable_std_path(version_dir: &Path, path: &Path) -> bool {
 
     if path.is_file() {
         if let Some(last) = file_components.last_mut() {
-            let stem: String = Path::new(last.as_str())
-                .file_stem()
-                .map_or_else(|| last.clone(), |stem| stem.to_string_lossy().into_owned());
+            if let Some(stem) = Path::new(last.as_str()).file_stem() {
+                let stem: String = stem.to_string_lossy().into_owned();
 
-            *last = stem;
+                *last = stem;
+            }
         }
     }
 

@@ -320,10 +320,11 @@ pub fn lower_precedence<'parser>(
 
             let expr: Ast = expressions::parse_expr(ctx)?;
             let expr_type: &Type = expr.get_value_type()?;
+            let kind: Type = expr_type.get_type_ref();
 
             Ast::GetLocation {
-                expr: expr.clone().into(),
-                kind: expr_type.get_type_ref(),
+                expr: expr.into(),
+                kind,
                 span,
                 id: NodeId::new(),
             }

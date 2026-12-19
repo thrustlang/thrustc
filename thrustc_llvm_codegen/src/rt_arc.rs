@@ -370,7 +370,13 @@ fn emit_struct_field_reference_retains<'ctx>(
                     )
                 });
 
-                self::emit_struct_field_reference_retains(context, element_ptr, base_type, item, span);
+                self::emit_struct_field_reference_retains(
+                    context,
+                    element_ptr,
+                    base_type,
+                    item,
+                    span,
+                );
             }
         }
     }
@@ -592,7 +598,7 @@ pub fn compile_property<'ctx>(
     let source_value: BasicValueEnum = codegen::compile_as_value(context, source, None);
     context.pop_current_codegen_location();
 
-    let mut current_type: Type = source_type.clone();
+    let mut current_type: std::borrow::Cow<'_, Type> = std::borrow::Cow::Borrowed(source_type);
 
     let mut current_ptr: PointerValue = self::get_payload_ptr(
         context,
@@ -646,10 +652,12 @@ pub fn compile_property<'ctx>(
                     .into_pointer_value();
 
                 current_ptr = self::get_payload_ptr(context, field_handle, &field_type, span);
-                current_type = field_type;
+
+                current_type = std::borrow::Cow::Owned(field_type);
             } else {
                 current_ptr = address;
-                current_type = field_type;
+
+                current_type = std::borrow::Cow::Owned(field_type);
             }
         }
     }
