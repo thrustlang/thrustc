@@ -1,0 +1,40 @@
+import std::collections::vector as vec;
+
+struct Inner {
+    x: s32,
+    z: s32
+}
+
+struct Outer {
+    pos: Inner,
+    a: s32,
+    b: s32
+}
+
+fn makeOuter() Outer {
+    return new Outer {
+        pos: new Inner {
+            x: 3,
+            z: 4
+        },
+        a: 1,
+        b: 2
+    };
+}
+
+fn main() s32 @public {
+    var outer: Outer = makeOuter();
+    var p: ptr[Outer] = ref (outer);
+    var values: vec::Vector[Outer] = vec::newVector[Outer]();
+    vec::push[Outer](ref (values), makeOuter());
+
+    if outer->pos->x != 3 { return 1; }
+    if p->pos->x != 3 { return 2; }
+    if makeOuter()->pos->x != 3 { return 3; }
+    if new Outer { pos: new Inner { x: 3, z: 4 }, a: 1, b: 2 }->pos->x != 3 { return 4; }
+    if vec::get[Outer](ref (values), 0)->pos->x != 3 { return 5; }
+    if vec::get[Outer](ref (values), 0).pos->x != 3 { return 6; }
+
+    vec::dropVector[Outer](ref (values));
+    return 0;
+}

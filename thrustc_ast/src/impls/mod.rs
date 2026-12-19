@@ -614,9 +614,11 @@ impl AstMemoryExtensions for Ast<'_> {
                 Ok(metadata.is_allocated() || kind.is_ptr_like_type())
             }
 
-            Ast::Property { metadata, kind, .. } => {
-                Ok(metadata.is_allocated() || metadata.is_deref() || kind.is_ptr_like_type())
-            }
+            Ast::Property {
+                source, metadata, kind, ..
+            } => Ok(metadata.is_allocated()
+                || kind.is_ptr_like_type()
+                || (metadata.is_deref() && source.is_memory_assigned_value()?)),
 
             Ast::Index { metadata, kind, .. } => {
                 Ok(metadata.is_allocated() || kind.is_ptr_like_type())
