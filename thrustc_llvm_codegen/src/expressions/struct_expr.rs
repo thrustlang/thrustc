@@ -35,7 +35,7 @@ pub fn compile<'ctx>(
     struct_type: &Type,
     span: Span,
 ) -> BasicValueEnum<'ctx> {
-    if rt_arc::is_arc_managed_struct_type(context, struct_type) {
+    if rt_arc::is_arc_strong_struct_type(context, struct_type) {
         return rt_arc::compile_constructor(context, data, struct_type, span);
     }
 

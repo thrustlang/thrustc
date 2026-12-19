@@ -17,11 +17,13 @@
 
 */
 
-use core::mem::size_of;
 use core::ptr::null_mut;
-use core::sync::atomic::{fence, Ordering};
+use core::sync::atomic::{AtomicUsize, Ordering, fence};
 
 use crate::dealloc::ArcHeader;
+
+static PAYLOAD_DROPS: AtomicUsize = AtomicUsize::new(0);
+static BOXES_FREED: AtomicUsize = AtomicUsize::new(0);
 
 #[derive(Debug, Clone, Copy)]
 #[repr(C)]
@@ -104,14 +106,17 @@ pub unsafe extern "C" fn thrustc_arc_release(handle: *mut ArcHandle) {
     fence(Ordering::Acquire);
 
     let drop_fn = unsafe { (*header).get_drop_fn() };
-    let payload: *mut u8 = unsafe { box_ptr.add(size_of::<ArcHeader>()) };
+    let payload: *mut u8 = unsafe { box_ptr.add((*header).get_payload_offset()) };
+
+    PAYLOAD_DROPS.fetch_add(1, Ordering::Relaxed);
 
     let _result: i32 = unsafe { drop_fn(payload) };
 
-    let weak_previous: usize =
-        unsafe { (*header).get_weak().fetch_sub(1, Ordering::Release) };
+    let weak_previous: usize = unsafe { (*header).get_weak().fetch_sub(1, Ordering::Release) };
 
     if weak_previous == 1 {
+        BOXES_FREED.fetch_add(1, Ordering::Relaxed);
+
         unsafe { crate::alloc::thrustc_dealloc(box_ptr, 0, 0) };
     }
 }
@@ -185,8 +190,19 @@ pub unsafe extern "C" fn thrustc_arc_weak_release(handle: *mut ArcHandle) {
     let previous: usize = unsafe { (*header).get_weak().fetch_sub(1, Ordering::Release) };
 
     if previous == 1 {
+        BOXES_FREED.fetch_add(1, Ordering::Relaxed);
         unsafe { crate::alloc::thrustc_dealloc(box_ptr, 0, 0) };
     }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn thrustc_arc_payload_drops() -> usize {
+    PAYLOAD_DROPS.load(Ordering::Relaxed)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn thrustc_arc_boxes_freed() -> usize {
+    BOXES_FREED.load(Ordering::Relaxed)
 }
 
 #[unsafe(no_mangle)]
@@ -248,7 +264,9 @@ pub unsafe extern "C" fn thrustc_arc_get(handle: *const ArcHandle) -> *mut u8 {
         return null_mut();
     }
 
-    unsafe { box_ptr.add(size_of::<ArcHeader>()) }
+    let header: *const ArcHeader = box_ptr.cast::<ArcHeader>();
+
+    unsafe { box_ptr.add((*header).get_payload_offset()) }
 }
 
 #[unsafe(no_mangle)]
@@ -278,7 +296,8 @@ mod tests {
     fn create_test_box(value: i32) -> *mut u8 {
         let header_size: usize = core::mem::size_of::<ArcHeader>();
         let align: usize = core::mem::align_of::<ArcHeader>();
-        let box_ptr: *mut u8 = unsafe { thrustc_alloc(header_size + core::mem::size_of::<i32>(), align) };
+        let box_ptr: *mut u8 =
+            unsafe { thrustc_alloc(header_size + core::mem::size_of::<i32>(), align) };
 
         assert!(!box_ptr.is_null());
 

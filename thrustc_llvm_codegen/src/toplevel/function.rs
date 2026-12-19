@@ -256,11 +256,11 @@ pub fn compile_body<'ctx>(codegen: &mut LLVMCodegen<'_, 'ctx>, function: Functio
         .any(|attribute| attribute.is_no_arg_count_attribute());
 
     let has_arc_managed_struct_type_signature: bool =
-        rt_arc::is_arc_managed_struct_type(codegen.get_context(), function_type)
+        rt_arc::is_arc_strong_struct_type(codegen.get_context(), function_type)
             || rt_arc::is_arc_weak_struct_type(codegen.get_context(), function_type)
             || function_parameters.iter().any(|parameter| match parameter {
                 Ast::FunctionParameter { kind, .. } => {
-                    rt_arc::is_arc_managed_struct_type(codegen.get_context(), kind)
+                    rt_arc::is_arc_strong_struct_type(codegen.get_context(), kind)
                         || rt_arc::is_arc_weak_struct_type(codegen.get_context(), kind)
                 }
                 _ => false,

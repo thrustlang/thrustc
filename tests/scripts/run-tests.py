@@ -47,6 +47,8 @@ OPENSSL_RUNTIME_RE: re.Pattern[str] = re.compile(r'import\s+std::(?:net::(?:webs
 TEST_REQUIRES_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-requires:\s*(.+)$', re.MULTILINE)
 TEST_CPU_FEATURES_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-cpu-features:\s*(.+)$', re.MULTILINE)
 TEST_EXPECT_ERROR_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-expect-error:\s*(E\d+)\s*$', re.MULTILINE)
+TEST_EXPECT_WARNING_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-expect-warning:\s*(W\d+(?:\s*,\s*W\d+)*)\s*$', re.MULTILINE)
+TEST_EXPECT_NO_WARNING_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-expect-no-warning:\s*(W\d+(?:\s*,\s*W\d+)*)\s*$', re.MULTILINE)
 TEST_COMPILER_ARGS_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-compiler-args:\s*(.+)$', re.MULTILINE)
 TEST_EXPECT_CLI_ERROR_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-expect-cli-error:\s*(.+)$', re.MULTILINE)
 TEST_COMPILE_ONLY_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-compile-only:\s*(true|false)\s*$', re.MULTILINE)
@@ -60,6 +62,8 @@ TIMING_PHASES: tuple[str, ...] = ("Compiler", "Frontend", "Backend", "Linking")
 # test-requires lists the host architecture and CPU features needed to run the test.
 # test-cpu-features passes its value to this test's -cpu-features invocation.
 # test-expect-error compiles without running and expects the listed diagnostic code.
+# test-expect-warning compiles without running and expects the listed warning code(s).
+# test-expect-no-warning compiles without running and forbids the listed warning code(s).
 # A test that misses test-requires is reported as skipped and counts as passed.
 
 @dataclass
@@ -220,6 +224,8 @@ def discover_test_roots(
             has_main_function(path)
             or test_expected_error(path) is not None
             or test_expected_cli_error(path) is not None
+            or test_expected_warnings(path)
+            or test_forbidden_warnings(path)
             or test_is_compile_only(path)
         ):
             test_roots.append(path)
@@ -575,6 +581,30 @@ def test_expected_error(test_path: Path) -> str | None:
 
     return match.group(1)
 
+def test_expected_warnings(test_path: Path) -> list[str]:
+    content: str = test_path.read_text(encoding="utf-8")
+    match = TEST_EXPECT_WARNING_RE.search(content)
+
+    if match is None:
+        return []
+
+    return [code.strip() for code in match.group(1).split(",") if code.strip()]
+
+def test_forbidden_warnings(test_path: Path) -> list[str]:
+    content: str = test_path.read_text(encoding="utf-8")
+    match = TEST_EXPECT_NO_WARNING_RE.search(content)
+
+    if match is None:
+        return []
+
+    return [code.strip() for code in match.group(1).split(",") if code.strip()]
+
+def diagnostic_code_present(output: str, code: str) -> bool:
+    clean: str = strip_ansi_codes(output)
+    pattern: re.Pattern[str] = re.compile(rf'(?<![A-Za-z0-9_]){re.escape(code)}(?![A-Za-z0-9_])')
+
+    return pattern.search(clean) is not None
+
 def test_compiler_args(test_path: Path) -> list[str]:
     content: str = test_path.read_text(encoding="utf-8")
     match = TEST_COMPILER_ARGS_RE.search(content)
@@ -742,7 +772,7 @@ def compile_test(
         command.extend(["-mode", "unstable"])
 
         if arc_memory_test:
-            command.append("-safe")
+            command.extend(["-safe", "-workers", "1"])
 
     if import_c_test:
         for include_dir in detect_clang_system_include_dirs():
@@ -1133,6 +1163,73 @@ def run_test(
             if passed
             else f"expected compile failure with {expected_error}"
         )
+
+        return TestResult(
+            path=test_path,
+            kind="diagnostic",
+            passed=passed,
+            compile_code=compile_result.returncode,
+            run_code=None,
+            elapsed=elapsed,
+            message=message,
+            compile_stdout=compile_result.stdout,
+            compile_stderr=compile_result.stderr,
+            run_stdout="",
+            run_stderr="",
+        )
+
+    expected_warnings: list[str] = test_expected_warnings(test_path)
+    forbidden_warnings: list[str] = test_forbidden_warnings(test_path)
+
+    if expected_warnings or forbidden_warnings:
+        try:
+            compile_result, _binary_path, _dependencies = compile_test(
+                test_path, compiler, root, args
+            )
+        except subprocess.TimeoutExpired as error:
+            elapsed = time.monotonic() - start
+
+            return TestResult(
+                path=test_path,
+                kind="diagnostic",
+                passed=False,
+                compile_code=-1,
+                run_code=None,
+                elapsed=elapsed,
+                message=f"warning compile timeout after {args.compile_timeout:.2f}s",
+                compile_stdout=timeout_output(error.stdout),
+                compile_stderr=timeout_output(error.stderr),
+                run_stdout="",
+                run_stderr="",
+            )
+
+        output: str = compile_result.stdout + compile_result.stderr
+        missing_warnings: list[str] = [
+            code
+            for code in expected_warnings
+            if not diagnostic_code_present(output, code)
+        ]
+        forbidden_found: list[str] = [
+            code
+            for code in forbidden_warnings
+            if diagnostic_code_present(output, code)
+        ]
+        passed: bool = (
+            compile_result.returncode == 0
+            and not missing_warnings
+            and not forbidden_found
+        )
+        elapsed = time.monotonic() - start
+
+        if passed:
+            codes: list[str] = expected_warnings + forbidden_warnings
+            message = f"ok ({', '.join(codes)})"
+        elif compile_result.returncode != 0:
+            message = "expected warning diagnostic but compile failed"
+        elif missing_warnings:
+            message = f"missing expected warning(s): {', '.join(missing_warnings)}"
+        else:
+            message = f"unexpected warning(s): {', '.join(forbidden_found)}"
 
         return TestResult(
             path=test_path,

@@ -32,7 +32,6 @@ use thrustc_ast::Ast;
 use thrustc_code_location::Span;
 use thrustc_llvm_abi::LLVMABIConfiguration;
 use thrustc_typesystem::Type;
-use thrustc_typesystem::traits::DereferenceExtensions;
 use thrustc_typesystem::traits::TypeCodeLocation;
 use thrustc_typesystem::traits::TypeExtensions;
 use thrustc_typesystem::traits::TypeIsExtensions;
@@ -71,13 +70,13 @@ pub fn compile_as_function_type<'ctx>(
         is_variatic && !has_extern && !has_no_arg_count && !lowers_variadic_functions;
 
     let has_arc_managed_struct_type_signature: bool =
-        rt_arc::is_arc_managed_struct_type(context, kind)
+        rt_arc::is_arc_strong_struct_type(context, kind)
             || rt_arc::is_arc_weak_struct_type(context, kind)
             || parameters.iter().any(|parameter| match parameter {
                 Ast::FunctionParameter { kind, .. }
                 | Ast::CompilerIntrinsicParameter { kind, .. }
                 | Ast::AssemblerFunctionParameter { kind, .. } => {
-                    rt_arc::is_arc_managed_struct_type(context, kind)
+                    rt_arc::is_arc_strong_struct_type(context, kind)
                         || rt_arc::is_arc_weak_struct_type(context, kind)
                 }
                 _ => false,
@@ -291,7 +290,7 @@ pub fn generate_type<'ctx>(
         Type::Struct {
             fields, metadata, ..
         } => {
-            if rt_arc::is_arc_managed_struct_type(context, kind)
+            if rt_arc::is_arc_strong_struct_type(context, kind)
                 || rt_arc::is_arc_weak_struct_type(context, kind)
             {
                 return llvm_context.ptr_type(AddressSpace::default()).into();
@@ -411,6 +410,12 @@ pub fn generate_dereference_type<'ctx>(
         Type::Struct {
             fields, metadata, ..
         } => {
+            if rt_arc::is_arc_strong_struct_type(context, kind)
+                || rt_arc::is_arc_weak_struct_type(context, kind)
+            {
+                return llvm_context.ptr_type(AddressSpace::default()).into();
+            }
+
             let mut field_types: Vec<BasicTypeEnum> = Vec::with_capacity(u8::MAX as usize);
 
             let modifications: &StructureTypeModificator = metadata.get_struct_type_modificator();
@@ -503,16 +508,6 @@ pub fn generate_pointer_arithmetic_type<'ctx>(
     }
 }
 
-pub fn determinate_mutation_target_type(source: &Ast<'_>, source_type: &Type) -> Type {
-    if let Ast::Index { metadata, .. } = source {
-        if !metadata.is_deref() {
-            return source_type.dereference();
-        }
-    }
-
-    source_type.clone()
-}
-
 pub fn compile_as_dbg_type<'ctx>(
     context: &mut LLVMDebugContext<'_, 'ctx>,
     from_type: &Type,
@@ -542,14 +537,12 @@ pub fn compile_as_dbg_type<'ctx>(
             let inner_type: DIType<'_> =
                 self::compile_as_dbg_type(context, from_type, array_ty.get_element_type());
 
+            let size_in_bits: u64 = target_data.get_bit_size(&array_ty);
+            let align_in_bits: u32 = target_data.get_abi_alignment(&array_ty);
+
             context
                 .get_debug_builder()
-                .create_array_type(
-                    inner_type,
-                    target_data.get_bit_size(&array_ty),
-                    target_data.get_abi_alignment(&array_ty),
-                    &subscripts,
-                )
+                .create_array_type(inner_type, size_in_bits, align_in_bits, &subscripts)
                 .as_type()
         }
 
@@ -573,7 +566,23 @@ pub fn compile_as_dbg_type<'ctx>(
             .as_type(),
 
         BasicTypeEnum::IntType(int_ty) => {
-            let encoding: u32 = self::dbg_type_encoding(from_type);
+            // include/llvm/BinaryFormat/Dwarf.def:958-966.
+            // 0x02 boolean, 0x08 unsigned_char, 0x07 unsigned, 0x05 signed; emitted as enum TypeKind in Dwarf.h:154-159.
+            let encoding: u32 = {
+                let ty: &Type = from_type;
+
+                if ty.is_bool_type() {
+                    0x02
+                } else if ty.is_char_type() {
+                    0x08
+                } else if ty.is_unsigned_integer_type() {
+                    0x07
+                } else if ty.is_signed_integer_type() {
+                    0x05
+                } else {
+                    0x07
+                }
+            };
 
             context
                 .get_debug_builder()
@@ -675,20 +684,5 @@ pub fn compile_as_dbg_type<'ctx>(
                 )
                 .as_type()
         }
-    }
-}
-
-#[inline]
-fn dbg_type_encoding(ty: &Type) -> u32 {
-    if ty.is_bool_type() {
-        0x02
-    } else if ty.is_char_type() {
-        0x08
-    } else if ty.is_unsigned_integer_type() {
-        0x07
-    } else if ty.is_signed_integer_type() {
-        0x05
-    } else {
-        0x07
     }
 }

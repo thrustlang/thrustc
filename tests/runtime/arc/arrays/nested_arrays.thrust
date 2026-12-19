@@ -1,0 +1,38 @@
+import "../support.thrust" only { arcLiveAllocations, arcTotalAllocations, arcTotalDeallocations, arcPayloadDrops, arcBoxesFreed };
+
+struct Matrix {
+    rows: array[array[u16; 3]; 2],
+    tag: s32,
+}
+
+fn run() s32 {
+    var matrix: Matrix = new Matrix {
+        rows: fixed[
+            fixed[1, 2, 3],
+            fixed[4, 5, 6]
+        ],
+        tag: 9,
+    };
+    var firstRow: array[u16; 3] = matrix.rows->[0];
+    var secondRow: array[u16; 3] = matrix.rows->[1];
+
+    secondRow->[2] = 60;
+
+    if firstRow->[0] != 1 { return 1; }
+    if firstRow->[2] != 3 { return 2; }
+    if secondRow->[0] != 4 { return 3; }
+    if secondRow->[2] != 60 { return 4; }
+    if matrix->tag != 9 { return 5; }
+    if firstRow->[1] != 2 { return 6; }
+    if arcLiveAllocations() != 1 { return 7; }
+    return 0;
+}
+
+fn main() s32 @public {
+    if run() != 0 { return 1; }
+    if arcLiveAllocations() != 0 { return 2; }
+    if arcTotalAllocations() != arcTotalDeallocations() { return 3; }
+    if arcTotalAllocations() != arcPayloadDrops() { return 4; }
+    if arcTotalAllocations() != arcBoxesFreed() { return 5; }
+    return 0;
+}

@@ -1,0 +1,47 @@
+directive "--sanitizer=address";
+import "../support.thrust" only { arcLiveAllocations, arcTotalAllocations, arcTotalDeallocations, arcPayloadDrops, arcBoxesFreed };
+
+struct Node {
+    value: s32,
+}
+
+struct Group {
+    nodes: array[Node; 2],
+}
+
+fn run() s32 {
+    var first: Node = new Node { value: 1 };
+    var second: Node = new Node { value: 2 };
+    var target: Node = new Node { value: 3 };
+
+    target = (second);
+
+    if target->value != 2 { return 1; }
+    if second->value != 2 { return 2; }
+    if arcLiveAllocations() != 2 { return 3; }
+    if first->value != 1 { return 4; }
+
+    var group: Group = new Group {
+        nodes: fixed[
+            new Node { value: 4 },
+            new Node { value: 5 }
+        ],
+    };
+
+    group.nodes->[0] = (group.nodes->[1]);
+
+    if group.nodes->[0]->value != 5 { return 5; }
+    if group.nodes->[1]->value != 5 { return 6; }
+    if arcLiveAllocations() != 4 { return 7; }
+    return 0;
+}
+
+fn main() s32 @public {
+    if run() != 0 { return 1; }
+    if arcLiveAllocations() != 0 { return 2; }
+    if arcTotalAllocations() != 6 { return 3; }
+    if arcTotalAllocations() != arcTotalDeallocations() { return 4; }
+    if arcTotalAllocations() != arcPayloadDrops() { return 5; }
+    if arcTotalAllocations() != arcBoxesFreed() { return 6; }
+    return 0;
+}

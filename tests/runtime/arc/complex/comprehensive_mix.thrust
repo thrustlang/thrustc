@@ -1,0 +1,52 @@
+directive "--sanitizer=address";
+import "../support.thrust" only { arcLiveAllocations, arcTotalAllocations, arcTotalDeallocations, arcPayloadDrops, arcBoxesFreed };
+
+struct Leaf {
+    values: array[s32; 2],
+}
+
+struct Tree {
+    leaf: Leaf,
+    value: s32,
+}
+
+fn build(value: s32) Tree {
+    var leaf: Leaf = new Leaf { values: fixed[value, value + 1] };
+    return new Tree { leaf: leaf, value: value + 2 };
+}
+
+fn visit(tree: Tree) s32 {
+    var leaf: Leaf = tree->leaf;
+    leaf.values->[0] = leaf.values->[0] * 2;
+    return leaf.values->[0] + leaf.values->[1] + tree->value;
+}
+
+fn run() s32 {
+    var index: s32 = 0;
+
+    while index < 50 {
+        var tree: Tree = build(index);
+        var alias: Tree = tree;
+
+        if visit(alias) != index * 2 + index + 1 + index + 2 { return 1; }
+
+        var leaf: Leaf = tree->leaf;
+
+        if leaf.values->[1] != index + 1 { return 2; }
+        if arcLiveAllocations() != 2 { return 3; }
+        index = index + 1;
+    }
+
+    if arcLiveAllocations() != 0 { return 4; }
+    return 0;
+}
+
+fn main() s32 @public {
+    if run() != 0 { return 1; }
+    if arcLiveAllocations() != 0 { return 2; }
+    if arcTotalAllocations() != 100 { return 3; }
+    if arcTotalAllocations() != arcTotalDeallocations() { return 4; }
+    if arcTotalAllocations() != arcPayloadDrops() { return 5; }
+    if arcTotalAllocations() != arcBoxesFreed() { return 6; }
+    return 0;
+}

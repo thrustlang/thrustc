@@ -19,14 +19,16 @@
 
 use std::collections::HashMap;
 
+use thrustc_ast::NodeId;
+
 use crate::table::{ArcOwnershipState, NodeKey};
 
 #[derive(Debug)]
 pub struct ArcMemoryContext {
     node_depth: u32,
     current_function: Option<thrustc_ast::NodeId>,
-    local_scopes: Vec<HashMap<String, crate::table::NodeKey>>,
-    ownership_states: HashMap<crate::table::NodeKey, crate::table::ArcOwnershipState>,
+    local_scopes: Vec<HashMap<String, NodeKey>>,
+    ownership_states: HashMap<NodeKey, ArcOwnershipState>,
 }
 
 impl ArcMemoryContext {
@@ -101,10 +103,12 @@ impl ArcMemoryContext {
 
 impl ArcMemoryContext {
     #[inline]
-    pub fn get_state(&self, key: &NodeKey) -> Option<&crate::table::ArcOwnershipState> {
+    pub fn get_state(&self, key: &NodeKey) -> Option<&ArcOwnershipState> {
         self.ownership_states.get(key)
     }
+}
 
+impl ArcMemoryContext {
     #[inline]
     pub fn get_current_scope_keys(&self) -> Vec<NodeKey> {
         self.local_scopes
@@ -121,14 +125,14 @@ impl ArcMemoryContext {
     }
 
     #[inline]
-    pub fn get_current_function(&self) -> Option<thrustc_ast::NodeId> {
+    pub fn get_current_function(&self) -> Option<NodeId> {
         self.current_function
     }
 }
 
 impl ArcMemoryContext {
     #[inline]
-    pub fn set_current_function(&mut self, current_function: Option<thrustc_ast::NodeId>) {
+    pub fn set_current_function(&mut self, current_function: Option<NodeId>) {
         self.current_function = current_function;
     }
 }

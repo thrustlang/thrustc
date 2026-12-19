@@ -1,0 +1,32 @@
+import "../support.thrust" only { arcLiveAllocations, arcTotalAllocations, arcTotalDeallocations, arcPayloadDrops, arcBoxesFreed };
+
+struct Box {
+    value: s32,
+}
+
+fn run() s32 {
+    var index: s32 = 0;
+    var total: s32 = 0;
+
+    while index < 200 {
+        var first: Box = new Box { value: index };
+        var second: Box = new Box { value: index + 2 };
+
+        first = second;
+        total = total + first->value;
+        index = index + 1;
+    }
+
+    if total != 20300 { return 1; }
+    if arcLiveAllocations() != 0 { return 2; }
+    return 0;
+}
+
+fn main() s32 @public {
+    if run() != 0 { return 1; }
+    if arcTotalAllocations() != 400 { return 1; }
+    if arcTotalAllocations() != arcTotalDeallocations() { return 2; }
+    if arcTotalAllocations() != arcPayloadDrops() { return 3; }
+    if arcTotalAllocations() != arcBoxesFreed() { return 4; }
+    return 0;
+}

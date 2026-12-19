@@ -1,1 +1,5 @@
 fn arcLiveAllocations() usize @public @extern("thrustc_live_allocations") @convention("C");
+fn arcTotalAllocations() usize @public @extern("thrustc_total_allocations") @convention("C");
+fn arcTotalDeallocations() usize @public @extern("thrustc_total_deallocations") @convention("C");
+fn arcPayloadDrops() usize @public @extern("thrustc_arc_payload_drops") @convention("C");
+fn arcBoxesFreed() usize @public @extern("thrustc_arc_boxes_freed") @convention("C");

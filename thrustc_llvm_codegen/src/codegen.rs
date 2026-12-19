@@ -62,7 +62,8 @@ use thrustc_ast::traits::AstMemoryExtensions;
 use thrustc_ast::traits::AstStandardExtensions;
 use thrustc_typesystem::Type;
 use thrustc_typesystem::traits::{
-    ConstantTypeExtensions, TypeIsExtensions, TypePointerExtensions, TypeStructExtensions,
+    ConstantTypeExtensions, DereferenceExtensions, TypeIsExtensions, TypePointerExtensions,
+    TypeStructExtensions,
 };
 
 #[derive(Debug)]
@@ -651,8 +652,8 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
 
                     let kind: &Type = var.2;
 
-                    let is_arc_managed_struct_type: bool =
-                        rt_arc::is_arc_managed_struct_type(self.context, kind);
+                    let is_arc_strong_struct_type: bool =
+                        rt_arc::is_arc_strong_struct_type(self.context, kind);
                     let is_arc_weak_struct_type: bool =
                         rt_arc::is_arc_weak_struct_type(self.context, kind);
 
@@ -674,7 +675,7 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                         span,
                     );
 
-                    if is_arc_managed_struct_type || is_arc_weak_struct_type {
+                    if is_arc_strong_struct_type || is_arc_weak_struct_type {
                         let null_value: BasicValueEnum = self
                             .get_mut_context()
                             .get_llvm_context()
@@ -704,7 +705,7 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                     if let Some(runtime) = rt::is_runtime_dealloction_type(kind) {
                         self.context
                             .push_rt_release(RTPendingRelease::new(runtime, ptr, span));
-                    } else if is_arc_managed_struct_type {
+                    } else if is_arc_strong_struct_type {
                         self.context.push_rt_release(RTPendingRelease::new(
                             rt::RtRuntime::ManagedArc,
                             ptr,
@@ -731,8 +732,8 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                     let metadata: LocalMetadata = var.5;
                     let span: Span = var.6;
 
-                    let is_arc_managed_struct_type: bool =
-                        rt_arc::is_arc_managed_struct_type(self.context, kind);
+                    let is_arc_strong_struct_type: bool =
+                        rt_arc::is_arc_strong_struct_type(self.context, kind);
 
                     let weak_struct: bool = rt_arc::is_arc_weak_struct_type(self.context, kind);
 
@@ -750,7 +751,7 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                         span,
                     );
 
-                    if is_arc_managed_struct_type || weak_struct {
+                    if is_arc_strong_struct_type || weak_struct {
                         let null_value: BasicValueEnum = self
                             .get_mut_context()
                             .get_llvm_context()
@@ -780,7 +781,7 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                     if let Some(runtime) = rt::is_runtime_dealloction_type(kind) {
                         self.context
                             .push_rt_release(RTPendingRelease::new(runtime, ptr, span));
-                    } else if is_arc_managed_struct_type {
+                    } else if is_arc_strong_struct_type {
                         self.context.push_rt_release(RTPendingRelease::new(
                             rt::RtRuntime::ManagedArc,
                             ptr,
@@ -806,7 +807,7 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                         root_expression = node;
                     }
 
-                    let direct_constructor: bool = !is_arc_managed_struct_type
+                    let direct_constructor: bool = !is_arc_strong_struct_type
                         && matches!(root_expression, Ast::Constructor { .. });
 
                     if direct_constructor {
@@ -840,40 +841,29 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
 
                     self.context.clear_pointer_anchor();
 
-                    if is_arc_managed_struct_type {
-                        if let Ast::Reference {
-                            name: source_name,
-                            kind: source_kind,
-                            ..
-                        } = root_expression
-                        {
-                            if crate::rt_arc::is_arc_managed_struct_type(self.context, source_kind)
-                            {
-                                let source_symbol =
-                                    self.context.get_table().get_symbol(source_name);
-                                let source_ptr: PointerValue = source_symbol.get_ptr_value();
+                    if is_arc_strong_struct_type {
+                        let borrowed_managed: bool =
+                            rt_arc::is_borrowed_arc_expression(self.context, expr, kind);
 
-                                crate::rt_arc::emit_retain_function_call(
-                                    self.get_mut_context(),
-                                    source_ptr,
-                                    span,
-                                );
-                            }
+                        if borrowed_managed {
+                            rt_arc::emit_retain_box_function_call(
+                                self.get_mut_context(),
+                                value.into_pointer_value(),
+                                span,
+                            );
                         }
                     }
 
                     if weak_struct {
-                        if let Ast::Reference {
-                            kind: source_kind, ..
-                        } = root_expression
-                        {
-                            if crate::rt_arc::is_arc_weak_struct_type(self.context, source_kind) {
-                                crate::rt_arc::emit_weak_retain_box_function_call(
-                                    self.get_mut_context(),
-                                    value.into_pointer_value(),
-                                    span,
-                                );
-                            }
+                        let borrowed_weak: bool =
+                            rt_arc::is_borrowed_arc_expression(self.context, expr, kind);
+
+                        if borrowed_weak {
+                            rt_arc::emit_weak_retain_box_function_call(
+                                self.get_mut_context(),
+                                value.into_pointer_value(),
+                                span,
+                            );
                         }
                     }
                 }
@@ -1071,18 +1061,21 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                     let current_function: LLVMFunction = self.context.get_current_function(*span);
                     let return_type: &Type = current_function.get_return_type();
 
-                    if crate::rt_arc::is_arc_managed_struct_type(self.context, return_type)
-                        && matches!(expression.as_ref(), Ast::Reference { .. })
-                    {
-                        crate::rt_arc::emit_retain_box_function_call(
+                    let borrowed: bool = rt_arc::is_borrowed_arc_expression(
+                        self.context,
+                        expression.as_ref(),
+                        return_type,
+                    );
+
+                    if rt_arc::is_arc_strong_struct_type(self.context, return_type) && borrowed {
+                        rt_arc::emit_retain_box_function_call(
                             self.get_mut_context(),
                             value.into_pointer_value(),
                             *span,
                         );
-                    } else if crate::rt_arc::is_arc_weak_struct_type(self.context, return_type)
-                        && matches!(expression.as_ref(), Ast::Reference { .. })
+                    } else if rt_arc::is_arc_weak_struct_type(self.context, return_type) && borrowed
                     {
-                        crate::rt_arc::emit_weak_retain_box_function_call(
+                        rt_arc::emit_weak_retain_box_function_call(
                             self.get_mut_context(),
                             value.into_pointer_value(),
                             *span,
@@ -1352,6 +1345,7 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
 
                         let value: BasicValueEnum =
                             self::compile_as_value(self.context, value, Some(element_type));
+
                         let value: BasicValueEnum = type_cast::try_smart_cast(
                             self.context,
                             Some(element_type),
@@ -1394,8 +1388,19 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                 }
 
                 let source_type: &Type = source.get_type_for_llvm();
-                let cast_type: Type =
-                    typegeneration::determinate_mutation_target_type(source, source_type);
+
+                let cast_type: Type = {
+                    // determinates the cast type from source type in mutation.
+                    if let Ast::Index { metadata, .. } = source.as_ref() {
+                        if !metadata.is_deref() {
+                            source_type.dereference()
+                        } else {
+                            source_type.clone()
+                        }
+                    } else {
+                        source_type.clone()
+                    }
+                };
 
                 self.context.add_codegen_location(CodeGenLocation::LValue);
                 let ptr: BasicValueEnum = self::compile_as_ptr_value(self.context, source, None);
@@ -1435,25 +1440,19 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
 
                 // arc
                 {
-                    if rt_arc::is_arc_managed_struct_type(self.context, &cast_type) {
-                        if let Ast::Reference {
-                            name: source_name,
-                            kind: source_kind,
-                            ..
-                        } = mutation_value
-                        {
-                            if rt_arc::is_arc_managed_struct_type(self.context, source_kind) {
-                                let source_symbol =
-                                    self.context.get_table().get_symbol(source_name.as_str());
+                    if rt_arc::is_arc_strong_struct_type(self.context, &cast_type) {
+                        let borrowed_managed: bool = rt_arc::is_borrowed_arc_expression(
+                            self.context,
+                            mutation_value,
+                            &cast_type,
+                        );
 
-                                let source_ptr: PointerValue = source_symbol.get_ptr_value();
-
-                                rt_arc::emit_retain_function_call(
-                                    self.get_mut_context(),
-                                    source_ptr,
-                                    *span,
-                                );
-                            }
+                        if borrowed_managed {
+                            rt_arc::emit_retain_box_function_call(
+                                self.get_mut_context(),
+                                value.into_pointer_value(),
+                                *span,
+                            );
                         }
 
                         rt_arc::emit_release_function_call(
@@ -1462,17 +1461,18 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                             *span,
                         );
                     } else if rt_arc::is_arc_weak_struct_type(self.context, &cast_type) {
-                        if let Ast::Reference {
-                            kind: source_kind, ..
-                        } = mutation_value
-                        {
-                            if rt_arc::is_arc_weak_struct_type(self.context, source_kind) {
-                                rt_arc::emit_weak_retain_box_function_call(
-                                    self.get_mut_context(),
-                                    value.into_pointer_value(),
-                                    *span,
-                                );
-                            }
+                        let borrowed_weak: bool = rt_arc::is_borrowed_arc_expression(
+                            self.context,
+                            mutation_value,
+                            &cast_type,
+                        );
+
+                        if borrowed_weak {
+                            rt_arc::emit_weak_retain_box_function_call(
+                                self.get_mut_context(),
+                                value.into_pointer_value(),
+                                *span,
+                            );
                         }
 
                         rt_arc::emit_weak_release_function_call(

@@ -22,6 +22,9 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 
 static LIVE_ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
 
+static TOTAL_ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
+static TOTAL_DEALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
+
 // minimal libc requirements
 unsafe extern "C" {
     fn malloc(size: usize) -> *mut u8;
@@ -51,6 +54,7 @@ pub unsafe extern "C" fn thrustc_alloc(size: usize, align: usize) -> *mut u8 {
 
     if !allocated.is_null() {
         LIVE_ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
+        TOTAL_ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
     }
 
     allocated
@@ -63,6 +67,7 @@ pub unsafe extern "C" fn thrustc_dealloc(ptr: *mut u8, _size: usize, _align: usi
     }
 
     LIVE_ALLOCATIONS.fetch_sub(1, Ordering::Relaxed);
+    TOTAL_DEALLOCATIONS.fetch_add(1, Ordering::Relaxed);
     unsafe { free(ptr) };
 }
 
@@ -104,4 +109,14 @@ pub unsafe extern "C" fn thrustc_realloc(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn thrustc_live_allocations() -> usize {
     LIVE_ALLOCATIONS.load(Ordering::Relaxed)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn thrustc_total_allocations() -> usize {
+    TOTAL_ALLOCATIONS.load(Ordering::Relaxed)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn thrustc_total_deallocations() -> usize {
+    TOTAL_DEALLOCATIONS.load(Ordering::Relaxed)
 }

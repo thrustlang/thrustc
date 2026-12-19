@@ -1,0 +1,63 @@
+import "../support.thrust" only { arcLiveAllocations, arcTotalAllocations, arcTotalDeallocations, arcPayloadDrops, arcBoxesFreed };
+
+struct ScalarBag {
+    s8Value: s8,
+    s16Value: s16,
+    s32Value: s32,
+    s64Value: s64,
+    u8Value: u8,
+    u16Value: u16,
+    u32Value: u32,
+    u64Value: u64,
+    usizeValue: usize,
+}
+
+fn mutateBag(bag: ScalarBag) void {
+    bag->s8Value = bag->s8Value + 1;
+    bag->s16Value = bag->s16Value + 2;
+    bag->s32Value = bag->s32Value + 3;
+    bag->s64Value = bag->s64Value + 4;
+    bag->u8Value = bag->u8Value + 5;
+    bag->u16Value = bag->u16Value + 6;
+    bag->u32Value = bag->u32Value + 7;
+    bag->u64Value = bag->u64Value + 8;
+    bag->usizeValue = bag->usizeValue + 9;
+}
+
+fn run() s32 {
+    var bag: ScalarBag = new ScalarBag {
+        s8Value: -8,
+        s16Value: -16,
+        s32Value: -32,
+        s64Value: -64,
+        u8Value: 1,
+        u16Value: 2,
+        u32Value: 3,
+        u64Value: 4,
+        usizeValue: 5,
+    };
+    var alias: ScalarBag = bag;
+
+    mutateBag(alias);
+
+    if bag->s8Value != -7 { return 1; }
+    if bag->s16Value != -14 { return 2; }
+    if bag->s32Value != -29 { return 3; }
+    if bag->s64Value != -60 { return 4; }
+    if bag->u8Value != 6 { return 5; }
+    if bag->u16Value != 8 { return 6; }
+    if bag->u32Value != 10 { return 7; }
+    if bag->u64Value != 12 { return 8; }
+    if bag->usizeValue != 14 { return 9; }
+    if arcLiveAllocations() != 1 { return 10; }
+    return 0;
+}
+
+fn main() s32 @public {
+    if run() != 0 { return 1; }
+    if arcLiveAllocations() != 0 { return 2; }
+    if arcTotalAllocations() != arcTotalDeallocations() { return 3; }
+    if arcTotalAllocations() != arcPayloadDrops() { return 4; }
+    if arcTotalAllocations() != arcBoxesFreed() { return 5; }
+    return 0;
+}

@@ -1,0 +1,8 @@
+// test-expect-no-warning: W0037
+
+directive "--disable-warnings=W0037";
+
+fn main() s32 @public {
+    var raw: ptr = nullptr;
+    return 0;
+}

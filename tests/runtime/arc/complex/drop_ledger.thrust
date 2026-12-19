@@ -1,0 +1,29 @@
+import "../support.thrust" only { arcLiveAllocations, arcTotalAllocations, arcTotalDeallocations, arcPayloadDrops, arcBoxesFreed };
+
+struct Node {
+    value: s32,
+}
+
+fn probeDrops() s32 {
+    var beforeAllocations: usize = arcTotalAllocations();
+    var beforeDrops: usize = arcPayloadDrops();
+    var beforeFrees: usize = arcBoxesFreed();
+
+    var node: Node = new Node { value: 14 };
+
+    if arcLiveAllocations() != 1 { return 1; }
+    if arcTotalAllocations() - beforeAllocations != 1 { return 2; }
+    if arcPayloadDrops() - beforeDrops != 0 { return 3; }
+    if arcBoxesFreed() - beforeFrees != 0 { return 4; }
+    return 0;
+}
+
+fn main() s32 @public {
+    if probeDrops() != 0 { return 1; }
+    if arcLiveAllocations() != 0 { return 2; }
+    if arcTotalAllocations() != 1 { return 3; }
+    if arcTotalDeallocations() != 1 { return 4; }
+    if arcPayloadDrops() != 1 { return 5; }
+    if arcBoxesFreed() != 1 { return 6; }
+    return 0;
+}

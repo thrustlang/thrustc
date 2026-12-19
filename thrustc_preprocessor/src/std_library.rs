@@ -408,7 +408,7 @@ fn build_library(options: &CompilerOptions) -> Result<StdLibrary, ()> {
     let root: PathBuf = thrustc_std::resolve_std_root(options.get_std_root_path(), &version);
 
     let version_dir: PathBuf =
-        thrustc_std::ensure_std_present(&root, &version).map_err(|error| {
+        thrustc_std::ensure_std_is_present(&root, &version).map_err(|error| {
             thrustc_logging::print_error(
                 thrustc_logging::LoggingType::Error,
                 &format!(
@@ -419,7 +419,7 @@ fn build_library(options: &CompilerOptions) -> Result<StdLibrary, ()> {
             );
         })?;
 
-    thrustc_std::validate_version(&root, &version).map_err(|error| {
+    thrustc_std::validate_specific_std_version(&root, &version).map_err(|error| {
         thrustc_logging::print_error(
             thrustc_logging::LoggingType::Error,
             &format!(
@@ -487,6 +487,7 @@ fn parse_std_module_file(
     });
 
     let content: String = thrustc_reader::get_file_source_code(path);
+
     let file: CompilationUnit =
         CompilationUnit::new(name, path.to_path_buf(), content, base_name.clone());
 
@@ -502,12 +503,14 @@ fn parse_std_module_file(
             return Err(());
         }
     };
+
     let directives: thrustc_directive::FileDirectives =
         thrustc_directive::apply_file_directives(&tokens, options.get_compiler_features())
             .map_err(|error| {
                 let mut diagnostician: Diagnostician = Diagnostician::new(&file, options);
                 diagnostician.dispatch_diagnostic(&error, thrustc_logging::LoggingType::Error);
             })?;
+
     let file_options: thrustc_directive::FileOptions<'_, '_> =
         thrustc_directive::FileOptions::new(options, &directives);
 
@@ -609,13 +612,13 @@ fn is_unstable_std_path(version_dir: &Path, path: &Path) -> bool {
         return false;
     };
 
-    let mut components: Vec<String> = relative_path
+    let mut file_components: Vec<String> = relative_path
         .components()
         .map(|component| component.as_os_str().to_string_lossy().into_owned())
         .collect();
 
     if path.is_file() {
-        if let Some(last) = components.last_mut() {
+        if let Some(last) = file_components.last_mut() {
             let stem: String = Path::new(last.as_str())
                 .file_stem()
                 .map_or_else(|| last.clone(), |stem| stem.to_string_lossy().into_owned());
@@ -624,7 +627,7 @@ fn is_unstable_std_path(version_dir: &Path, path: &Path) -> bool {
         }
     }
 
-    self::is_unstable_std_module(&components)
+    self::is_unstable_std_module(&file_components)
 }
 
 fn is_unstable_std_module(relative: &[String]) -> bool {

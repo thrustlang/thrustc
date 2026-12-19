@@ -38,7 +38,7 @@ pub enum StdError {
     Io(std::io::Error),
 }
 
-pub fn ensure_std_present(root: &Path, version: &str) -> Result<PathBuf, StdError> {
+pub fn ensure_std_is_present(root: &Path, version: &str) -> Result<PathBuf, StdError> {
     let version_dir: PathBuf = root.join(format!("v{version}"));
     let version_file: PathBuf = root.join(STD_VERSION_FILE_NAME);
 
@@ -56,7 +56,7 @@ pub fn ensure_std_present(root: &Path, version: &str) -> Result<PathBuf, StdErro
     if (!version_file.is_file() || dir_missing_or_empty || structure_incomplete)
         && embedded.is_some()
     {
-        self::ensure_version_file(root)?;
+        self::ensure_std_version_file(root)?;
         self::dump_version_std(root, version, true)?;
 
         thrustc_logging::print_warning(
@@ -76,7 +76,7 @@ pub fn ensure_std_present(root: &Path, version: &str) -> Result<PathBuf, StdErro
     }
 }
 
-pub fn validate_version(root: &Path, version: &str) -> Result<(), StdError> {
+pub fn validate_specific_std_version(root: &Path, version: &str) -> Result<(), StdError> {
     let version_file: PathBuf = root.join(STD_VERSION_FILE_NAME);
 
     if !version_file.is_file() {
@@ -98,7 +98,7 @@ pub fn validate_version(root: &Path, version: &str) -> Result<(), StdError> {
     }
 }
 
-pub fn ensure_version_file(root: &Path) -> Result<(), StdError> {
+pub fn ensure_std_version_file(root: &Path) -> Result<(), StdError> {
     let Some(version_file) = EMBEDDED_STD_DIR.get_file(STD_VERSION_FILE_NAME) else {
         return Ok(());
     };
@@ -187,7 +187,7 @@ pub fn dump_version_std(root: &Path, version: &str, overwrite: bool) -> Result<(
         std::fs::create_dir_all(root)?;
     }
 
-    self::ensure_version_file(root)?;
+    self::ensure_std_version_file(root)?;
 
     if let Some(version_dir) = EMBEDDED_STD_DIR.get_dir(format!("v{version}")) {
         self::dump_dir_files(root, version_dir, overwrite)?;

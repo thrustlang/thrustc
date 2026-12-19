@@ -1,0 +1,13 @@
+// test-expect-error: E0063
+
+struct Buffer {
+    value: s32,
+}
+
+fn dropBuffer(buffer: ptr[Buffer]) void @deallocator {
+    buffer->value = 0;
+}
+
+fn main() s32 @public {
+    return 0;
+}

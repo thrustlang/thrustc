@@ -17,6 +17,7 @@
 
 */
 
+use core::mem::size_of;
 use core::sync::atomic::AtomicUsize;
 
 pub type ThrustDropFn = unsafe extern "C" fn(*mut u8) -> i32;
@@ -27,6 +28,7 @@ pub struct ArcHeader {
     strong: AtomicUsize,
     weak: AtomicUsize,
     drop_fn: ThrustDropFn,
+    payload_offset: usize,
 }
 
 impl ArcHeader {
@@ -36,6 +38,7 @@ impl ArcHeader {
             strong: AtomicUsize::new(1),
             weak: AtomicUsize::new(1),
             drop_fn,
+            payload_offset: size_of::<Self>(),
         }
     }
 }
@@ -54,6 +57,11 @@ impl ArcHeader {
     #[inline]
     pub fn get_drop_fn(&self) -> ThrustDropFn {
         self.drop_fn
+    }
+
+    #[inline]
+    pub fn get_payload_offset(&self) -> usize {
+        self.payload_offset
     }
 }
 

@@ -44,7 +44,7 @@ pub fn compile<'ctx>(
 ) -> BasicValueEnum<'ctx> {
     let source_type: &Type = source.get_type_for_llvm();
 
-    if rt_arc::is_arc_managed_struct_type(context, source_type) {
+    if rt_arc::is_arc_strong_struct_type(context, source_type) {
         return rt_arc::compile_property(context, source, data, metadata);
     }
 

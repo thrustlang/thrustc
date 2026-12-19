@@ -1,0 +1,33 @@
+import "../support.thrust" only { arcLiveAllocations, arcTotalAllocations, arcTotalDeallocations, arcPayloadDrops, arcBoxesFreed };
+
+struct Frame {
+    samples: array[f64; 4],
+    frameId: u64,
+}
+
+fn run() s32 {
+    var frame: Frame = new Frame {
+        samples: fixed[0.5, 1.5, 2.5, 3.5],
+        frameId: 7,
+    };
+
+    frame.samples->[1] = 9.5;
+    frame.samples->[3] = frame.samples->[1] + frame.samples->[0];
+
+    if frame.samples->[0] != 0.5 { return 1; }
+    if frame.samples->[1] != 9.5 { return 2; }
+    if frame.samples->[2] != 2.5 { return 3; }
+    if frame.samples->[3] != 10.0 { return 4; }
+    if frame->frameId != 7 { return 5; }
+    if arcLiveAllocations() != 1 { return 6; }
+    return 0;
+}
+
+fn main() s32 @public {
+    if run() != 0 { return 1; }
+    if arcLiveAllocations() != 0 { return 2; }
+    if arcTotalAllocations() != arcTotalDeallocations() { return 3; }
+    if arcTotalAllocations() != arcPayloadDrops() { return 4; }
+    if arcTotalAllocations() != arcBoxesFreed() { return 5; }
+    return 0;
+}

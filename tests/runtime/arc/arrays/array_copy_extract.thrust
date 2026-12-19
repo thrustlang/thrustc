@@ -1,0 +1,31 @@
+import "../support.thrust" only { arcLiveAllocations, arcTotalAllocations, arcTotalDeallocations, arcPayloadDrops, arcBoxesFreed };
+
+struct Sample {
+    values: array[s32; 4],
+}
+
+fn run() s32 {
+    var sample: Sample = new Sample { values: fixed[5, 6, 7, 8] };
+    var alias: Sample = sample;
+    alias.values->[2] = 70;
+
+    var copy: array[s32; 4] = sample->values;
+    copy->[1] = 60;
+
+    if sample.values->[2] != 70 { return 1; }
+    if copy->[0] != 5 { return 2; }
+    if copy->[1] != 60 { return 3; }
+    if copy->[2] != 70 { return 4; }
+    if sample.values->[1] != 6 { return 5; }
+    if arcLiveAllocations() != 1 { return 6; }
+    return 0;
+}
+
+fn main() s32 @public {
+    if run() != 0 { return 1; }
+    if arcLiveAllocations() != 0 { return 2; }
+    if arcTotalAllocations() != arcTotalDeallocations() { return 3; }
+    if arcTotalAllocations() != arcPayloadDrops() { return 4; }
+    if arcTotalAllocations() != arcBoxesFreed() { return 5; }
+    return 0;
+}

@@ -1,0 +1,42 @@
+import "../support.thrust" only { arcLiveAllocations, arcTotalAllocations, arcTotalDeallocations, arcPayloadDrops, arcBoxesFreed };
+
+struct ByteBuffer {
+    data: array[u8; 32],
+    marker: u32,
+}
+
+fn run() s32 {
+    var buffer: ByteBuffer = new ByteBuffer {
+        data: fixed[
+            0, 1, 2, 3, 4, 5, 6, 7,
+            8, 9, 10, 11, 12, 13, 14, 15,
+            16, 17, 18, 19, 20, 21, 22, 23,
+            24, 25, 26, 27, 28, 29, 30, 31
+        ],
+        marker: 77,
+    };
+    var index: u32 = 0;
+    var sum: u32 = 0;
+
+    while index < 32 {
+        buffer.data->[index] = buffer.data->[index] + 1;
+        sum = sum + buffer.data->[index] as u32;
+        index = index + 1;
+    }
+
+    if sum != 528 { return 1; }
+    if buffer.data->[0] != 1 { return 2; }
+    if buffer.data->[31] != 32 { return 3; }
+    if buffer->marker != 77 { return 4; }
+    if arcLiveAllocations() != 1 { return 5; }
+    return 0;
+}
+
+fn main() s32 @public {
+    if run() != 0 { return 1; }
+    if arcLiveAllocations() != 0 { return 2; }
+    if arcTotalAllocations() != arcTotalDeallocations() { return 3; }
+    if arcTotalAllocations() != arcPayloadDrops() { return 4; }
+    if arcTotalAllocations() != arcBoxesFreed() { return 5; }
+    return 0;
+}

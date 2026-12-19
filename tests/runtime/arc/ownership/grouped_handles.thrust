@@ -1,0 +1,35 @@
+directive "--sanitizer=address";
+import "../support.thrust" only { arcLiveAllocations, arcTotalAllocations, arcTotalDeallocations, arcPayloadDrops, arcBoxesFreed };
+
+struct Node {
+    value: s32,
+}
+
+fn passThrough(node: Node) Node {
+    return (node);
+}
+
+fn run() s32 {
+    var node: Node = new Node { value: 5 };
+    var alias: Node = (node);
+
+    alias->value = 6;
+
+    if node->value != 6 { return 1; }
+
+    var through: Node = passThrough((node));
+
+    if through->value != 6 { return 2; }
+    if arcLiveAllocations() != 1 { return 3; }
+    return 0;
+}
+
+fn main() s32 @public {
+    if run() != 0 { return 1; }
+    if arcLiveAllocations() != 0 { return 2; }
+    if arcTotalAllocations() != 1 { return 3; }
+    if arcTotalAllocations() != arcTotalDeallocations() { return 4; }
+    if arcTotalAllocations() != arcPayloadDrops() { return 5; }
+    if arcTotalAllocations() != arcBoxesFreed() { return 6; }
+    return 0;
+}

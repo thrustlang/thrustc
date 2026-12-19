@@ -1,0 +1,35 @@
+directive "--sanitizer=address";
+import "../support.thrust" only { arcLiveAllocations, arcTotalAllocations, arcTotalDeallocations, arcPayloadDrops, arcBoxesFreed };
+
+struct Inner {
+    value: s32,
+}
+
+struct Holder {
+    inner: Inner,
+}
+
+fn extract(holder: Holder) Inner {
+    return holder->inner;
+}
+
+fn run() s32 {
+    var holder: Holder = new Holder { inner: new Inner { value: 41 } };
+    var child: Inner = extract(holder);
+
+    if child->value != 41 { return 1; }
+    child->value = 42;
+    if holder->inner->value != 42 { return 2; }
+    if arcLiveAllocations() != 2 { return 3; }
+    return 0;
+}
+
+fn main() s32 @public {
+    if run() != 0 { return 1; }
+    if arcLiveAllocations() != 0 { return 2; }
+    if arcTotalAllocations() != 2 { return 3; }
+    if arcTotalAllocations() != arcTotalDeallocations() { return 4; }
+    if arcTotalAllocations() != arcPayloadDrops() { return 5; }
+    if arcTotalAllocations() != arcBoxesFreed() { return 6; }
+    return 0;
+}
