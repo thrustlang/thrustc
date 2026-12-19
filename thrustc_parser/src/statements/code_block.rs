@@ -52,8 +52,8 @@ pub fn parse_code_block_stmt<'parser>(
     ctx.begin_scope();
     ctx.get_mut_symbols().begin_scope();
 
-    let mut nodes: Vec<Ast> = Vec::with_capacity(u8::MAX as usize);
-    let mut post: Vec<Ast> = Vec::with_capacity(u8::MAX as usize);
+    let mut nodes: Vec<Ast> = Vec::new();
+    let mut post: Vec<Ast> = Vec::new();
 
     while !ctx.match_token(TokenType::RBrace)? {
         let statement: Ast<'_> = statements::parse(ctx)?;
@@ -93,8 +93,8 @@ pub fn parse_code_block_without_start_stmt<'parser>(
     ctx.begin_scope();
     ctx.get_mut_symbols().begin_scope();
 
-    let mut nodes: Vec<Ast> = Vec::with_capacity(u8::MAX as usize);
-    let mut post: Vec<Ast> = Vec::with_capacity(u8::MAX as usize);
+    let mut nodes: Vec<Ast> = Vec::new();
+    let mut post: Vec<Ast> = Vec::new();
 
     while !ctx.check(TokenType::RBrace) {
         let statement: Ast<'_> = statements::parse(ctx)?;

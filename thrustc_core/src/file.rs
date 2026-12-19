@@ -24,7 +24,12 @@ use std::time::Duration;
 
 use thrustc_backends::llvm::Sanitizer;
 
-pub type FileCompilationMessage = (usize, FileCompilation);
+pub type FileCompilationMessage = (usize, Result<FileCompilation, FileCompilationFailure>);
+
+#[derive(Debug)]
+pub struct FileCompilationFailure {
+    message: String,
+}
 
 #[derive(Debug)]
 pub struct FileCompilation {
@@ -36,6 +41,20 @@ pub struct FileCompilation {
     frontend_time: Duration,
     backend_time: Duration,
     total: Duration,
+}
+
+impl FileCompilationFailure {
+    #[inline]
+    pub fn new(message: String) -> Self {
+        Self { message }
+    }
+}
+
+impl FileCompilationFailure {
+    #[inline]
+    pub fn get_message(&self) -> &str {
+        &self.message
+    }
 }
 
 impl FileCompilation {

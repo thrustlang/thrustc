@@ -27,21 +27,32 @@ use encoding_rs::Encoding;
 use thrustc_logging::LoggingType;
 
 pub fn get_file_source_code(file_path: &std::path::Path) -> String {
-    if let Ok(total_lines) = self::count_lines_exact(file_path) {
-        if total_lines > 100_000 {
-            thrustc_logging::print_warning(
-                LoggingType::Warning,
-                &format!(
-                    "'{}' exceeds 100_000 lines. You should split it into as a minimal two diferent files.",
-                    file_path.display()
-                ),
-            );
+    let buffer: Vec<u8> = self::read_file_bytes(file_path).unwrap_or_else(|error| {
+        thrustc_logging::print_critical_error(
+            LoggingType::Error,
+            &format!(
+                "File '{}' can't be read correctly, because: '{}'.",
+                file_path.display(),
+                error
+            ),
+        )
+    });
 
-            return Default::default();
-        }
+    let total_lines: u64 = bytecount::count(&buffer, b'\n') as u64;
+
+    if total_lines > 100_000 {
+        thrustc_logging::print_warning(
+            LoggingType::Warning,
+            &format!(
+                "'{}' exceeds 100_000 lines. You should split it into as a minimal two diferent files.",
+                file_path.display()
+            ),
+        );
+
+        return Default::default();
     }
 
-    self::read_file_to_string_buffered(file_path).unwrap_or_else(|error| {
+    self::decode_file_bytes(buffer).unwrap_or_else(|error| {
         thrustc_logging::print_critical_error(
             LoggingType::Error,
             &format!(
@@ -53,16 +64,20 @@ pub fn get_file_source_code(file_path: &std::path::Path) -> String {
     })
 }
 
-fn read_file_to_string_buffered(path: &std::path::Path) -> Result<String, &str> {
+fn read_file_bytes(path: &Path) -> Result<Vec<u8>, &'static str> {
     let file: std::fs::File = std::fs::File::open(path).map_err(|_| "unable to open the file")?;
 
     let mut reader: BufReader<std::fs::File> = BufReader::new(file);
-    let mut buffer: Vec<u8> = Vec::with_capacity(u8::MAX as usize);
+    let mut buffer: Vec<u8> = Vec::new();
 
     reader
         .read_to_end(&mut buffer)
         .map_err(|_| "unable to fill the buffer")?;
 
+    Ok(buffer)
+}
+
+fn decode_file_bytes(buffer: Vec<u8>) -> Result<String, &'static str> {
     let (encoding, offset) = Encoding::for_bom(&buffer).unwrap_or((encoding_rs::UTF_8, 0));
 
     if encoding == encoding_rs::UTF_8 {
@@ -80,31 +95,4 @@ fn read_file_to_string_buffered(path: &std::path::Path) -> Result<String, &str> 
             Err("Unable to decode correctly to utf-8")
         }
     }
-}
-
-fn count_lines_from_reader<R: Read>(reader: &mut R) -> anyhow::Result<u64> {
-    const CHUNK_SIZE: usize = 1 << 16;
-
-    let mut buffer: [u8; CHUNK_SIZE] = [0u8; CHUNK_SIZE];
-    let mut count: u64 = 0;
-
-    loop {
-        let bytes_read: usize = reader.read(&mut buffer)?;
-
-        if bytes_read == 0 {
-            break;
-        }
-
-        count = count.saturating_add(bytecount::count(&buffer[..bytes_read], b'\n') as u64);
-    }
-
-    Ok(count)
-}
-
-fn count_lines_exact(path: &Path) -> anyhow::Result<u64> {
-    let mut file: std::fs::File = std::fs::File::open(path)?;
-
-    let lines: Result<u64, anyhow::Error> = count_lines_from_reader(&mut file);
-
-    lines
 }

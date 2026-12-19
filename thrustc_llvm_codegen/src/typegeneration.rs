@@ -296,7 +296,7 @@ pub fn generate_type<'ctx>(
                 return llvm_context.ptr_type(AddressSpace::default()).into();
             }
 
-            let mut field_types: Vec<BasicTypeEnum> = Vec::with_capacity(u8::MAX as usize);
+            let mut field_types: Vec<BasicTypeEnum> = Vec::new();
 
             let modifications: &StructureTypeModificator = metadata.get_struct_type_modificator();
             let packed: bool = modifications.llvm().is_packed();
@@ -314,6 +314,7 @@ pub fn generate_type<'ctx>(
             base_type, size, ..
         } => {
             let array_type: BasicTypeEnum = self::generate_type(context, base_type);
+
             array_type.array_type(*size).into()
         }
 
@@ -323,6 +324,7 @@ pub fn generate_type<'ctx>(
             ..
         } => {
             let vector_type: BasicTypeEnum = self::generate_type(context, element_type);
+
             self::generate_native_vector_type(
                 context,
                 vector_type,
@@ -416,7 +418,7 @@ pub fn generate_dereference_type<'ctx>(
                 return llvm_context.ptr_type(AddressSpace::default()).into();
             }
 
-            let mut field_types: Vec<BasicTypeEnum> = Vec::with_capacity(u8::MAX as usize);
+            let mut field_types: Vec<BasicTypeEnum> = Vec::new();
 
             let modifications: &StructureTypeModificator = metadata.get_struct_type_modificator();
             let packed: bool = modifications.llvm().is_packed();
@@ -434,6 +436,7 @@ pub fn generate_dereference_type<'ctx>(
             base_type, size, ..
         } => {
             let array_type: BasicTypeEnum = self::generate_dereference_type(context, base_type);
+
             array_type.array_type(*size).into()
         }
 
@@ -443,6 +446,7 @@ pub fn generate_dereference_type<'ctx>(
             ..
         } => {
             let vector_type: BasicTypeEnum = self::generate_dereference_type(context, element_type);
+
             self::generate_native_vector_type(
                 context,
                 vector_type,
@@ -517,7 +521,7 @@ pub fn compile_as_dbg_type<'ctx>(
 
     match llvm_type {
         BasicTypeEnum::ArrayType(array_ty) => {
-            let mut subscripts: Vec<std::ops::Range<i64>> = Vec::with_capacity(u8::MAX as usize);
+            let mut subscripts: Vec<std::ops::Range<i64>> = Vec::new();
 
             fn calculate_inner_size<'ctx>(
                 array_ty: BasicTypeEnum<'ctx>,

@@ -28,8 +28,6 @@ use thrustc_token::Token;
 use thrustc_token_type::{TokenType, traits::TokenTypeExtensions};
 use unicode_categories::UnicodeCategories;
 
-const PREALLOCATED_TOKENS_CAPACITY: usize = 20 << 10;
-
 mod asm;
 mod character;
 mod escape;
@@ -58,8 +56,8 @@ impl Lexer {
         let code: Vec<char> = file.get_unit_content().chars().collect();
 
         Self {
-            tokens: Vec::with_capacity(PREALLOCATED_TOKENS_CAPACITY),
-            errors: Vec::with_capacity(u8::MAX as usize),
+            tokens: Vec::new(),
+            errors: Vec::new(),
             code,
             column: 0,
             start: 0,
@@ -78,8 +76,8 @@ impl Lexer {
         let code: Vec<char> = file.get_unit_content().chars().collect();
 
         Self {
-            tokens: Vec::with_capacity(PREALLOCATED_TOKENS_CAPACITY),
-            errors: Vec::with_capacity(u8::MAX as usize),
+            tokens: Vec::new(),
+            errors: Vec::new(),
             code,
             column: 0,
             start: 0,
@@ -98,8 +96,8 @@ impl Lexer {
         let code: Vec<char> = file.get_unit_content().chars().collect();
 
         Self {
-            tokens: Vec::with_capacity(PREALLOCATED_TOKENS_CAPACITY),
-            errors: Vec::with_capacity(u8::MAX as usize),
+            tokens: Vec::new(),
+            errors: Vec::new(),
             code,
             column: 0,
             start: 0,

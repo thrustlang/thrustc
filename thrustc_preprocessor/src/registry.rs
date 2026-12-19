@@ -17,9 +17,8 @@
 
 */
 
-use std::sync::{Arc, RwLock};
-
 use ahash::AHashMap as HashMap;
+use std::sync::{Arc, RwLock};
 
 use crate::module::Module;
 

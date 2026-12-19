@@ -54,7 +54,7 @@ pub fn build_native_vector_after_name<'parser>(
 
     let infered_type: Option<Type> = ctx.get_type_context().get_infered_type();
 
-    let mut items: Vec<Ast> = Vec::with_capacity(u8::MAX as usize);
+    let mut items: Vec<Ast> = Vec::new();
 
     loop {
         if ctx.check(TokenType::RBracket) {

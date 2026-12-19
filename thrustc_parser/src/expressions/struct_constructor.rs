@@ -53,7 +53,7 @@ pub fn build_constructor<'parser>(
         "Expected 'identifier' keyword.".into(),
     )?;
 
-    let mut access: Vec<String> = Vec::with_capacity(u8::MAX as usize);
+    let mut access: Vec<String> = Vec::new();
     let mut symbol: &str = first_tk.get_lexeme();
     let mut span: Span = first_tk.get_code_location();
     let mut qualified: bool = false;
@@ -95,7 +95,7 @@ pub fn build_constructor<'parser>(
 
     let mut type_params: Option<Vec<String>> = None;
     let metadata: StructTypeMetadata;
-    let mut fields: Vec<(String, Type)> = Vec::with_capacity(u8::MAX as usize);
+    let mut fields: Vec<(String, Type)> = Vec::new();
 
     if qualified {
         let Some(Signature::Struct {
@@ -311,7 +311,7 @@ pub fn build_constructor<'parser>(
         "Expected '{'.".into(),
     )?;
 
-    let mut data: ConstructorData = ConstructorData::with_capacity(u8::MAX as usize);
+    let mut data: ConstructorData = ConstructorData::new();
     let required: usize = fields.len();
 
     loop {

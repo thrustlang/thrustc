@@ -51,16 +51,16 @@ impl LLVMSymbolsTable<'_> {
     #[inline]
     pub fn new() -> Self {
         Self {
-            functions: HashMap::with_capacity(u8::MAX as usize),
+            functions: HashMap::new(),
 
-            global_constants: HashMap::with_capacity(u8::MAX as usize),
-            global_statics: HashMap::with_capacity(u8::MAX as usize),
-            local_statics: Vec::with_capacity(u8::MAX as usize),
-            local_constants: Vec::with_capacity(u8::MAX as usize),
+            global_constants: HashMap::new(),
+            global_statics: HashMap::new(),
+            local_statics: Vec::new(),
+            local_constants: Vec::new(),
 
-            locals: Vec::with_capacity(u8::MAX as usize),
-            allocated_parameters: HashMap::with_capacity(u8::MAX as usize),
-            parameters: HashMap::with_capacity(u8::MAX as usize),
+            locals: Vec::new(),
+            allocated_parameters: HashMap::new(),
+            parameters: HashMap::new(),
 
             scope: 0,
         }
@@ -196,11 +196,9 @@ impl<'ctx> LLVMSymbolsTable<'ctx> {
 impl LLVMSymbolsTable<'_> {
     #[inline]
     pub fn begin_scope(&mut self) {
-        self.local_statics
-            .push(HashMap::with_capacity(u8::MAX as usize));
-        self.local_constants
-            .push(HashMap::with_capacity(u8::MAX as usize));
-        self.locals.push(HashMap::with_capacity(u8::MAX as usize));
+        self.local_statics.push(HashMap::new());
+        self.local_constants.push(HashMap::new());
+        self.locals.push(HashMap::new());
 
         self.scope = self.scope.saturating_add(1);
 

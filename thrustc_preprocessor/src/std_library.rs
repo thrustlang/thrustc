@@ -146,7 +146,19 @@ pub fn find_std_module(
     } else {
         let mut leaves: Vec<Module> = Vec::new();
 
-        self::collect_compileable_folder_import(&module, &mut leaves);
+        let mut pending: Vec<&Module> = vec![&module];
+
+        while let Some(current) = pending.pop() {
+            if current.get_path().is_file() {
+                leaves.push(current.clone());
+            }
+
+            let submodules: &[Module] = current.get_submodules();
+
+            for submodule in submodules.iter().rev() {
+                pending.push(submodule);
+            }
+        }
 
         leaves
     };
@@ -342,16 +354,6 @@ fn attach_module_into_the_remaining_std(
     Ok(())
 }
 
-fn collect_compileable_folder_import(module: &Module, out: &mut Vec<Module>) {
-    if module.get_path().is_file() {
-        out.push(module.clone());
-    }
-
-    for submodule in module.get_submodules() {
-        self::collect_compileable_folder_import(submodule, out);
-    }
-}
-
 pub fn get_imported_std_modules() -> Vec<Module> {
     let libraries: Option<&StdLibraryMap> = STD_LIBRARIES.get();
 
@@ -371,6 +373,31 @@ pub fn get_imported_std_modules() -> Vec<Module> {
     }
 
     modules
+}
+
+pub fn get_imported_std_module_paths() -> Vec<PathBuf> {
+    let libraries: Option<&StdLibraryMap> = STD_LIBRARIES.get();
+
+    let Some(libraries) = libraries else {
+        return Vec::new();
+    };
+
+    let guard: std::sync::MutexGuard<'_, HashMap<StdLibraryKey, SharedStdLibrary>> =
+        libraries.lock().unwrap();
+
+    let mut paths: Vec<PathBuf> = Vec::new();
+
+    for library in guard.values() {
+        let imported: std::sync::MutexGuard<'_, Vec<Module>> = library.imported.lock().unwrap();
+
+        paths.extend(
+            imported
+                .iter()
+                .map(|module| module.get_path().to_path_buf()),
+        );
+    }
+
+    paths
 }
 
 impl StdLibrary {

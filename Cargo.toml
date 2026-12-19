@@ -112,7 +112,7 @@ incremental = true
 opt-level = 3
 codegen-units = 1
 lto = false
-panic = "abort"
+panic = "unwind"
 debug = true
 
 [profile.release.package."*"]
@@ -126,7 +126,7 @@ opt-level = "z"
 codegen-units = 1
 lto = "fat"
 strip = "symbols"
-panic = "abort"
+panic = "unwind"
 debug = false
 
 [profile.release-stripped.package."*"]

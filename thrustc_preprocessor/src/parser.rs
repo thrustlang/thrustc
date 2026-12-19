@@ -88,8 +88,8 @@ impl<'module_parser> ModuleParser<'module_parser> {
             module,
             tokens,
 
-            errors: Vec::with_capacity(u8::MAX as usize),
-            warnings: Vec::with_capacity(u8::MAX as usize),
+            errors: Vec::new(),
+            warnings: Vec::new(),
             visited,
             registry,
             builtins,

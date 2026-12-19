@@ -47,8 +47,8 @@ pub struct ParsedCallArguments<'parser> {
 pub fn parse_call_arguments<'parser>(
     ctx: &mut ParserContext<'parser>,
 ) -> Result<ParsedCallArguments<'parser>, CompilationIssue> {
-    let mut positional: Vec<Ast> = Vec::with_capacity(u8::MAX as usize);
-    let mut named: Vec<(&str, Span, Ast)> = Vec::with_capacity(u8::MAX as usize);
+    let mut positional: Vec<Ast> = Vec::new();
+    let mut named: Vec<(&str, Span, Ast)> = Vec::new();
 
     loop {
         if ctx.check(TokenType::RParen) {

@@ -36,13 +36,13 @@ impl ScoperSymbolTable {
     #[inline]
     pub fn new() -> Self {
         Self {
-            functions: HashSet::with_capacity(u8::MAX as usize),
-            compiler_intrinsics: HashSet::with_capacity(u8::MAX as usize),
-            assembler_functions: HashSet::with_capacity(u8::MAX as usize),
-            statics: HashSet::with_capacity(u8::MAX as usize),
-            constants: HashSet::with_capacity(u8::MAX as usize),
-            locals: Vec::with_capacity(u8::MAX as usize),
-            parameters: HashSet::with_capacity(u8::MAX as usize),
+            functions: HashSet::new(),
+            compiler_intrinsics: HashSet::new(),
+            assembler_functions: HashSet::new(),
+            statics: HashSet::new(),
+            constants: HashSet::new(),
+            locals: Vec::new(),
+            parameters: HashSet::new(),
         }
     }
 }
@@ -130,7 +130,7 @@ impl ScoperSymbolTable {
 impl ScoperSymbolTable {
     #[inline]
     pub fn add_scope(&mut self) {
-        self.locals.push(HashSet::with_capacity(u8::MAX as usize));
+        self.locals.push(HashSet::new());
     }
 
     #[inline]

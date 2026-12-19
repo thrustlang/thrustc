@@ -34,10 +34,10 @@ impl<'symbol> TypeCheckerSymbolsTable<'symbol> {
     #[inline]
     pub fn new() -> Self {
         Self {
-            functions: HashMap::with_capacity(u8::MAX as usize),
-            assembler_functions: HashMap::with_capacity(u8::MAX as usize),
-            compiler_intrinsics: HashMap::with_capacity(u8::MAX as usize),
-            locals: Vec::with_capacity(u8::MAX as usize),
+            functions: HashMap::new(),
+            assembler_functions: HashMap::new(),
+            compiler_intrinsics: HashMap::new(),
+            locals: Vec::new(),
         }
     }
 }
@@ -107,7 +107,7 @@ impl<'symbol> TypeCheckerSymbolsTable<'symbol> {
 impl TypeCheckerSymbolsTable<'_> {
     #[inline]
     pub fn begin_scope(&mut self) {
-        self.locals.push(HashMap::with_capacity(u8::MAX as usize));
+        self.locals.push(HashMap::new());
     }
 
     #[inline]

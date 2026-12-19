@@ -20,9 +20,11 @@
 mod abort;
 mod generic;
 mod impls;
+mod symbol_type;
 pub mod traits;
 
 pub use self::generic::{GenericCustomType, GenericFunction, GenericStruct};
+pub use self::symbol_type::SymbolType;
 
 use std::path::PathBuf;
 
@@ -31,13 +33,6 @@ use thrustc_code_location::Span;
 use thrustc_diagnostician::Diagnostician;
 use thrustc_errors::{CompilationIssue, CompilationIssueCode, CompilationPosition};
 use thrustc_options::{CompilationUnit, CompilerOptions};
-use thrustc_typesystem::{
-    Type,
-    type_modificators::{
-        FunctionReferenceTypeModificator, GCCFunctionReferenceTypeModificator,
-        LLVMFunctionReferenceTypeModificator,
-    },
-};
 
 use thrustc_entities::parser_entities::{
     AssemblerFunction, AssemblerFunctions, ConstantSymbol, CustomTypeSymbol, EnumSymbol,
@@ -93,28 +88,28 @@ impl<'parser> SymbolTable<'parser> {
             functions,
             asm_functions,
 
-            intrinsics: ahash::AHashMap::with_capacity(u8::MAX as usize),
+            intrinsics: ahash::AHashMap::new(),
 
-            global_structs: ahash::AHashMap::with_capacity(u8::MAX as usize),
-            global_statics: ahash::AHashMap::with_capacity(u8::MAX as usize),
-            global_constants: ahash::AHashMap::with_capacity(u8::MAX as usize),
-            global_custom_types: ahash::AHashMap::with_capacity(u8::MAX as usize),
-            global_enums: ahash::AHashMap::with_capacity(u8::MAX as usize),
+            global_structs: ahash::AHashMap::new(),
+            global_statics: ahash::AHashMap::new(),
+            global_constants: ahash::AHashMap::new(),
+            global_custom_types: ahash::AHashMap::new(),
+            global_enums: ahash::AHashMap::new(),
 
-            generic_functions: ahash::AHashMap::with_capacity(u8::MAX as usize),
-            generic_structs: ahash::AHashMap::with_capacity(u8::MAX as usize),
-            generic_custom_types: ahash::AHashMap::with_capacity(u8::MAX as usize),
+            generic_functions: ahash::AHashMap::new(),
+            generic_structs: ahash::AHashMap::new(),
+            generic_custom_types: ahash::AHashMap::new(),
 
-            local_structs: Vec::with_capacity(u8::MAX as usize),
-            local_statics: Vec::with_capacity(u8::MAX as usize),
-            local_constants: Vec::with_capacity(u8::MAX as usize),
-            local_custom_types: Vec::with_capacity(u8::MAX as usize),
-            local_enums: Vec::with_capacity(u8::MAX as usize),
-            locals: Vec::with_capacity(u8::MAX as usize),
-            llis: Vec::with_capacity(u8::MAX as usize),
+            local_structs: Vec::new(),
+            local_statics: Vec::new(),
+            local_constants: Vec::new(),
+            local_custom_types: Vec::new(),
+            local_enums: Vec::new(),
+            locals: Vec::new(),
+            llis: Vec::new(),
 
             parameters: ahash::AHashMap::with_capacity(10),
-            imported_symbols: ahash::AHashMap::with_capacity(u8::MAX as usize),
+            imported_symbols: ahash::AHashMap::new(),
             type_parameter_scope: GenericScope::new(),
             diagnostician: Diagnostician::new(file, options),
         }
@@ -269,21 +264,14 @@ impl<'parser> SymbolTable<'parser> {
 impl SymbolTable<'_> {
     #[inline]
     pub fn begin_scope(&mut self) {
-        self.local_structs
-            .push(ahash::AHashMap::with_capacity(u8::MAX as usize));
-        self.local_custom_types
-            .push(ahash::AHashMap::with_capacity(u8::MAX as usize));
-        self.local_statics
-            .push(ahash::AHashMap::with_capacity(u8::MAX as usize));
-        self.local_constants
-            .push(ahash::AHashMap::with_capacity(u8::MAX as usize));
-        self.local_enums
-            .push(ahash::AHashMap::with_capacity(u8::MAX as usize));
+        self.local_structs.push(ahash::AHashMap::new());
+        self.local_custom_types.push(ahash::AHashMap::new());
+        self.local_statics.push(ahash::AHashMap::new());
+        self.local_constants.push(ahash::AHashMap::new());
+        self.local_enums.push(ahash::AHashMap::new());
 
-        self.locals
-            .push(ahash::AHashMap::with_capacity(u8::MAX as usize));
-        self.llis
-            .push(ahash::AHashMap::with_capacity(u8::MAX as usize));
+        self.locals.push(ahash::AHashMap::new());
+        self.llis.push(ahash::AHashMap::new());
     }
 
     #[inline]
@@ -582,171 +570,118 @@ impl<'parser> SymbolTable<'parser> {
 }
 
 impl<'parser> SymbolTable<'parser> {
-    pub fn get_type(&self, id: &str) -> Option<Type> {
-        for scope in self.locals.iter().rev() {
-            if let Some((kind, ..)) = scope.get(id) {
-                return Some(kind.clone());
-            }
+    pub fn get_type(&'parser self, id: &'parser str) -> Option<SymbolType<'parser>> {
+        if let Some((kind, ..)) = self.locals.iter().rev().find_map(|scope| scope.get(id)) {
+            return Some(SymbolType::Borrowed(kind));
         }
 
-        for scope in self.local_structs.iter().rev() {
-            if let Some((name, fields, _, metadata, span)) = scope.get(id) {
-                let field_types: Vec<Type> =
-                    fields.iter().map(|(_, kind, ..)| kind.clone()).collect();
-                let field_names: Vec<String> = fields
-                    .iter()
-                    .map(|(field_name, ..)| field_name.clone())
-                    .collect();
-
-                let struct_type: Type = Type::Struct {
-                    name: name.clone(),
-                    fields: field_types,
-                    field_names,
-                    metadata: metadata.clone(),
-                    span: *span,
-                };
-
-                return Some(struct_type);
-            }
+        if let Some((name, fields, _, metadata, _)) = self
+            .local_structs
+            .iter()
+            .rev()
+            .find_map(|scope| scope.get(id))
+        {
+            return Some(SymbolType::Struct {
+                name: name.as_str(),
+                fields: fields.as_slice(),
+                metadata,
+            });
         }
 
-        for scope in self.local_enums.iter().rev() {
-            if let Some((fields, _)) = scope.get(id) {
-                if let Some((_, kind, _)) = fields.first() {
-                    return Some(kind.clone());
-                }
-
-                let hint: String = id.to_string();
-                let unresolved_span: Span = Span::nothing();
-                let unresolved_type: Type = Type::Unresolved {
-                    hint,
-                    span: unresolved_span,
-                };
-
-                return Some(unresolved_type);
+        if let Some((fields, _)) = self
+            .local_enums
+            .iter()
+            .rev()
+            .find_map(|scope| scope.get(id))
+        {
+            if let Some((_, kind, _)) = fields.first() {
+                return Some(SymbolType::Borrowed(kind));
             }
+
+            return Some(SymbolType::Unresolved { hint: id });
         }
 
-        for scope in self.local_custom_types.iter().rev() {
-            if let Some((kind, _)) = scope.get(id) {
-                return Some(kind.clone());
-            }
+        if let Some((kind, _)) = self
+            .local_custom_types
+            .iter()
+            .rev()
+            .find_map(|scope| scope.get(id))
+        {
+            return Some(SymbolType::Borrowed(kind));
         }
 
-        for scope in self.local_constants.iter().rev() {
-            if let Some((kind, ..)) = scope.get(id) {
-                return Some(kind.clone());
-            }
+        if let Some((kind, ..)) = self
+            .local_constants
+            .iter()
+            .rev()
+            .find_map(|scope| scope.get(id))
+        {
+            return Some(SymbolType::Borrowed(kind));
         }
 
-        for scope in self.local_statics.iter().rev() {
-            if let Some((kind, ..)) = scope.get(id) {
-                return Some(kind.clone());
-            }
+        if let Some((kind, ..)) = self
+            .local_statics
+            .iter()
+            .rev()
+            .find_map(|scope| scope.get(id))
+        {
+            return Some(SymbolType::Borrowed(kind));
         }
 
         if let Some((kind, ..)) = self.parameters.get(id) {
-            return Some(kind.clone());
+            return Some(SymbolType::Borrowed(kind));
         }
 
-        if let Some((name, fields, _, metadata, span)) = self.global_structs.get(id) {
-            let field_types: Vec<Type> = fields.iter().map(|(_, kind, ..)| kind.clone()).collect();
-            let field_names: Vec<String> = fields
-                .iter()
-                .map(|(field_name, ..)| field_name.clone())
-                .collect();
-
-            let struct_type: Type = Type::Struct {
-                name: name.clone(),
-                fields: field_types,
-                field_names,
-                metadata: metadata.clone(),
-                span: *span,
-            };
-
-            return Some(struct_type);
+        if let Some((name, fields, _, metadata, _)) = self.global_structs.get(id) {
+            return Some(SymbolType::Struct {
+                name: name.as_str(),
+                fields: fields.as_slice(),
+                metadata,
+            });
         }
 
         if let Some((fields, _)) = self.global_enums.get(id) {
             if let Some((_, kind, _)) = fields.first() {
-                return Some(kind.clone());
+                return Some(SymbolType::Borrowed(kind));
             }
 
-            let hint: String = id.to_string();
-            let unresolved_span: Span = Span::nothing();
-            let unresolved_type: Type = Type::Unresolved {
-                hint,
-                span: unresolved_span,
-            };
-
-            return Some(unresolved_type);
+            return Some(SymbolType::Unresolved { hint: id });
         }
 
         if let Some((kind, _)) = self.global_custom_types.get(id) {
-            return Some(kind.clone());
+            return Some(SymbolType::Borrowed(kind));
         }
 
         if let Some((kind, parameters, has_ignore)) = self.intrinsics.get(id) {
-            let return_type: Box<Type> = Box::new(kind.clone());
-            let parameter_types: Vec<Type> = parameters.0.clone();
-            let modificator: FunctionReferenceTypeModificator =
-                FunctionReferenceTypeModificator::new(
-                    LLVMFunctionReferenceTypeModificator::new(*has_ignore),
-                    GCCFunctionReferenceTypeModificator::default(),
-                );
-            let function_type: Type = Type::Fn {
-                return_type,
-                parameter_types,
-                modificator,
-                span: Span::nothing(),
-            };
-
-            return Some(function_type);
+            return Some(SymbolType::Function {
+                return_type: kind,
+                parameter_types: parameters.0.as_slice(),
+                has_ignore: *has_ignore,
+            });
         }
 
         if let Some((kind, parameters, _, has_ignore)) = self.functions.get(id) {
-            let return_type: Box<Type> = Box::new(kind.clone());
-            let parameter_types: Vec<Type> = parameters.0.clone();
-            let modificator: FunctionReferenceTypeModificator =
-                FunctionReferenceTypeModificator::new(
-                    LLVMFunctionReferenceTypeModificator::new(*has_ignore),
-                    GCCFunctionReferenceTypeModificator::default(),
-                );
-
-            let function_type: Type = Type::Fn {
-                return_type,
-                parameter_types,
-                modificator,
-                span: Span::nothing(),
-            };
-
-            return Some(function_type);
+            return Some(SymbolType::Function {
+                return_type: kind,
+                parameter_types: parameters.0.as_slice(),
+                has_ignore: *has_ignore,
+            });
         }
 
         if let Some((kind, parameters, has_ignore)) = self.asm_functions.get(id) {
-            let return_type: Box<Type> = Box::new(kind.clone());
-            let parameter_types: Vec<Type> = parameters.0.clone();
-            let modificator: FunctionReferenceTypeModificator =
-                FunctionReferenceTypeModificator::new(
-                    LLVMFunctionReferenceTypeModificator::new(*has_ignore),
-                    GCCFunctionReferenceTypeModificator::default(),
-                );
-            let function_type: Type = Type::Fn {
-                return_type,
-                parameter_types,
-                modificator,
-                span: Span::nothing(),
-            };
-
-            return Some(function_type);
+            return Some(SymbolType::Function {
+                return_type: kind,
+                parameter_types: parameters.0.as_slice(),
+                has_ignore: *has_ignore,
+            });
         }
 
         if let Some((kind, ..)) = self.global_constants.get(id) {
-            return Some(kind.clone());
+            return Some(SymbolType::Borrowed(kind));
         }
 
         if let Some((kind, ..)) = self.global_statics.get(id) {
-            return Some(kind.clone());
+            return Some(SymbolType::Borrowed(kind));
         }
 
         None

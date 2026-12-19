@@ -45,7 +45,7 @@ pub fn build_array<'parser>(
     let infered_type: Option<Type> = ctx.get_mut_type_context().get_infered_type();
     let mut array_type: Type = Type::Void { span };
 
-    let mut items: Vec<Ast> = Vec::with_capacity(u8::MAX as usize);
+    let mut items: Vec<Ast> = Vec::new();
 
     loop {
         if ctx.check(TokenType::RBracket) {

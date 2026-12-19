@@ -46,7 +46,7 @@ pub fn build_property<'parser>(
 ) -> Result<Ast<'parser>, CompilationIssue> {
     let base_type: &Type = source.get_value_type()?;
 
-    let mut property_names: Vec<&str> = Vec::with_capacity(u8::MAX as usize);
+    let mut property_names: Vec<&str> = Vec::new();
 
     let first: &Token = ctx.consume(
         TokenType::Identifier,
@@ -106,7 +106,7 @@ fn decompose_struct_property<'parser>(
     span: Span,
     deref: bool,
 ) -> Result<(Type, PropertyData), CompilationIssue> {
-    let mut indices: PropertyData = PropertyData::with_capacity(u8::MAX as usize);
+    let mut indices: PropertyData = PropertyData::new();
     let mut is_parent_ptr: bool = false;
 
     if position >= property_names.len() {
