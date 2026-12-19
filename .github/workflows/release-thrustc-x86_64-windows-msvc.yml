@@ -125,6 +125,16 @@ jobs:
           cargo build --release -p thrustc_lsp
         working-directory: thrustc
 
+      - name: Building Thrust ARC Runtime (Release)
+        shell: pwsh
+        run: |
+          cargo build --release -p thrustc_runtime
+          if (-not (Test-Path "target/release/thrustc_arc_runtime.lib")) {
+            Write-Error "ARC runtime static library was not generated."
+            exit 1
+          }
+        working-directory: thrustc
+
       - name: Building Thrust Compiler (Release - Stripped)
         shell: pwsh
         run: |
@@ -187,6 +197,7 @@ jobs:
             thrustc/target/release/thrustc_lsp.exe
             thrustc/target/release-stripped/thrustc-stripped.exe
             thrustc/target/release-stripped/thrustc_lsp-stripped.exe
+            thrustc/target/release/thrustc_arc_runtime.lib
             thrustc/lsp/vscode/thrustlang-vscode-*.vsix
           draft: false
           fail_on_unmatched_files: true

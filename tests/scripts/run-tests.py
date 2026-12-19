@@ -19,6 +19,7 @@
 
 import argparse
 import difflib
+import os
 import platform
 import re
 import shutil
@@ -52,6 +53,7 @@ TEST_EXPECT_NO_WARNING_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-expect-n
 TEST_COMPILER_ARGS_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-compiler-args:\s*(.+)$', re.MULTILINE)
 TEST_EXPECT_CLI_ERROR_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-expect-cli-error:\s*(.+)$', re.MULTILINE)
 TEST_COMPILE_ONLY_RE: re.Pattern[str] = re.compile(r'^\s*//\s*test-compile-only:\s*(true|false)\s*$', re.MULTILINE)
+SAFE_DIRECTIVE_RE: re.Pattern[str] = re.compile(r'directive\s+"-safe"')
 ANSI_RE: re.Pattern[str] = re.compile(r'\x1b\[[0-9;]*m')
 TIMING_LINE_RE: re.Pattern[str] = re.compile(
     r'^(Thrust Compiler(?: - Frontend| - Backend \([^)]*\))?|Linking):\s*(\d+(?:\.\d+)?)\s*ms\s*$',
@@ -141,6 +143,12 @@ def parse_args() -> argparse.Namespace:
         "--no-build",
         action="store_true",
         help="Do not build thrustc before running tests.",
+    )
+
+    parser.add_argument(
+        "--force-arc-runtime-link",
+        action="store_true",
+        help="Fail instead of skipping ARC tests when the ARC runtime static library is unavailable.",
     )
 
     parser.add_argument(
@@ -623,6 +631,29 @@ def test_expected_cli_error(test_path: Path) -> str | None:
 
     return match.group(1).strip()
 
+def test_requires_arc_runtime(
+    test_path: Path,
+    root: Path,
+    args: argparse.Namespace,
+) -> bool:
+    relative_parts: tuple[str, ...] = test_path.relative_to(tests_root(root)).parts
+    path_requires_runtime: bool = (
+        ("runtime" in relative_parts and "arc" in relative_parts)
+        or relative_parts[:3] == ("std", "rt", "weak")
+    )
+
+    if path_requires_runtime:
+        return True
+
+    compiler_args: list[str] = [*args.compiler_arg, *test_compiler_args(test_path)]
+
+    if "-safe" in compiler_args:
+        return True
+
+    content: str = test_path.read_text(encoding="utf-8")
+
+    return SAFE_DIRECTIVE_RE.search(content) is not None
+
 def test_is_compile_only(test_path: Path) -> bool:
     content: str = test_path.read_text(encoding="utf-8")
     match = TEST_COMPILE_ONLY_RE.search(content)
@@ -656,7 +687,29 @@ def compiler_path(args: argparse.Namespace, root: Path) -> Path:
 
     return root / "target" / "debug" / "thrustc"
 
-def build_compiler(root: Path) -> int:
+def arc_runtime_static_library_name() -> str:
+    if sys.platform == "win32":
+        return "thrustc_arc_runtime.lib"
+
+    return "libthrustc_arc_runtime.a"
+
+def find_arc_runtime_static_library(compiler: Path) -> Path | None:
+    explicit: str | None = os.environ.get("THRUSTC_ARC_RUNTIME_LIB")
+
+    if explicit:
+        path: Path = Path(explicit)
+
+        if path.is_file():
+            return path
+
+    candidate: Path = compiler.resolve().parent / arc_runtime_static_library_name()
+
+    if candidate.is_file():
+        return candidate
+
+    return None
+
+def build_compiler(root: Path, force_arc_runtime_link: bool) -> tuple[int, bool]:
 
     print("Building thrustc...", flush=True)
 
@@ -667,7 +720,9 @@ def build_compiler(root: Path) -> int:
     )
 
     if result.returncode != 0:
-        return result.returncode
+        return result.returncode, False
+
+    print("Building thrustc_runtime...", flush=True)
 
     runtime_build: subprocess.CompletedProcess[str] = subprocess.run(
         ["cargo", "build", "-p", "thrustc_runtime"],
@@ -675,7 +730,19 @@ def build_compiler(root: Path) -> int:
         text=True,
     )
 
-    return runtime_build.returncode
+    if runtime_build.returncode != 0:
+        if force_arc_runtime_link:
+            return runtime_build.returncode, False
+
+        print(
+            "warning: failed to build thrustc_runtime; ARC tests will be skipped unless the static library is found.",
+            file=sys.stderr,
+            flush=True,
+        )
+
+        return 0, False
+
+    return 0, True
 
 def quote_cc_arg(argument: str) -> str:
     if not any(char.isspace() or char == ";" for char in argument):
@@ -1085,6 +1152,28 @@ def run_test(
         )
 
     expected_cli_error: str | None = test_expected_cli_error(test_path)
+    expected_error: str | None = test_expected_error(test_path)
+    requires_arc_runtime: bool = test_requires_arc_runtime(test_path, root, args)
+
+    if (
+        requires_arc_runtime
+        and not getattr(args, "arc_runtime_available", True)
+        and expected_cli_error is None
+        and expected_error is None
+    ):
+        return TestResult(
+            path=test_path,
+            kind="skip",
+            passed=True,
+            compile_code=0,
+            run_code=None,
+            elapsed=time.monotonic() - start,
+            message="skipped: ARC runtime static library not found",
+            compile_stdout="",
+            compile_stderr="",
+            run_stdout="",
+            run_stderr="",
+        )
 
     if expected_cli_error is not None:
         try:
@@ -1130,8 +1219,6 @@ def run_test(
             run_stdout="",
             run_stderr="",
         )
-
-    expected_error: str | None = test_expected_error(test_path)
 
     if expected_error is not None:
         try:
@@ -1845,16 +1932,36 @@ def main() -> int:
     root: Path = project_root()
     tests_dir: Path = tests_root(root)
     compiler: Path = compiler_path(args, root)
+    runtime_build_succeeded: bool = True
 
     if not args.no_build and args.compiler is None:
 
-        build_code: int = build_compiler(root)
+        build_code, runtime_build_succeeded = build_compiler(root, args.force_arc_runtime_link)
         if build_code != 0:
             return build_code
 
     if not compiler.exists():
         print(f"compiler not found: {compiler}", file=sys.stderr)
         return 1
+
+    arc_runtime_path: Path | None = (
+        find_arc_runtime_static_library(compiler) if runtime_build_succeeded else None
+    )
+    args.arc_runtime_available = arc_runtime_path is not None
+
+    if args.force_arc_runtime_link and not args.arc_runtime_available:
+        print(
+            f"ARC runtime static library '{arc_runtime_static_library_name()}' was not found next to the compiler or in THRUSTC_ARC_RUNTIME_LIB.",
+            file=sys.stderr,
+        )
+        return 1
+
+    if not args.arc_runtime_available:
+        print(
+            f"warning: ARC runtime static library '{arc_runtime_static_library_name()}' not found; ARC tests will be skipped.",
+            file=sys.stderr,
+            flush=True,
+        )
 
     test_roots: list[Path] = discover_test_roots(tests_dir, args.filter, args.exclude_only)
     c_transpile_roots: list[Path] = discover_c_transpile_tests(

@@ -8,6 +8,6 @@ rust-version.workspace = true
 
 [lib]
 name = "thrustc_arc_runtime"
-crate-type = ["rlib", "staticlib", "cdylib"]
+crate-type = ["rlib", "staticlib"]
 
 [dependencies]

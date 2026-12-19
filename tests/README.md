@@ -110,8 +110,11 @@ Emitted LLVM IR is written under `tests/dist/build/<test-id>/emit/llvm-ir/`.
 | `--cc-args "<args>"` | `""` | Extra arguments for the external linker compiler. The runner always prepends `-o <binary>`, plus `-lm` when needed, and joins the arguments with `;`. |
 | `--emit <value>` | none (repeatable) | Forwards each `-emit <value>` to `thrustc`. When a positive test produces no binary but `--emit` was given, it passes as `compile emitted artifact`. |
 | `--compiler-arg <arg>` | none (repeatable) | Forwards each raw argument to `thrustc`, after `-std`/`-build-dir` and before `-emit`/`-mode`. |
+| `--force-arc-runtime-link` | off | Fails when the ARC runtime static library is unavailable instead of skipping ARC-dependent tests. |
 
-When no `--compiler` is given and `--no-build` is off, the runner builds `thrustc` from the repository root with `cargo build --bin thrustc`. When the filters match no tests, it exits `1` with `no tests found`.
+When no `--compiler` is given and `--no-build` is off, the runner builds `thrustc` from the repository root with `cargo build --bin thrustc` and then builds the ARC runtime with `cargo build -p thrustc_runtime`. When the filters match no tests, it exits `1` with `no tests found`.
+
+ARC is linked statically. The runner looks for `THRUSTC_ARC_RUNTIME_LIB` or the static library next to the compiler (`libthrustc_arc_runtime.a`, or `thrustc_arc_runtime.lib` on Windows). If the library is unavailable, ARC dependent tests are reported as skipped and count as passed; `--force-arc-runtime-link` turns that into a failure instead.
 
 ## Test layout
 

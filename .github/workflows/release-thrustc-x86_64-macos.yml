@@ -123,6 +123,13 @@ jobs:
           cargo build --release -p thrustc_lsp
         working-directory: thrustc
 
+      - name: Building Thrust ARC Runtime (Release)
+        run: |
+          export LIBRARY_PATH="$(brew --prefix zstd)/lib:${LIBRARY_PATH:-}"
+          cargo build --release -p thrustc_runtime
+          test -f target/release/libthrustc_arc_runtime.a
+        working-directory: thrustc
+
       - name: Building Thrust Compiler (Release - Stripped)
         run: |
           export LIBRARY_PATH="$(brew --prefix zstd)/lib:${LIBRARY_PATH:-}"
@@ -213,6 +220,7 @@ jobs:
             thrustc/target/release/thrustc_lsp
             thrustc/target/release-stripped/thrustc-stripped
             thrustc/target/release-stripped/thrustc_lsp-stripped
+            thrustc/target/release/libthrustc_arc_runtime.a
             thrustc/lsp/vscode/thrustlang-vscode-*.vsix
           draft: false
           fail_on_unmatched_files: true
