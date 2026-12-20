@@ -134,7 +134,9 @@ impl<'type_checker> TypeCheckerTypeContext<'type_checker> {
     pub fn unset_current_function_type(&mut self) {
         self.current_function_type = None;
     }
+}
 
+impl<'type_checker> TypeCheckerTypeContext<'type_checker> {
     #[inline]
     pub fn set_current_function_variadic(&mut self) {
         self.current_function_is_variadic = true;

@@ -1130,12 +1130,14 @@ pub enum SystemVABIFunctionTypeArgumentConfiguration<'llvm_abi> {
         name: &'llvm_abi str,
         ascii_name: &'llvm_abi str,
         ty: &'llvm_abi Type,
+        first_index: usize, // primer slot del parámetro en la firma LLVM
         index: usize,
     },
     ToMemory {
         name: &'llvm_abi str,
         ascii_name: &'llvm_abi str,
         ty: &'llvm_abi Type,
+        first_index: usize, // primer slot del parámetro en la firma LLVM
         index: usize,
         attribute: SystemVABIFunctionTypeArgumentConfigurationAttributes,
         is_sret: bool,
@@ -1148,6 +1150,7 @@ pub enum SystemVABIFunctionTypeArgumentConfiguration<'llvm_abi> {
         decomposed_indexes: Vec<usize>,
         array_decomposed_types: Vec<Type>,
         variant: SystemVABITypeDecomposeAndExpandVariant,
+        first_index: usize, // primer slot del parámetro en la firma LLVM
         index: usize,
     },
     IntegerPerElement {
@@ -1155,7 +1158,7 @@ pub enum SystemVABIFunctionTypeArgumentConfiguration<'llvm_abi> {
         ascii_name: &'llvm_abi str,
         ty: &'llvm_abi Type,
         element_count: u32,
-        first_index: usize,
+        first_index: usize, // primer slot del parámetro en la firma LLVM
         index: usize,
     },
     CoerceFloatCombine {
@@ -1163,7 +1166,7 @@ pub enum SystemVABIFunctionTypeArgumentConfiguration<'llvm_abi> {
         ascii_name: &'llvm_abi str,
         ty: &'llvm_abi Type,
         chunk_count: u32,
-        first_index: usize,
+        first_index: usize, // primer slot del parámetro en la firma LLVM
         index: usize,
     },
     Coerce {
@@ -1171,12 +1174,14 @@ pub enum SystemVABIFunctionTypeArgumentConfiguration<'llvm_abi> {
         ascii_name: &'llvm_abi str,
         original_ty: &'llvm_abi Type,
         coerced_width_bits: u32,
+        first_index: usize, // primer slot del parámetro en la firma LLVM
         index: usize,
     },
     Ignore {
         name: &'llvm_abi str,
         ascii_name: &'llvm_abi str,
         ty: &'llvm_abi Type,
+        first_index: usize, // primer slot del parámetro en la firma LLVM
         index: usize,
     },
 }
@@ -1293,10 +1298,10 @@ pub fn lower_function_parameters<'llvm_abi>(
                 name,
                 ascii_name,
                 ty,
-                index,
+                first_index,
                 ..
             } => {
-                if let Some(value) = function_parameters.get(*index) {
+                if let Some(value) = function_parameters.get(*first_index) {
                     processed_parameters.push((
                         name,
                         ascii_name,
@@ -1319,10 +1324,10 @@ pub fn lower_function_parameters<'llvm_abi>(
                 name,
                 ascii_name,
                 ty,
-                index,
+                first_index,
                 ..
             } => {
-                if let Some(value) = function_parameters.get(*index) {
+                if let Some(value) = function_parameters.get(*first_index) {
                     processed_parameters.push((
                         name,
                         ascii_name,
@@ -1442,10 +1447,10 @@ pub fn lower_function_parameters<'llvm_abi>(
                 name,
                 ascii_name,
                 original_ty,
-                index,
+                first_index,
                 ..
             } => {
-                if let Some(coerced_value) = function_parameters.get(*index) {
+                if let Some(coerced_value) = function_parameters.get(*first_index) {
                     let original_llvm_ty: BasicTypeEnum<'_> =
                         self::generate_type(llvm_context, abi_context, original_ty);
 
@@ -1526,10 +1531,10 @@ pub fn lower_function_parameters<'llvm_abi>(
                 name,
                 ascii_name,
                 ty,
-                index,
+                first_index,
                 ..
             } => {
-                if let Some(value) = function_parameters.get(*index) {
+                if let Some(value) = function_parameters.get(*first_index) {
                     processed_parameters.push((
                         name,
                         ascii_name,
@@ -1996,7 +2001,7 @@ pub fn lower_system_v_call_prologue<'llvm_abi>(
 
             SystemVABIFunctionTypeArgumentConfiguration::ToMemory {
                 ty,
-                index,
+                first_index,
                 attribute,
                 is_sret,
                 ..
@@ -2018,7 +2023,7 @@ pub fn lower_system_v_call_prologue<'llvm_abi>(
                 if *is_sret {
                     match attribute {
                         SystemVABIFunctionTypeArgumentConfigurationAttributes::Sret(ty) => {
-                            let Some(_) = callee_args_values.get(*index) else {
+                            let Some(_) = callee_args_values.get(*first_index) else {
                                 abort::abort_codegen(
                                     abi_context,
                                     "Failed to get the function parameter value from the function declaration for ABI lowering!",
@@ -2041,7 +2046,7 @@ pub fn lower_system_v_call_prologue<'llvm_abi>(
                                 .create_type_attribute(sret_id, llvm_ty.as_any_type_enum());
 
                             function_value.add_attribute(
-                                AttributeLoc::Param((*index).try_into().unwrap_or_else(|_| {
+                                AttributeLoc::Param((*first_index).try_into().unwrap_or_else(|_| {
                                     abort::abort_codegen(
                                         abi_context,
                                         "Failed to parse parameter index on System-V ABI lowering!",
@@ -2054,7 +2059,7 @@ pub fn lower_system_v_call_prologue<'llvm_abi>(
                             );
 
                             function_value.set_param_alignment(
-                                (*index).try_into().unwrap_or_else(|_| {
+                                (*first_index).try_into().unwrap_or_else(|_| {
                                     abort::abort_codegen(
                                         abi_context,
                                         "Failed to set parameter memory alignment on System-V ABI lowering!",
@@ -2111,7 +2116,7 @@ pub fn lower_system_v_call_prologue<'llvm_abi>(
                                     });
 
                                 if let  SystemVABIFunctionTypeArgumentConfigurationAttributes::byVal(ty) = attribute {
-                                    let Some(_) = callee_args_values.get(*index) else {
+                                    let Some(_) = callee_args_values.get(*first_index) else {
                                         abort::abort_codegen(
                                             abi_context,
                                             "Failed to get the function parameter value from the function declaration for ABI lowering!",
@@ -2133,7 +2138,7 @@ pub fn lower_system_v_call_prologue<'llvm_abi>(
 
                                     function_value.add_attribute(
                                         AttributeLoc::Param(
-                                            (*index).try_into().unwrap_or_else(|_| {
+                                            (*first_index).try_into().unwrap_or_else(|_| {
                                                 abort::abort_codegen(
                                                     abi_context,
                                                     "Failed to parse parameter index on System-V ABI lowering!",
@@ -2147,7 +2152,7 @@ pub fn lower_system_v_call_prologue<'llvm_abi>(
                                     );
 
                                     function_value.set_param_alignment(
-                                        (*index).try_into().unwrap_or_else(|_| {
+                                        (*first_index).try_into().unwrap_or_else(|_| {
                                             abort::abort_codegen(
                                                 abi_context,
                                                 "Failed to set parameter memory alignment on System-V ABI lowering!",
@@ -2209,7 +2214,7 @@ pub fn lower_system_v_call_prologue<'llvm_abi>(
                         if let SystemVABIFunctionTypeArgumentConfigurationAttributes::byVal(ty) =
                             attribute
                         {
-                            let Some(_) = callee_args_values.get(*index) else {
+                            let Some(_) = callee_args_values.get(*first_index) else {
                                 abort::abort_codegen(
                                     abi_context,
                                     "Failed to get the function parameter value from the function declaration for ABI lowering!",
@@ -2228,7 +2233,7 @@ pub fn lower_system_v_call_prologue<'llvm_abi>(
                                 .create_type_attribute(byval_id, llvm_ty.as_any_type_enum());
 
                             function_value.add_attribute(
-                                AttributeLoc::Param((*index).try_into().unwrap_or_else(|_| {
+                                AttributeLoc::Param((*first_index).try_into().unwrap_or_else(|_| {
                                     abort::abort_codegen(
                                         abi_context,
                                         "Failed to parse parameter index on System-V ABI lowering!",
@@ -2241,7 +2246,7 @@ pub fn lower_system_v_call_prologue<'llvm_abi>(
                             );
 
                             function_value.set_param_alignment(
-                                (*index).try_into().unwrap_or_else(|_| {
+                                (*first_index).try_into().unwrap_or_else(|_| {
                                     abort::abort_codegen(
                                         abi_context,
                                         "Failed to set parameter memory alignment on System-V ABI lowering!",
@@ -2396,9 +2401,11 @@ pub fn lower_system_v_call_prologue<'llvm_abi>(
                     let struct_value: inkwell::values::StructValue<'_> =
                         arg_value.into_struct_value();
 
-                    let mut extracted_fields_values: Vec<BasicValueEnum> = Vec::new();
+                    let struct_field_count: u32 = struct_value.get_type().count_fields();
+                    let mut extracted_fields_values: Vec<BasicValueEnum> =
+                        Vec::with_capacity(struct_field_count as usize);
 
-                    for field_idx in 0..=struct_value.count_fields() {
+                    for field_idx in 0..struct_field_count {
                         let field_value: BasicValueEnum<'_> = llvm_builder
                             .build_extract_value(struct_value, field_idx, "")
                             .unwrap_or_else(|_| {
@@ -3457,6 +3464,7 @@ pub fn generate_function_type<'llvm_abi>(
                     name: "",
                     ascii_name: "",
                     ty: return_type,
+                    first_index: 0,
                     index: idx,
                     attribute: SystemVABIFunctionTypeArgumentConfigurationAttributes::Sret(
                         return_type.clone(),
@@ -3489,6 +3497,7 @@ pub fn generate_function_type<'llvm_abi>(
 
                 match abi_ty {
                     SystemVABIType::Ignore => {
+                        let first_index: usize = llvm_parameters_types.len();
                         let llvm_ty: BasicTypeEnum<'_> =
                             self::generate_type(llvm_context, abi_context, ty);
 
@@ -3497,6 +3506,7 @@ pub fn generate_function_type<'llvm_abi>(
                                 name,
                                 ascii_name,
                                 ty,
+                                first_index,
                                 index: idx,
                             },
                         );
@@ -3505,6 +3515,7 @@ pub fn generate_function_type<'llvm_abi>(
                     }
 
                     SystemVABIType::Same(ty) => {
+                        let first_index: usize = llvm_parameters_types.len();
                         let llvm_ty: BasicTypeEnum<'_> =
                             self::generate_type(llvm_context, abi_context, ty);
 
@@ -3513,6 +3524,7 @@ pub fn generate_function_type<'llvm_abi>(
                                 name,
                                 ascii_name,
                                 ty,
+                                first_index,
                                 index: idx,
                             },
                         );
@@ -3521,6 +3533,7 @@ pub fn generate_function_type<'llvm_abi>(
                     }
 
                     SystemVABIType::Coerce(original_ty, coerced_width_bits) => {
+                        let first_index: usize = llvm_parameters_types.len();
                         let llvm_coerced_ty: BasicTypeEnum<'_> = llvm_context
                             .custom_width_int_type(coerced_width_bits)
                             .into();
@@ -3531,6 +3544,7 @@ pub fn generate_function_type<'llvm_abi>(
                                 ascii_name,
                                 original_ty,
                                 coerced_width_bits,
+                                first_index,
                                 index: idx,
                             },
                         );
@@ -3539,6 +3553,7 @@ pub fn generate_function_type<'llvm_abi>(
                     }
 
                     SystemVABIType::ToMemory(ty) => {
+                        let first_index: usize = llvm_parameters_types.len();
                         let byval_ty: Type = ty.dereference();
 
                         configuration_parameter_types.push(
@@ -3546,6 +3561,7 @@ pub fn generate_function_type<'llvm_abi>(
                                 name,
                                 ascii_name,
                                 ty,
+                                first_index,
                                 index: idx,
                                 attribute:
                                     SystemVABIFunctionTypeArgumentConfigurationAttributes::byVal(
@@ -3612,12 +3628,11 @@ pub fn generate_function_type<'llvm_abi>(
                     }
 
                     SystemVABIType::DecomposeAndExpand(field_types, ref variant) => {
+                        let first_index: usize = llvm_parameters_types.len();
+
                         if variant.is_decompose_and_expand_structure() {
                             let mut decomposed_types: Vec<BasicMetadataTypeEnum> = Vec::new();
                             let mut struct_field_indexes: Vec<usize> = Vec::new();
-
-                            let mut llvm_parameters_last_index: usize =
-                                llvm_parameters_types.len().saturating_sub(1);
 
                             let mut finish_decompose_process: bool = false;
 
@@ -3642,6 +3657,7 @@ pub fn generate_function_type<'llvm_abi>(
                                             name,
                                             ascii_name,
                                             ty,
+                                            first_index,
                                             index: idx,
                                             attribute:
                                                 SystemVABIFunctionTypeArgumentConfigurationAttributes::byVal(ty.clone()),
@@ -3664,14 +3680,14 @@ pub fn generate_function_type<'llvm_abi>(
                             }
 
                             if finish_decompose_process {
+                                idx += 1;
                                 continue;
                             }
 
                             let mut decomposed_indexes: Vec<usize> = Vec::new();
 
-                            for _ in decomposed_types.iter() {
-                                decomposed_indexes.push(llvm_parameters_last_index);
-                                llvm_parameters_last_index += 1;
+                            for offset in 0..decomposed_types.len() {
+                                decomposed_indexes.push(first_index.saturating_add(offset));
                             }
 
                             configuration_parameter_types.push(
@@ -3683,6 +3699,7 @@ pub fn generate_function_type<'llvm_abi>(
                                     array_decomposed_types: Vec::new(),
                                     decomposed_indexes,
                                     variant: *variant,
+                                    first_index,
                                     index: idx,
                                 },
                             );
@@ -3693,9 +3710,6 @@ pub fn generate_function_type<'llvm_abi>(
                         if variant.is_decompose_and_expand_array() {
                             let mut decomposed_types: Vec<BasicMetadataTypeEnum> = Vec::new();
 
-                            let mut llvm_parameters_last_index: usize =
-                                llvm_parameters_types.len().saturating_sub(1);
-
                             for field_type in field_types.iter() {
                                 let llvm_ty: BasicTypeEnum<'_> =
                                     self::generate_type(llvm_context, abi_context, field_type);
@@ -3705,9 +3719,8 @@ pub fn generate_function_type<'llvm_abi>(
 
                             let mut decomposed_indexes: Vec<usize> = Vec::new();
 
-                            for _ in decomposed_types.iter() {
-                                decomposed_indexes.push(llvm_parameters_last_index);
-                                llvm_parameters_last_index += 1;
+                            for offset in 0..decomposed_types.len() {
+                                decomposed_indexes.push(first_index.saturating_add(offset));
                             }
 
                             configuration_parameter_types.push(
@@ -3719,6 +3732,7 @@ pub fn generate_function_type<'llvm_abi>(
                                     array_decomposed_types: field_types.clone(),
                                     decomposed_indexes,
                                     variant: *variant,
+                                    first_index,
                                     index: idx,
                                 },
                             );
@@ -3863,7 +3877,7 @@ pub fn lower_function_parameter_conventions<'llvm_abi>(
 
             SystemVABIFunctionTypeArgumentConfiguration::ToMemory {
                 ty,
-                index,
+                first_index,
                 attribute,
                 ..
             } => {
@@ -3880,7 +3894,7 @@ pub fn lower_function_parameter_conventions<'llvm_abi>(
                 let alignment: u32 = layout.alignof;
 
                 if let SystemVABIFunctionTypeArgumentConfigurationAttributes::Sret(ty) = attribute {
-                    let Some(_) = function_parameters.get(*index) else {
+                    let Some(_) = function_parameters.get(*first_index) else {
                         abort::abort_codegen(
                             abi_context,
                             "Failed to get the function parameter value from the function declaration for ABI lowering!",
@@ -3903,7 +3917,7 @@ pub fn lower_function_parameter_conventions<'llvm_abi>(
                         llvm_context.create_type_attribute(sret_id, llvm_ty.as_any_type_enum());
 
                     function_value.add_attribute(
-                        AttributeLoc::Param((*index).try_into().unwrap_or_else(|_| {
+                        AttributeLoc::Param((*first_index).try_into().unwrap_or_else(|_| {
                             abort::abort_codegen(
                                 abi_context,
                                 "Failed to parse parameter index on System-V ABI lowering!",
@@ -3916,7 +3930,7 @@ pub fn lower_function_parameter_conventions<'llvm_abi>(
                     );
 
                     function_value
-                        .set_param_alignment((*index).try_into().unwrap_or_else(|_| {
+                        .set_param_alignment((*first_index).try_into().unwrap_or_else(|_| {
                             abort::abort_codegen(
                                 abi_context,
                                 "Failed to set parameter memory alignment on System-V ABI lowering!",
@@ -3929,7 +3943,7 @@ pub fn lower_function_parameter_conventions<'llvm_abi>(
 
                 if let SystemVABIFunctionTypeArgumentConfigurationAttributes::byVal(ty) = attribute
                 {
-                    let Some(_) = function_parameters.get(*index) else {
+                    let Some(_) = function_parameters.get(*first_index) else {
                         abort::abort_codegen(
                             abi_context,
                             "Failed to get the function parameter value from the function declaration for ABI lowering!",
@@ -3948,7 +3962,7 @@ pub fn lower_function_parameter_conventions<'llvm_abi>(
                         llvm_context.create_type_attribute(byval_id, llvm_ty.as_any_type_enum());
 
                     function_value.add_attribute(
-                        AttributeLoc::Param((*index).try_into().unwrap_or_else(|_| {
+                        AttributeLoc::Param((*first_index).try_into().unwrap_or_else(|_| {
                             abort::abort_codegen(
                                 abi_context,
                                 "Failed to parse parameter index on System-V ABI lowering!",
@@ -3961,7 +3975,7 @@ pub fn lower_function_parameter_conventions<'llvm_abi>(
                     );
 
                     function_value
-                        .set_param_alignment((*index).try_into().unwrap_or_else(|_| {
+                        .set_param_alignment((*first_index).try_into().unwrap_or_else(|_| {
                             abort::abort_codegen(
                                 abi_context,
                                 "Failed to set parameter memory alignment on System-V ABI lowering!",
