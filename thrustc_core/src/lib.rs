@@ -73,6 +73,9 @@ use thrustc_options::linkage::LinkingCompilersConfiguration;
 use thrustc_parser::Parser;
 use thrustc_parser::ParserContext;
 use thrustc_preprocessor::Preprocessor;
+use thrustc_preprocessor::registry::ModuleCacheScope;
+use thrustc_preprocessor::registry::ModuleRegistry;
+use thrustc_preprocessor::registry::SharedModuleRegistry;
 use thrustc_semantic_analysis::SemanticAnalysis;
 use thrustc_typesystem::type_layout::TargetInfo;
 
@@ -90,6 +93,7 @@ pub struct ThrustCompiler<'thrustc> {
     /// objeto anterior se reemplaza para que el enlazador no encuentre símbolos duplicados.
     source_to_object: std::collections::HashMap<std::path::PathBuf, std::path::PathBuf>,
     compiled_std_modules: std::collections::HashSet<std::path::PathBuf>,
+    module_registry: SharedModuleRegistry,
     linked_sanitizers: Vec<Sanitizer>,
 
     file_output_requested: bool,
@@ -115,12 +119,27 @@ pub type CompileTime = (
 
 impl<'thrustc> ThrustCompiler<'thrustc> {
     pub fn new(units: &'thrustc [CompilationUnit], options: &'thrustc CompilerOptions) -> Self {
+        let module_cache_scope: ModuleCacheScope = ModuleCacheScope::from_options(options);
+
+        let registry: SharedModuleRegistry = std::sync::Arc::new(std::sync::RwLock::new(
+            ModuleRegistry::with_scope(module_cache_scope),
+        ));
+
+        Self::with_module_registry(units, options, registry)
+    }
+
+    pub fn with_module_registry(
+        units: &'thrustc [CompilationUnit],
+        options: &'thrustc CompilerOptions,
+        module_registry: SharedModuleRegistry,
+    ) -> Self {
         Self {
             linked_objects: Vec::with_capacity(units.len()),
             unready: units,
 
             source_to_object: std::collections::HashMap::with_capacity(units.len()),
             compiled_std_modules: std::collections::HashSet::with_capacity(u8::MAX as usize),
+            module_registry,
             linked_sanitizers: Vec::with_capacity(5),
 
             file_output_requested: false,
@@ -209,7 +228,8 @@ impl ThrustCompiler<'_> {
 
             let file_options: FileOptions<'_, '_> = FileOptions::new(self.options, &directives);
 
-            let mut preprocessor: Preprocessor = Preprocessor::new();
+            let mut preprocessor: Preprocessor =
+                Preprocessor::with_module_registry(self.module_registry.clone());
 
             let builtins: BuiltinRegistry = {
                 let llvm_backend: &LLVMBackend = self.options.get_llvm_backend();
@@ -236,7 +256,8 @@ impl ThrustCompiler<'_> {
 
         let file_options: FileOptions<'_, '_> = FileOptions::new(self.options, &directives);
 
-        let mut preprocessor: Preprocessor = Preprocessor::new();
+        let mut preprocessor: Preprocessor =
+            Preprocessor::with_module_registry(self.module_registry.clone());
 
         let builtins: BuiltinRegistry = {
             let llvm_backend: &LLVMBackend = self.options.get_llvm_backend();
@@ -252,14 +273,9 @@ impl ThrustCompiler<'_> {
         };
 
         let std_paths: std::collections::HashSet<std::path::PathBuf> =
-            thrustc_preprocessor::std_library::get_imported_std_modules()
+            thrustc_preprocessor::std_library::get_imported_std_module_paths()
                 .into_iter()
-                .map(|module| {
-                    module
-                        .get_path()
-                        .canonicalize()
-                        .unwrap_or_else(|_| module.get_path().to_path_buf())
-                })
+                .map(|path| path.canonicalize().unwrap_or(path))
                 .collect();
 
         let own_path: std::path::PathBuf = file
@@ -438,7 +454,7 @@ impl ThrustCompiler<'_> {
         &mut self,
         context: &'a Context,
     ) -> Result<Vec<(std::path::PathBuf, Module<'a>)>, ()> {
-        if thrustc_preprocessor::std_library::get_imported_std_modules().is_empty() {
+        if thrustc_preprocessor::std_library::get_imported_std_module_paths().is_empty() {
             return Ok(Vec::with_capacity(0));
         }
 
@@ -451,9 +467,7 @@ impl ThrustCompiler<'_> {
         loop {
             let mut pending: Vec<std::path::PathBuf> = Vec::new();
 
-            for module in thrustc_preprocessor::std_library::get_imported_std_modules() {
-                let path: std::path::PathBuf = module.get_path().to_path_buf();
-
+            for path in thrustc_preprocessor::std_library::get_imported_std_module_paths() {
                 if path.is_file() && compiled_paths.insert(path.clone()) {
                     pending.push(path);
                 }
@@ -681,7 +695,8 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
             thrustc_builtins::default_registry(target_info)
         };
 
-        let mut preprocessor: Preprocessor = Preprocessor::new();
+        let mut preprocessor: Preprocessor =
+            Preprocessor::with_module_registry(self.module_registry.clone());
 
         let modules: Result<&[thrustc_preprocessor::module::Module], ()> =
             preprocessor.generate_modules(&tokens, &file_options, file, &builtins);
@@ -1415,7 +1430,8 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
             thrustc_builtins::default_registry(target_info)
         };
 
-        let mut preprocessor: Preprocessor = Preprocessor::new();
+        let mut preprocessor: Preprocessor =
+            Preprocessor::with_module_registry(self.module_registry.clone());
 
         let modules: Result<&[thrustc_preprocessor::module::Module], ()> =
             preprocessor.generate_modules(&tokens, &file_options, file, &builtins);
@@ -1781,6 +1797,7 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
 
         let mut results: Vec<Option<Result<FileCompilation, FileCompilationFailure>>> =
             (0..unit_count).map(|_| None).collect();
+
         let mut spawn_error: Option<String> = None;
 
         std::thread::scope(|scope| {
@@ -1788,6 +1805,7 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
 
             for _ in 0..workers {
                 let sender: std::sync::mpsc::Sender<FileCompilationMessage> = sender.clone();
+                let worker_module_registry: SharedModuleRegistry = self.module_registry.clone();
 
                 let builder: std::thread::Builder = std::thread::Builder::new()
                     .name(String::from("thrustc-worker"))
@@ -1812,12 +1830,19 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
                             current
                         };
 
+                        let worker_module_registry: SharedModuleRegistry =
+                            worker_module_registry.clone();
+
                         let worker_result: Result<FileCompilation, FileCompilationFailure> =
                             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                                 let slice: &[CompilationUnit] = &units[index..index + 1];
 
                                 let mut compiler: ThrustCompiler<'_> =
-                                    ThrustCompiler::new(slice, options);
+                                    ThrustCompiler::with_module_registry(
+                                        slice,
+                                        options,
+                                        worker_module_registry,
+                                    );
 
                                 let mut failed: bool = false;
 

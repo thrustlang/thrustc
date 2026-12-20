@@ -21,20 +21,32 @@ use ahash::AHashMap as HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
+use thrustc_options::CompilerOptions;
+
 use crate::module::Module;
 
 pub type SharedModuleRegistry = Arc<RwLock<ModuleRegistry>>;
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct ModuleRegistry {
     modules: HashMap<String, Vec<Arc<Module>>>,
-    paths: HashMap<PathBuf, Arc<Module>>,
+    paths: HashMap<ModuleCacheKey, Arc<Module>>,
+    scope: ModuleCacheScope,
 }
 
 impl ModuleRegistry {
     #[inline]
     pub fn new() -> Self {
-        Self::default()
+        Self::with_scope(ModuleCacheScope::default())
+    }
+
+    #[inline]
+    pub fn with_scope(scope: ModuleCacheScope) -> Self {
+        Self {
+            modules: HashMap::new(),
+            paths: HashMap::new(),
+            scope,
+        }
     }
 }
 
@@ -59,20 +71,30 @@ impl ModuleRegistry {
     #[inline]
     pub fn find_by_path(&self, path: &Path) -> Option<Arc<Module>> {
         let path: PathBuf = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+        let key: ModuleCacheKey = ModuleCacheKey {
+            path,
+            scope: self.scope.clone(),
+        };
 
-        self.paths.get(&path).cloned()
+        self.paths.get(&key).cloned()
     }
 
     #[inline]
-    pub fn register_path(&mut self, module: &Module) {
+    pub fn register_path(&mut self, module: Module) -> Arc<Module> {
         let path: PathBuf = module
             .get_path()
             .canonicalize()
             .unwrap_or_else(|_| module.get_path().to_path_buf());
+        let key: ModuleCacheKey = ModuleCacheKey {
+            path,
+            scope: self.scope.clone(),
+        };
+        let module: Arc<Module> = Arc::new(module);
 
         self.paths
-            .entry(path)
-            .or_insert_with(|| Arc::new(module.clone()));
+            .entry(key)
+            .or_insert_with(|| module.clone())
+            .clone()
     }
 }
 
@@ -117,5 +139,40 @@ impl ModuleRegistry {
         module
             .find_submodule(access[1..].to_vec())
             .map(|submodule| Arc::new(submodule.clone()))
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+pub struct ModuleCacheScope {
+    compiler_features: String,
+    target: String,
+    std_root: String,
+    std_version: String,
+    safe_mode: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct ModuleCacheKey {
+    path: PathBuf,
+    scope: ModuleCacheScope,
+}
+
+impl ModuleCacheScope {
+    pub fn from_options(options: &CompilerOptions) -> Self {
+        let llvm_backend: &thrustc_backends::llvm::LLVMBackend = options.get_llvm_backend();
+        let target: &thrustc_llvm_target_triple::LLVMTargetTriple =
+            llvm_backend.get_target().get_normalized_target_triple();
+        let (cpu_name, cpu_features): (&str, &str) = llvm_backend.get_cross_target_cpu();
+
+        Self {
+            compiler_features: format!("{:?}", options.get_compiler_features()),
+            target: format!("{:?}:{cpu_name}:{cpu_features}", target),
+            std_root: options
+                .get_std_root_path()
+                .map(|root| root.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            std_version: options.get_std_version().unwrap_or_default().to_string(),
+            safe_mode: options.is_safe_mode(),
+        }
     }
 }

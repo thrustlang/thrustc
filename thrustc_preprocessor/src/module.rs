@@ -19,6 +19,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use uuid::Uuid;
 
@@ -29,9 +30,14 @@ use crate::signatures::{Symbol, Variant};
 
 #[derive(Debug, Clone)]
 pub struct Module {
-    base_name: String,
+    data: Arc<ModuleData>,
     alias: Option<Vec<String>>,
     only: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone)]
+struct ModuleData {
+    base_name: String,
     symbols: Vec<Symbol>,
     macros: Vec<Macro>,
     submodules: Vec<Module>,
@@ -42,16 +48,19 @@ pub struct Module {
 
 impl Module {
     pub fn new(base_name: String, path: PathBuf) -> Self {
-        Module {
-            base_name,
+        Self {
+            data: Arc::new(ModuleData {
+                base_name,
+                symbols: Vec::new(),
+                macros: Vec::new(),
+                submodules: Vec::new(),
+                path,
+                warning_scope: WarningScope::default(),
+                unique_id: Uuid::new_v4(),
+            }),
+
             alias: None,
             only: None,
-            symbols: Vec::new(),
-            macros: Vec::new(),
-            submodules: Vec::new(),
-            path,
-            warning_scope: WarningScope::default(),
-            unique_id: Uuid::new_v4(),
         }
     }
 }
@@ -59,14 +68,14 @@ impl Module {
 impl Module {
     #[inline]
     pub fn get_warning_scope(&self) -> &WarningScope {
-        &self.warning_scope
+        &self.data.warning_scope
     }
 }
 
 impl Module {
     #[inline]
     pub fn set_warning_scope(&mut self, warning_scope: WarningScope) {
-        self.warning_scope = warning_scope;
+        Arc::make_mut(&mut self.data).warning_scope = warning_scope;
     }
 }
 
@@ -78,23 +87,18 @@ pub struct WarningScopeTable {
 impl WarningScopeTable {
     pub fn new(modules: &[Module]) -> Self {
         let mut table: Self = Self::default();
+        let mut pending: Vec<&Module> = modules.iter().collect();
 
-        for module in modules {
-            table.collect(module);
+        while let Some(module) = pending.pop() {
+            let path: PathBuf = module.get_path().to_path_buf();
+
+            table
+                .scopes
+                .insert(path, module.get_warning_scope().clone());
+            pending.extend(module.get_submodules().iter());
         }
 
         table
-    }
-
-    fn collect(&mut self, module: &Module) {
-        let path: PathBuf = module.get_path().to_path_buf();
-
-        self.scopes
-            .insert(path, module.get_warning_scope().clone());
-
-        for submodule in module.get_submodules() {
-            self.collect(submodule);
-        }
     }
 }
 
@@ -122,11 +126,19 @@ impl Module {
             self.alias = other.alias;
         }
 
-        for macro_definition in other.macros.into_iter() {
-            self.macros
+        let macros: Vec<Macro> = other.data.macros.clone();
+
+        if macros.is_empty() {
+            return;
+        }
+
+        let data: &mut ModuleData = Arc::make_mut(&mut self.data);
+
+        for macro_definition in macros.into_iter() {
+            data.macros
                 .retain(|existing| existing.get_name() != macro_definition.get_name());
 
-            self.macros.push(macro_definition);
+            data.macros.push(macro_definition);
         }
     }
 }
@@ -141,12 +153,16 @@ impl Module {
     pub fn set_only(&mut self, only: Vec<String>) {
         self.only = Some(only);
     }
+}
 
+impl Module {
     #[inline]
     pub fn get_only(&self) -> Option<&[String]> {
         self.only.as_deref()
     }
+}
 
+impl Module {
     #[inline]
     pub fn is_only_restricted(&self) -> bool {
         self.only.is_some()
@@ -156,20 +172,22 @@ impl Module {
 impl Module {
     #[inline]
     pub fn add_submodule(&mut self, module: Module) {
-        self.submodules.push(module);
+        Arc::make_mut(&mut self.data).submodules.push(module);
     }
 
     #[inline]
     pub fn add_symbol(&mut self, symbol: Symbol) {
-        self.symbols.push(symbol);
+        Arc::make_mut(&mut self.data).symbols.push(symbol);
     }
 
     #[inline]
     pub fn add_macro(&mut self, macro_definition: Macro) {
-        self.macros
+        let data: &mut ModuleData = Arc::make_mut(&mut self.data);
+
+        data.macros
             .retain(|existing| existing.get_name() != macro_definition.get_name());
 
-        self.macros.push(macro_definition);
+        data.macros.push(macro_definition);
     }
 }
 
@@ -177,15 +195,16 @@ impl Module {
     #[inline]
     pub fn merge_submodule(&mut self, module: Module) {
         let path: PathBuf = module.get_path().to_path_buf();
+        let data: &mut ModuleData = Arc::make_mut(&mut self.data);
 
-        if let Some(existing) = self
+        if let Some(existing) = data
             .submodules
             .iter_mut()
             .find(|submodule| submodule.get_path() == path)
         {
             existing.merge_import(module);
         } else {
-            self.submodules.push(module);
+            data.submodules.push(module);
         }
     }
 }
@@ -193,7 +212,8 @@ impl Module {
 impl Module {
     #[inline]
     pub fn get_submodule_mut(&mut self, name: &str) -> Option<&mut Module> {
-        self.submodules
+        Arc::make_mut(&mut self.data)
+            .submodules
             .iter_mut()
             .find(|submodule| submodule.matches_name(name))
     }
@@ -202,29 +222,32 @@ impl Module {
 impl Module {
     #[inline]
     pub fn get_path(&self) -> &Path {
-        &self.path
+        &self.data.path
     }
 
     #[inline]
     pub fn get_symbols(&self) -> &[Symbol] {
-        &self.symbols
+        &self.data.symbols
     }
 
     #[inline]
     pub fn get_macros(&self) -> &[Macro] {
-        &self.macros
-    }
-
-    #[inline]
-    pub fn find_macro(&self, name: &str) -> Option<&Macro> {
-        self.macros
-            .iter()
-            .find(|macro_definition| macro_definition.get_name() == name)
+        &self.data.macros
     }
 
     #[inline]
     pub fn get_submodules(&self) -> &[Module] {
-        &self.submodules
+        &self.data.submodules
+    }
+}
+
+impl Module {
+    #[inline]
+    pub fn find_macro(&self, name: &str) -> Option<&Macro> {
+        self.data
+            .macros
+            .iter()
+            .find(|macro_definition| macro_definition.get_name() == name)
     }
 }
 
@@ -235,7 +258,7 @@ impl Module {
         }
 
         {
-            for symbol in self.symbols.iter() {
+            for symbol in self.data.symbols.iter() {
                 let name: &str = symbol.get_name();
                 let variant: &Variant = symbol.get_variant();
 
@@ -265,7 +288,7 @@ impl Module {
                 return None;
             }
 
-            for submodule in &current_module.submodules {
+            for submodule in &current_module.data.submodules {
                 if let Some(length) = submodule.alias_prefix_len(&access[index..]) {
                     current_module = submodule;
                     index += length;
@@ -278,7 +301,7 @@ impl Module {
                 continue;
             }
 
-            for submodule in &current_module.submodules {
+            for submodule in &current_module.data.submodules {
                 if submodule.matches_name(&access[index]) {
                     current_module = submodule;
                     index += 1;
@@ -299,7 +322,7 @@ impl Module {
 impl Module {
     #[inline]
     pub fn get_name(&self) -> &str {
-        &self.base_name
+        &self.data.base_name
     }
 
     #[inline]
@@ -309,14 +332,14 @@ impl Module {
 
     #[inline]
     pub fn get_unique_id(&self) -> &Uuid {
-        &self.unique_id
+        &self.data.unique_id
     }
 }
 
 impl Module {
     #[inline]
     pub fn matches_name(&self, name: &str) -> bool {
-        self.base_name == name
+        self.data.base_name == name
             || self
                 .alias
                 .as_ref()

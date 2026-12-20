@@ -88,8 +88,7 @@ pub fn parse_import<'preprocessor>(
 
     parser.consume(TokenType::SemiColon)?;
 
-    let current_file_path: PathBuf =
-        current_path.canonicalize().unwrap_or(current_path);
+    let current_file_path: PathBuf = current_path.canonicalize().unwrap_or(current_path);
 
     if module_path == current_file_path {
         parser.add_error(CompilationIssue::Error(
@@ -235,7 +234,7 @@ pub fn parse_import<'preprocessor>(
         }
     };
 
-    let directives =
+    let directives: thrustc_directive::FileDirectives =
         match thrustc_directive::apply_file_directives(&tokens, options.get_compiler_features()) {
             Ok(directives) => directives,
             Err(error) => {
@@ -243,7 +242,9 @@ pub fn parse_import<'preprocessor>(
                 return Err(());
             }
         };
-    let file_options = thrustc_directive::FileOptions::new(options, &directives);
+
+    let file_options: thrustc_directive::FileOptions<'_, '_> =
+        thrustc_directive::FileOptions::new(options, &directives);
 
     let subparser: ModuleParser = ModuleParser::new(
         base_name,
@@ -254,17 +255,20 @@ pub fn parse_import<'preprocessor>(
         parser.get_global_visited_modules(),
         parser.get_registry(),
         parser.get_builtins(),
-        parser.emit_warnings(),
+        true,
     );
 
-    let mut submodule: Module = subparser.parse()?;
+    let submodule: Module = subparser.parse()?;
 
     parser.unmark_visited(&module_path);
-    parser
+
+    let registered: std::sync::Arc<Module> = parser
         .get_registry()
         .write()
         .unwrap()
-        .register_path(&submodule);
+        .register_path(submodule);
+
+    let mut submodule: Module = (*registered).clone();
 
     if let Some(alias) = alias {
         submodule.set_alias(alias);
@@ -332,8 +336,11 @@ fn parse_std_import<'preprocessor>(
     }
 
     match std_library::find_std_module(&access, parser.get_options()) {
-        Ok(mut module) => {
-            parser.get_registry().write().unwrap().register_path(&module);
+        Ok(module) => {
+            let registered: std::sync::Arc<Module> =
+                parser.get_registry().write().unwrap().register_path(module);
+
+            let mut module: Module = (*registered).clone();
 
             if let Some(alias) = alias {
                 module.set_alias(alias);

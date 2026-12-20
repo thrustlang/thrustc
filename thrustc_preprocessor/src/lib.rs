@@ -25,7 +25,11 @@ use thrustc_options::CompilationUnit;
 use thrustc_token::Token;
 use thrustc_token_type::TokenType;
 
-use crate::{context::PreprocessorContext, module::Module};
+use crate::{
+    context::PreprocessorContext,
+    module::Module,
+    registry::{ModuleRegistry, SharedModuleRegistry},
+};
 
 use ahash::AHashSet as HashSet;
 
@@ -44,13 +48,22 @@ mod submodule_parsing;
 #[derive(Debug)]
 pub struct Preprocessor {
     modules: Vec<Module>,
+    registry: SharedModuleRegistry,
 }
 
 impl Preprocessor {
     #[inline]
     pub fn new() -> Self {
+        Self::with_module_registry(std::sync::Arc::new(std::sync::RwLock::new(
+            ModuleRegistry::new(),
+        )))
+    }
+
+    #[inline]
+    pub fn with_module_registry(registry: SharedModuleRegistry) -> Self {
         Self {
             modules: Vec::with_capacity(u8::MAX as usize),
+            registry,
         }
     }
 }
@@ -92,9 +105,7 @@ impl<'preprocessor> Preprocessor {
 
         std::rc::Rc::make_mut(&mut visited).insert(file_path);
 
-        let registry: crate::registry::SharedModuleRegistry = std::sync::Arc::new(
-            std::sync::RwLock::new(crate::registry::ModuleRegistry::new()),
-        );
+        let registry: SharedModuleRegistry = self.registry.clone();
 
         let mut context: PreprocessorContext<'_> = PreprocessorContext::new(
             tokens, options, file, visited, registry, builtins, discovery,

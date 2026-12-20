@@ -38,7 +38,7 @@ use thrustc_typesystem::type_layout::TargetInfo;
 
 use crate::module::Module;
 use crate::parser::ModuleParser;
-use crate::registry::{ModuleRegistry, SharedModuleRegistry};
+use crate::registry::{ModuleCacheScope, ModuleRegistry, SharedModuleRegistry};
 
 // SIMD std modules use NativeVector, native[...] and @simd, so they need unstable mode.
 // The ARC runtime uses atomic builtins, so it needs unstable mode too.
@@ -59,14 +59,14 @@ pub enum StdModuleError {
     Unstable,
 }
 
-type StdLibraryKey = (PathBuf, String);
+type StdLibraryKey = (PathBuf, String, ModuleCacheScope);
 type SharedStdLibrary = Arc<StdLibrary>;
 type StdLibraryMap = Mutex<HashMap<StdLibraryKey, SharedStdLibrary>>;
 
 #[derive(Debug)]
 pub struct StdLibrary {
     registry: SharedModuleRegistry,
-    imported: Mutex<Vec<Module>>,
+    imported: Mutex<Vec<PathBuf>>,
 }
 
 #[derive(Debug)]
@@ -75,7 +75,6 @@ struct BuildingStd {
     registry: SharedModuleRegistry,
     builtins: BuiltinRegistry,
     version_dir: PathBuf,
-    parsed: RefCell<HashMap<PathBuf, Module>>,
     parsing: RefCell<HashSet<PathBuf>>,
 }
 
@@ -140,37 +139,28 @@ pub fn find_std_module(
     };
 
     let module_path: PathBuf = module.get_path().to_path_buf();
+    let mut paths_to_track: Vec<PathBuf> = Vec::new();
 
-    let modules_to_track: Vec<Module> = if module_path.is_file() {
-        vec![module.clone()]
+    if module_path.is_file() {
+        paths_to_track.push(module_path);
     } else {
-        let mut leaves: Vec<Module> = Vec::new();
-
         let mut pending: Vec<&Module> = vec![&module];
 
         while let Some(current) = pending.pop() {
             if current.get_path().is_file() {
-                leaves.push(current.clone());
+                paths_to_track.push(current.get_path().to_path_buf());
             }
 
-            let submodules: &[Module] = current.get_submodules();
-
-            for submodule in submodules.iter().rev() {
+            for submodule in current.get_submodules().iter().rev() {
                 pending.push(submodule);
             }
         }
+    }
 
-        leaves
-    };
+    let mut imported: std::sync::MutexGuard<'_, Vec<PathBuf>> = library.imported.lock().unwrap();
 
-    let mut imported: std::sync::MutexGuard<'_, Vec<Module>> = library.imported.lock().unwrap();
-
-    for tracked in modules_to_track {
-        let already_imported: bool = imported
-            .iter()
-            .any(|item| item.get_path() == tracked.get_path());
-
-        if !already_imported {
+    for tracked in paths_to_track {
+        if !imported.iter().any(|item| item == &tracked) {
             imported.push(tracked);
         }
     }
@@ -263,8 +253,8 @@ fn ensure_std_is_parsed_one_time_without_recursion(
     file_path: &Path,
     options: &CompilerOptions,
 ) -> Result<Module, ()> {
-    if let Some(module) = state.parsed.borrow().get(file_path) {
-        return Ok(module.clone());
+    if let Some(module) = state.registry.read().unwrap().find_by_path(file_path) {
+        return Ok((*module).clone());
     }
 
     if !state.parsing.borrow_mut().insert(file_path.to_path_buf()) {
@@ -285,13 +275,9 @@ fn ensure_std_is_parsed_one_time_without_recursion(
     state.parsing.borrow_mut().remove(file_path);
 
     let module: Module = result?;
+    let registered: Arc<Module> = state.registry.write().unwrap().register_path(module);
+    let module: Module = (*registered).clone();
 
-    state
-        .parsed
-        .borrow_mut()
-        .insert(file_path.to_path_buf(), module.clone());
-
-    state.registry.write().unwrap().register_path(&module);
     state.registry.write().unwrap().register(&module);
 
     Ok(module)
@@ -368,9 +354,15 @@ pub fn get_imported_std_modules() -> Vec<Module> {
     let mut modules: Vec<Module> = Vec::new();
 
     for library in guard.values() {
-        let imported: std::sync::MutexGuard<'_, Vec<Module>> = library.imported.lock().unwrap();
+        let paths: Vec<PathBuf> = library.imported.lock().unwrap().clone();
+        let registry: std::sync::RwLockReadGuard<'_, ModuleRegistry> =
+            library.registry.read().unwrap();
 
-        modules.extend(imported.iter().cloned());
+        for path in paths {
+            if let Some(module) = registry.find_by_path(&path) {
+                modules.push((*module).clone());
+            }
+        }
     }
 
     modules
@@ -389,13 +381,7 @@ pub fn get_imported_std_module_paths() -> Vec<PathBuf> {
     let mut paths: Vec<PathBuf> = Vec::new();
 
     for library in guard.values() {
-        let imported: std::sync::MutexGuard<'_, Vec<Module>> = library.imported.lock().unwrap();
-
-        paths.extend(
-            imported
-                .iter()
-                .map(|module| module.get_path().to_path_buf()),
-        );
+        paths.extend(library.imported.lock().unwrap().iter().cloned());
     }
 
     paths
@@ -406,7 +392,7 @@ impl StdLibrary {
         let version: String = thrustc_std::resolve_target_version(options.get_std_version());
         let root: PathBuf = thrustc_std::resolve_std_root(options.get_std_root_path(), &version);
 
-        (root, version)
+        (root, version, ModuleCacheScope::from_options(options))
     }
 }
 
@@ -459,7 +445,9 @@ fn build_library(options: &CompilerOptions) -> Result<StdLibrary, ()> {
         );
     })?;
 
-    let registry: SharedModuleRegistry = Arc::new(std::sync::RwLock::new(ModuleRegistry::new()));
+    let registry: SharedModuleRegistry = Arc::new(std::sync::RwLock::new(
+        ModuleRegistry::with_scope(ModuleCacheScope::from_options(options)),
+    ));
 
     let llvm_backend: &LLVMBackend = options.get_llvm_backend();
     let target: &LLVMTarget = llvm_backend.get_target();
@@ -474,7 +462,6 @@ fn build_library(options: &CompilerOptions) -> Result<StdLibrary, ()> {
         registry: registry.clone(),
         builtins,
         version_dir,
-        parsed: RefCell::new(HashMap::with_capacity(u8::MAX as usize)),
         parsing: RefCell::new(HashSet::with_capacity(u8::MAX as usize)),
     });
 
