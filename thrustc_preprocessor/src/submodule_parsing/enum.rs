@@ -28,7 +28,7 @@ use thrustc_typesystem::Type;
 use crate::{
     parser::ModuleParser,
     signatures::{Signature, Symbol, Variant},
-    submodule_parsing::{attributes, expressions, typegeneration},
+    submodule_parsing::{self, attributes, expressions, typegeneration},
 };
 
 pub fn parse_enum<'module_parser>(ctx: &mut ModuleParser<'module_parser>) -> Result<Symbol, ()> {
@@ -40,9 +40,11 @@ pub fn parse_enum<'module_parser>(ctx: &mut ModuleParser<'module_parser>) -> Res
 
     let mut attributes: ThrustAttributes = attributes::build_attributes(ctx, &[TokenType::LBrace])?;
     let public: bool = attributes.has_public_attribute();
-    let added_public: bool = crate::submodule_parsing::ensure_exposed(&mut attributes, &name, span, false);
 
-    if added_public {
+    let added_public: bool =
+        submodule_parsing::ensure_exposed_with_public(&mut attributes, &name, span, false);
+
+    if added_public && ctx.should_emit_warning(CompilationIssueCode::W0030) {
         ctx.add_warning(CompilationIssue::Warning(
             CompilationIssueCode::W0030,
             format!(
@@ -54,7 +56,8 @@ pub fn parse_enum<'module_parser>(ctx: &mut ModuleParser<'module_parser>) -> Res
 
     ctx.consume(TokenType::LBrace)?;
 
-    let mut fields: Vec<(String, Type, Option<BuiltinValue>, Span)> = Vec::with_capacity(u8::MAX as usize);
+    let mut fields: Vec<(String, Type, Option<BuiltinValue>, Span)> =
+        Vec::with_capacity(u8::MAX as usize);
 
     while !ctx.check(TokenType::RBrace) {
         let field_tk: &Token = ctx.consume(TokenType::Identifier)?;

@@ -51,9 +51,10 @@ pub fn parse_constant<'module_parser>(
     let mut attributes: ThrustAttributes = attributes::build_attributes(ctx, &[TokenType::Eq])?;
     let public: bool = attributes.has_public_attribute();
 
-    let added_public: bool = submodule_parsing::ensure_exposed(&mut attributes, &name, span, false);
+    let added_public: bool =
+        submodule_parsing::ensure_exposed_with_public(&mut attributes, &name, span, false);
 
-    if added_public {
+    if added_public && ctx.should_emit_warning(CompilationIssueCode::W0030) {
         ctx.add_warning(CompilationIssue::Warning(
             CompilationIssueCode::W0030,
             format!(
@@ -66,7 +67,10 @@ pub fn parse_constant<'module_parser>(
     ctx.consume(TokenType::Eq)?;
 
     let value: Option<BuiltinValue> = match expressions::parse_expr(ctx) {
-        Ok(expression) => thrustc_compile_time::fold_with_integer_signess(&expression, r#type.is_signed_integer_type()),
+        Ok(expression) => thrustc_compile_time::fold_with_integer_signess(
+            &expression,
+            r#type.is_signed_integer_type(),
+        ),
         Err(()) => {
             ctx.advance_until(TokenType::SemiColon)?;
 

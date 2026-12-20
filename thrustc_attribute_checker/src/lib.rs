@@ -61,7 +61,7 @@ impl<'attr_checker> AttributeChecker<'attr_checker> {
         Self {
             ast,
             errors: Vec::with_capacity(u8::MAX as usize),
-            warnings: Vec::with_capacity(u8::MAX as usize),
+            warnings: Vec::new(),
 
             file,
             options,

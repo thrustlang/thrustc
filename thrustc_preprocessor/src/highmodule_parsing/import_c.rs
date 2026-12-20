@@ -150,7 +150,9 @@ pub fn parse_import_c<'preprocessor>(
     let context: thrustc_import_c::context::CImportContext =
         self::synthesize_imported_header(parser, &request, options)?;
 
-    self::add_import_diagnostics(parser, &context, request.span());
+    if parser.emit_warnings() {
+        self::add_import_diagnostics(parser, &context, request.span());
+    }
     self::add_imported_symbols_to_module(&mut module, &context, request.span());
 
     parser.get_registry().write().unwrap().register(&module);

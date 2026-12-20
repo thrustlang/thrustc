@@ -2189,11 +2189,28 @@ pub enum CompilationIssueCode {
 
 #[inline]
 pub fn filter_warnings(to: &[CompilationIssueCode], from: &mut Vec<CompilationIssue>) {
+    if to.is_empty() {
+        return;
+    }
+
+    if to.len() >= CompilationIssueCode::ALL_WARNING_CODES.len() {
+        from.drain(..);
+        from.shrink_to_fit();
+
+        return;
+    }
+
+    let previous_len: usize = from.len();
+
     from.retain(|issue| match issue {
         CompilationIssue::Warning(code, ..)
         | CompilationIssue::WarningWithHelp(code, ..) => !to.contains(code),
         _ => true,
     });
+
+    if from.len() != previous_len {
+        from.shrink_to_fit();
+    }
 }
 
 impl CompilationIssueCode {

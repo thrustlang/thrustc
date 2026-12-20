@@ -206,8 +206,8 @@ impl<'parser> ParserContext<'parser> {
             modules,
 
             errors: Vec::with_capacity(u8::MAX as usize),
-            bugs: Vec::with_capacity(u8::MAX as usize),
-            warnings: Vec::with_capacity(u8::MAX as usize),
+            bugs: Vec::new(),
+            warnings: Vec::new(),
 
             control_context,
             type_context,

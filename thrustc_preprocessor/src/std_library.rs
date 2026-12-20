@@ -291,6 +291,7 @@ fn ensure_std_is_parsed_one_time_without_recursion(
         .borrow_mut()
         .insert(file_path.to_path_buf(), module.clone());
 
+    state.registry.write().unwrap().register_path(&module);
     state.registry.write().unwrap().register(&module);
 
     Ok(module)
@@ -546,6 +547,7 @@ fn parse_std_module_file(
         Default::default(),
         registry.clone(),
         builtins,
+        false,
     );
 
     subparser.parse()

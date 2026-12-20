@@ -75,8 +75,8 @@ impl<'linter> Linter<'linter> {
             undefined_behavior_analyzer: UndefinedBehaviorAnalyzer::new(),
 
             ast,
-            warnings: Vec::with_capacity(u8::MAX as usize),
-            bugs: Vec::with_capacity(u8::MAX as usize),
+            warnings: Vec::new(),
+            bugs: Vec::new(),
             errors: Vec::with_capacity(u8::MAX as usize),
 
             file,
@@ -502,7 +502,8 @@ impl<'linter> Linter<'linter> {
 
 impl<'linter> Linter<'linter> {
     fn analyze_possible_undefined_behavior(&mut self, node: &'linter Ast) {
-        let found: Vec<(CompilationIssueCode, UBFound)> = self.undefined_behavior_analyzer.analyze(node);
+        let found: Vec<(CompilationIssueCode, UBFound)> =
+            self.undefined_behavior_analyzer.analyze(node);
 
         for (code, result) in found {
             self.add_warning(CompilationIssue::WarningWithHelp(
@@ -764,7 +765,7 @@ impl Linter<'_> {
 
 impl Linter<'_> {
     fn generate_scoped_warnings(&mut self) {
-        let mut warnings: Vec<CompilationIssue> = Vec::with_capacity(u8::MAX.into());
+        let mut warnings: Vec<CompilationIssue> = Vec::new();
 
         if let Some(last_scope) = self.symbols.get_all_locals().last() {
             for (name, info) in last_scope.iter() {
@@ -845,7 +846,7 @@ impl Linter<'_> {
     }
 
     fn generate_params_function_warnings(&mut self) {
-        let mut warnings: Vec<CompilationIssue> = Vec::with_capacity(u8::MAX.into());
+        let mut warnings: Vec<CompilationIssue> = Vec::new();
 
         for (name, info) in self.symbols.get_all_function_parameters().iter() {
             let span: Span = info.0;
@@ -879,7 +880,7 @@ impl Linter<'_> {
     }
 
     fn generate_warnings(&mut self) {
-        let mut warnings: Vec<CompilationIssue> = Vec::with_capacity(u8::MAX.into());
+        let mut warnings: Vec<CompilationIssue> = Vec::new();
 
         for (name, info) in self.symbols.get_all_global_statics().iter() {
             let span: Span = info.0;

@@ -27,7 +27,7 @@ use thrustc_typesystem::Type;
 use crate::{
     parser::ModuleParser,
     signatures::{Signature, Symbol, Variant},
-    submodule_parsing::{attributes, typegeneration},
+    submodule_parsing::{self, attributes, typegeneration},
 };
 
 pub fn parse_function<'module_parser>(
@@ -87,9 +87,9 @@ pub fn parse_function<'module_parser>(
     let public: bool = attributes.has_public_attribute();
 
     let added_public: bool =
-        crate::submodule_parsing::ensure_exposed(&mut attributes, &name, span, true);
+        submodule_parsing::ensure_exposed_with_public(&mut attributes, &name, span, true);
 
-    if added_public {
+    if added_public && ctx.should_emit_warning(CompilationIssueCode::W0030) {
         ctx.add_warning(CompilationIssue::Warning(
             CompilationIssueCode::W0030,
             format!(

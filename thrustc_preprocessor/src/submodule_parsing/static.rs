@@ -50,9 +50,10 @@ pub fn parse_static<'module_parser>(ctx: &mut ModuleParser<'module_parser>) -> R
         attributes::build_attributes(ctx, &[TokenType::Eq, TokenType::SemiColon])?;
     let public: bool = attributes.has_public_attribute();
 
-    let added_public: bool = submodule_parsing::ensure_exposed(&mut attributes, &name, span, true);
+    let added_public: bool =
+        submodule_parsing::ensure_exposed_with_public(&mut attributes, &name, span, true);
 
-    if added_public {
+    if added_public && ctx.should_emit_warning(CompilationIssueCode::W0030) {
         ctx.add_warning(CompilationIssue::Warning(
             CompilationIssueCode::W0030,
             format!(

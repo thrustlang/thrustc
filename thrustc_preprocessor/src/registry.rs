@@ -18,6 +18,7 @@
 */
 
 use ahash::AHashMap as HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
 use crate::module::Module;
@@ -27,6 +28,7 @@ pub type SharedModuleRegistry = Arc<RwLock<ModuleRegistry>>;
 #[derive(Debug, Default)]
 pub struct ModuleRegistry {
     modules: HashMap<String, Vec<Arc<Module>>>,
+    paths: HashMap<PathBuf, Arc<Module>>,
 }
 
 impl ModuleRegistry {
@@ -50,6 +52,27 @@ impl ModuleRegistry {
         } else {
             modules.push(Arc::new(module.clone()));
         }
+    }
+}
+
+impl ModuleRegistry {
+    #[inline]
+    pub fn find_by_path(&self, path: &Path) -> Option<Arc<Module>> {
+        let path: PathBuf = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+
+        self.paths.get(&path).cloned()
+    }
+
+    #[inline]
+    pub fn register_path(&mut self, module: &Module) {
+        let path: PathBuf = module
+            .get_path()
+            .canonicalize()
+            .unwrap_or_else(|_| module.get_path().to_path_buf());
+
+        self.paths
+            .entry(path)
+            .or_insert_with(|| Arc::new(module.clone()));
     }
 }
 

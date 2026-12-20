@@ -27,7 +27,7 @@ use thrustc_typesystem::Type;
 use crate::{
     parser::ModuleParser,
     signatures::{Signature, Symbol, Variant},
-    submodule_parsing::{attributes, typegeneration},
+    submodule_parsing::{self, attributes, typegeneration},
 };
 
 pub fn parse_intrinsic<'module_parser>(
@@ -75,11 +75,14 @@ pub fn parse_intrinsic<'module_parser>(
         typegeneration::build_type(ctx)?
     };
 
-    let mut attributes: ThrustAttributes = attributes::build_attributes(ctx, &[TokenType::SemiColon])?;
+    let mut attributes: ThrustAttributes =
+        attributes::build_attributes(ctx, &[TokenType::SemiColon])?;
     let public: bool = attributes.has_public_attribute();
-    let added_public: bool = crate::submodule_parsing::ensure_exposed(&mut attributes, &name, span, false);
 
-    if added_public {
+    let added_public: bool =
+        submodule_parsing::ensure_exposed_with_public(&mut attributes, &name, span, false);
+
+    if added_public && ctx.should_emit_warning(CompilationIssueCode::W0030) {
         ctx.add_warning(CompilationIssue::Warning(
             CompilationIssueCode::W0030,
             format!(

@@ -96,6 +96,9 @@ impl PreprocessorContext<'_> {
                         .dispatch_diagnostic(warning, thrustc_logging::LoggingType::Warning);
                 }
             }
+
+            self.warnings.drain(..);
+            self.warnings.shrink_to_fit();
         }
 
         if !self.errors.is_empty() {
@@ -306,7 +309,9 @@ impl PreprocessorContext<'_> {
 
     #[inline]
     pub fn add_warning(&mut self, warning: CompilationIssue) {
-        self.warnings.push(warning);
+        if !self.discovery {
+            self.warnings.push(warning);
+        }
     }
 }
 
@@ -356,6 +361,13 @@ impl<'module_parser> PreprocessorContext<'module_parser> {
     #[inline]
     pub fn get_compilation_unit(&self) -> &CompilationUnit {
         self.file
+    }
+}
+
+impl<'module_parser> PreprocessorContext<'module_parser> {
+    #[inline]
+    pub fn emit_warnings(&self) -> bool {
+        !self.discovery
     }
 }
 

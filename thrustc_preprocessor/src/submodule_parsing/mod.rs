@@ -23,8 +23,8 @@ pub mod custom_type;
 pub mod r#enum;
 pub mod expressions;
 pub mod function;
-pub mod intrinsic;
 pub mod import;
+pub mod intrinsic;
 pub mod modificators;
 pub mod reinterpret;
 pub mod r#static;
@@ -68,7 +68,7 @@ pub fn parse_generic_parameters(ctx: &mut ModuleParser) -> Result<Option<Vec<Str
     Ok(Some(parameters))
 }
 
-pub fn ensure_exposed(
+pub fn ensure_exposed_with_public(
     attributes: &mut ThrustAttributes,
     name: &str,
     span: Span,

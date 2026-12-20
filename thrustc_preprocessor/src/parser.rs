@@ -67,6 +67,7 @@ pub struct ModuleParser<'module_parser> {
     type_depth: u32,
     block_depth: u32,
     type_parameter_scope: GenericScope,
+    emit_warnings: bool,
 }
 
 impl<'module_parser> ModuleParser<'module_parser> {
@@ -79,10 +80,13 @@ impl<'module_parser> ModuleParser<'module_parser> {
         visited: Rc<HashSet<PathBuf>>,
         registry: SharedModuleRegistry,
         builtins: &'module_parser BuiltinRegistry,
+        emit_warnings: bool,
     ) -> Self {
         let mut module: Module = Module::new(name, file.get_path().to_path_buf());
 
-        module.set_warning_scope(thrustc_directive::WarningScope::from_file_options(file_options));
+        module.set_warning_scope(thrustc_directive::WarningScope::from_file_options(
+            file_options,
+        ));
 
         Self {
             module,
@@ -103,6 +107,7 @@ impl<'module_parser> ModuleParser<'module_parser> {
             type_depth: 0,
             block_depth: 0,
             type_parameter_scope: GenericScope::new(),
+            emit_warnings,
         }
     }
 }
@@ -122,15 +127,16 @@ impl<'module_parser> ModuleParser<'module_parser> {
 
         let warning_scope: &thrustc_directive::WarningScope = self.module.get_warning_scope();
 
-        if warning_scope.is_all_disabled() {
-            self.warnings.clear();
+        if !self.emit_warnings || warning_scope.is_all_disabled() {
+            self.warnings.drain(..);
+            self.warnings.shrink_to_fit();
         } else {
             thrustc_errors::filter_warnings(warning_scope.get_disabled(), &mut self.warnings);
-        }
 
-        for warning in self.warnings.iter() {
-            self.diagnostician
-                .dispatch_diagnostic(warning, thrustc_logging::LoggingType::Warning);
+            for warning in self.warnings.iter() {
+                self.diagnostician
+                    .dispatch_diagnostic(warning, thrustc_logging::LoggingType::Warning);
+            }
         }
 
         if !self.errors.is_empty() {
@@ -277,7 +283,10 @@ impl<'module_parser> ModuleParser<'module_parser> {
 }
 
 impl<'module_parser> ModuleParser<'module_parser> {
-    fn parse_conditional_top_level_declaration(&mut self, pass: DeclarationPassMode) -> Result<(), ()> {
+    fn parse_conditional_top_level_declaration(
+        &mut self,
+        pass: DeclarationPassMode,
+    ) -> Result<(), ()> {
         let mut active: bool = false;
 
         if self.evaluate_declaration_condition()? {
@@ -431,7 +440,9 @@ impl ModuleParser<'_> {
 
     #[inline]
     pub fn add_warning(&mut self, warning: CompilationIssue) {
-        self.warnings.push(warning);
+        if self.emit_warnings && !self.module.get_warning_scope().is_all_disabled() {
+            self.warnings.push(warning);
+        }
     }
 }
 
@@ -649,7 +660,9 @@ impl<'module_parser> ModuleParser<'module_parser> {
     pub fn get_options(&self) -> &'module_parser CompilerOptions {
         self.options
     }
+}
 
+impl<'module_parser> ModuleParser<'module_parser> {
     #[inline]
     pub fn get_file(&self) -> &'module_parser CompilationUnit {
         self.file
@@ -668,6 +681,18 @@ impl<'module_parser> ModuleParser<'module_parser> {
     #[inline]
     pub fn get_builtins(&self) -> &BuiltinRegistry {
         self.builtins
+    }
+}
+
+impl<'module_parser> ModuleParser<'module_parser> {
+    #[inline]
+    pub fn emit_warnings(&self) -> bool {
+        self.emit_warnings
+    }
+
+    #[inline]
+    pub fn should_emit_warning(&self, code: CompilationIssueCode) -> bool {
+        self.emit_warnings && !self.module.get_warning_scope().is_disabled(code)
     }
 }
 

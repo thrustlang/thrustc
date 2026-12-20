@@ -65,9 +65,9 @@ impl<'analyzer> GeneralAnalyzer<'analyzer> {
         Self {
             ast,
 
-            bugs: Vec::with_capacity(u8::MAX as usize),
+            bugs: Vec::new(),
             errors: Vec::with_capacity(u8::MAX as usize),
-            warnings: Vec::with_capacity(u8::MAX as usize),
+            warnings: Vec::new(),
 
             file,
             options,

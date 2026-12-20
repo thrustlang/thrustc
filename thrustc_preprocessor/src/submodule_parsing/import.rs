@@ -175,6 +175,29 @@ pub fn parse_import<'module_parser>(parser: &mut ModuleParser<'module_parser>) -
         return Err(());
     }
 
+    let cached: Option<std::sync::Arc<Module>> = parser
+        .get_registry()
+        .read()
+        .unwrap()
+        .find_by_path(&module_path);
+
+    if let Some(cached) = cached {
+        let mut submodule: Module = (*cached).clone();
+
+        if let Some(alias) = alias {
+            submodule.set_alias(alias);
+        }
+
+        if let Some(only) = only {
+            submodule.set_only(only);
+        }
+
+        parser.get_registry().write().unwrap().register(&submodule);
+        parser.get_mut_module().merge_submodule(submodule);
+
+        return Ok(());
+    }
+
     let name: String = match module_path.file_name() {
         Some(name) => name.to_string_lossy().to_string(),
         None => return Err(()),
@@ -226,11 +249,17 @@ pub fn parse_import<'module_parser>(parser: &mut ModuleParser<'module_parser>) -
         parser.get_global_visited_modules(),
         parser.get_registry(),
         parser.get_builtins(),
+        parser.emit_warnings(),
     );
 
     let mut submodule: Module = subparser.parse()?;
 
     parser.unmark_visited(&module_path);
+    parser
+        .get_registry()
+        .write()
+        .unwrap()
+        .register_path(&submodule);
 
     if let Some(alias) = alias {
         submodule.set_alias(alias);
@@ -299,6 +328,8 @@ fn parse_std_import<'module_parser>(parser: &mut ModuleParser<'module_parser>) -
 
     match std_library::find_std_module(&access, parser.get_options()) {
         Ok(mut module) => {
+            parser.get_registry().write().unwrap().register_path(&module);
+
             if let Some(alias) = alias {
                 module.set_alias(alias);
             }
