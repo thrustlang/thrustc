@@ -23,7 +23,7 @@ pub const COMPILER_GITHUB_URL: &str = "https://github.com/thrustlang/thrustc";
 
 pub const COMPILER_OWN_FILE_EXTENSIONS: [&str; 3] = ["thrust", "tht", "🐦"];
 pub const COMPILER_TOO_MANY_EXPRESSION_DEPTH: u32 = 1 << 12;
-pub const COMPILER_TOO_MANY_TYPE_DEPTH: u32 = 1 << 12;
+pub const COMPILER_TOO_MANY_TYPE_DEPTH: u32 = 6049;
 pub const COMPILER_TOO_MANY_BLOCK_DEPTH: u32 = 1 << 12;
 
 pub const SUCCESFUL_CODE: i32 = 0;

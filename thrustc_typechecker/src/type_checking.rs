@@ -44,6 +44,8 @@ pub fn check_type_together(
     control_context.increase_checking_depth();
 
     if control_context.get_checking_depth() >= thrustc_constants::COMPILER_TOO_MANY_TYPE_DEPTH {
+        control_context.decrease_checking_depth();
+
         return Err(CompilationIssue::Error(
             CompilationIssueCode::E0037,
             "Too many type depth, the expression exceeds type checking bounds!".into(),
@@ -53,6 +55,7 @@ pub fn check_type_together(
         ));
     }
 
+    let result: Result<(), CompilationIssue> = (|| {
     let error: CompilationIssue = CompilationIssue::Error(
         CompilationIssueCode::E0020,
         format!("Expected '{}' type, got '{}' type.", target, provided),
@@ -953,6 +956,11 @@ pub fn check_type_together(
 
         _ => Err(error),
     }
+    })();
+
+    control_context.decrease_checking_depth();
+
+    result
 }
 
 #[inline]

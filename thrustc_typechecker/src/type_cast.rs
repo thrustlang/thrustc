@@ -36,6 +36,8 @@ pub fn check_type_cast(
     control_context.increase_type_cast_depth();
 
     if control_context.get_type_cast_depth() >= thrustc_constants::COMPILER_TOO_MANY_TYPE_DEPTH {
+        control_context.decrease_type_cast_depth();
+
         return Err(CompilationIssue::Error(
             CompilationIssueCode::E0037,
             "Too many type depth, the type exceeds type checking bounds!".into(),
@@ -45,7 +47,7 @@ pub fn check_type_cast(
         ));
     }
 
-    match (from_type, cast_type) {
+    let result: Result<(), CompilationIssue> = match (from_type, cast_type) {
         (
             Type::S8 { .. }
             | Type::S16 { .. }
@@ -212,5 +214,9 @@ pub fn check_type_cast(
             None,
             *span,
         )),
-    }
+    };
+
+    control_context.decrease_type_cast_depth();
+
+    result
 }

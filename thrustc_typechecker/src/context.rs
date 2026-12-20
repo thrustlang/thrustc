@@ -45,20 +45,34 @@ impl TypeCheckerControlContext {
     }
 
     #[inline]
+    pub fn decrease_checking_depth(&mut self) {
+        self.checking_depth = self.checking_depth.saturating_sub(1);
+    }
+
+    #[inline]
     pub fn reset_checking_depth(&mut self) {
         self.checking_depth = 0;
     }
+}
 
+impl TypeCheckerControlContext {
     #[inline]
     pub fn increase_type_cast_depth(&mut self) {
         self.type_cast_depth = self.type_cast_depth.saturating_add(1);
     }
 
     #[inline]
+    pub fn decrease_type_cast_depth(&mut self) {
+        self.type_cast_depth = self.type_cast_depth.saturating_sub(1);
+    }
+
+    #[inline]
     pub fn reset_type_cast_depth(&mut self) {
         self.type_cast_depth = 0;
     }
+}
 
+impl TypeCheckerControlContext {
     #[inline]
     pub fn enter_node(&mut self) {
         self.node_depth = self.node_depth.saturating_add(1);
