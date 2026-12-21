@@ -129,7 +129,7 @@ fn main(argc: s32, argv: ptr[array[char]]) s32 @public {
 }
 """##);
 
-        explanations.insert(CompilationIssueCode::E0004, r##"A name was declared twice in the same scope. Function parameters share one table, and local enums share the scope table. A duplicate entry in either one is an error. Rename one of the declarations or remove the copy.
+        explanations.insert(CompilationIssueCode::E0004, r##"A name was declared twice in the same scope. A function can have only one definition in a module, and function parameters and local enums cannot repeat a name in their scope. Remove the duplicate definition or rename one of the declarations.
 
 Incorrect:
 """

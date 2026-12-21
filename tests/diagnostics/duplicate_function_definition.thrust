@@ -1,0 +1,10 @@
+// test-expect-error: E0004
+// test-compiler-args: -dbg
+
+fn duplicate() s32 {
+    return 1;
+}
+
+fn duplicate() s32 {
+    return 2;
+}

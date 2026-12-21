@@ -17,17 +17,17 @@
 
 */
 
-use thrustc_ast::{ast_metadata::FunctionParameterMetadata, Ast, NodeId};
-use thrustc_attributes::{traits::ThrustAttributesExtensions, ThrustAttributes};
+use thrustc_ast::{Ast, NodeId, ast_metadata::FunctionParameterMetadata};
+use thrustc_attributes::{ThrustAttributes, traits::ThrustAttributesExtensions};
 use thrustc_code_location::Span;
 use thrustc_entities::parser_entities::{FunctionParameterNames, FunctionParametersTypes};
 use thrustc_errors::{CompilationIssue, CompilationIssueCode};
 use thrustc_parser_table::GenericFunction;
-use thrustc_token::{traits::TokenExtensions, Token};
-use thrustc_token_type::{traits::TokenTypeAttributesExtensions, TokenType};
-use thrustc_typesystem::{traits::TypePointerExtensions, Type};
+use thrustc_token::{Token, traits::TokenExtensions};
+use thrustc_token_type::{TokenType, traits::TokenTypeAttributesExtensions};
+use thrustc_typesystem::{Type, traits::TypePointerExtensions};
 
-use crate::{attributes, statements::code_block, typegeneration, ParserContext};
+use crate::{ParserContext, attributes, statements::code_block, typegeneration};
 
 pub fn build_function<'parser>(
     ctx: &mut ParserContext<'parser>,
@@ -219,6 +219,17 @@ pub fn build_function<'parser>(
             };
 
             return Ok(prototype);
+        }
+
+        if let Err(error) = ctx
+            .get_mut_symbols()
+            .new_function_definition(name.to_string(), span)
+        {
+            if has_generics {
+                ctx.get_mut_symbols().end_generic_scope();
+            }
+
+            return Err(error);
         }
 
         ctx.get_mut_symbols().new_parameters(&parameters)?;

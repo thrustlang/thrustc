@@ -48,6 +48,7 @@ use thrustc_generics::GenericScope;
 pub struct SymbolTable<'parser> {
     functions: Functions<'parser>,
     asm_functions: AssemblerFunctions<'parser>,
+    function_definitions: ahash::AHashMap<String, Span>,
     intrinsics: Intrinsics<'parser>,
 
     global_custom_types: GlobalCustomTypes<'parser>,
@@ -87,6 +88,7 @@ impl<'parser> SymbolTable<'parser> {
         Self {
             functions,
             asm_functions,
+            function_definitions: ahash::AHashMap::new(),
 
             intrinsics: ahash::AHashMap::new(),
 
@@ -549,6 +551,29 @@ impl<'parser> SymbolTable<'parser> {
         function: Function<'parser>,
     ) -> Result<(), CompilationIssue> {
         self.functions.insert(id, function);
+
+        Ok(())
+    }
+
+    pub fn new_function_definition(
+        &mut self,
+        id: String,
+        span: Span,
+    ) -> Result<(), CompilationIssue> {
+        if let Some(previous_span) = self.function_definitions.get(id.as_str()) {
+            return Err(CompilationIssue::Error(
+                CompilationIssueCode::E0004,
+                format!("Function '{}' was defined twice in this module.", id),
+                format!(
+                    "Remove one of the definitions. The first one starts on line {}.",
+                    previous_span.get_line()
+                ),
+                None,
+                span,
+            ));
+        }
+
+        self.function_definitions.insert(id, span);
 
         Ok(())
     }
