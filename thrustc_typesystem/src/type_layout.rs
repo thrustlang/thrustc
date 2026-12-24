@@ -835,3 +835,14 @@ impl TargetInfo {
         &self.triple
     }
 }
+
+impl TargetInfo {
+    #[inline]
+    pub fn normalize_llvm_data_layout(&self, data_layout: &str) -> String {
+        if data_layout.contains("i128:") {
+            return data_layout.to_string();
+        }
+
+        format!("{}-i128:{}", data_layout, self.i128_align())
+    }
+}

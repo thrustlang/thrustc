@@ -864,10 +864,20 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
                 );
             })?;
 
-        let target_data: TargetData = target_machine.get_target_data();
-        let target_triple: TargetTriple = target_machine.get_triple();
-
         let target_info: TargetInfo = TargetInfo::new(llvm_target_triple.clone());
+
+        let raw_data_layout: String = target_machine
+            .get_target_data()
+            .get_data_layout()
+            .as_str()
+            .to_string_lossy()
+            .into_owned();
+
+        let data_layout: String = target_info.normalize_llvm_data_layout(&raw_data_layout);
+
+        let target_data: TargetData = TargetData::create(&data_layout);
+
+        let target_triple: TargetTriple = target_machine.get_triple();
 
         let mut target_abi: Option<LLVMABIRepresentation> = thrustc_llvm_abi::get_abi(
             self.options.abi_configuration().get_specific_abi(),
@@ -887,7 +897,7 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
         let llvm_module: Module = llvm_context.create_module(file.get_name());
 
         llvm_module.set_triple(llvm_triple);
-        llvm_module.set_data_layout(&target_machine.get_target_data().get_data_layout());
+        llvm_module.set_data_layout(&target_data.get_data_layout());
 
         let mut llvm_codegen_context: LLVMCodeGenContext = LLVMCodeGenContext::new(
             &llvm_module,
@@ -1587,10 +1597,20 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
                 );
             })?;
 
-        let target_data: TargetData = target_machine.get_target_data();
-        let target_triple: TargetTriple = target_machine.get_triple();
-
         let target_info: TargetInfo = TargetInfo::new(llvm_target_triple.clone());
+
+        let raw_data_layout: String = target_machine
+            .get_target_data()
+            .get_data_layout()
+            .as_str()
+            .to_string_lossy()
+            .into_owned();
+
+        let data_layout: String = target_info.normalize_llvm_data_layout(&raw_data_layout);
+
+        let target_data: TargetData = TargetData::create(&data_layout);
+
+        let target_triple: TargetTriple = target_machine.get_triple();
 
         let mut target_abi: Option<LLVMABIRepresentation> = thrustc_llvm_abi::get_abi(
             self.options.abi_configuration().get_specific_abi(),
@@ -1610,7 +1630,7 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
         let llvm_module: Module = llvm_context.create_module(file.get_name());
 
         llvm_module.set_triple(llvm_triple);
-        llvm_module.set_data_layout(&target_machine.get_target_data().get_data_layout());
+        llvm_module.set_data_layout(&target_data.get_data_layout());
 
         jit::has_jit_available(&target)?;
 

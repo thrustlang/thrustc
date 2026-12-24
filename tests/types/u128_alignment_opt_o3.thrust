@@ -1,0 +1,44 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+// test-requires: x86_64
+// test-compiler-args: -opt O3
+
+struct Box {
+    x: u64,
+    value: u128
+}
+
+fn makeBox(v: u128) Box {
+    return new Box { x: 7, value: v };
+}
+
+fn main() s32 @public {
+    if sizeOf(Box) != 32 { return 1; }
+    if alignOf(Box) != 16 { return 2; }
+    if abiSizeOf(Box) != 32 { return 3; }
+    if abiAlignOf(Box) != 16 { return 4; }
+
+    var box: Box = makeBox(((123 as u128) << 64) | 45);
+
+    if box->x != 7 { return 5; }
+    if box->value != (((123 as u128) << 64) | 45) { return 6; }
+
+    return 0;
+}
