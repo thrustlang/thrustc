@@ -655,9 +655,11 @@ pub fn store<'ctx>(
     span: Span,
 ) {
     let llvm_builder: &Builder = context.get_llvm_builder();
-    let target_data: &TargetData = context.get_target_data();
 
-    let alignment: u32 = target_data.get_preferred_alignment(&new_value.get_type());
+    let alignment: u32 = context
+        .get_target_machine()
+        .get_target_data()
+        .get_abi_alignment(&new_value.get_type());
 
     let store: InstructionValue<'_> =
         llvm_builder
@@ -703,8 +705,9 @@ pub fn load<'ctx>(
     let llvm_type: BasicTypeEnum = typegeneration::generate_type(context, ptr_type);
 
     let alignment: u32 = context
+        .get_target_machine()
         .get_target_data()
-        .get_preferred_alignment(&llvm_type);
+        .get_abi_alignment(&llvm_type);
 
     let loaded_value: BasicValueEnum<'_> = llvm_builder
         .build_load(llvm_type, ptr, "")

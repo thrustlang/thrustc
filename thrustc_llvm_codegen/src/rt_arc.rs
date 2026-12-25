@@ -598,7 +598,11 @@ pub fn compile_property<'ctx>(
     let source_value: BasicValueEnum = codegen::compile_as_value(context, source, None);
     context.pop_current_codegen_location();
 
-    let mut current_type: std::borrow::Cow<'_, Type> = std::borrow::Cow::Borrowed(source_type);
+    let mut current_type: std::borrow::Cow<'_, Type> =
+        match self::get_arc_strong_struct_type(source_type) {
+            Some(struct_type) => std::borrow::Cow::Owned(struct_type),
+            None => std::borrow::Cow::Borrowed(source_type),
+        };
 
     let mut current_ptr: PointerValue = self::get_payload_ptr(
         context,
@@ -978,6 +982,51 @@ pub fn is_arc_strong_struct_type(context: &LLVMCodeGenContext<'_, '_>, kind: &Ty
     }
 
     !module_path.starts_with("std::")
+}
+
+pub fn is_arc_strong_struct_reference_type(
+    context: &LLVMCodeGenContext<'_, '_>,
+    kind: &Type,
+) -> bool {
+    if !context.get_file_options().is_arc_memory_safety_enabled() {
+        return false;
+    }
+
+    let stripped: Type = kind.remove_all_constant_type();
+
+    let Type::Ptr {
+        subtype: Some(subtype),
+        ..
+    } = stripped
+    else {
+        return false;
+    };
+
+    self::is_arc_strong_struct_type(context, subtype.as_ref())
+}
+
+fn get_arc_strong_struct_type(kind: &Type) -> Option<Type> {
+    let stripped: Type = kind.remove_all_constant_type();
+
+    if stripped.is_struct_type() {
+        return Some(stripped);
+    }
+
+    let Type::Ptr {
+        subtype: Some(subtype),
+        ..
+    } = stripped
+    else {
+        return None;
+    };
+
+    let inner_type: Type = subtype.as_ref().remove_all_constant_type();
+
+    if inner_type.is_struct_type() {
+        return Some(inner_type);
+    }
+
+    None
 }
 
 pub fn is_arc_weak_struct_type(context: &LLVMCodeGenContext<'_, '_>, kind: &Type) -> bool {

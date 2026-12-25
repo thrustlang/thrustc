@@ -12,7 +12,7 @@ struct ScalarBag {
     usizeValue: usize,
 }
 
-fn mutateBag(bag: ScalarBag) void {
+fn mutateBag(bag: ptr[ScalarBag]) void {
     bag->s8Value = bag->s8Value + 1;
     bag->s16Value = bag->s16Value + 2;
     bag->s32Value = bag->s32Value + 3;
@@ -38,7 +38,7 @@ fn run() s32 {
     };
     var alias: ScalarBag = bag;
 
-    mutateBag(alias);
+    mutateBag(ref alias);
 
     if bag->s8Value != -7 { return 1; }
     if bag->s16Value != -14 { return 2; }

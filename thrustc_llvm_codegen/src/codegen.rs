@@ -1805,6 +1805,19 @@ pub fn compile_as_value<'ctx>(
 
         // Direct Reference
         Ast::GetLocation { expr, .. } => {
+            let expr_type: &Type = expr.get_type_for_llvm();
+
+            if rt_arc::is_arc_strong_struct_type(context, expr_type) {
+                context.add_codegen_location(CodeGenLocation::RValue);
+
+                let value: BasicValueEnum<'_> =
+                    self::compile_as_value(context, expr, cast_type.as_ref());
+
+                context.pop_current_codegen_location();
+
+                return value;
+            }
+
             context.add_codegen_location(CodeGenLocation::LValue);
 
             let value: BasicValueEnum<'_> =

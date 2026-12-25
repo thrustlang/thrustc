@@ -6,7 +6,7 @@ struct Point {
     scale: f32,
 }
 
-fn translate(point: Point, dx: f32, dy: f64) void {
+fn translate(point: ptr[Point], dx: f32, dy: f64) void {
     point->x = point->x + dx;
     point->y = point->y + dy;
 }
@@ -15,7 +15,7 @@ fn run() s32 {
     var point: Point = new Point { x: 1.5, y: 2.25, scale: 0.5 };
     var alias: Point = point;
 
-    translate(alias, 0.25, -0.75);
+    translate(ref alias, 0.25, -0.75);
 
     if point->x != 1.75 { return 1; }
     if point->y != 1.5 { return 2; }

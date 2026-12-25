@@ -309,7 +309,8 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
 
                     for parameter in parameters.iter() {
                         if let Ast::FunctionParameter { kind, span, .. } = parameter {
-                            if kind.is_just_ptr_type() {
+                            if kind.is_just_ptr_type() && !self.is_arc_managed_reference_type(kind)
+                            {
                                 self.report_warn_arc_escape(
                                     "A raw pointer parameter bypasses ARC memory tracking in safe mode.",
                                     *span,
@@ -328,7 +329,9 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                     let parameter_modes: Vec<ArcParameterMode> = parameter_types
                         .iter()
                         .map(|parameter_type| {
-                            if self.is_arc_managed_type(parameter_type) {
+                            if self.is_arc_managed_type(parameter_type)
+                                || self.is_arc_managed_reference_type(parameter_type)
+                            {
                                 ArcParameterMode::Borrowed
                             } else {
                                 ArcParameterMode::Owned
@@ -805,7 +808,9 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
 
         self.file.get_path().starts_with(root)
     }
+}
 
+impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
     fn is_arc_managed_type(&self, kind: &Type) -> bool {
         let stripped: Type = kind.remove_all_constant_type();
 
@@ -828,6 +833,20 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
         }
 
         !module_path.starts_with("std::")
+    }
+
+    fn is_arc_managed_reference_type(&self, kind: &Type) -> bool {
+        let stripped: Type = kind.remove_all_constant_type();
+
+        let Type::Ptr {
+            subtype: Some(subtype),
+            ..
+        } = stripped
+        else {
+            return false;
+        };
+
+        self.is_arc_managed_type(subtype.as_ref())
     }
 }
 
