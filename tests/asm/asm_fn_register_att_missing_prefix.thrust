@@ -1,0 +1,10 @@
+/*
+ * Bare register name with AT&T syntax is rejected.
+ */
+
+// test-requires: x86_64
+// test-expect-error: E0068
+
+asm fn missing_prefix() s32 @public @asmSyntax("AT&T") #asm{
+    mov eax, eax
+}

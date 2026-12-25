@@ -1,0 +1,33 @@
+/*
+ * Void assembler function that jumps over a block.
+ */
+
+@if(isLinux() && isX86_64())
+asm fn noop() void @public {
+    #asm{
+        nop
+    }
+
+    goto end;
+
+    #asm{
+        nop
+    }
+
+end:
+    #asm{
+        nop
+    }
+}
+@else
+const ASM_UNAVAILABLE: s32 = 0;
+
+fn main() s32 @public {
+    @if(isLinux() && isX86_64()) {
+        noop();
+    } @else {
+        return 0;
+    }
+
+    return 0;
+}

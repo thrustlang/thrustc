@@ -23,6 +23,7 @@ members = [
     "thrustc_token", 
     "thrustc_attributes",
     "thrustc_attribute_checker",  
+    "thrustc_assembler_function_checker",
     "thrustc_typechecker", 
     "thrustc_scoper", 
     "thrustc_general_analyzer", 

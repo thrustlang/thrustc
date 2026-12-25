@@ -32,7 +32,8 @@ pub mod terminator;
 pub mod variable;
 
 use thrustc_ast::Ast;
-use thrustc_errors::CompilationIssue;
+use thrustc_code_location::Span;
+use thrustc_errors::{CompilationIssue, CompilationIssueCode};
 use thrustc_parser_context::SynchronizationPosition;
 use thrustc_token::traits::TokenExtensions;
 use thrustc_token_type::TokenType;
@@ -42,6 +43,34 @@ use crate::{ParserContext, expressions};
 pub fn parse<'parser>(ctx: &mut ParserContext<'parser>) -> Result<Ast<'parser>, CompilationIssue> {
     ctx.get_mut_control_context()
         .add_sync_position(SynchronizationPosition::Statement);
+
+    if ctx.check(TokenType::Goto) {
+        let span: Span = ctx.peek().get_code_location();
+
+        ctx.get_mut_control_context().pop_sync_position();
+
+        return Err(CompilationIssue::Error(
+            CompilationIssueCode::E0070,
+            "goto is only allowed inside an assembler function.".into(),
+            "Move the goto to an assembler function or remove it.".into(),
+            None,
+            span,
+        ));
+    }
+
+    if ctx.check(TokenType::Identifier) && ctx.check_to(TokenType::Colon, 1) {
+        let span: Span = ctx.peek().get_code_location();
+
+        ctx.get_mut_control_context().pop_sync_position();
+
+        return Err(CompilationIssue::Error(
+            CompilationIssueCode::E0070,
+            "Labels are only allowed inside an assembler function.".into(),
+            "Move the label to an assembler function or remove it.".into(),
+            None,
+            span,
+        ));
+    }
 
     let statement: Result<Ast<'parser>, CompilationIssue> = match &ctx.peek().get_type() {
         TokenType::LBrace => Ok(code_block::parse_code_block_stmt(ctx)?),

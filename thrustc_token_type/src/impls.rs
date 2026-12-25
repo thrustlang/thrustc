@@ -178,6 +178,7 @@ impl TokenTypeExtensions for TokenType {
             TokenType::Break,
             TokenType::BreakAll,
             TokenType::Defer,
+            TokenType::Goto,
         ]
         .contains(self)
     }
@@ -294,6 +295,7 @@ impl std::fmt::Display for TokenType {
             TokenType::Continue => write!(f, "continue"),
             TokenType::ContinueAll => write!(f, "continueall"),
             TokenType::Defer => write!(f, "defer"),
+            TokenType::Goto => write!(f, "goto"),
             TokenType::Else => write!(f, "else"),
             TokenType::Enum => write!(f, "enum"),
             TokenType::False => write!(f, "false"),

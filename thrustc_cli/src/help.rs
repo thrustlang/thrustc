@@ -245,7 +245,7 @@ pub fn show_help() -> ! {
             "{} {} [{}] {}\n",
             "•".bold(),
             "-stop-at".custom_color((141, 141, 142)).bold(),
-            "lexing|parsing|scope-analysis|ast-verification|type-checking|general-analysis|attribute-checking|linter|compiler-intrinsic-checking|compiler-callconventions-checking|codegen",
+            "lexing|parsing|scope-analysis|ast-verification|type-checking|general-analysis|attribute-checking|assembler-function-checking|linter|compiler-intrinsic-checking|compiler-callconventions-checking|codegen",
             "Stop the compilation at specific stage."
         ),
     );

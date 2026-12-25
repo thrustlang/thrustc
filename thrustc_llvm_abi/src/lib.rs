@@ -621,37 +621,72 @@ pub fn lower_call_conventions<'llvm_abi>(
     argument_types: &[Type],
     codegen_location: LLVMABICodeGenLocation,
 ) {
-    if let LLVMABIRepresentation::WebAssemblyABI {
-        file,
-        options,
-        target_info,
-        target_data,
-        ..
-    } = abi
-    {
-        let mut abi_context: thrustc_llvm_webassembly_abi::WebAssemblyABIContext<'_> =
-            thrustc_llvm_webassembly_abi::WebAssemblyABIContext::new(
-                file,
-                options,
-                (*target_info).clone(),
-                target_data,
-                codegen_location.to_webassembly(),
+    match abi {
+        LLVMABIRepresentation::WebAssemblyABI {
+            file,
+            options,
+            target_info,
+            target_data,
+            ..
+        } => {
+            let mut abi_context: thrustc_llvm_webassembly_abi::WebAssemblyABIContext<'_> =
+                thrustc_llvm_webassembly_abi::WebAssemblyABIContext::new(
+                    file,
+                    options,
+                    (*target_info).clone(),
+                    target_data,
+                    codegen_location.to_webassembly(),
+                );
+
+            let configuration = match configuration {
+                LLVMABIConfiguration::WebAssemblyFunctionTypeConfiguration(configuration) => {
+                    configuration
+                }
+                _ => unreachable!(),
+            };
+
+            thrustc_llvm_webassembly_abi::lower_call_conventions(
+                llvm_context,
+                &mut abi_context,
+                callsite,
+                configuration,
+                argument_types,
             );
+        }
 
-        let configuration = match configuration {
-            LLVMABIConfiguration::WebAssemblyFunctionTypeConfiguration(configuration) => {
-                configuration
-            }
-            _ => unreachable!(),
-        };
+        LLVMABIRepresentation::SystemVABI {
+            file,
+            options,
+            target_triple,
+            target_info,
+            target_data,
+        } => {
+            let mut abi_context: thrustc_llvm_system_v_abi::SystemVABIContext =
+                thrustc_llvm_system_v_abi::SystemVABIContext::new(
+                    file,
+                    options,
+                    target_triple,
+                    (*target_info).clone(),
+                    target_data,
+                    codegen_location.to_system_v(),
+                );
 
-        thrustc_llvm_webassembly_abi::lower_call_conventions(
-            llvm_context,
-            &mut abi_context,
-            callsite,
-            configuration,
-            argument_types,
-        );
+            let configuration: &SystemVABIFunctionTypeConfiguration = match configuration {
+                LLVMABIConfiguration::SystemVFunctionTypeConfiguration(configuration) => {
+                    configuration
+                }
+                _ => unreachable!(),
+            };
+
+            thrustc_llvm_system_v_abi::lower_system_v_call_conventions(
+                llvm_context,
+                &mut abi_context,
+                callsite,
+                configuration,
+            );
+        }
+
+        _ => {}
     }
 }
 

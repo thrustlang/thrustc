@@ -1,0 +1,29 @@
+/*
+ * Non-void assembler function that returns from a goto target block.
+ */
+
+@if(isLinux() && isX86_64())
+asm fn choose() s32 @public {
+    goto target;
+
+    #asm{
+        mov $0, 0
+    }
+
+target:
+    #asm{
+        mov $0, 42
+    }
+}
+@else
+const ASM_UNAVAILABLE: s32 = 0;
+
+fn main() s32 @public {
+    @if(isLinux() && isX86_64()) {
+        if choose() != 42 { return 1; }
+    } @else {
+        return 0;
+    }
+
+    return 0;
+}

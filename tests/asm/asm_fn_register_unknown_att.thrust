@@ -1,0 +1,10 @@
+/*
+ * Unknown register name in an AT&T assembler function.
+ */
+
+// test-requires: x86_64
+// test-expect-error: E0066
+
+asm fn unknown_att_register() s32 @public @asmSyntax("AT&T") #asm{
+    mov %r99, %eax
+}

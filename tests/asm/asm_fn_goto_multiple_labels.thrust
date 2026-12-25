@@ -1,0 +1,43 @@
+/*
+ * Multiple labels with forward and backward goto jumps.
+ */
+
+@if(isLinux() && isX86_64())
+asm fn multiple(s32) s32 @public {
+    #asm{
+        mov $0, $1
+    }
+
+    goto second;
+
+first:
+    #asm{
+        add $0, 1
+    }
+
+    goto done;
+
+second:
+    #asm{
+        add $0, 2
+    }
+
+    goto first;
+
+done:
+    #asm{
+        add $0, 4
+    }
+}
+@else
+const ASM_UNAVAILABLE: s32 = 0;
+
+fn main() s32 @public {
+    @if(isLinux() && isX86_64()) {
+        if multiple(0) != 7 { return 1; }
+    } @else {
+        return 0;
+    }
+
+    return 0;
+}

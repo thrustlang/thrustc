@@ -141,6 +141,7 @@ pub enum CompilationPhase {
     TypeChecker,
     GeneralAnalyzer,
     AttributeChecker,
+    AssemblerFunctionChecker,
     Linter,
 
     LLVMIntrinsicChecker,

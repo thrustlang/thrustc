@@ -3846,6 +3846,55 @@ pub fn generate_function_type<'llvm_abi>(
     }
 }
 
+pub fn lower_system_v_call_conventions<'llvm_abi>(
+    llvm_context: &'llvm_abi Context,
+    abi_context: &mut SystemVABIContext,
+    callsite: CallSiteValue<'llvm_abi>,
+    configuration: &SystemVABIFunctionTypeConfiguration,
+) {
+    for parameter_configuration in configuration.parameter_types.iter() {
+        let SystemVABIFunctionTypeArgumentConfiguration::ToMemory {
+            first_index,
+            attribute,
+            ..
+        } = parameter_configuration
+        else {
+            continue;
+        };
+
+        let (attribute_name, attribute_type): (&str, &Type) = match attribute {
+            SystemVABIFunctionTypeArgumentConfigurationAttributes::Sret(ty) => ("sret", ty),
+            SystemVABIFunctionTypeArgumentConfigurationAttributes::byVal(ty) => ("byval", ty),
+            _ => continue,
+        };
+
+        let llvm_ty: BasicTypeEnum<'_> =
+            self::generate_type(llvm_context, abi_context, attribute_type);
+
+        let alignment: u32 = abi_context
+            .get_target_data()
+            .get_preferred_alignment(&llvm_ty);
+
+        let attribute_id: u32 = Attribute::get_named_enum_kind_id(attribute_name);
+
+        let function_attribute: Attribute =
+            llvm_context.create_type_attribute(attribute_id, llvm_ty.as_any_type_enum());
+
+        let parameter_index: u32 = (*first_index).try_into().unwrap_or_else(|_| {
+            abort::abort_codegen(
+                abi_context,
+                "Failed to parse parameter index on System-V ABI lowering!",
+                attribute_type.get_code_location(),
+                std::path::PathBuf::from(file!()),
+                line!(),
+            )
+        });
+
+        callsite.add_attribute(AttributeLoc::Param(parameter_index), function_attribute);
+        callsite.set_alignment_attribute(AttributeLoc::Param(parameter_index), alignment);
+    }
+}
+
 pub fn lower_function_parameter_conventions<'llvm_abi>(
     llvm_context: &'llvm_abi Context,
     abi_context: &mut SystemVABIContext,

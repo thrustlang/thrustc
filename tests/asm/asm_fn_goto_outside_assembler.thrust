@@ -1,0 +1,10 @@
+/*
+ * goto is only allowed inside assembler functions.
+ */
+
+// test-requires: x86_64
+// test-expect-error: E0070
+
+fn invalid() void {
+    goto done;
+}

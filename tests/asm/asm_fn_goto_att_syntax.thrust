@@ -1,0 +1,33 @@
+/*
+ * Goto and labels with AT&T assembler syntax.
+ */
+
+@if(isLinux() && isX86_64())
+asm fn seven() s32 @public @asmSyntax("AT&T") {
+    #asm{
+        mov $$7, %eax
+    }
+
+    goto done;
+
+    #asm{
+        mov $$9, %eax
+    }
+
+done:
+    #asm{
+        add $$0, %eax
+    }
+}
+@else
+const ASM_UNAVAILABLE: s32 = 0;
+
+fn main() s32 @public {
+    @if(isLinux() && isX86_64()) {
+        if seven() != 7 { return 1; }
+    } @else {
+        return 0;
+    }
+
+    return 0;
+}

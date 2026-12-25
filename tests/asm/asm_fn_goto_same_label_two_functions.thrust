@@ -1,0 +1,46 @@
+/*
+ * Two assembler functions that declare the same label name.
+ */
+
+@if(isLinux() && isX86_64())
+asm fn first() s32 @public {
+    #asm{
+        mov $0, 1
+    }
+
+    goto end;
+
+end:
+    #asm{
+        add $0, 1
+    }
+}
+@else
+const ASM_UNAVAILABLE_FIRST: s32 = 0;
+
+@if(isLinux() && isX86_64())
+asm fn second() s32 @public {
+    #asm{
+        mov $0, 10
+    }
+
+    goto end;
+
+end:
+    #asm{
+        add $0, 5
+    }
+}
+@else
+const ASM_UNAVAILABLE_SECOND: s32 = 0;
+
+fn main() s32 @public {
+    @if(isLinux() && isX86_64()) {
+        if first() != 2 { return 1; }
+        if second() != 15 { return 2; }
+    } @else {
+        return 0;
+    }
+
+    return 0;
+}

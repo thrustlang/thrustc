@@ -1396,6 +1396,7 @@ fn parse_phase(value: &str) -> Result<CompilationPhase, String> {
         "type-checking" => Ok(CompilationPhase::TypeChecker),
         "general-analysis" => Ok(CompilationPhase::GeneralAnalyzer),
         "attribute-checking" => Ok(CompilationPhase::AttributeChecker),
+        "assembler-function-checking" => Ok(CompilationPhase::AssemblerFunctionChecker),
         "linter" => Ok(CompilationPhase::Linter),
         "compiler-intrinsic-checking" => Ok(CompilationPhase::LLVMIntrinsicChecker),
         "compiler-callconventions-checking" => Ok(CompilationPhase::LLVMCallConventionChecker),

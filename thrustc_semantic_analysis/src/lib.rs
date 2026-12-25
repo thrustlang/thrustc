@@ -19,6 +19,7 @@
 
 use thrustc_ast::Ast;
 use thrustc_ast_verifier::AstVerifier;
+use thrustc_assembler_function_checker::checker::AssemblerFunctionChecker;
 use thrustc_attribute_checker::AttributeChecker;
 use thrustc_directive::FileOptions;
 use thrustc_general_analyzer::GeneralAnalyzer;
@@ -35,6 +36,7 @@ pub struct SemanticAnalysis<'semantic_analyzer> {
     general_analyzer: GeneralAnalyzer<'semantic_analyzer>,
     arc_memory_checker: ArcMemoryChecker<'semantic_analyzer>,
     attr_checker: AttributeChecker<'semantic_analyzer>,
+    assembler_function_checker: AssemblerFunctionChecker<'semantic_analyzer>,
     scoper: Scoper<'semantic_analyzer>,
     verifier: AstVerifier<'semantic_analyzer>,
     linter: Linter<'semantic_analyzer>,
@@ -57,6 +59,8 @@ impl<'semantic_analyzer> SemanticAnalysis<'semantic_analyzer> {
         let arc_memory_checker: ArcMemoryChecker<'_> =
             ArcMemoryChecker::new(ast, file, global, options);
         let attr_checker: AttributeChecker<'_> = AttributeChecker::new(ast, file, global, options);
+        let assembler_function_checker: AssemblerFunctionChecker<'_> =
+            AssemblerFunctionChecker::new(ast, file, global);
         let scoper: Scoper<'_> = Scoper::new(ast, file, global);
         let verifier: AstVerifier<'_> = AstVerifier::new(ast, file, global);
         let linter: Linter<'_> = Linter::new(ast, file, global, options, parser_table);
@@ -66,6 +70,7 @@ impl<'semantic_analyzer> SemanticAnalysis<'semantic_analyzer> {
             general_analyzer,
             arc_memory_checker,
             attr_checker,
+            assembler_function_checker,
             scoper,
             verifier,
             linter,
@@ -138,10 +143,21 @@ impl<'semantic_analyzer> SemanticAnalysis<'semantic_analyzer> {
                 false
             };
 
+        let assembler_function_checker_failed: bool =
+            self.assembler_function_checker.start();
+
+        if self
+            .options
+            .stop_compilation_at(CompilationPhase::AssemblerFunctionChecker)
+        {
+            return either::Either::Right(());
+        }
+
         if !type_checker_fail
             && !general_analyzer_failed
             && !attribute_checker_failed
             && !arc_memory_checker_failed
+            && !assembler_function_checker_failed
             && !scoper_failed
             && !self.options.disable_all_warnings()
         {
@@ -156,6 +172,7 @@ impl<'semantic_analyzer> SemanticAnalysis<'semantic_analyzer> {
             || general_analyzer_failed
             || attribute_checker_failed
             || arc_memory_checker_failed
+            || assembler_function_checker_failed
             || scoper_failed;
 
         either::Either::Left(fail)

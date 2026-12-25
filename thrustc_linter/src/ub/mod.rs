@@ -22,6 +22,7 @@ use thrustc_errors::CompilationIssueCode;
 
 use crate::ub::rule::UndefinedBehaviorRule;
 
+pub mod memory_rules;
 pub mod rt_rules;
 pub mod rule;
 pub mod warning;
@@ -38,6 +39,7 @@ impl UndefinedBehaviorAnalyzer {
                 Box::new(rt_rules::RuntimeHandlerCopyRule::new()),
                 Box::new(rt_rules::RuntimeHandlerReturnRule::new()),
                 Box::new(rt_rules::RuntimeHandlerAssignmentRule::new()),
+                Box::new(memory_rules::UninitializedMemoryRule::new()),
             ],
         }
     }

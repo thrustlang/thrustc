@@ -276,6 +276,7 @@ lazy_static! {
 
         if compiler_mode.is_unstable_mode() {
             keywords.insert("asm", TokenType::Asm);
+            keywords.insert("goto", TokenType::Goto);
             keywords.insert("global_asm", TokenType::GlobalAsm);
             keywords.insert("native", TokenType::Native);
             keywords.insert("embedded", TokenType::Embedded);

@@ -1,0 +1,36 @@
+/*
+ * Repeated calls to an assembler function that uses goto.
+ */
+
+@if(isLinux() && isX86_64())
+asm fn bump(s32) s32 @public {
+    #asm{
+        mov $0, $1,
+        add $0, 1
+    }
+
+    goto end;
+
+    #asm{
+        mov $0, 0
+    }
+
+end:
+    #asm{
+        add $0, 1
+    }
+}
+@else
+const ASM_UNAVAILABLE: s32 = 0;
+
+fn main() s32 @public {
+    @if(isLinux() && isX86_64()) {
+        if bump(1) != 3 { return 1; }
+        if bump(10) != 12 { return 2; }
+        if bump(20) != 22 { return 3; }
+    } @else {
+        return 0;
+    }
+
+    return 0;
+}

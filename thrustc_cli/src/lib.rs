@@ -1788,6 +1788,7 @@ impl CommandLine {
             "type-checking" => CompilationPhase::TypeChecker,
             "general-analysis" => CompilationPhase::GeneralAnalyzer,
             "attribute-checking" => CompilationPhase::AttributeChecker,
+            "assembler-function-checking" => CompilationPhase::AssemblerFunctionChecker,
             "linter" => CompilationPhase::Linter,
             "compiler-intrinsic-checking" => {
                 if self.options.llvm() {

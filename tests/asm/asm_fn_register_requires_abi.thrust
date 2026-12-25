@@ -1,0 +1,11 @@
+/*
+ * Direct register names need an active ABI.
+ */
+
+// test-requires: x86_64
+// test-compiler-args: --disable-abi
+// test-expect-error: E0065
+
+asm fn direct_register() s32 @public #asm{
+    mov rax, 1
+}

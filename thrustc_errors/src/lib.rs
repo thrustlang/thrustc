@@ -1961,6 +1961,25 @@ freeMemory(buffer);
         );
 
         explanations.insert(
+            CompilationIssueCode::W0038,
+            r##"This declaration leaves memory uninitialized. Reading it before assigning a value is undefined behavior, and the optimizer can use that to change the result.
+
+Initialize the variable in its declaration or assign a value before reading it.
+
+Incorrect:
+"""
+var value: s32;
+return value;
+"""
+
+Correct:
+"""
+var value: s32 = 0;
+return value;
+"""##,
+        );
+
+        explanations.insert(
             CompilationIssueCode::E0063,
             r##"Manual destruction is not allowed when ARC memory safety is enabled. The compiler releases managed values automatically, so manual deallocators conflict with ARC.
 
@@ -1985,6 +2004,48 @@ var session: Session = new Session { ... };
             r##"This value was already moved or released. A managed handle can be used only while it still owns its reference.
 
 Clone the handle before using it again, or remove the use after the move."##,
+        );
+
+        explanations.insert(
+            CompilationIssueCode::E0065,
+            r##"Direct register names are not allowed in an assembler function when no ABI is active. This happens when ABI detection is disabled with `--disable-abi` or when the target has no usable ABI configuration.
+
+Enable ABI detection, remove `--disable-abi`, or use the operand placeholders such as `$0` and `$1`."##,
+        );
+
+        explanations.insert(
+            CompilationIssueCode::E0066,
+            r##"The assembler function uses a register name that does not exist in the x86_64 register catalog.
+
+Use a valid spelling from the architecture register set. Check the operand syntax too: AT&T uses a `%` prefix and Intel uses the bare register name."##,
+        );
+
+        explanations.insert(
+            CompilationIssueCode::E0068,
+            r##"The register prefix does not match the selected assembler syntax. AT&T register names use a `%` prefix, while Intel register names do not.
+
+Add the `%` prefix for AT&T syntax or remove it for Intel syntax. Check the `@asmSyntax` attribute too."##,
+        );
+
+        explanations.insert(
+            CompilationIssueCode::E0070,
+            r##"`goto` and labels are allowed only inside an assembler function. Normal functions use structured control flow.
+
+Move the jump into an assembler function or rewrite the control flow with the regular language statements."##,
+        );
+
+        explanations.insert(
+            CompilationIssueCode::E0071,
+            r##"The same assembler label is declared more than once in the same function. Each label needs a unique name inside its assembler function.
+
+Rename one of the labels."##,
+        );
+
+        explanations.insert(
+            CompilationIssueCode::E0072,
+            r##"The assembler function jumps to a label that is not declared in that function. A goto target must exist in the same assembler function body.
+
+Declare the missing label or fix the label name."##,
         );
 
         explanations.insert(
@@ -2128,6 +2189,12 @@ pub enum CompilationIssueCode {
     E0062,
     E0063,
     E0064,
+    E0065,
+    E0066,
+    E0068,
+    E0070,
+    E0071,
+    E0072,
 
     // importC / cbindgen
     E0100,
@@ -2177,6 +2244,7 @@ pub enum CompilationIssueCode {
     W0035,
     W0036,
     W0037,
+    W0038,
 
     // importC / cbindgen
     W0100,
@@ -2397,6 +2465,24 @@ impl CompilationIssueCode {
             CompilationIssueCode::E0064 => {
                 format!("ARC OBJECT MOVED OR RELEASED - {}", "E0064".bright_red())
             }
+            CompilationIssueCode::E0065 => {
+                format!("ASM DIRECT REGISTER WITHOUT ABI - {}", "E0065".bright_red())
+            }
+            CompilationIssueCode::E0066 => {
+                format!("UNKNOWN X86_64 REGISTER - {}", "E0066".bright_red())
+            }
+            CompilationIssueCode::E0068 => {
+                format!("INVALID X86_64 REGISTER SYNTAX - {}", "E0068".bright_red())
+            }
+            CompilationIssueCode::E0070 => {
+                format!("GOTO OUTSIDE ASSEMBLER FUNCTION - {}", "E0070".bright_red())
+            }
+            CompilationIssueCode::E0071 => {
+                format!("DUPLICATE ASSEMBLER LABEL - {}", "E0071".bright_red())
+            }
+            CompilationIssueCode::E0072 => {
+                format!("UNKNOWN ASSEMBLER LABEL - {}", "E0072".bright_red())
+            }
 
             CompilationIssueCode::E0100 => {
                 format!("C IMPORT FAILED - {}", "E0100".bright_red())
@@ -2523,6 +2609,9 @@ impl CompilationIssueCode {
             CompilationIssueCode::W0037 => {
                 format!("ARC MEMORY ESCAPE - {}", "W0037".bright_yellow())
             }
+            CompilationIssueCode::W0038 => {
+                format!("UNINITIALIZED MEMORY - {}", "W0038".bright_yellow())
+            }
 
             CompilationIssueCode::W0100 => {
                 format!("C IMPORT CLANG DIAGNOSTIC - {}", "W0100".bright_yellow())
@@ -2630,6 +2719,12 @@ impl CompilationIssueCode {
             "E0062" => Ok(CompilationIssueCode::E0062),
             "E0063" => Ok(CompilationIssueCode::E0063),
             "E0064" => Ok(CompilationIssueCode::E0064),
+            "E0065" => Ok(CompilationIssueCode::E0065),
+            "E0066" => Ok(CompilationIssueCode::E0066),
+            "E0068" => Ok(CompilationIssueCode::E0068),
+            "E0070" => Ok(CompilationIssueCode::E0070),
+            "E0071" => Ok(CompilationIssueCode::E0071),
+            "E0072" => Ok(CompilationIssueCode::E0072),
 
             "E0100" => Ok(CompilationIssueCode::E0100),
 
@@ -2676,6 +2771,7 @@ impl CompilationIssueCode {
             "W0035" => Ok(CompilationIssueCode::W0035),
             "W0036" => Ok(CompilationIssueCode::W0036),
             "W0037" => Ok(CompilationIssueCode::W0037),
+            "W0038" => Ok(CompilationIssueCode::W0038),
 
             "W0100" => Ok(CompilationIssueCode::W0100),
             "W0101" => Ok(CompilationIssueCode::W0101),

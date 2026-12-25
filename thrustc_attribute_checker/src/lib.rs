@@ -211,10 +211,10 @@ impl<'attr_checker> AttributeChecker<'attr_checker> {
 
                         if !can_derive {
                             self.add_warning(CompilationIssue::Warning(
-                            CompilationIssueCode::W0001,
-                            "This attribute does not derive any deallocator because no field can own one.".into(),
-                            attribute_span,
-                        ));
+                                CompilationIssueCode::W0001,
+                                "This attribute does not derive any deallocator because no field can own one.".into(),
+                                attribute_span,
+                            ));
                         }
 
                         for node in self.ast.iter() {

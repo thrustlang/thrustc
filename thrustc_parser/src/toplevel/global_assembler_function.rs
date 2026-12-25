@@ -28,6 +28,13 @@ use thrustc_typesystem::{Type, traits::TypeCodeLocation};
 
 use crate::{ParserContext, attributes, typegeneration};
 
+#[derive(Debug)]
+enum AssemblerBodyNode {
+    Assembler(String),
+    Label { name: String, span: Span },
+    Goto { name: String, span: Span },
+}
+
 pub fn build_assembler_function<'parser>(
     ctx: &mut ParserContext<'parser>,
     parse_forward: bool,
@@ -106,16 +113,188 @@ pub fn build_assembler_function<'parser>(
     let return_type: Type = typegeneration::build_type(ctx, false)?;
 
     let attributes: ThrustAttributes =
-        attributes::build_compiler_attributes(ctx, &[TokenType::Assembler])?;
+        attributes::build_compiler_attributes(ctx, &[TokenType::Assembler, TokenType::LBrace])?;
     let is_public: bool = attributes.has_public_attribute();
 
-    let assembler_tk: &Token = ctx.consume(
-        TokenType::Assembler,
-        CompilationIssueCode::E0001,
-        "Expected a '#asm{' block.".into(),
-    )?;
+    let raw_assembler: String = if ctx.check(TokenType::LBrace) {
+        let _ = ctx.consume(
+            TokenType::LBrace,
+            CompilationIssueCode::E0001,
+            "Expected '{'.".into(),
+        )?;
 
-    let raw_assembler: String = assembler_tk.get_lexeme().to_string();
+        let mut body_items: Vec<AssemblerBodyNode> = Vec::new();
+
+        loop {
+            if ctx.check(TokenType::RBrace) {
+                let _ = ctx.consume(
+                    TokenType::RBrace,
+                    CompilationIssueCode::E0001,
+                    "Expected '}'.".into(),
+                )?;
+
+                break;
+            }
+
+            if ctx.is_eof() {
+                return Err(CompilationIssue::Error(
+                    CompilationIssueCode::E0002,
+                    "EOF has been reached.".into(),
+                    "Close the assembler function body with '}'.".into(),
+                    None,
+                    ctx.previous().get_code_location(),
+                ));
+            }
+
+            if ctx.match_token(TokenType::SemiColon)? {
+                continue;
+            }
+
+            if ctx.check(TokenType::Assembler) {
+                let assembler_tk: &Token = ctx.consume(
+                    TokenType::Assembler,
+                    CompilationIssueCode::E0001,
+                    "Expected a '#asm{' block.".into(),
+                )?;
+
+                body_items.push(AssemblerBodyNode::Assembler(
+                    assembler_tk.get_lexeme().to_string(),
+                ));
+
+                let _ = ctx.match_token(TokenType::SemiColon)?;
+
+                continue;
+            }
+
+            if ctx.check(TokenType::Goto) {
+                let _ = ctx.consume(
+                    TokenType::Goto,
+                    CompilationIssueCode::E0001,
+                    "Expected 'goto'.".into(),
+                )?;
+
+                let label_tk: &Token = ctx.consume(
+                    TokenType::Identifier,
+                    CompilationIssueCode::E0001,
+                    "Expected a label name after 'goto'.".into(),
+                )?;
+
+                let label_name: String = label_tk.get_lexeme().to_string();
+                let label_span: Span = label_tk.get_code_location();
+
+                ctx.consume(
+                    TokenType::SemiColon,
+                    CompilationIssueCode::E0001,
+                    "Expected ';' after the goto label.".into(),
+                )?;
+
+                body_items.push(AssemblerBodyNode::Goto {
+                    name: label_name,
+                    span: label_span,
+                });
+
+                continue;
+            }
+
+            if ctx.check(TokenType::Identifier) && ctx.check_to(TokenType::Colon, 1) {
+                let label_tk: &Token = ctx.consume(
+                    TokenType::Identifier,
+                    CompilationIssueCode::E0001,
+                    "Expected a label name.".into(),
+                )?;
+
+                let label_name: String = label_tk.get_lexeme().to_string();
+                let label_span: Span = label_tk.get_code_location();
+
+                ctx.consume(
+                    TokenType::Colon,
+                    CompilationIssueCode::E0001,
+                    "Expected ':' after the label name.".into(),
+                )?;
+
+                body_items.push(AssemblerBodyNode::Label {
+                    name: label_name,
+                    span: label_span,
+                });
+
+                continue;
+            }
+
+            let span: Span = ctx.peek().get_code_location();
+
+            return Err(CompilationIssue::Error(
+                CompilationIssueCode::E0001,
+                "Expected an assembler block, label or goto.".into(),
+                "Use '#asm{...}', 'label:' or 'goto label;' inside the assembler function body.".into(),
+                None,
+                span,
+            ));
+        }
+
+        let mut labels: Vec<String> = Vec::new();
+
+        for item in body_items.iter() {
+            if let AssemblerBodyNode::Label { name, span } = item {
+                if labels.contains(name) {
+                    return Err(CompilationIssue::Error(
+                        CompilationIssueCode::E0071,
+                        format!(
+                            "Label '{}' is declared more than once in this assembler function.",
+                            name
+                        ),
+                        "Rename one of the labels.".into(),
+                        None,
+                        *span,
+                    ));
+                }
+
+                labels.push(name.clone());
+            }
+        }
+
+        for item in body_items.iter() {
+            if let AssemblerBodyNode::Goto { name, span } = item {
+                if !labels.contains(name) {
+                    return Err(CompilationIssue::Error(
+                        CompilationIssueCode::E0072,
+                        format!("Unknown assembler label '{}'.", name),
+                        "Declare the label in this assembler function or fix its name.".into(),
+                        None,
+                        *span,
+                    ));
+                }
+            }
+        }
+
+        let mut rendered_lines: Vec<String> = Vec::new();
+
+        for item in body_items.iter() {
+            match item {
+                AssemblerBodyNode::Assembler(text) => {
+                    for line in text.lines() {
+                        rendered_lines.push(line.to_string());
+                    }
+                }
+                AssemblerBodyNode::Label { name, .. } => {
+                    rendered_lines.push(format!(".L__thrust_asm_{}_${{:uid}}:", name));
+                }
+                AssemblerBodyNode::Goto { name, .. } => {
+                    rendered_lines.push(format!("jmp .L__thrust_asm_{}_${{:uid}}", name));
+                }
+            }
+        }
+
+        rendered_lines.join("\n")
+    } else {
+        let assembler_tk: &Token = ctx.consume(
+            TokenType::Assembler,
+            CompilationIssueCode::E0001,
+            "Expected a '#asm{' block.".into(),
+        )?;
+
+        assembler_tk.get_lexeme().to_string()
+    };
+
     let mut assembler_lines: Vec<&str> = raw_assembler.lines().collect();
 
     while let Some(last) = assembler_lines.last() {

@@ -1,0 +1,24 @@
+/*
+ * Direct Intel register name with an active ABI.
+ */
+
+// test-requires: x86_64
+
+@if(isLinux() && isX86_64())
+asm fn bump(s32) s32 @public #asm{
+    mov $0, $1,
+    mov rax, rax,
+    add $0, 1
+}
+@else
+const ASM_UNAVAILABLE: s32 = 0;
+
+fn main() s32 @public {
+    @if(isLinux() && isX86_64()) {
+        if bump(41) != 42 { return 1; }
+    } @else {
+        return 0;
+    }
+
+    return 0;
+}

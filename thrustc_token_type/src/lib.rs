@@ -181,6 +181,7 @@ pub enum TokenType {
     ContinueAll,
     BreakAll,
     Defer,
+    Goto,
     If,
     Or,
     Return,

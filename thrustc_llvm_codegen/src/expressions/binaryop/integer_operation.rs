@@ -21,7 +21,6 @@
 #![allow(clippy::incompatible_msrv)]
 
 use crate::abort;
-use thrustc_llvm_codegen_atomic::modificators::LLVMAtomicModificators;
 use crate::codegen;
 use crate::context::CodeGenLocation;
 use crate::context::LLVMCodeGenContext;
@@ -30,6 +29,7 @@ use crate::predicates;
 use crate::traits::AstLLVMGetType;
 use crate::type_cast;
 use crate::typegeneration;
+use thrustc_llvm_codegen_atomic::modificators::LLVMAtomicModificators;
 
 use thrustc_ast::Ast;
 use thrustc_ast::traits::AstMemoryExtensions;
@@ -124,8 +124,12 @@ fn compile_compound_int_operation<'ctx>(
         let reference: BasicValueEnum<'_> = codegen::compile_as_ptr_value(context, lhs, cast_type);
         context.pop_current_codegen_location();
 
-        let atomic_config: Option<LLVMAtomicModificators> = if let Ast::Reference { name, .. } = lhs {
-            context.get_table().get_symbol(name).determinate_atomic_configuration()
+        let atomic_config: Option<LLVMAtomicModificators> = if let Ast::Reference { name, .. } = lhs
+        {
+            context
+                .get_table()
+                .get_symbol(name)
+                .determinate_atomic_configuration()
         } else {
             None
         };
@@ -665,10 +669,28 @@ fn compile_constant_int_value_operation<'ctx>(
 
         let (lhs, rhs) = type_cast::compile_constant_int_together_cast(lhs, rhs, signatures);
 
+        let disable_safe_math: bool = context.get_file_options().disable_safe_math()
+            || context.is_current_function_no_safe_math();
+
         return match operator {
-            TokenType::Plus | TokenType::PlusEq => lhs.const_nsw_add(rhs).into(),
-            TokenType::Minus | TokenType::MinusEq => lhs.const_nsw_sub(rhs).into(),
-            TokenType::Star | TokenType::StarEq => lhs.const_nsw_mul(rhs).into(),
+            TokenType::Plus | TokenType::PlusEq if disable_safe_math => lhs.const_add(rhs).into(),
+            TokenType::Plus | TokenType::PlusEq if signatures.0 || signatures.1 => {
+                lhs.const_nsw_add(rhs).into()
+            }
+            TokenType::Plus | TokenType::PlusEq => lhs.const_nuw_add(rhs).into(),
+
+            TokenType::Minus | TokenType::MinusEq if disable_safe_math => lhs.const_sub(rhs).into(),
+            TokenType::Minus | TokenType::MinusEq if signatures.0 || signatures.1 => {
+                lhs.const_nsw_sub(rhs).into()
+            }
+            TokenType::Minus | TokenType::MinusEq => lhs.const_nuw_sub(rhs).into(),
+
+            TokenType::Star | TokenType::StarEq if disable_safe_math => lhs.const_mul(rhs).into(),
+            TokenType::Star | TokenType::StarEq if signatures.0 || signatures.1 => {
+                lhs.const_nsw_mul(rhs).into()
+            }
+            TokenType::Star | TokenType::StarEq => lhs.const_nuw_mul(rhs).into(),
+
             TokenType::Slash | TokenType::SlashEq => {
                 if signatures.0 || signatures.1 {
                     if let Some(lhs_number) = lhs.get_sign_extended_constant() {
