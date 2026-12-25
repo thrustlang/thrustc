@@ -221,6 +221,7 @@ impl<'ctx> AttributeBuilder {
                 | LLVMAttribute::Ignore
                 | LLVMAttribute::NoArgCount
                 | LLVMAttribute::NoReturn
+                | LLVMAttribute::NoSafeMath
                 | LLVMAttribute::Simd
                 | LLVMAttribute::Align(..)
                 | LLVMAttribute::Promote(..)
@@ -395,6 +396,7 @@ impl<'ctx> AttributeBuilder {
                 | LLVMAttribute::Ignore
                 | LLVMAttribute::NoArgCount
                 | LLVMAttribute::NoReturn
+                | LLVMAttribute::NoSafeMath
                 | LLVMAttribute::Simd
                 | LLVMAttribute::Align(..)
                 | LLVMAttribute::Promote(..)
@@ -445,6 +447,7 @@ impl<'ctx> AttributeBuilder {
                         | LLVMAttribute::PreciseFloats
                         | LLVMAttribute::NoUnwind
                         | LLVMAttribute::NoReturn
+                        | LLVMAttribute::NoSafeMath
                         | LLVMAttribute::OptFuzzing
                         | LLVMAttribute::Pure
                         | LLVMAttribute::Thunk

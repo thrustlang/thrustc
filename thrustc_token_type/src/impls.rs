@@ -224,6 +224,7 @@ impl TokenTypeAttributesExtensions for TokenType {
                 | TokenType::Packed
                 | TokenType::NoUnwind
                 | TokenType::NoReturn
+                | TokenType::NoSafeMath
                 | TokenType::OptFuzzing
                 | TokenType::Constructor
                 | TokenType::Destructor
@@ -373,6 +374,7 @@ impl std::fmt::Display for TokenType {
             TokenType::OptFuzzing => write!(f, "@optFuzzing"),
             TokenType::NoUnwind => write!(f, "@noUnwind"),
             TokenType::NoReturn => write!(f, "@noReturn"),
+            TokenType::NoSafeMath => write!(f, "@noSafeMath"),
             TokenType::Packed => write!(f, "@packed"),
             TokenType::Thunk => writeln!(f, "@thunk"),
             TokenType::Heap => write!(f, "@heap"),

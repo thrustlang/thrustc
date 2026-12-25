@@ -59,6 +59,31 @@ use inkwell::module::Module;
 use inkwell::types::FunctionType;
 use inkwell::values::FunctionValue;
 
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LLVMFunctionTweaks {
+    no_safe_math: bool,
+}
+
+impl LLVMFunctionTweaks {
+    pub const fn new(no_safe_math: bool) -> Self {
+        Self { no_safe_math }
+    }
+}
+
+impl LLVMFunctionTweaks {
+    #[inline]
+    pub const fn is_no_safe_math(&self) -> bool {
+        self.no_safe_math
+    }
+}
+
+impl LLVMFunctionTweaks {
+    #[inline]
+    pub fn set_no_safe_math(&mut self, value: bool) {
+        self.no_safe_math = value;
+    }
+}
+
 pub fn compile_top<'ctx>(context: &mut LLVMCodeGenContext<'_, 'ctx>, function: Function<'ctx>) {
     let llvm_module: &Module = context.get_llvm_module();
     let llvm_context: &Context = context.get_llvm_context();
@@ -273,6 +298,15 @@ pub fn compile_body<'ctx>(codegen: &mut LLVMCodegen<'_, 'ctx>, function: Functio
         prototype.get_abi_configuration();
 
     let span: Span = prototype.get_code_location();
+
+    let no_safe_math: bool = prototype
+        .get_attributes()
+        .iter()
+        .any(|attribute| attribute.is_no_safe_math_attribute());
+
+    codegen
+        .get_mut_context()
+        .set_function_tweaks(LLVMFunctionTweaks::new(no_safe_math));
 
     codegen
         .get_mut_context()

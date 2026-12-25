@@ -93,6 +93,7 @@ lazy_static! {
         attributes.insert("@optFuzzing", TokenType::OptFuzzing);
         attributes.insert("@noUnwind", TokenType::NoUnwind);
         attributes.insert("@noReturn", TokenType::NoReturn);
+        attributes.insert("@noSafeMath", TokenType::NoSafeMath);
         attributes.insert("@packed", TokenType::Packed);
         attributes.insert("@heap", TokenType::Heap);
         attributes.insert("@public", TokenType::Public);

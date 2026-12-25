@@ -146,7 +146,8 @@ fn compile_increment_decrement_ref<'ctx>(
             let modifier: IntValue = old_value.get_type().const_int(1, false);
             let is_signed: bool = kind.is_signed_integer_type();
 
-            let disable_safe_math: bool = context.get_file_options().disable_safe_math();
+            let disable_safe_math: bool = context.get_file_options().disable_safe_math()
+                || context.is_current_function_no_safe_math();
 
             let result: BasicValueEnum = match operator {
                 TokenType::PlusPlus if is_signed && !disable_safe_math => llvm_builder
@@ -323,7 +324,8 @@ fn compile_increment_decrement<'ctx>(
             let modifier: IntValue = old_value.get_type().const_int(1, false);
             let is_signed: bool = kind.is_signed_integer_type();
 
-            let disable_safe_math: bool = context.get_file_options().disable_safe_math();
+            let disable_safe_math: bool = context.get_file_options().disable_safe_math()
+                || context.is_current_function_no_safe_math();
 
             let result: BasicValueEnum = match operator {
                 TokenType::PlusPlus if is_signed && !disable_safe_math => llvm_builder

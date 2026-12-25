@@ -54,7 +54,9 @@ use crate::memory::SymbolAllocated;
 use crate::memory::SymbolToAllocate;
 use crate::optimizer::LLVMExpressionOptimization;
 use crate::pointer_anchor::PointerAnchor;
+use crate::rt_dealloc;
 use crate::table::LLVMSymbolsTable;
+use crate::toplevel::function::LLVMFunctionTweaks;
 use crate::typegeneration;
 use crate::types::LLVMCtors;
 use crate::types::LLVMDBGFunction;
@@ -89,12 +91,13 @@ pub struct LLVMCodeGenContext<'a, 'ctx> {
     ptr_anchor: Option<PointerAnchor<'ctx>>,
 
     current_function: Option<LLVMFunction<'ctx>>,
+    function_tweaks: LLVMFunctionTweaks,
     function_stack_protector_ptr: Option<LLVMStackProtectorPointer<'ctx>>,
     variatic_context: LLVMVariaticContext<'a, 'ctx>,
 
     pending_defer_scopes: Vec<&'ctx [thrustc_ast::Ast<'ctx>]>,
 
-    rt_scopes: Vec<Vec<crate::rt_dealloc::RTPendingRelease<'ctx>>>,
+    rt_scopes: Vec<Vec<rt_dealloc::RTPendingRelease<'ctx>>>,
 
     expression_optimizations: LLVMExpressionOptimization,
 
@@ -165,6 +168,7 @@ impl<'a, 'ctx> LLVMCodeGenContext<'a, 'ctx> {
             ptr_anchor: None,
 
             current_function: None,
+            function_tweaks: LLVMFunctionTweaks::default(),
             function_stack_protector_ptr: None,
             variatic_context,
 
@@ -437,6 +441,7 @@ impl<'a, 'ctx> LLVMCodeGenContext<'a, 'ctx> {
     #[inline]
     pub fn unset_current_function(&mut self) {
         self.current_function = None;
+        self.reset_function_tweaks();
     }
 
     #[inline]
@@ -457,6 +462,42 @@ impl<'a, 'ctx> LLVMCodeGenContext<'a, 'ctx> {
     #[inline]
     pub fn get_mut_variatic_context(&mut self) -> &mut LLVMVariaticContext<'a, 'ctx> {
         &mut self.variatic_context
+    }
+}
+
+impl<'ctx> LLVMCodeGenContext<'_, 'ctx> {
+    #[inline]
+    pub fn get_function_tweaks(&self) -> &LLVMFunctionTweaks {
+        &self.function_tweaks
+    }
+
+    #[inline]
+    pub fn is_current_function_no_safe_math(&self) -> bool {
+        self.function_tweaks.is_no_safe_math()
+    }
+}
+
+impl<'ctx> LLVMCodeGenContext<'_, 'ctx> {
+    #[inline]
+    pub fn get_mut_function_tweaks(&mut self) -> &mut LLVMFunctionTweaks {
+        &mut self.function_tweaks
+    }
+}
+
+impl<'ctx> LLVMCodeGenContext<'_, 'ctx> {
+    #[inline]
+    pub fn set_function_tweaks(&mut self, tweaks: LLVMFunctionTweaks) {
+        self.function_tweaks = tweaks;
+    }
+
+    #[inline]
+    pub fn set_no_safe_math(&mut self, value: bool) {
+        self.function_tweaks.set_no_safe_math(value);
+    }
+
+    #[inline]
+    pub fn reset_function_tweaks(&mut self) {
+        self.function_tweaks = LLVMFunctionTweaks::default();
     }
 }
 

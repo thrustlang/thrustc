@@ -52,6 +52,7 @@ impl std::fmt::Display for ThrustAttribute {
             ThrustAttribute::NoArgCount(..) => write!(f, "@noArgCount"),
             ThrustAttribute::NoUnwind(..) => write!(f, "@noUnwind"),
             ThrustAttribute::NoReturn(..) => write!(f, "@noReturn"),
+            ThrustAttribute::NoSafeMath(..) => write!(f, "@noSafeMath"),
             ThrustAttribute::AsmThrow(..) => write!(f, "@asmThrow"),
             ThrustAttribute::AsmSyntax(..) => write!(f, "@asmSyntax"),
             ThrustAttribute::AsmSideEffects(..) => write!(f, "@asmEffects"),

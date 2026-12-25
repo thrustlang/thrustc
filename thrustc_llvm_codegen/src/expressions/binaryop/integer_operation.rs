@@ -259,7 +259,8 @@ fn compiler_int_binary_instruction<'ctx>(
 ) -> BasicValueEnum<'ctx> {
     let llvm_builder: &Builder = context.get_llvm_builder();
 
-    let disable_safe_math: bool = context.get_file_options().disable_safe_math();
+    let disable_safe_math: bool = context.get_file_options().disable_safe_math()
+        || context.is_current_function_no_safe_math();
 
     match operator {
         TokenType::Plus | TokenType::PlusEq

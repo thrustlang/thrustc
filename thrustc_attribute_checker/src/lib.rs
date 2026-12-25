@@ -769,6 +769,7 @@ impl<'attr_checker> AttributeChecker<'attr_checker> {
             ThrustAttributeComparator::Hot,
             ThrustAttributeComparator::NoUnwind,
             ThrustAttributeComparator::NoReturn,
+            ThrustAttributeComparator::NoSafeMath,
             ThrustAttributeComparator::OptFuzzing,
             ThrustAttributeComparator::MinSize,
             ThrustAttributeComparator::WeakStack,

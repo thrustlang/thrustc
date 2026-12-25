@@ -50,6 +50,7 @@ pub enum LLVMAttribute<'ctx> {
     PreciseFloats,
     NoUnwind,
     NoReturn,
+    NoSafeMath,
     OptFuzzing,
     Align(u64),
     Pure,
@@ -179,6 +180,11 @@ impl LLVMAttribute<'_> {
     pub fn is_cuda_attribute(&self) -> bool {
         matches!(self, LLVMAttribute::Cuda)
     }
+
+    #[inline]
+    pub fn is_no_safe_math_attribute(&self) -> bool {
+        matches!(self, LLVMAttribute::NoSafeMath)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Hash, Eq)]
@@ -199,6 +205,7 @@ pub enum LLVMAttributeComparator {
     PreciseFloats,
     NoUnwind,
     NoReturn,
+    NoSafeMath,
     OptFuzzing,
     Align,
     Linkage,
@@ -259,6 +266,7 @@ pub fn into_llvm_attribute(attribute: &ThrustAttribute) -> LLVMAttribute<'_> {
         ThrustAttribute::Packed(..) => LLVMAttribute::Packed,
         ThrustAttribute::NoUnwind(..) => LLVMAttribute::NoUnwind,
         ThrustAttribute::NoReturn(..) => LLVMAttribute::NoReturn,
+        ThrustAttribute::NoSafeMath(..) => LLVMAttribute::NoSafeMath,
         ThrustAttribute::OptFuzzing(..) => LLVMAttribute::OptFuzzing,
         ThrustAttribute::Align(align, ..) => LLVMAttribute::Align(*align),
         ThrustAttribute::Pure(..) => LLVMAttribute::Pure,

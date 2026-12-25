@@ -103,6 +103,7 @@ pub enum TokenType {
     Convention,
     NoUnwind,
     NoReturn,
+    NoSafeMath,
     Packed,
     AsmAlignStack,
     AsmSyntax,
