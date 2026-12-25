@@ -102,20 +102,14 @@ impl LLVMOptimizer<'_, '_> {
         LLVMSanitizer::new(module, context, config, *flags).run();
         LLVMComdatApplier::new(module, context, config).run();
 
-        if !self.get_flags().get_disable_default_opt()
-            && !config.get_compiler_optimization().is_high_opt()
-        {
+        if !flags.get_disable_default_opt() && !config.get_compiler_optimization().is_high_opt() {
             LLVMParameterOptimizer::new(module, context, target_data).run();
             LLVMFunctionOptimizer::new(module, context).run();
+
+            LLVMMachineSpecificFunctionOptimizer::new(module, context, config).run();
         }
 
-        LLVMMachineSpecificFunctionOptimizer::new(module, context, config).run();
-
-        if flags.get_disable_default_opt() {
-            LLVMOptimizationBlocker::new(module, context).run();
-        }
-
-        if !flags.get_disable_default_opt() && !custom_passes.is_empty() {
+        if !custom_passes.is_empty() {
             if let Err(error) = self
                 .get_module()
                 .run_passes(custom_passes, machine, options)
@@ -128,7 +122,7 @@ impl LLVMOptimizer<'_, '_> {
                     ),
                 );
             }
-        } else if !flags.get_disable_default_opt() {
+        } else {
             match config.get_compiler_optimization() {
                 ThrustOptimization::None => {}
 
@@ -1352,7 +1346,7 @@ impl<'a, 'ctx> LLVMComdatApplier<'a, 'ctx> {
                                         error
                                     ),
                                 );
-        
+
                                 CString::default()
                             });
 
@@ -2193,54 +2187,6 @@ impl LLVMExpressionOptimization {
     #[inline]
     pub fn denegate_all_expression_optimizations(&mut self) {
         self.unnamed_addr = false;
-    }
-}
-
-#[derive(Debug)]
-pub struct LLVMOptimizationBlocker<'a, 'ctx> {
-    module: &'a Module<'ctx>,
-    context: &'ctx Context,
-}
-
-impl<'a, 'ctx> LLVMOptimizationBlocker<'a, 'ctx> {
-    #[inline]
-    pub fn new(module: &'a Module<'ctx>, context: &'ctx Context) -> Self {
-        Self { module, context }
-    }
-}
-
-impl LLVMOptimizationBlocker<'_, '_> {
-    pub fn run(&self) {
-        for function in self.module.get_functions() {
-            if function.get_first_basic_block().is_none() {
-                continue;
-            }
-
-            let optnone_id: u32 = Attribute::get_named_enum_kind_id("optnone");
-            let optnone: Attribute = self.context.create_enum_attribute(optnone_id, 0);
-
-            function.add_attribute(AttributeLoc::Function, optnone);
-
-            let noinline_id: u32 = Attribute::get_named_enum_kind_id("noinline");
-            let noinline: Attribute = self.context.create_enum_attribute(noinline_id, 0);
-
-            function.add_attribute(AttributeLoc::Function, noinline);
-
-            let nounwind_id: u32 = Attribute::get_named_enum_kind_id("nounwind");
-            let nounwind: Attribute = self.context.create_enum_attribute(nounwind_id, 0);
-
-            function.add_attribute(AttributeLoc::Function, nounwind);
-
-            let sspstrong_id: u32 = Attribute::get_named_enum_kind_id("sspstrong");
-            let sspstrong: Attribute = self.context.create_enum_attribute(sspstrong_id, 0);
-
-            function.add_attribute(AttributeLoc::Function, sspstrong);
-
-            let uwtable_id: u32 = Attribute::get_named_enum_kind_id("uwtable");
-            let uwtable: Attribute = self.context.create_enum_attribute(uwtable_id, 2);
-
-            function.add_attribute(AttributeLoc::Function, uwtable);
-        }
     }
 }
 
