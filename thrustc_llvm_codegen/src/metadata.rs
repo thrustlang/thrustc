@@ -60,7 +60,9 @@ impl<'a, 'ctx> LLVMMetadata<'a, 'ctx> {
         self.setup_compiler_info();
         self.setup_build_id();
     }
+}
 
+impl<'a, 'ctx> LLVMMetadata<'a, 'ctx> {
     fn setup_target_specific_metadata_or_attributes(&self) {
         let options: &CompilerOptions = self.get_codegen_context().get_compiler_options();
         let llvm_backend: &LLVMBackend = options.get_llvm_backend();

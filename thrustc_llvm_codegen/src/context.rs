@@ -55,6 +55,7 @@ use crate::memory::SymbolToAllocate;
 use crate::optimizer::LLVMExpressionOptimization;
 use crate::pointer_anchor::PointerAnchor;
 use crate::table::LLVMSymbolsTable;
+use crate::typegeneration;
 use crate::types::LLVMCtors;
 use crate::types::LLVMDBGFunction;
 use crate::types::LLVMDtors;
@@ -129,8 +130,7 @@ impl<'a, 'ctx> LLVMCodeGenContext<'a, 'ctx> {
 
         let target_triple_formatted: String = target_triple.as_str().to_string_lossy().to_string();
 
-        let llvm_target_triple: LLVMTargetTriple =
-            LLVMTargetTriple::new(target_triple_formatted);
+        let llvm_target_triple: LLVMTargetTriple = LLVMTargetTriple::new(target_triple_formatted);
 
         let variatic_context: LLVMVariaticContext =
             LLVMVariaticContext::new(module, context, builder, &llvm_target_triple, file, options);
@@ -622,16 +622,6 @@ impl<'a, 'ctx> LLVMCodeGenContext<'a, 'ctx> {
     }
 
     #[inline]
-    pub fn get_abi(&self) -> Option<&'ctx LLVMABIRepresentation<'ctx>> {
-        self.target_abi
-    }
-
-    #[inline]
-    pub fn has_abi(&self) -> bool {
-        self.target_abi.is_some()
-    }
-
-    #[inline]
     pub fn get_current_function(&mut self, span: Span) -> LLVMFunction<'ctx> {
         self.current_function.clone().unwrap_or_else(|| {
             abort::abort_codegen(
@@ -682,6 +672,18 @@ impl<'a, 'ctx> LLVMCodeGenContext<'a, 'ctx> {
     #[inline]
     pub fn get_mut_pointer_anchor(&mut self) -> Option<&mut PointerAnchor<'ctx>> {
         self.ptr_anchor.as_mut()
+    }
+}
+
+impl<'a, 'ctx> LLVMCodeGenContext<'a, 'ctx> {
+    #[inline]
+    pub fn get_abi(&self) -> Option<&'ctx LLVMABIRepresentation<'ctx>> {
+        self.target_abi
+    }
+
+    #[inline]
+    pub fn has_abi(&self) -> bool {
+        self.target_abi.is_some()
     }
 }
 
@@ -751,7 +753,7 @@ impl<'ctx> LLVMCodeGenContext<'_, 'ctx> {
 
         if let Some(ref mut dbg) = dbg_opt {
             let ty: inkwell::debug_info::DIType<'ctx> =
-                self::compile_supported_dbg_type(dbg, kind, llvm_type);
+                typegeneration::compile_as_dbg_type(dbg, kind, llvm_type);
 
             dbg.emit_auto_variable(self, name, span, ty, storage);
         }
@@ -772,7 +774,7 @@ impl<'ctx> LLVMCodeGenContext<'_, 'ctx> {
 
         if let Some(ref mut dbg) = dbg_opt {
             let ty: inkwell::debug_info::DIType<'ctx> =
-                self::compile_supported_dbg_type(dbg, kind, llvm_type);
+                typegeneration::compile_as_dbg_type(dbg, kind, llvm_type);
 
             dbg.emit_parameter_variable(self, name, position, span, ty, value);
         }
@@ -793,21 +795,13 @@ impl<'ctx> LLVMCodeGenContext<'_, 'ctx> {
 
         if let Some(ref mut dbg) = dbg_opt {
             let ty: inkwell::debug_info::DIType<'ctx> =
-                self::compile_supported_dbg_type(dbg, kind, llvm_type);
+                typegeneration::compile_as_dbg_type(dbg, kind, llvm_type);
 
             dbg.emit_global_variable(self, global, name, linkage, span, ty);
         }
 
         self.dbg_context = dbg_opt;
     }
-}
-
-fn compile_supported_dbg_type<'ctx>(
-    dbg: &mut LLVMDebugContext<'_, 'ctx>,
-    kind: &Type,
-    llvm_type: BasicTypeEnum<'ctx>,
-) -> inkwell::debug_info::DIType<'ctx> {
-    crate::typegeneration::compile_as_dbg_type(dbg, kind, llvm_type)
 }
 
 impl<'ctx> LLVMCodeGenContext<'_, 'ctx> {

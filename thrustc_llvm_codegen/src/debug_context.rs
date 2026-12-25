@@ -209,7 +209,7 @@ impl<'a, 'ctx> LLVMDebugContext<'a, 'ctx> {
         llvm_builder.unset_current_debug_location();
 
         let line: u32 = span.get_line();
-        let column: u32 = self.compute_column(line, span.get_span_start());
+        let column: u32 = self.get_line_column(line, span.get_span_start());
 
         let debug_loc: DILocation<'_> = self.get_debug_builder().create_debug_location(
             llvm_context,
@@ -225,7 +225,7 @@ impl<'a, 'ctx> LLVMDebugContext<'a, 'ctx> {
 
     pub fn add_dbg_block(&mut self, span: Span) {
         let line: u32 = span.get_line();
-        let column: u32 = self.compute_column(line, span.get_span_start());
+        let column: u32 = self.get_line_column(line, span.get_span_start());
 
         let parent_scope: DIScope = self.get_scope();
 
@@ -238,22 +238,16 @@ impl<'a, 'ctx> LLVMDebugContext<'a, 'ctx> {
 
         self.lexical_blocks.push(block);
     }
+}
 
+impl<'a, 'ctx> LLVMDebugContext<'a, 'ctx> {
     #[inline]
     pub fn pop_dbg_block(&mut self) {
         self.lexical_blocks.pop();
     }
+}
 
-    #[inline]
-    pub fn reset_blocks(&mut self) {
-        self.lexical_blocks.clear();
-    }
-
-    #[inline]
-    pub fn reset_debug_locations(&mut self) {
-        self.debug_locations.clear();
-    }
-
+impl<'a, 'ctx> LLVMDebugContext<'a, 'ctx> {
     #[inline]
     pub fn add_subprogram(&mut self, subprogram: DISubprogram<'ctx>) {
         self.subprograms.push(subprogram);
@@ -265,6 +259,18 @@ impl<'a, 'ctx> LLVMDebugContext<'a, 'ctx> {
 
         self.reset_debug_locations();
         self.reset_blocks();
+    }
+}
+
+impl<'a, 'ctx> LLVMDebugContext<'a, 'ctx> {
+    #[inline]
+    pub fn reset_blocks(&mut self) {
+        self.lexical_blocks.clear();
+    }
+
+    #[inline]
+    pub fn reset_debug_locations(&mut self) {
+        self.debug_locations.clear();
     }
 }
 
@@ -316,6 +322,7 @@ impl<'a, 'ctx> LLVMDebugContext<'a, 'ctx> {
 }
 
 impl<'a, 'ctx> LLVMDebugContext<'a, 'ctx> {
+    // dbg info for local 'stack allocated' variables.
     pub fn emit_auto_variable(
         &mut self,
         context: &mut LLVMCodeGenContext<'_, 'ctx>,
@@ -325,18 +332,19 @@ impl<'a, 'ctx> LLVMDebugContext<'a, 'ctx> {
         storage: PointerValue<'ctx>,
     ) {
         let line: u32 = span.get_line();
-        let column: u32 = self.compute_column(line, span.get_span_start());
+        let column: u32 = self.get_line_column(line, span.get_span_start());
 
-        let local_var = self.get_debug_builder().create_auto_variable(
-            self.get_scope(),
-            name,
-            self.get_debug_unit().get_file(),
-            line,
-            ty,
-            true,
-            DIFlagsConstants::PUBLIC,
-            0,
-        );
+        let local_var: inkwell::debug_info::DILocalVariable<'_> =
+            self.get_debug_builder().create_auto_variable(
+                self.get_scope(),
+                name,
+                self.get_debug_unit().get_file(),
+                line,
+                ty,
+                true,
+                DIFlagsConstants::PUBLIC,
+                0,
+            );
 
         let debug_loc = self.get_debug_builder().create_debug_location(
             context.get_llvm_context(),
@@ -357,6 +365,7 @@ impl<'a, 'ctx> LLVMDebugContext<'a, 'ctx> {
         }
     }
 
+    // dbg info for local 'function parameters'.
     pub fn emit_parameter_variable(
         &mut self,
         context: &mut LLVMCodeGenContext<'_, 'ctx>,
@@ -367,20 +376,21 @@ impl<'a, 'ctx> LLVMDebugContext<'a, 'ctx> {
         value: inkwell::values::BasicValueEnum<'ctx>,
     ) {
         let line: u32 = span.get_line();
-        let column: u32 = self.compute_column(line, span.get_span_start());
+        let column: u32 = self.get_line_column(line, span.get_span_start());
 
-        let local_var = self.get_debug_builder().create_parameter_variable(
-            self.get_scope(),
-            name,
-            position,
-            self.get_debug_unit().get_file(),
-            line,
-            ty,
-            true,
-            DIFlagsConstants::PUBLIC,
-        );
+        let local_var: inkwell::debug_info::DILocalVariable<'_> =
+            self.get_debug_builder().create_parameter_variable(
+                self.get_scope(),
+                name,
+                position,
+                self.get_debug_unit().get_file(),
+                line,
+                ty,
+                true,
+                DIFlagsConstants::PUBLIC,
+            );
 
-        let debug_loc = self.get_debug_builder().create_debug_location(
+        let debug_loc: DILocation<'_> = self.get_debug_builder().create_debug_location(
             context.get_llvm_context(),
             line,
             column,
@@ -427,19 +437,24 @@ impl<'a, 'ctx> LLVMDebugContext<'a, 'ctx> {
             0,
         );
 
-        let meta = gv_expr.as_metadata_value(context.get_llvm_context());
+        let meta: inkwell::values::MetadataValue<'_> =
+            gv_expr.as_metadata_value(context.get_llvm_context());
 
         // LLVMDIGlobalVariableExpressionMetadataKind from llvm-c/DebugInfo.h.
         global.set_metadata(meta, 7);
     }
+}
 
-    fn compute_column(&self, line: u32, offset: u32) -> u32 {
+impl<'a, 'ctx> LLVMDebugContext<'a, 'ctx> {
+    fn get_line_column(&self, line: u32, offset: u32) -> u32 {
         let Some(line_text) = self.source.lines().nth(line.saturating_sub(1) as usize) else {
             return offset;
         };
 
         let bytes: &[u8] = line_text.as_bytes();
         let up_to: usize = (offset as usize).min(bytes.len());
+
+        // ascii skip
         let chars: usize = bytes[..up_to]
             .iter()
             .filter(|byte| **byte & 0xC0 != 0x80)

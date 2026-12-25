@@ -27,9 +27,9 @@ use inkwell::basic_block::BasicBlock;
 use inkwell::comdat::Comdat;
 use inkwell::comdat::ComdatSelectionKind;
 use inkwell::context::Context;
-use inkwell::llvm_sys::LLVMValue;
 use inkwell::llvm_sys::comdat::LLVMGetOrInsertComdat;
 use inkwell::llvm_sys::core::{LLVMGetCalledValue, LLVMIsAFunction};
+use inkwell::llvm_sys::LLVMValue;
 use inkwell::module::Linkage;
 use inkwell::module::Module;
 use inkwell::passes::PassBuilderOptions;
@@ -44,12 +44,12 @@ use inkwell::values::GlobalValue;
 use inkwell::values::InstructionOpcode;
 use inkwell::values::InstructionValue;
 
-use thrustc_backends::ThrustOptimization;
+use thrustc_backends::llvm::passes::LLVMModificatorPasses;
 use thrustc_backends::llvm::DenormalFloatingPointBehavior;
 use thrustc_backends::llvm::DenormalFloatingPointBehavior32BitFloatingPoint;
 use thrustc_backends::llvm::Sanitizer;
 use thrustc_backends::llvm::SymbolLinkageMergeStrategy;
-use thrustc_backends::llvm::passes::LLVMModificatorPasses;
+use thrustc_backends::ThrustOptimization;
 use thrustc_options::CompilerOptions;
 
 use thrustc_llvm_target_triple::LLVMTargetTriple;

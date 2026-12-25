@@ -2203,8 +2203,9 @@ pub fn filter_warnings(to: &[CompilationIssueCode], from: &mut Vec<CompilationIs
     let previous_len: usize = from.len();
 
     from.retain(|issue| match issue {
-        CompilationIssue::Warning(code, ..)
-        | CompilationIssue::WarningWithHelp(code, ..) => !to.contains(code),
+        CompilationIssue::Warning(code, ..) | CompilationIssue::WarningWithHelp(code, ..) => {
+            !to.contains(code)
+        }
         _ => true,
     });
 
@@ -2388,16 +2389,13 @@ impl CompilationIssueCode {
                 format!("UNSUPPORTED SIMD VARIADIC - {}", "E0061".bright_red())
             }
             CompilationIssueCode::E0062 => {
-                format!(
-                    "CONFLICTING EXTERN DECLARATION - {}",
-                    "E0062".bright_red()
-                )
+                format!("CONFLICTING EXTERN DECLARATION - {}", "E0062".bright_red())
             }
             CompilationIssueCode::E0063 => {
                 format!("ARC MANUAL DESTRUCTION - {}", "E0063".bright_red())
             }
             CompilationIssueCode::E0064 => {
-                format!("ARC INVALID USE - {}", "E0064".bright_red())
+                format!("ARC OBJECT MOVED OR RELEASED - {}", "E0064".bright_red())
             }
 
             CompilationIssueCode::E0100 => {
@@ -2410,7 +2408,10 @@ impl CompilationIssueCode {
                 format!("C TRANSLATION CLANG ERROR - {}", "E0111".bright_red())
             }
             CompilationIssueCode::E0112 => {
-                format!("C TRANSLATION MACRO TYPE UNRESOLVED - {}", "E0112".bright_red())
+                format!(
+                    "C TRANSLATION MACRO TYPE UNRESOLVED - {}",
+                    "E0112".bright_red()
+                )
             }
             CompilationIssueCode::E0120 => {
                 format!("JIT EXTERNAL TLS UNSUPPORTED - {}", "E0120".bright_red())
@@ -2533,16 +2534,16 @@ impl CompilationIssueCode {
                 format!("C IMPORT UNION SKIPPED - {}", "W0102".bright_yellow())
             }
             CompilationIssueCode::W0103 => {
-                format!("C IMPORT BITFIELD STRUCT SKIPPED - {}", "W0103".bright_yellow())
+                format!(
+                    "C IMPORT BITFIELD STRUCT SKIPPED - {}",
+                    "W0103".bright_yellow()
+                )
             }
             CompilationIssueCode::W0104 => {
                 format!("C IMPORT DECLARATION SKIPPED - {}", "W0104".bright_yellow())
             }
             CompilationIssueCode::W0105 => {
-                format!(
-                    "C BINDINGS EMIT STRING LOSSY - {}",
-                    "W0105".bright_yellow()
-                )
+                format!("C BINDINGS EMIT STRING LOSSY - {}", "W0105".bright_yellow())
             }
         }
     }
@@ -2694,6 +2695,7 @@ pub enum CompilationPosition {
     Parser,
     TypeChecker,
     Analyzer,
+    ArcChecker,
     Linter,
     LLVMBackend,
 }
@@ -2705,6 +2707,7 @@ impl std::fmt::Display for CompilationPosition {
             Self::Parser => write!(f, "{}", "Parser".red().bold()),
             Self::TypeChecker => write!(f, "{}", "Type Checker".bright_yellow().bold()),
             Self::Analyzer => write!(f, "{}", "Analyzer".bright_blue().bold()),
+            Self::ArcChecker => write!(f, "{}", "ARCChecker".bright_cyan().bold()),
             Self::Linter => write!(f, "{}", "Linter".bright_magenta().bold()),
             Self::LLVMBackend => write!(f, "{}", "LLVMBackend".bright_red().bold()),
         }

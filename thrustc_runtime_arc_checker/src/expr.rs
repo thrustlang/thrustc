@@ -253,7 +253,7 @@ pub fn validate_node<'arc_analyzer>(
                 String::from("Expression not caught"),
                 String::from("Expression could not be caught for processing."),
                 span,
-                CompilationPosition::Analyzer,
+                CompilationPosition::ArcChecker,
                 std::path::PathBuf::from(file!()),
                 line!(),
             ));
