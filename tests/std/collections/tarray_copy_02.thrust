@@ -1,0 +1,32 @@
+/*
+ * Exercises tarray::copyTArray on empty and single-element arrays.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::tarray;
+
+fn main() s32 @public {
+    var empty := tarray::newTArray[s32]();
+    var emptyCopy := tarray::copyTArray[s32](ref empty);
+
+    if tarray::getLength[s32](ref emptyCopy) != 0 { return 1; }
+    if !tarray::isEmpty[s32](ref emptyCopy) { return 2; }
+
+    var raw: array[s32; 1] = fixed[42];
+    var single := tarray::fromFixedArray[s32]((ref raw) as ptr[s32], 1);
+    var singleCopy := tarray::copyTArray[s32](ref single);
+
+    if tarray::getLength[s32](ref singleCopy) != 1 { return 3; }
+    if tarray::at[s32](ref singleCopy, 0) != 42 { return 4; }
+
+    singleCopy->data[0] = 7;
+    if tarray::at[s32](ref single, 0) != 42 { return 5; }
+    if tarray::at[s32](ref singleCopy, 0) != 7 { return 6; }
+
+    tarray::dropTArray[s32](ref single);
+    tarray::dropTArray[s32](ref singleCopy);
+    tarray::dropTArray[s32](ref empty);
+    tarray::dropTArray[s32](ref emptyCopy);
+
+    return 0;
+}

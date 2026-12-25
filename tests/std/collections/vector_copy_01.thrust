@@ -1,0 +1,33 @@
+/*
+ * Exercises vector::copyVector as an independent deep copy.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::vector;
+
+fn main() s32 @public {
+    var values := vector::newVector[s32]();
+
+    vector::push(ref values, 10);
+    vector::push(ref values, 20);
+    vector::push(ref values, 30);
+
+    var copied := vector::copyVector[s32](ref values);
+
+    if vector::len(ref copied) != 3 { return 1; }
+    if vector::at[s32](ref copied, 0) != 10 { return 2; }
+    if vector::at[s32](ref copied, 1) != 20 { return 3; }
+    if vector::at[s32](ref copied, 2) != 30 { return 4; }
+
+    vector::push(ref values, 40);
+    if vector::len(ref copied) != 3 { return 5; }
+    if vector::at[s32](ref copied, 2) != 30 { return 6; }
+
+    vector::push(ref copied, 50);
+    if vector::len(ref values) != 4 { return 7; }
+
+    vector::dropVector[s32](ref values);
+    vector::dropVector[s32](ref copied);
+
+    return 0;
+}

@@ -1,0 +1,112 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::codec::hex;
+import std::collections::tarray;
+import std::tstring;
+
+struct Crc32DecodeResult @public {
+    value: u32,
+    ok: bool
+}
+
+fn newCrc32DecodeResult() Crc32DecodeResult @public {
+    return new Crc32DecodeResult {
+        value: 0,
+        ok: false
+    };
+}
+
+fn decodeHex(text: CString) Crc32DecodeResult @public {
+    var decoded: hex::HexDecodeResult = hex::decodeCString(text);
+
+    if !(decoded->ok) {
+        return newCrc32DecodeResult();
+    }
+
+    var data: tarray::TArray[u8] = decoded->data;
+
+    if data->length != 4 {
+        tarray::dropTArray[u8](ref data);
+
+        return newCrc32DecodeResult();
+    }
+
+    var bytes: ptr[u8] = data->data;
+    var value: u32 = ((bytes->[0] as u32) << 24)
+        | ((bytes->[1] as u32) << 16)
+        | ((bytes->[2] as u32) << 8)
+        | (bytes->[3] as u32);
+
+    tarray::dropTArray[u8](ref data);
+
+    return new Crc32DecodeResult {
+        value: value,
+        ok: true
+    };
+}
+
+fn decodeHexInto(text: CString, output: ptr[u32]) bool @public {
+    var decoded: Crc32DecodeResult = decodeHex(text);
+
+    if !(decoded->ok) {
+        return false;
+    }
+
+    output[0] = decoded->value;
+
+    return true;
+}
+
+fn encodeHexInto(value: u32, output: ptr[char]) usize @public {
+    var bytes: array[u8; 4];
+
+    bytes[0] = (value >> 24) as u8;
+    bytes[1] = (value >> 16) as u8;
+    bytes[2] = (value >> 8) as u8;
+    bytes[3] = value as u8;
+
+    return hex::encodeInto((ref bytes) as ptr[u8], 4, output);
+}
+
+fn encodeHex(value: u32) tstring::TString @public {
+    var bytes: array[u8; 4];
+
+    bytes[0] = (value >> 24) as u8;
+    bytes[1] = (value >> 16) as u8;
+    bytes[2] = (value >> 8) as u8;
+    bytes[3] = value as u8;
+
+    return hex::encode((ref bytes) as ptr[u8], 4);
+}
+
+fn toTString(value: u32) tstring::TString @public {
+    return encodeHex(value);
+}
+
+fn toCString(text: ptr[tstring::TString]) CString @public {
+    return tstring::toCString(text);
+}

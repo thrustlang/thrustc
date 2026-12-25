@@ -1,0 +1,554 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0024";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::collections::vector as vec;
+import std::cstring;
+import std::toml::toml_datetime;
+import std::toml::toml_error;
+import std::toml::toml_file;
+import std::toml::toml_node;
+import std::toml::toml_number;
+import std::optional;
+import std::tstring;
+
+const TOML_NONE: u32 @public = 0xFFFFFFFF;
+
+enum TomlKind @public {
+    String: u8 = 0;
+    Integer: u8 = 1;
+    Float: u8 = 2;
+    Boolean: u8 = 3;
+    DateTime: u8 = 4;
+    Array: u8 = 5;
+    Table: u8 = 6;
+    Invalid: u8 = 255;
+}
+
+fn nodePointer(file: ptr[toml_file::TomlFile], node: u32) ptr[toml_node::TomlNode] {
+    if !(isValidNode(file, node)) {
+        return nullptr;
+    }
+
+    var nodes: vec::Vector[toml_node::TomlNode] = file->nodes;
+    var data: ptr[toml_node::TomlNode] = vec::getDataPointer[toml_node::TomlNode](ref nodes);
+
+    return (ref data[node as usize]) as ptr[toml_node::TomlNode];
+}
+
+fn nodeCount(file: ptr[toml_file::TomlFile]) usize @public {
+    if file == nullptr {
+        return 0;
+    }
+
+    var nodes: vec::Vector[toml_node::TomlNode] = file->nodes;
+
+    return vec::getLength[toml_node::TomlNode](ref nodes);
+}
+
+fn isValidNode(file: ptr[toml_file::TomlFile], node: u32) bool @public {
+    if file == nullptr {
+        return false;
+    }
+
+    if node == TOML_NONE {
+        return false;
+    }
+
+    return (node as usize) < nodeCount(file);
+}
+
+fn textPointer(file: ptr[toml_file::TomlFile], node: u32) ptr[tstring::TString] {
+    var current: ptr[toml_node::TomlNode] = nodePointer(file, node);
+
+    if current == nullptr {
+        return nullptr;
+    }
+
+    return current.text;
+}
+
+fn keyPointer(file: ptr[toml_file::TomlFile], node: u32) ptr[tstring::TString] {
+    var current: ptr[toml_node::TomlNode] = nodePointer(file, node);
+
+    if current == nullptr {
+        return nullptr;
+    }
+
+    return current.key;
+}
+
+fn kind(file: ptr[toml_file::TomlFile], node: u32) u8 @public {
+    var current: ptr[toml_node::TomlNode] = nodePointer(file, node);
+
+    if current == nullptr {
+        return TomlKind=>Invalid;
+    }
+
+    return current->kind;
+}
+
+fn numberKind(file: ptr[toml_file::TomlFile], node: u32) u8 @public {
+    var current: ptr[toml_node::TomlNode] = nodePointer(file, node);
+
+    if current == nullptr {
+        return toml_number::TomlNumberKind=>None;
+    }
+
+    return current->numberKind;
+}
+
+fn datetimeKind(file: ptr[toml_file::TomlFile], node: u32) u8 @public {
+    var current: ptr[toml_node::TomlNode] = nodePointer(file, node);
+
+    if current == nullptr {
+        return toml_datetime::TomlDateTimeKind=>None;
+    }
+
+    return current->datetimeKind;
+}
+
+fn flags(file: ptr[toml_file::TomlFile], node: u32) u8 @public {
+    var current: ptr[toml_node::TomlNode] = nodePointer(file, node);
+
+    if current == nullptr {
+        return 0;
+    }
+
+    return current->flags;
+}
+
+fn firstChild(file: ptr[toml_file::TomlFile], node: u32) u32 @public {
+    var current: ptr[toml_node::TomlNode] = nodePointer(file, node);
+
+    if current == nullptr {
+        return TOML_NONE;
+    }
+
+    return current->firstChild;
+}
+
+fn nextSibling(file: ptr[toml_file::TomlFile], node: u32) u32 @public {
+    var current: ptr[toml_node::TomlNode] = nodePointer(file, node);
+
+    if current == nullptr {
+        return TOML_NONE;
+    }
+
+    return current->nextSibling;
+}
+
+fn lastChild(file: ptr[toml_file::TomlFile], node: u32) u32 @public {
+    var current: u32 = firstChild(file, node);
+
+    if current == TOML_NONE {
+        return TOML_NONE;
+    }
+
+    var next: u32 = nextSibling(file, current);
+
+    while next != TOML_NONE {
+        current = next;
+        next = nextSibling(file, current);
+    }
+
+    return current;
+}
+
+fn childAt(file: ptr[toml_file::TomlFile], node: u32, index: usize) u32 @public {
+    if !(isValidNode(file, node)) {
+        return TOML_NONE;
+    }
+
+    var current: u32 = firstChild(file, node);
+    var position: usize = 0;
+
+    while current != TOML_NONE {
+        if position == index {
+            return current;
+        }
+
+        current = nextSibling(file, current);
+        position = position + 1;
+    }
+
+    return TOML_NONE;
+}
+
+fn childCount(file: ptr[toml_file::TomlFile], node: u32) usize @public {
+    if !(isValidNode(file, node)) {
+        return 0;
+    }
+
+    var current: u32 = firstChild(file, node);
+    var total: usize = 0;
+    var maximum: usize = nodeCount(file);
+
+    while current != TOML_NONE && total < maximum {
+        total = total + 1;
+        current = nextSibling(file, current);
+    }
+
+    return total;
+}
+
+fn textIsEqualsToCString(text: ptr[tstring::TString], expected: CString) bool {
+    var count: usize = tstring::len(text);
+
+    if cstring::length(expected) != count {
+        return false;
+    }
+
+    var index: usize = 0;
+
+    while index < count {
+        if tstring::get(text, index) != expected->[index] {
+            return false;
+        }
+
+        index = index + 1;
+    }
+
+    return true;
+}
+
+fn atKeyTString(file: ptr[toml_file::TomlFile], table: u32, key: ptr[tstring::TString]) u32 @public {
+    if !(isTomlTable(file, table)) {
+        return TOML_NONE;
+    }
+
+    var current: u32 = firstChild(file, table);
+
+    while current != TOML_NONE {
+        var currentKey: ptr[tstring::TString] = keyPointer(file, current);
+
+        if currentKey != nullptr && tstring::equals(currentKey, key) {
+            return current;
+        }
+
+        current = nextSibling(file, current);
+    }
+
+    return TOML_NONE;
+}
+
+fn atKey(file: ptr[toml_file::TomlFile], table: u32, key: CString) u32 @public {
+    if !(isTomlTable(file, table)) {
+        return TOML_NONE;
+    }
+
+    var current: u32 = firstChild(file, table);
+
+    while current != TOML_NONE {
+        var currentKey: ptr[tstring::TString] = keyPointer(file, current);
+
+        if currentKey != nullptr && textIsEqualsToCString(currentKey, key) {
+            return current;
+        }
+
+        current = nextSibling(file, current);
+    }
+
+    return TOML_NONE;
+}
+
+fn stringAt(file: ptr[toml_file::TomlFile], node: u32) optional::Optional[ptr[tstring::TString]] @public {
+    if !(isTomlString(file, node)) {
+        return optional::none[ptr[tstring::TString]]();
+    }
+
+    return optional::some[ptr[tstring::TString]](textPointer(file, node));
+}
+
+fn integerAt(file: ptr[toml_file::TomlFile], node: u32) optional::Optional[s64] @public {
+    var current: ptr[toml_node::TomlNode] = nodePointer(file, node);
+
+    if current == nullptr || current->kind != TomlKind=>Integer {
+        return optional::none[s64]();
+    }
+
+    return optional::some[s64](current->signedValue);
+}
+
+fn floatAt(file: ptr[toml_file::TomlFile], node: u32) optional::Optional[f64] @public {
+    var current: ptr[toml_node::TomlNode] = nodePointer(file, node);
+
+    if current == nullptr || current->kind != TomlKind=>Float {
+        return optional::none[f64]();
+    }
+
+    return optional::some[f64](current->numberValue);
+}
+
+fn numberAt(file: ptr[toml_file::TomlFile], node: u32) optional::Optional[f64] @public {
+    var current: ptr[toml_node::TomlNode] = nodePointer(file, node);
+
+    if current == nullptr {
+        return optional::none[f64]();
+    }
+
+    if current->kind == TomlKind=>Integer {
+        return optional::some[f64](current->signedValue as f64);
+    }
+
+    if current->kind == TomlKind=>Float {
+        return optional::some[f64](current->numberValue);
+    }
+
+    return optional::none[f64]();
+}
+
+fn boolAt(file: ptr[toml_file::TomlFile], node: u32) optional::Optional[bool] @public {
+    var current: ptr[toml_node::TomlNode] = nodePointer(file, node);
+
+    if current == nullptr || current->kind != TomlKind=>Boolean {
+        return optional::none[bool]();
+    }
+
+    return optional::some[bool](current->boolean);
+}
+
+fn datetimeAt(file: ptr[toml_file::TomlFile], node: u32) optional::Optional[toml_datetime::TomlDateTime] @public {
+    if !(isTomlDateTime(file, node)) {
+        return optional::none[toml_datetime::TomlDateTime]();
+    }
+
+    var text: ptr[tstring::TString] = textPointer(file, node);
+
+    if text == nullptr {
+        return optional::none[toml_datetime::TomlDateTime]();
+    }
+
+    return toml_datetime::parseDateTime(tstring::toCString(text));
+}
+
+fn rawTextAt(file: ptr[toml_file::TomlFile], node: u32) optional::Optional[ptr[tstring::TString]] @public {
+    if !(isValidNode(file, node)) {
+        return optional::none[ptr[tstring::TString]]();
+    }
+
+    return optional::some[ptr[tstring::TString]](textPointer(file, node));
+}
+
+fn arrayLengthAt(file: ptr[toml_file::TomlFile], node: u32) optional::Optional[usize] @public {
+    if !(isTomlArray(file, node)) {
+        return optional::none[usize]();
+    }
+
+    return optional::some[usize](childCount(file, node));
+}
+
+fn tableLengthAt(file: ptr[toml_file::TomlFile], node: u32) optional::Optional[usize] @public {
+    if !(isTomlTable(file, node)) {
+        return optional::none[usize]();
+    }
+
+    return optional::some[usize](childCount(file, node));
+}
+
+fn arrayGet(file: ptr[toml_file::TomlFile], node: u32, index: usize) u32 @public {
+    if !(isTomlArray(file, node)) {
+        return TOML_NONE;
+    }
+
+    return childAt(file, node, index);
+}
+
+fn arrayFirst(file: ptr[toml_file::TomlFile], node: u32) u32 @public {
+    if !(isTomlArray(file, node)) {
+        return TOML_NONE;
+    }
+
+    return firstChild(file, node);
+}
+
+fn tableValueAt(file: ptr[toml_file::TomlFile], table: u32, index: usize) u32 @public {
+    if !(isTomlTable(file, table)) {
+        return TOML_NONE;
+    }
+
+    return childAt(file, table, index);
+}
+
+fn tableKeyAt(file: ptr[toml_file::TomlFile], table: u32, index: usize) ptr[tstring::TString] @public {
+    if !(isTomlTable(file, table)) {
+        return nullptr;
+    }
+
+    var current: u32 = childAt(file, table, index);
+
+    if current == TOML_NONE {
+        return nullptr;
+    }
+
+    return keyPointer(file, current);
+}
+
+fn isOk(file: ptr[toml_file::TomlFile]) bool @public {
+    if file == nullptr {
+        return false;
+    }
+
+    return file->ok;
+}
+
+fn hasError(file: ptr[toml_file::TomlFile]) bool @public {
+    if file == nullptr {
+        return false;
+    }
+
+    return !(file->ok);
+}
+
+fn errorKind(file: ptr[toml_file::TomlFile]) u8 @public {
+    if file == nullptr {
+        return toml_error::TomlErrorKind=>None;
+    }
+
+    return file->error->kind;
+}
+
+fn errorOffset(file: ptr[toml_file::TomlFile]) usize @public {
+    if file == nullptr {
+        return 0;
+    }
+
+    return file->error->offset;
+}
+
+fn errorLine(file: ptr[toml_file::TomlFile]) u32 @public {
+    if file == nullptr {
+        return 1;
+    }
+
+    return file->error->line;
+}
+
+fn errorColumn(file: ptr[toml_file::TomlFile]) u32 @public {
+    if file == nullptr {
+        return 1;
+    }
+
+    return file->error->column;
+}
+
+fn root(file: ptr[toml_file::TomlFile]) u32 @public {
+    if file == nullptr {
+        return TOML_NONE;
+    }
+
+    return file->root;
+}
+
+fn isTomlString(file: ptr[toml_file::TomlFile], node: u32) bool @public {
+    return kind(file, node) == TomlKind=>String;
+}
+
+fn isTomlInteger(file: ptr[toml_file::TomlFile], node: u32) bool @public {
+    return kind(file, node) == TomlKind=>Integer;
+}
+
+fn isTomlFloat(file: ptr[toml_file::TomlFile], node: u32) bool @public {
+    return kind(file, node) == TomlKind=>Float;
+}
+
+fn isTomlNumber(file: ptr[toml_file::TomlFile], node: u32) bool @public {
+    var current: u8 = kind(file, node);
+
+    return current == TomlKind=>Integer || current == TomlKind=>Float;
+}
+
+fn isTomlBool(file: ptr[toml_file::TomlFile], node: u32) bool @public {
+    return kind(file, node) == TomlKind=>Boolean;
+}
+
+fn isTomlDateTime(file: ptr[toml_file::TomlFile], node: u32) bool @public {
+    return kind(file, node) == TomlKind=>DateTime;
+}
+
+fn isTomlArray(file: ptr[toml_file::TomlFile], node: u32) bool @public {
+    return kind(file, node) == TomlKind=>Array;
+}
+
+fn isTomlTable(file: ptr[toml_file::TomlFile], node: u32) bool @public {
+    return kind(file, node) == TomlKind=>Table;
+}
+
+fn isInlineTable(file: ptr[toml_file::TomlFile], node: u32) bool @public {
+    if !(isTomlTable(file, node)) {
+        return false;
+    }
+
+    return (flags(file, node) & toml_node::TOML_FLAG_TABLE_INLINE) != 0;
+}
+
+fn isSealedTable(file: ptr[toml_file::TomlFile], node: u32) bool @public {
+    if !(isTomlTable(file, node)) {
+        return false;
+    }
+
+    return (flags(file, node) & toml_node::TOML_FLAG_TABLE_SEALED) != 0;
+}
+
+fn isImplicitTable(file: ptr[toml_file::TomlFile], node: u32) bool @public {
+    if !(isTomlTable(file, node)) {
+        return false;
+    }
+
+    return (flags(file, node) & toml_node::TOML_FLAG_TABLE_IMPLICIT) != 0;
+}
+
+fn isExplicitTable(file: ptr[toml_file::TomlFile], node: u32) bool @public {
+    if !(isTomlTable(file, node)) {
+        return false;
+    }
+
+    return (flags(file, node) & toml_node::TOML_FLAG_TABLE_EXPLICIT) != 0;
+}
+
+fn isArrayOfTables(file: ptr[toml_file::TomlFile], node: u32) bool @public {
+    if !(isTomlArray(file, node)) {
+        return false;
+    }
+
+    return (flags(file, node) & toml_node::TOML_FLAG_ARRAY_OF_TABLES) != 0;
+}
+
+fn hasKey(file: ptr[toml_file::TomlFile], table: u32, key: CString) bool @public {
+    return atKey(file, table, key) != TOML_NONE;
+}
+
+fn hasKeyTString(file: ptr[toml_file::TomlFile], table: u32, key: ptr[tstring::TString]) bool @public {
+    return atKeyTString(file, table, key) != TOML_NONE;
+}
+
+fn keyOf(file: ptr[toml_file::TomlFile], node: u32) ptr[tstring::TString] @public {
+    return keyPointer(file, node);
+}
+
+fn textOf(file: ptr[toml_file::TomlFile], node: u32) ptr[tstring::TString] @public {
+    return textPointer(file, node);
+}

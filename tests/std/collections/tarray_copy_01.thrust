@@ -1,0 +1,24 @@
+/*
+ * Exercises tarray::copyTArray as an independent deep copy.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::tarray;
+
+fn main() s32 @public {
+    var raw: array[s32; 3] = fixed[1, 2, 3];
+    var source := tarray::fromFixedArray[s32]((ref raw) as ptr[s32], 3);
+    var copy := tarray::copyTArray[s32](ref source);
+
+    if tarray::getLength[s32](ref copy) != 3 { return 1; }
+    if tarray::at[s32](ref copy, 1) != 2 { return 2; }
+
+    source->data[0] = 9;
+    if tarray::at[s32](ref copy, 0) != 1 { return 3; }
+    if tarray::at[s32](ref source, 0) != 9 { return 4; }
+
+    tarray::dropTArray[s32](ref source);
+    tarray::dropTArray[s32](ref copy);
+
+    return 0;
+}

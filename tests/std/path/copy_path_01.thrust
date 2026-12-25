@@ -1,0 +1,23 @@
+/*
+ * Exercises path::copyPath as an independent deep copy.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::path;
+import std::tstring;
+
+fn main() s32 @public {
+    var original := path::fromCString("a/b");
+    var copied := path::copyPath(ref original);
+
+    if !path::equals(ref original, ref copied) { return 1; }
+
+    tstring::appendCString(ref original, "/x");
+    if path::equals(ref original, ref copied) { return 2; }
+    if path::len(ref copied) != 3 { return 3; }
+
+    path::dropPath(ref original);
+    path::dropPath(ref copied);
+
+    return 0;
+}

@@ -1,0 +1,34 @@
+/*
+ * Exercises vector::copyVector on empty and single-element vectors.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::vector;
+
+fn main() s32 @public {
+    var empty := vector::newVector[s32]();
+    var emptyCopy := vector::copyVector[s32](ref empty);
+
+    if vector::len(ref emptyCopy) != 0 { return 1; }
+    if !vector::isEmpty(ref emptyCopy) { return 2; }
+
+    vector::dropVector[s32](ref empty);
+    vector::dropVector[s32](ref emptyCopy);
+
+    var values := vector::newVector[s32]();
+    vector::push(ref values, 7);
+
+    var copied := vector::copyVector[s32](ref values);
+
+    if vector::len(ref copied) != 1 { return 3; }
+    if vector::at[s32](ref copied, 0) != 7 { return 4; }
+
+    copied->data[0] = 99;
+    if vector::at[s32](ref values, 0) != 7 { return 5; }
+    if vector::at[s32](ref copied, 0) != 99 { return 6; }
+
+    vector::dropVector[s32](ref values);
+    vector::dropVector[s32](ref copied);
+
+    return 0;
+}

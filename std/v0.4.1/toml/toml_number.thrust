@@ -1,0 +1,496 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::cstring;
+import std::float;
+import std::int;
+import std::io;
+import std::optional;
+import std::tstring;
+
+enum TomlNumberKind @public {
+    None: u8 = 0;
+    Integer: u8 = 1;
+    Float: u8 = 2;
+}
+
+fn parseInteger(text: CString) optional::Optional[s64] @public {
+    var count: usize = cstring::length(text);
+
+    if count == 0 {
+        return optional::none[s64]();
+    }
+
+    var index: usize = 0;
+    var negative: bool = false;
+    var signed: bool = false;
+
+    if text->[index] == '+' || text->[index] == '-' {
+        signed = true;
+        negative = text->[index] == '-';
+        index = index + 1;
+    }
+
+    if index >= count {
+        return optional::none[s64]();
+    }
+
+    var base: u64 = 10;
+
+    if index + 1 < count && text->[index] == '0' {
+        var prefix: char = text->[index + 1];
+
+        if prefix == 'x' || prefix == 'X' {
+            if signed {
+                return optional::none[s64]();
+            }
+
+            base = 16;
+            index = index + 2;
+        } else if prefix == 'o' || prefix == 'O' {
+            if signed {
+                return optional::none[s64]();
+            }
+
+            base = 8;
+            index = index + 2;
+        } else if prefix == 'b' || prefix == 'B' {
+            if signed {
+                return optional::none[s64]();
+            }
+
+            base = 2;
+            index = index + 2;
+        }
+    }
+
+    if index >= count {
+        return optional::none[s64]();
+    }
+
+    var magnitude: u64 = 0;
+    var digits: usize = 0;
+    var previousUnderscore: bool = false;
+
+    if base == 10 && text->[index] == '0' {
+        if index + 1 < count {
+            var next: char = text->[index + 1];
+
+            if next >= '0' && next <= '9' {
+                return optional::none[s64]();
+            }
+
+            if next == '_' {
+                return optional::none[s64]();
+            }
+        }
+
+        magnitude = 0;
+        digits = 1;
+        index = index + 1;
+    }
+
+    while index < count {
+        var value: char = text->[index];
+
+        if value == '_' {
+            if digits == 0 || previousUnderscore || index + 1 >= count {
+                return optional::none[s64]();
+            }
+
+            previousUnderscore = true;
+            index = index + 1;
+            continue;
+        }
+
+        var digit: u64 = digitValue(value);
+
+        if digit >= base {
+            return optional::none[s64]();
+        }
+
+        if magnitude > (int::U64_MAX - digit) / base {
+            return optional::none[s64]();
+        }
+
+        magnitude = magnitude * base + digit;
+        digits = digits + 1;
+        previousUnderscore = false;
+        index = index + 1;
+    }
+
+    if digits == 0 || previousUnderscore {
+        return optional::none[s64]();
+    }
+
+    if base == 10 {
+        if negative {
+            var limit: u64 = (int::S64_MAX as u64) + 1;
+
+            if magnitude > limit {
+                return optional::none[s64]();
+            }
+
+            if magnitude == limit {
+                return optional::some[s64](int::S64_MIN);
+            }
+
+            return optional::some[s64](-(magnitude as s64));
+        }
+
+        if magnitude > int::S64_MAX as u64 {
+            return optional::none[s64]();
+        }
+
+        return optional::some[s64](magnitude as s64);
+    }
+
+    if magnitude > int::S64_MAX as u64 {
+        return optional::none[s64]();
+    }
+
+    return optional::some[s64](magnitude as s64);
+}
+
+fn isValidInteger(text: CString) bool @public {
+    var value: optional::Optional[s64] = parseInteger(text);
+
+    return optional::isSome(ref value);
+}
+
+fn parseFloat(text: CString) optional::Optional[f64] @public {
+    var count: usize = cstring::length(text);
+
+    if count == 0 {
+        return optional::none[f64]();
+    }
+
+    if isSpecialFloat(text) {
+        var result: float::ParseF64Result = float::parseF64(text);
+
+        if !(result->ok) || result->end->[0] != '\0' {
+            return optional::none[f64]();
+        }
+
+        return optional::some[f64](result->value);
+    }
+
+    var index: usize = 0;
+
+    if text->[index] == '+' || text->[index] == '-' {
+        index = index + 1;
+    }
+
+    if index >= count {
+        return optional::none[f64]();
+    }
+
+    var digits: usize = 0;
+    var previousUnderscore: bool = false;
+
+    if text->[index] == '0' {
+        digits = 1;
+        index = index + 1;
+
+        if index < count {
+            var next: char = text->[index];
+
+            if next >= '0' && next <= '9' {
+                return optional::none[f64]();
+            }
+
+            if next == '_' {
+                return optional::none[f64]();
+            }
+        }
+    } else if text->[index] >= '1' && text->[index] <= '9' {
+        while index < count {
+            var value: char = text->[index];
+
+            if value == '_' {
+                if digits == 0 || previousUnderscore || index + 1 >= count {
+                    return optional::none[f64]();
+                }
+
+                previousUnderscore = true;
+                index = index + 1;
+                continue;
+            }
+
+            if value < '0' || value > '9' {
+                break;
+            }
+
+            digits = digits + 1;
+            previousUnderscore = false;
+            index = index + 1;
+        }
+    } else {
+        return optional::none[f64]();
+    }
+
+    if digits == 0 || previousUnderscore {
+        return optional::none[f64]();
+    }
+
+    var hasFraction: bool = false;
+    var hasExponent: bool = false;
+
+    if index < count && text->[index] == '.' {
+        hasFraction = true;
+        index = index + 1;
+
+        var fractionDigits: usize = 0;
+        previousUnderscore = false;
+
+        while index < count {
+            var value: char = text->[index];
+
+            if value == '_' {
+                if fractionDigits == 0 || previousUnderscore || index + 1 >= count {
+                    return optional::none[f64]();
+                }
+
+                previousUnderscore = true;
+                index = index + 1;
+                continue;
+            }
+
+            if value < '0' || value > '9' {
+                break;
+            }
+
+            fractionDigits = fractionDigits + 1;
+            previousUnderscore = false;
+            index = index + 1;
+        }
+
+        if fractionDigits == 0 || previousUnderscore {
+            return optional::none[f64]();
+        }
+    }
+
+    if index < count && (text->[index] == 'e' || text->[index] == 'E') {
+        hasExponent = true;
+        index = index + 1;
+
+        if index < count && (text->[index] == '+' || text->[index] == '-') {
+            index = index + 1;
+        }
+
+        var exponentDigits: usize = 0;
+        previousUnderscore = false;
+
+        while index < count {
+            var value: char = text->[index];
+
+            if value == '_' {
+                if exponentDigits == 0 || previousUnderscore || index + 1 >= count {
+                    return optional::none[f64]();
+                }
+
+                previousUnderscore = true;
+                index = index + 1;
+                continue;
+            }
+
+            if value < '0' || value > '9' {
+                break;
+            }
+
+            exponentDigits = exponentDigits + 1;
+            previousUnderscore = false;
+            index = index + 1;
+        }
+
+        if exponentDigits == 0 || previousUnderscore {
+            return optional::none[f64]();
+        }
+    }
+
+    if index != count {
+        return optional::none[f64]();
+    }
+
+    if !hasFraction && !hasExponent {
+        return optional::none[f64]();
+    }
+
+    var normalized: tstring::TString = tstring::newTString();
+    var sourceIndex: usize = 0;
+
+    while sourceIndex < count {
+        var value: char = text->[sourceIndex];
+
+        if value != '_' {
+            tstring::pushUnicodeCodePoint(ref normalized, value as u32);
+        }
+
+        sourceIndex = sourceIndex + 1;
+    }
+
+    var result: float::ParseF64Result = float::parseF64(tstring::toCString(ref normalized));
+
+    if !(result->ok) || result->end->[0] != '\0' {
+        tstring::dropTString(ref normalized);
+
+        return optional::none[f64]();
+    }
+
+    var value: f64 = result->value;
+
+    tstring::dropTString(ref normalized);
+
+    return optional::some[f64](value);
+}
+
+fn isValidFloat(text: CString) bool @public {
+    var value: optional::Optional[f64] = parseFloat(text);
+
+    return optional::isSome(ref value);
+}
+
+fn isSpecialFloat(text: CString) bool {
+    var count: usize = cstring::length(text);
+    var index: usize = 0;
+
+    if count == 0 {
+        return false;
+    }
+
+    if text->[index] == '+' || text->[index] == '-' {
+        index = index + 1;
+    }
+
+    if index + 3 == count {
+        if text->[index] == 'i'
+            && text->[index + 1] == 'n'
+            && text->[index + 2] == 'f'
+        {
+            return true;
+        }
+
+        return text->[index] == 'n'
+            && text->[index + 1] == 'a'
+            && text->[index + 2] == 'n';
+    }
+
+    return false;
+}
+
+fn digitValue(value: char) u64 {
+    if value >= '0' && value <= '9' {
+        return (value as u8 - '0' as u8) as u64;
+    }
+
+    if value >= 'a' && value <= 'f' {
+        return ((value as u8 - 'a' as u8) + 10) as u64;
+    }
+
+    if value >= 'A' && value <= 'F' {
+        return ((value as u8 - 'A' as u8) + 10) as u64;
+    }
+
+    return 64;
+}
+
+fn appendUnsignedDigits(text: ptr[tstring::TString], value: u64) void {
+    if value == 0 {
+        tstring::pushUnicodeCodePoint(text, '0' as u32);
+
+        return;
+    }
+
+    var digits: array[char; 20];
+    var count: usize = 0;
+    var current: u64 = value;
+
+    while current > 0 {
+        digits[count] = (('0' as u8) + ((current % 10) as u8)) as char;
+        current = current / 10;
+        count = count + 1;
+    }
+
+    while count > 0 {
+        count = count - 1;
+        tstring::pushUnicodeCodePoint(text, digits->[count] as u32);
+    }
+}
+
+fn formatInteger(value: s64) tstring::TString @public {
+    var text: tstring::TString = tstring::newTString();
+
+    if value < 0 {
+        tstring::appendCString(ref text, "-");
+        appendUnsignedDigits(ref text, (~(value as u64)) + 1);
+    } else {
+        appendUnsignedDigits(ref text, value as u64);
+    }
+
+    return text;
+}
+
+fn formatFloat(value: f64) tstring::TString @public {
+    if value != value {
+        return tstring::fromCString("nan");
+    }
+
+    if value > float::F64_MAX {
+        return tstring::fromCString("inf");
+    }
+
+    if value < float::F64_MIN {
+        return tstring::fromCString("-inf");
+    }
+
+    var buffer: array[char; 128];
+    var written: s32 = io::printToBuffer((ref buffer) as ptr, 128, "%.17g", value);
+
+    if written <= 0 {
+        return tstring::newTString();
+    }
+
+    var text: tstring::TString = tstring::fromCString((ref buffer) as CString);
+    var hasPoint: bool = false;
+    var index: usize = 0;
+    var count: usize = tstring::len(ref text);
+
+    while index < count {
+        var character: char = tstring::get(ref text, index);
+
+        if character == '.' || character == 'e' || character == 'E' {
+            hasPoint = true;
+        }
+
+        index = index + 1;
+    }
+
+    if !hasPoint {
+        tstring::appendCString(ref text, ".0");
+    }
+
+    return text;
+}

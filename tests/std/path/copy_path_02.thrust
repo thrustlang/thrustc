@@ -1,0 +1,27 @@
+/*
+ * Exercises path::copyPath on empty and single-component paths.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::path;
+
+fn main() s32 @public {
+    var empty := path::newPath();
+    var emptyCopy := path::copyPath(ref empty);
+
+    if !path::isEmpty(ref emptyCopy) { return 1; }
+    if path::len(ref emptyCopy) != 0 { return 2; }
+
+    var original := path::fromCString("x");
+    var copied := path::copyPath(ref original);
+
+    if !path::equals(ref original, ref copied) { return 3; }
+    if path::len(ref copied) != 1 { return 4; }
+
+    path::dropPath(ref original);
+    path::dropPath(ref copied);
+    path::dropPath(ref empty);
+    path::dropPath(ref emptyCopy);
+
+    return 0;
+}

@@ -1,0 +1,28 @@
+/*
+ * Exercises tstring::copyTString on empty and cleared strings.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::tstring;
+
+fn main() s32 @public {
+    var empty := tstring::newTString();
+    var emptyCopy := tstring::copyTString(ref empty);
+
+    if tstring::len(ref emptyCopy) != 0 { return 1; }
+    if !tstring::isEmpty(ref emptyCopy) { return 2; }
+
+    var hello := tstring::fromCString("hello");
+    var helloCopy := tstring::copyTString(ref hello);
+
+    tstring::clear(ref hello);
+    if tstring::len(ref helloCopy) != 5 { return 3; }
+    if !tstring::startsWith(ref helloCopy, "hello") { return 4; }
+
+    tstring::dropTString(ref hello);
+    tstring::dropTString(ref helloCopy);
+    tstring::dropTString(ref empty);
+    tstring::dropTString(ref emptyCopy);
+
+    return 0;
+}

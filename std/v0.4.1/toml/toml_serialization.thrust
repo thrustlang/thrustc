@@ -1,0 +1,474 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+import std::optional;
+import std::toml::toml_datetime;
+import std::toml::toml_file;
+import std::toml::toml_key;
+import std::toml::toml_number;
+import std::toml::toml_string;
+import std::toml::toml_value;
+import std::tstring;
+
+const TOML_SERIALIZE_MAX_DEPTH: usize @public = 512;
+
+fn writeValue(file: ptr[toml_file::TomlFile], node: u32, output: ptr[tstring::TString], depth: usize) bool {
+    if depth > TOML_SERIALIZE_MAX_DEPTH {
+        return false;
+    }
+
+    if !(toml_value::isValidNode(file, node)) {
+        return false;
+    }
+
+    var kind: u8 = toml_value::kind(file, node);
+
+    if kind == toml_value::TomlKind=>String {
+        var value: optional::Optional[ptr[tstring::TString]] = toml_value::stringAt(file, node);
+
+        if !(optional::isSome(ref value)) {
+            return false;
+        }
+
+        appendCharacter(output, '"');
+
+        if !(toml_string::appendEscaped(optional::unwrap(ref value), output)) {
+            return false;
+        }
+
+        appendCharacter(output, '"');
+
+        return true;
+    }
+
+    if kind == toml_value::TomlKind=>Boolean {
+        var value: optional::Optional[bool] = toml_value::boolAt(file, node);
+
+        if !(optional::isSome(ref value)) {
+            return false;
+        }
+
+        if optional::unwrap(ref value) {
+            tstring::appendCString(output, "true");
+        } else {
+            tstring::appendCString(output, "false");
+        }
+
+        return true;
+    }
+
+    if kind == toml_value::TomlKind=>Integer {
+        return appendRawOrFormatted(file, node, output);
+    }
+
+    if kind == toml_value::TomlKind=>Float {
+        return appendRawOrFormatted(file, node, output);
+    }
+
+    if kind == toml_value::TomlKind=>DateTime {
+        return appendRawOrFormatted(file, node, output);
+    }
+
+    if kind == toml_value::TomlKind=>Array {
+        var countValue: optional::Optional[usize] = toml_value::arrayLengthAt(file, node);
+
+        if !(optional::isSome(ref countValue)) {
+            return false;
+        }
+
+        var count: usize = optional::unwrap(ref countValue);
+
+        appendCharacter(output, '[');
+
+        var index: usize = 0;
+
+        while index < count {
+            if index > 0 {
+                appendCharacter(output, ',');
+                appendCharacter(output, ' ');
+            }
+
+            var child: u32 = toml_value::arrayGet(file, node, index);
+
+            if !(writeValue(file, child, output, depth + 1)) {
+                return false;
+            }
+
+            index = index + 1;
+        }
+
+        appendCharacter(output, ']');
+
+        return true;
+    }
+
+    if kind == toml_value::TomlKind=>Table {
+        var countValue: optional::Optional[usize] = toml_value::tableLengthAt(file, node);
+
+        if !(optional::isSome(ref countValue)) {
+            return false;
+        }
+
+        var count: usize = optional::unwrap(ref countValue);
+
+        appendCharacter(output, '{');
+
+        var index: usize = 0;
+
+        while index < count {
+            if index > 0 {
+                appendCharacter(output, ',');
+                appendCharacter(output, ' ');
+            }
+
+            var key: ptr[tstring::TString] = toml_value::tableKeyAt(file, node, index);
+
+            if key == nullptr {
+                return false;
+            }
+
+            if !(toml_key::appendKey(output, key)) {
+                return false;
+            }
+
+            appendCharacter(output, ' ');
+            appendCharacter(output, '=');
+            appendCharacter(output, ' ');
+
+            var child: u32 = toml_value::tableValueAt(file, node, index);
+
+            if !(writeValue(file, child, output, depth + 1)) {
+                return false;
+            }
+
+            index = index + 1;
+        }
+
+        appendCharacter(output, '}');
+
+        return true;
+    }
+
+    return false;
+}
+
+fn appendRawOrFormatted(file: ptr[toml_file::TomlFile], node: u32, output: ptr[tstring::TString]) bool {
+    var raw: optional::Optional[ptr[tstring::TString]] = toml_value::rawTextAt(file, node);
+
+    if optional::isSome(ref raw) {
+        var text: ptr[tstring::TString] = optional::unwrap(ref raw);
+
+        if text != nullptr && tstring::len(text) > 0 {
+            tstring::appendTString(output, text);
+
+            return true;
+        }
+    }
+
+    var kind: u8 = toml_value::kind(file, node);
+
+    if kind == toml_value::TomlKind=>Integer {
+        var value: optional::Optional[s64] = toml_value::integerAt(file, node);
+
+        if !(optional::isSome(ref value)) {
+            return false;
+        }
+
+        var text: tstring::TString = toml_number::formatInteger(optional::unwrap(ref value));
+
+        tstring::appendTString(output, ref text);
+        tstring::dropTString(ref text);
+
+        return true;
+    }
+
+    if kind == toml_value::TomlKind=>Float {
+        var value: optional::Optional[f64] = toml_value::floatAt(file, node);
+
+        if !(optional::isSome(ref value)) {
+            return false;
+        }
+
+        var text: tstring::TString = toml_number::formatFloat(optional::unwrap(ref value));
+
+        if tstring::len(ref text) == 0 {
+            tstring::dropTString(ref text);
+
+            return false;
+        }
+
+        tstring::appendTString(output, ref text);
+        tstring::dropTString(ref text);
+
+        return true;
+    }
+
+    if kind == toml_value::TomlKind=>DateTime {
+        var value: optional::Optional[toml_datetime::TomlDateTime] = toml_value::datetimeAt(file, node);
+
+        if !(optional::isSome(ref value)) {
+            return false;
+        }
+
+        var dateTime: toml_datetime::TomlDateTime = optional::unwrap(ref value);
+        var text: tstring::TString = toml_datetime::formatDateTime(ref dateTime);
+
+        tstring::appendTString(output, ref text);
+        tstring::dropTString(ref text);
+
+        return true;
+    }
+
+    return false;
+}
+
+fn writeKeyValue(file: ptr[toml_file::TomlFile], node: u32, output: ptr[tstring::TString]) bool {
+    var key: ptr[tstring::TString] = toml_value::keyOf(file, node);
+
+    if key == nullptr {
+        return false;
+    }
+
+    if !(toml_key::appendKey(output, key)) {
+        return false;
+    }
+
+    appendCharacter(output, ' ');
+    appendCharacter(output, '=');
+    appendCharacter(output, ' ');
+
+    return writeValue(file, node, output, 0);
+}
+
+fn writeTable(file: ptr[toml_file::TomlFile], table: u32, output: ptr[tstring::TString], prefix: ptr[tstring::TString], pretty: bool, depth: usize) bool {
+    if depth > TOML_SERIALIZE_MAX_DEPTH {
+        return false;
+    }
+
+    var count: usize = toml_value::childCount(file, table);
+    var index: usize = 0;
+
+    while index < count {
+        var child: u32 = toml_value::tableValueAt(file, table, index);
+
+        if child == toml_value::TOML_NONE {
+            return false;
+        }
+
+        var kind: u8 = toml_value::kind(file, child);
+
+        if kind == toml_value::TomlKind=>Table && !(toml_value::isInlineTable(file, child)) {
+            index = index + 1;
+            continue;
+        }
+
+        if kind == toml_value::TomlKind=>Array && toml_value::isArrayOfTables(file, child) {
+            index = index + 1;
+            continue;
+        }
+
+        if !(writeKeyValue(file, child, output)) {
+            return false;
+        }
+
+        appendCharacter(output, '\n');
+        index = index + 1;
+    }
+
+    index = 0;
+
+    while index < count {
+        var child: u32 = toml_value::tableValueAt(file, table, index);
+
+        if child == toml_value::TOML_NONE {
+            return false;
+        }
+
+        var kind: u8 = toml_value::kind(file, child);
+        var key: ptr[tstring::TString] = toml_value::keyOf(file, child);
+
+        if key == nullptr {
+            return false;
+        }
+
+        if kind == toml_value::TomlKind=>Table && !(toml_value::isInlineTable(file, child)) {
+            var path: tstring::TString = buildPath(prefix, key);
+
+            appendSectionSeparator(output, pretty);
+            appendCharacter(output, '[');
+            tstring::appendTString(output, ref path);
+            appendCharacter(output, ']');
+            appendCharacter(output, '\n');
+
+            var result: bool = writeTable(file, child, output, ref path, pretty, depth + 1);
+
+            tstring::dropTString(ref path);
+
+            if !(result) {
+                return false;
+            }
+        } else if kind == toml_value::TomlKind=>Array && toml_value::isArrayOfTables(file, child) {
+            var path: tstring::TString = buildPath(prefix, key);
+            var elementCount: usize = toml_value::childCount(file, child);
+            var elementIndex: usize = 0;
+
+            while elementIndex < elementCount {
+                var element: u32 = toml_value::arrayGet(file, child, elementIndex);
+
+                if element == toml_value::TOML_NONE {
+                    tstring::dropTString(ref path);
+
+                    return false;
+                }
+
+                appendSectionSeparator(output, pretty);
+                appendCharacter(output, '[');
+                appendCharacter(output, '[');
+                tstring::appendTString(output, ref path);
+                appendCharacter(output, ']');
+                appendCharacter(output, ']');
+                appendCharacter(output, '\n');
+
+                if !(writeTable(file, element, output, ref path, pretty, depth + 1)) {
+                    tstring::dropTString(ref path);
+
+                    return false;
+                }
+
+                elementIndex = elementIndex + 1;
+            }
+
+            tstring::dropTString(ref path);
+        }
+
+        index = index + 1;
+    }
+
+    return true;
+}
+
+fn buildPath(prefix: ptr[tstring::TString], key: ptr[tstring::TString]) tstring::TString {
+    var path: tstring::TString = tstring::copy(prefix);
+
+    if tstring::len(ref path) > 0 {
+        appendCharacter(ref path, '.');
+    }
+
+    toml_key::appendKey(ref path, key);
+
+    return path;
+}
+
+fn appendSectionSeparator(output: ptr[tstring::TString], pretty: bool) void {
+    var length: usize = tstring::len(output);
+
+    if length == 0 {
+        return;
+    }
+
+    if tstring::get(output, length - 1) != '\n' {
+        appendCharacter(output, '\n');
+    }
+
+    if pretty {
+        appendCharacter(output, '\n');
+    }
+}
+
+fn appendCharacter(output: ptr[tstring::TString], value: char) void {
+    tstring::pushUnicodeCodePoint(output, value as u32);
+}
+
+fn copyTextInto(text: ptr[tstring::TString], output: ptr[char], capacity: usize) usize {
+    var count: usize = tstring::len(text);
+
+    if count > capacity {
+        return 0;
+    }
+
+    var index: usize = 0;
+
+    while index < count {
+        output[index] = tstring::get(text, index);
+        index = index + 1;
+    }
+
+    return count;
+}
+
+fn stringifyNode(file: ptr[toml_file::TomlFile], node: u32) tstring::TString @public {
+    var output: tstring::TString = tstring::newTString();
+
+    if !(writeValue(file, node, ref output, 0)) {
+        tstring::clear(ref output);
+    }
+
+    return output;
+}
+
+fn stringifyNodeInto(file: ptr[toml_file::TomlFile], node: u32, output: ptr[char], capacity: usize) usize @public {
+    var text: tstring::TString = stringifyNode(file, node);
+    var written: usize = copyTextInto(ref text, output, capacity);
+
+    tstring::dropTString(ref text);
+
+    return written;
+}
+
+fn stringifyPretty(file: ptr[toml_file::TomlFile], indentWidth: usize) tstring::TString @public {
+    var output: tstring::TString = tstring::newTString();
+    var prefix: tstring::TString = tstring::newTString();
+
+    if !(writeTable(file, toml_value::root(file), ref output, ref prefix, true, 0)) {
+        tstring::clear(ref output);
+    }
+
+    tstring::dropTString(ref prefix);
+
+    return output;
+}
+
+fn stringify(file: ptr[toml_file::TomlFile]) tstring::TString @public {
+    var output: tstring::TString = tstring::newTString();
+    var prefix: tstring::TString = tstring::newTString();
+
+    if !(writeTable(file, toml_value::root(file), ref output, ref prefix, false, 0)) {
+        tstring::clear(ref output);
+    }
+
+    tstring::dropTString(ref prefix);
+
+    return output;
+}
+
+fn stringifyInto(file: ptr[toml_file::TomlFile], output: ptr[char], capacity: usize) usize @public {
+    var text: tstring::TString = stringify(file);
+    var written: usize = copyTextInto(ref text, output, capacity);
+
+    tstring::dropTString(ref text);
+
+    return written;
+}

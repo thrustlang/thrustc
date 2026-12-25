@@ -1,0 +1,405 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+/*
+ * Raw filesystem declarations.
+ *
+ * Linux descriptor and metadata calls follow the libc man pages. statx(2)
+ * keeps the metadata layout stable across architectures:
+ * https://man7.org/linux/man-pages/man2/statx.2.html
+ * Directory entries come from readdir(3):
+ * https://man7.org/linux/man-pages/man3/readdir.3.html
+ * Open flags, fdopen, symlink, readlink, realpath, chmod and utimensat use
+ * the same POSIX contracts:
+ * https://man7.org/linux/man-pages/man2/open.2.html
+ * https://man7.org/linux/man-pages/man3/fdopen.3.html
+ * https://man7.org/linux/man-pages/man2/symlink.2.html
+ * https://man7.org/linux/man-pages/man2/readlink.2.html
+ * https://man7.org/linux/man-pages/man3/realpath.3.html
+ * https://man7.org/linux/man-pages/man2/chmod.2.html
+ * https://man7.org/linux/man-pages/man2/utimensat.2.html
+ *
+ * macOS x86_64 exposes stat, lstat and readdir with a $INODE64 suffix. The
+ * libc project documents the split between Intel and Apple Silicon:
+ * https://github.com/rust-lang/libc/pull/1817
+ * realpath has a similar Darwin extension symbol.
+ *
+ * Windows declarations wrap the wide Win32 and UCRT entry points:
+ * https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew
+ * https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-findfirstfilew
+ * https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createsymboliclinkw
+ * https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/open-wopen
+ * https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/fdopen-wfdopen
+ *
+ */
+
+directive "--disable-warnings=W0010";
+directive "--disable-warnings=W0011";
+directive "--disable-warnings=W0012";
+directive "--disable-warnings=W0013";
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0024";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+// Shared ABI pieces. The Linux and Darwin stat structures are copied field by
+// field from the platform headers because Thrust has no union or opaque C type.
+// glibc x86_64 struct stat:
+// https://sourceware.org/git/?p=glibc.git;a=blob;f=sysdeps/unix/sysv/linux/x86/bits/struct_stat.h
+// macOS stat and dirent:
+// https://opensource.apple.com/source/xnu/
+struct Timespec @public {
+    tvSec: s64,
+    tvNsec: s64
+}
+
+struct StatxTimestamp @public {
+    tvSec: s64,
+    tvNsec: u32,
+    reserved: s32
+}
+
+struct LinuxStatx @public {
+    mask: u32,
+    blksize: u32,
+    attributes: u64,
+    nlink: u32,
+    uid: u32,
+    gid: u32,
+    mode: u16,
+    spare0: u16,
+    ino: u64,
+    size: u64,
+    blocks: u64,
+    attributesMask: u64,
+    atime: StatxTimestamp,
+    btime: StatxTimestamp,
+    ctime: StatxTimestamp,
+    mtime: StatxTimestamp,
+    rdevMajor: u32,
+    rdevMinor: u32,
+    devMajor: u32,
+    devMinor: u32,
+    mntId: u64,
+    dioMemAlign: u32,
+    dioOffsetAlign: u32,
+    spare3: array[u64; 12]
+}
+
+struct LinuxDirent @public {
+    ino: u64,
+    off: s64,
+    reclen: u16,
+    kind: u8,
+    name: array[char; 256]
+}
+
+struct DarwinStat @public {
+    dev: s32,
+    mode: u16,
+    nlink: u16,
+    ino: u64,
+    uid: u32,
+    gid: u32,
+    rdev: s32,
+    pad0: u32,
+    atime: Timespec,
+    mtime: Timespec,
+    ctime: Timespec,
+    birthtime: Timespec,
+    size: s64,
+    blocks: s64,
+    blksize: s32,
+    flags: u32,
+    gen: u32,
+    lspare: s32,
+    qspare: array[s64; 2]
+}
+
+struct DarwinDirent @public {
+    ino: u64,
+    seekoff: s64,
+    reclen: u16,
+    namlen: u16,
+    kind: u8,
+    name: array[char; 1024]
+}
+
+struct FileTime @public {
+    low: u32,
+    high: u32
+}
+
+struct Win32FindDataW @public {
+    attributes: u32,
+    creationTime: FileTime,
+    accessTime: FileTime,
+    writeTime: FileTime,
+    sizeHigh: u32,
+    sizeLow: u32,
+    reserved0: u32,
+    reserved1: u32,
+    fileName: array[u16; 260],
+    alternateFileName: array[u16; 14],
+    padding: array[u8; 16]
+}
+
+struct ByHandleFileInformation @public {
+    attributes: u32,
+    creationTime: FileTime,
+    accessTime: FileTime,
+    writeTime: FileTime,
+    volumeSerialNumber: u32,
+    sizeHigh: u32,
+    sizeLow: u32,
+    numberOfLinks: u32,
+    fileIndexHigh: u32,
+    fileIndexLow: u32
+}
+
+// Flags and codes are explicit values so the compiler does not depend on C
+// header layout. Windows attributes and creation flags come from the file API
+// documentation:
+// https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew
+const SEEK_SET: s32 @public = 0;
+const SEEK_CUR: s32 @public = 1;
+const SEEK_END: s32 @public = 2;
+
+const ACCESS_F_OK: s32 @public = 0;
+const ACCESS_X_OK: s32 @public = 1;
+const ACCESS_W_OK: s32 @public = 2;
+const ACCESS_R_OK: s32 @public = 4;
+
+const DT_UNKNOWN: u8 @public = 0;
+const DT_FIFO: u8 @public = 1;
+const DT_CHR: u8 @public = 2;
+const DT_DIR: u8 @public = 4;
+const DT_BLK: u8 @public = 6;
+const DT_REG: u8 @public = 8;
+const DT_LNK: u8 @public = 10;
+const DT_SOCK: u8 @public = 12;
+
+const S_IFMT: u32 @public = 0xF000;
+const S_IFSOCK: u32 @public = 0xC000;
+const S_IFLNK: u32 @public = 0xA000;
+const S_IFREG: u32 @public = 0x8000;
+const S_IFBLK: u32 @public = 0x6000;
+const S_IFDIR: u32 @public = 0x4000;
+const S_IFCHR: u32 @public = 0x2000;
+const S_IFIFO: u32 @public = 0x1000;
+
+const LINUX_O_RDONLY: s32 @public = 0x0000;
+const LINUX_O_WRONLY: s32 @public = 0x0001;
+const LINUX_O_RDWR: s32 @public = 0x0002;
+const LINUX_O_CREAT: s32 @public = 0x0040;
+const LINUX_O_EXCL: s32 @public = 0x0080;
+const LINUX_O_TRUNC: s32 @public = 0x0200;
+const LINUX_O_APPEND: s32 @public = 0x0400;
+const LINUX_O_CLOEXEC: s32 @public = 0x080000;
+
+const DARWIN_O_RDONLY: s32 @public = 0x0000;
+const DARWIN_O_WRONLY: s32 @public = 0x0001;
+const DARWIN_O_RDWR: s32 @public = 0x0002;
+const DARWIN_O_CREAT: s32 @public = 0x0200;
+const DARWIN_O_EXCL: s32 @public = 0x0800;
+const DARWIN_O_TRUNC: s32 @public = 0x0400;
+const DARWIN_O_APPEND: s32 @public = 0x0008;
+const DARWIN_O_CLOEXEC: s32 @public = 0x1000000;
+
+const WIN_O_RDONLY: s32 @public = 0x0000;
+const WIN_O_WRONLY: s32 @public = 0x0001;
+const WIN_O_RDWR: s32 @public = 0x0002;
+const WIN_O_APPEND: s32 @public = 0x0008;
+const WIN_O_CREAT: s32 @public = 0x0100;
+const WIN_O_TRUNC: s32 @public = 0x0200;
+const WIN_O_EXCL: s32 @public = 0x0400;
+const WIN_O_BINARY: s32 @public = 0x8000;
+const WIN_S_IREAD: s32 @public = 0x0100;
+const WIN_S_IWRITE: s32 @public = 0x0080;
+
+const WIN_GENERIC_READ: u32 @public = 0x80000000;
+const WIN_GENERIC_WRITE: u32 @public = 0x40000000;
+const WIN_FILE_SHARE_READ: u32 @public = 0x00000001;
+const WIN_FILE_SHARE_WRITE: u32 @public = 0x00000002;
+const WIN_FILE_SHARE_DELETE: u32 @public = 0x00000004;
+const WIN_FILE_READ_ATTRIBUTES: u32 @public = 0x00000080;
+const WIN_CREATE_NEW: u32 @public = 1;
+const WIN_CREATE_ALWAYS: u32 @public = 2;
+const WIN_OPEN_EXISTING: u32 @public = 3;
+const WIN_OPEN_ALWAYS: u32 @public = 4;
+const WIN_TRUNCATE_EXISTING: u32 @public = 5;
+const WIN_FILE_ATTRIBUTE_READONLY: u32 @public = 0x00000001;
+const WIN_FILE_ATTRIBUTE_DIRECTORY: u32 @public = 0x00000010;
+const WIN_FILE_ATTRIBUTE_NORMAL: u32 @public = 0x00000080;
+const WIN_FILE_ATTRIBUTE_REPARSE_POINT: u32 @public = 0x00000400;
+const WIN_FILE_FLAG_BACKUP_SEMANTICS: u32 @public = 0x02000000;
+const WIN_FILE_FLAG_OPEN_REPARSE_POINT: u32 @public = 0x00200000;
+const WIN_MOVEFILE_REPLACE_EXISTING: u32 @public = 0x00000001;
+const WIN_MOVEFILE_WRITE_THROUGH: u32 @public = 0x00000008;
+const WIN_CP_UTF8: u32 @public = 65001;
+const WIN_MB_ERR_INVALID_CHARS: u32 @public = 0x00000008;
+const WIN_WC_ERR_INVALID_CHARS: u32 @public = 0x00000080;
+const WIN_INVALID_FILE_ATTRIBUTES: u32 @public = 0xFFFFFFFF;
+const WIN_INVALID_HANDLE_VALUE: s64 @public = -1;
+
+const AT_SYMLINK_NOFOLLOW: s32 @public = 0x100;
+const STATX_BASIC_STATS: u32 @public = 0x7FF;
+
+const WIN_FILE_WRITE_ATTRIBUTES: u32 @public = 0x00000100;
+const WIN_SYMBOLIC_LINK_FLAG_DIRECTORY: u32 @public = 0x00000001;
+const WIN_SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE: u32 @public = 0x00000002;
+const WIN_FSCTL_GET_REPARSE_POINT: u32 @public = 0x000900A8;
+const WIN_IO_REPARSE_TAG_SYMLINK: u32 @public = 0xA000000C;
+const WIN_IO_REPARSE_TAG_MOUNT_POINT: u32 @public = 0xA0000003;
+const WIN_MAX_REPARSE_DATA_BUFFER_SIZE: usize @public = 16384;
+
+const AT_FDCWD: s32 @public = -100;
+
+const LINUX_ENOENT: s32 @public = 2;
+const LINUX_EPERM: s32 @public = 1;
+const LINUX_EACCES: s32 @public = 13;
+const LINUX_EEXIST: s32 @public = 17;
+const LINUX_ENOTDIR: s32 @public = 20;
+const LINUX_EISDIR: s32 @public = 21;
+const LINUX_EINVAL: s32 @public = 22;
+const LINUX_ENFILE: s32 @public = 23;
+const LINUX_EMFILE: s32 @public = 24;
+const LINUX_ENOSPC: s32 @public = 28;
+const LINUX_EROFS: s32 @public = 30;
+const LINUX_ENAMETOOLONG: s32 @public = 36;
+const LINUX_ENOTEMPTY: s32 @public = 39;
+const LINUX_ELOOP: s32 @public = 40;
+const LINUX_EXDEV: s32 @public = 18;
+const LINUX_EBUSY: s32 @public = 16;
+
+const DARWIN_ENOENT: s32 @public = 2;
+const DARWIN_EPERM: s32 @public = 1;
+const DARWIN_EACCES: s32 @public = 13;
+const DARWIN_EEXIST: s32 @public = 17;
+const DARWIN_ENOTDIR: s32 @public = 20;
+const DARWIN_EISDIR: s32 @public = 21;
+const DARWIN_EINVAL: s32 @public = 22;
+const DARWIN_ENFILE: s32 @public = 23;
+const DARWIN_EMFILE: s32 @public = 24;
+const DARWIN_ENOSPC: s32 @public = 28;
+const DARWIN_EROFS: s32 @public = 30;
+const DARWIN_ENAMETOOLONG: s32 @public = 63;
+const DARWIN_ENOTEMPTY: s32 @public = 66;
+const DARWIN_ELOOP: s32 @public = 62;
+const DARWIN_EXDEV: s32 @public = 18;
+const DARWIN_EBUSY: s32 @public = 16;
+
+const WIN_ERROR_FILE_NOT_FOUND: s32 @public = 2;
+const WIN_ERROR_PATH_NOT_FOUND: s32 @public = 3;
+const WIN_ERROR_TOO_MANY_OPEN_FILES: s32 @public = 4;
+const WIN_ERROR_ACCESS_DENIED: s32 @public = 5;
+const WIN_ERROR_NOT_SAME_DEVICE: s32 @public = 17;
+const WIN_ERROR_WRITE_PROTECT: s32 @public = 19;
+const WIN_ERROR_SHARING_VIOLATION: s32 @public = 32;
+const WIN_ERROR_FILE_EXISTS: s32 @public = 80;
+const WIN_ERROR_INVALID_PARAMETER: s32 @public = 87;
+const WIN_ERROR_DISK_FULL: s32 @public = 112;
+const WIN_ERROR_INVALID_NAME: s32 @public = 123;
+const WIN_ERROR_DIR_NOT_EMPTY: s32 @public = 145;
+const WIN_ERROR_ALREADY_EXISTS: s32 @public = 183;
+const WIN_ERROR_DIRECTORY: s32 @public = 267;
+
+fn statx(dirfd: s32, path: CString, flags: s32, mask: u32, buffer: ptr) s32 @public @extern("statx") @convention("C");
+
+fn linuxErrnoLocation() ptr[s32] @public @extern("__errno_location") @convention("C");
+fn darwinErrnoLocation() ptr[s32] @public @extern("__error") @convention("C");
+fn windowsErrnoLocation() ptr[s32] @public @extern("_errno") @convention("C");
+
+fn statPath64(path: CString, buffer: ptr) s32 @public @extern("stat$INODE64") @convention("C");
+fn statPathPlain(path: CString, buffer: ptr) s32 @public @extern("stat") @convention("C");
+
+fn lstatPath64(path: CString, buffer: ptr) s32 @public @extern("lstat$INODE64") @convention("C");
+fn lstatPathPlain(path: CString, buffer: ptr) s32 @public @extern("lstat") @convention("C");
+
+fn readDirEntry64(directory: ptr) ptr @public @extern("readdir$INODE64") @convention("C");
+fn readDirEntryPlain(directory: ptr) ptr @public @extern("readdir") @convention("C");
+
+fn realPath64(path: CString, resolved: ptr) ptr @public @extern("realpath$DARWIN_EXTSN") @convention("C");
+fn realPathPlain(path: CString, resolved: ptr) ptr @public @extern("realpath") @convention("C");
+
+fn openPath(path: CString, flags: s32, mode: u32) s32 @public @extern("open") @convention("C");
+fn closeDescriptor(descriptor: s32) s32 @public @extern("close") @convention("C");
+fn readDescriptor(descriptor: s32, buffer: ptr, count: usize) ssize @public @extern("read") @convention("C");
+fn writeDescriptor(descriptor: s32, buffer: ptr, count: usize) ssize @public @extern("write") @convention("C");
+fn seekDescriptor(descriptor: s32, offset: s64, whence: s32) s64 @public @extern("lseek") @convention("C");
+fn truncateDescriptor(descriptor: s32, length: s64) s32 @public @extern("ftruncate") @convention("C");
+fn syncDescriptor(descriptor: s32) s32 @public @extern("fsync") @convention("C");
+fn openStream(descriptor: s32, mode: CString) ptr @public @extern("fdopen") @convention("C");
+fn fileDescriptor(stream: ptr) s32 @public @extern("fileno") @convention("C");
+fn seekStream(stream: ptr, offset: s64, whence: s32) s32 @public @extern("fseeko") @convention("C");
+fn tellStream(stream: ptr) s64 @public @extern("ftello") @convention("C");
+fn makeDirectory(path: CString, mode: u32) s32 @public @extern("mkdir") @convention("C");
+fn removeDirectory(path: CString) s32 @public @extern("rmdir") @convention("C");
+fn removeFile(path: CString) s32 @public @extern("unlink") @convention("C");
+fn renamePath(oldPath: CString, newPath: CString) s32 @public @extern("rename") @convention("C");
+fn changeDirectory(path: CString) s32 @public @extern("chdir") @convention("C");
+fn currentDirectory(buffer: ptr, size: usize) ptr @public @extern("getcwd") @convention("C");
+fn openDirectory(path: CString) ptr @public @extern("opendir") @convention("C");
+fn closeDirectory(directory: ptr) s32 @public @extern("closedir") @convention("C");
+fn accessPath(path: CString, mode: s32) s32 @public @extern("access") @convention("C");
+fn updateTimes(dirfd: s32, path: CString, times: ptr, flags: s32) s32 @public @extern("utimensat") @convention("C");
+fn changeMode(path: CString, mode: u32) s32 @public @extern("chmod") @convention("C");
+fn createSymbolicLink(target: CString, linkPath: CString) s32 @public @extern("symlink") @convention("C");
+fn readSymbolicLink(path: CString, buffer: ptr, size: usize) ssize @public @extern("readlink") @convention("C");
+fn errorString(code: s32) CString @public @extern("strerror") @convention("C");
+
+fn winOpen(path: ptr[u16], flags: s32, mode: s32) s32 @public @extern("_wopen") @convention("C");
+fn winFdopen(descriptor: s32, mode: CString) ptr @public @extern("_fdopen") @convention("C");
+fn winCloseDescriptor(descriptor: s32) s32 @public @extern("_close") @convention("C");
+fn winCommitDescriptor(descriptor: s32) s32 @public @extern("_commit") @convention("C");
+fn winChangeSize(descriptor: s32, size: s64) s32 @public @extern("_chsize_s") @convention("C");
+fn winFileDescriptor(stream: ptr) s32 @public @extern("_fileno") @convention("C");
+fn winSeekStream(stream: ptr, offset: s64, whence: s32) s32 @public @extern("_fseeki64") @convention("C");
+fn winTellStream(stream: ptr) s64 @public @extern("_ftelli64") @convention("C");
+fn createFile(path: ptr[u16], access: u32, share: u32, security: ptr, creation: u32, flags: u32, templateFile: ptr) ptr @public @extern("CreateFileW") @convention("C");
+fn closeHandle(handle: ptr) s32 @public @extern("CloseHandle") @convention("C");
+fn getFileInformation(handle: ptr, information: ptr) s32 @public @extern("GetFileInformationByHandle") @convention("C");
+fn getFileSize(handle: ptr, size: ptr[s64]) s32 @public @extern("GetFileSizeEx") @convention("C");
+fn setFilePointer(handle: ptr, distance: s64, newPosition: ptr[s64], method: u32) s32 @public @extern("SetFilePointerEx") @convention("C");
+fn setEndOfFile(handle: ptr) s32 @public @extern("SetEndOfFile") @convention("C");
+fn flushFileBuffers(handle: ptr) s32 @public @extern("FlushFileBuffers") @convention("C");
+fn deleteFile(path: ptr[u16]) s32 @public @extern("DeleteFileW") @convention("C");
+fn winCreateDirectory(path: ptr[u16], security: ptr) s32 @public @extern("CreateDirectoryW") @convention("C");
+fn winRemoveDirectory(path: ptr[u16]) s32 @public @extern("RemoveDirectoryW") @convention("C");
+fn moveFile(oldPath: ptr[u16], newPath: ptr[u16], flags: u32) s32 @public @extern("MoveFileExW") @convention("C");
+fn getFileAttributes(path: ptr[u16]) u32 @public @extern("GetFileAttributesW") @convention("C");
+fn findFirstFile(pattern: ptr[u16], data: ptr) ptr @public @extern("FindFirstFileW") @convention("C");
+fn findNextFile(handle: ptr, data: ptr) s32 @public @extern("FindNextFileW") @convention("C");
+fn findClose(handle: ptr) s32 @public @extern("FindClose") @convention("C");
+fn getCurrentDirectory(size: u32, buffer: ptr[u16]) u32 @public @extern("GetCurrentDirectoryW") @convention("C");
+fn setFileAttributes(path: ptr[u16], attributes: u32) s32 @public @extern("SetFileAttributesW") @convention("C");
+fn winCreateSymbolicLink(linkPath: ptr[u16], targetPath: ptr[u16], flags: u32) u8 @public @extern("CreateSymbolicLinkW") @convention("C");
+fn deviceIoControl(handle: ptr, code: u32, input: ptr, inputSize: u32, output: ptr, outputSize: u32, returned: ptr[u32], overlapped: ptr) s32 @public @extern("DeviceIoControl") @convention("C");
+fn setFileTime(handle: ptr, creation: ptr, access: ptr, writeTime: ptr) s32 @public @extern("SetFileTime") @convention("C");
+
+fn setCurrentDirectory(path: ptr[u16]) s32 @public @extern("SetCurrentDirectoryW") @convention("C");
+fn getFullPathName(path: ptr[u16], size: u32, buffer: ptr[u16], filePart: ptr) u32 @public @extern("GetFullPathNameW") @convention("C");
+fn getFinalPathNameByHandle(handle: ptr, buffer: ptr[u16], size: u32, flags: u32) u32 @public @extern("GetFinalPathNameByHandleW") @convention("C");
+fn multiByteToWideChar(codePage: u32, flags: u32, source: ptr[char], sourceLength: s32, destination: ptr[u16], destinationLength: s32) s32 @public @extern("MultiByteToWideChar") @convention("C");
+fn wideCharToMultiByte(codePage: u32, flags: u32, source: ptr[u16], sourceLength: s32, destination: ptr[char], destinationLength: s32, defaultChar: ptr[char], usedDefaultChar: ptr[s32]) s32 @public @extern("WideCharToMultiByte") @convention("C");
+fn getLastError() u32 @public @extern("GetLastError") @convention("C");
+fn errnoLocation() ptr[s32] @public @extern("_errno") @convention("C");

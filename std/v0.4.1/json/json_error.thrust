@@ -1,0 +1,122 @@
+/*
+
+    Copyright (C) 2026  Thrust Programming Language
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+directive "--disable-warnings=W0015";
+directive "--disable-warnings=W0016";
+directive "--disable-warnings=W0017";
+directive "--disable-warnings=W0020";
+directive "--disable-warnings=W0024";
+directive "--disable-warnings=W0028";
+directive "--disable-warnings=W0030";
+
+enum JsonErrorKind @public {
+    None: u8 = 0;
+    UnexpectedEnd: u8 = 1;
+    UnexpectedToken: u8 = 2;
+    InvalidNumber: u8 = 3;
+    NumberOutOfRange: u8 = 4;
+    InvalidString: u8 = 5;
+    InvalidEscape: u8 = 6;
+    InvalidUTF8: u8 = 7;
+    DuplicateKey: u8 = 8;
+    DepthLimit: u8 = 9;
+    TrailingData: u8 = 10;
+    OutOfMemory: u8 = 11;
+}
+
+struct JsonError @public {
+    kind: u8,
+    offset: usize,
+    line: u32,
+    column: u32,
+    hasError: bool
+}
+
+fn newJsonError() JsonError @public {
+    return new JsonError {
+        kind: JsonErrorKind=>None,
+        offset: 0,
+        line: 1,
+        column: 1,
+        hasError: false
+    };
+}
+
+fn makeJsonError(kind: u8, offset: usize, line: u32, column: u32) JsonError @public {
+    return new JsonError {
+        kind: kind,
+        offset: offset,
+        line: line,
+        column: column,
+        hasError: kind != JsonErrorKind=>None
+    };
+}
+
+fn jsonErrorMessage(kind: u8) CString @public {
+    if kind == JsonErrorKind=>UnexpectedEnd {
+        return "unexpected end of input";
+    }
+
+    if kind == JsonErrorKind=>UnexpectedToken {
+        return "unexpected token";
+    }
+
+    if kind == JsonErrorKind=>InvalidNumber {
+        return "invalid number";
+    }
+
+    if kind == JsonErrorKind=>NumberOutOfRange {
+        return "number out of range";
+    }
+
+    if kind == JsonErrorKind=>InvalidString {
+        return "invalid string";
+    }
+
+    if kind == JsonErrorKind=>InvalidEscape {
+        return "invalid escape";
+    }
+
+    if kind == JsonErrorKind=>InvalidUTF8 {
+        return "invalid UTF-8";
+    }
+
+    if kind == JsonErrorKind=>DuplicateKey {
+        return "duplicate object key";
+    }
+
+    if kind == JsonErrorKind=>DepthLimit {
+        return "maximum nesting depth exceeded";
+    }
+
+    if kind == JsonErrorKind=>TrailingData {
+        return "trailing data after JSON value";
+    }
+
+    if kind == JsonErrorKind=>OutOfMemory {
+        return "out of memory";
+    }
+
+    return "";
+}
+
+fn jsonErrorHasError(error: ptr[JsonError]) bool @public {
+    return error->hasError;
+}
+
