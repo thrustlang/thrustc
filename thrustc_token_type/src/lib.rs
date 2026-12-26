@@ -121,6 +121,7 @@ pub enum TokenType {
     Dealloc,
     Deallocator,
     RuntimeDealloc,
+    CopyConstructor,
     Promote,
 
     // Compile-time conditional compilation
@@ -223,6 +224,8 @@ pub enum TokenType {
     AtomicFence,
     HasDeallocator,
     DeallocatorOf,
+    HasCopyConstructor,
+    CopyConstructorOf,
 
     // -- ARC Weak Builtins --
     ARCRTWeakDowngrade,

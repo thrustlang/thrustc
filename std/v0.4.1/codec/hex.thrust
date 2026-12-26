@@ -207,3 +207,21 @@ fn encodedLength(length: usize) usize @public {
 fn decodedLength(length: usize) usize @public {
     return length / 2;
 }
+
+fn dropHexDecodeResult(value: ptr[HexDecodeResult]) void @public @deallocator(HexDecodeResult) {
+    @if(isArcSafetyActive()) {
+        var data: tarray::TArray[u8] = value->data;
+
+        tarray::dropTArray[u8](ref data);
+
+        value->data = tarray::newTArray[u8]();
+        value->ok = false;
+    } @else {}
+}
+
+fn copyHexDecodeResult(value: ptr[HexDecodeResult]) HexDecodeResult @public {
+    return new HexDecodeResult {
+        data: tarray::copyTArray[u8](value.data),
+        ok: value->ok
+    };
+}

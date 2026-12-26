@@ -1,0 +1,57 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::tstring;
+
+struct Inner {
+    label: tstring::TString,
+    values: vec::Vector[s32]
+}
+
+struct Middle {
+    inner: Inner,
+    tags: vec::Vector[tstring::TString]
+}
+
+struct Outer {
+    middle: Middle,
+    name: tstring::TString,
+    flag: bool
+}
+
+fn main() s32 @public {
+    var values := vec::newVector[s32]();
+    vec::push[s32](ref values, 1);
+    vec::push[s32](ref values, 2);
+
+    var tags := vec::newVector[tstring::TString]();
+    vec::push[tstring::TString](ref tags, tstring::fromCString("tag"));
+
+    var inner := new Inner {
+        label: tstring::fromCString("inner"),
+        values: values
+    };
+    var middle := new Middle {
+        inner: inner,
+        tags: tags
+    };
+    var outer := new Outer {
+        middle: middle,
+        name: tstring::fromCString("outer"),
+        flag: true
+    };
+
+    var label: tstring::TString = outer->middle->inner->label;
+
+    if tstring::len(ref label) != 5 { return 1; }
+
+    var nestedValues: vec::Vector[s32] = outer->middle->inner->values;
+    var nestedTags: vec::Vector[tstring::TString] = outer->middle->tags;
+
+    if vec::getLength[s32](ref nestedValues) != 2 { return 2; }
+    if vec::getLength[tstring::TString](ref nestedTags) != 1 { return 3; }
+    if !outer->flag { return 4; }
+
+    return 0;
+}

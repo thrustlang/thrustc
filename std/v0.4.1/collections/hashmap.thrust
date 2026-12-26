@@ -89,15 +89,74 @@ fn withCapacity [K, V] (capacity: usize) HashMap[K, V] @public {
 
 fn dropHashMap [K, V] (map: ptr[HashMap[K, V]]) void @public @deallocator {
     clear(map);
-    
+
     if map->entries != nullptr {
         mem::freeMemory(map->entries as ptr);
     }
-    
+
     map->entries = nullptr;
     map->length = 0;
     map->capacity = 0;
     map->tombstones = 0;
+}
+
+fn copyHashMap [K, V] (map: ptr[HashMap[K, V]]) HashMap[K, V] @public {
+    var result: HashMap[K, V] = newHashMap[K, V]();
+
+    result->seed0 = map->seed0;
+    result->seed1 = map->seed1;
+    result->keyMode = map->keyMode;
+    result->keySize = map->keySize;
+    result->keyMarker = map->keyMarker;
+
+    if map->capacity == 0 || map->entries == nullptr {
+        return result;
+    }
+
+    result->entries = (mem::allocateInitializedMemory(map->capacity, sizeOf(HashMapEntry[V]))) as ptr[HashMapEntry[V]];
+    result->capacity = map->capacity;
+    result->tombstones = map->tombstones;
+    result->length = map->length;
+
+    var index: usize = 0;
+
+    while index < map->capacity {
+        var entry: ptr[HashMapEntry[V]] = result->entries[index];
+        var sourceEntry: ptr[HashMapEntry[V]] = map->entries[index];
+
+        if entryState(sourceEntry) == ENTRY_OCCUPIED {
+            var keySize: usize = sourceEntry->keySize;
+            var keyCopy: ptr = nullptr;
+
+            if keySize > 0 {
+                keyCopy = mem::allocateMemory(keySize);
+                mem::copyMemory(keyCopy, sourceEntry->key, keySize);
+            }
+
+            var valueCopy: V = sourceEntry->value;
+
+            @if(hasCopyConstructor(V)) {
+                var copier: Fn[ptr[V]] -> V = copyConstructorOf(V);
+
+                valueCopy = copier(ref valueCopy);
+            } @else {}
+
+            entry->key = keyCopy;
+            entry->keySize = keySize;
+            entry->value = valueCopy;
+            entry->hash = sourceEntry->hash;
+            setEntryState(entry, ENTRY_OCCUPIED);
+        } else {
+            entry->key = nullptr;
+            entry->keySize = 0;
+            entry->hash = sourceEntry->hash;
+            setEntryState(entry, entryState(sourceEntry));
+        }
+
+        index = index + 1;
+    }
+
+    return result;
 }
 
 fn freeEntryKey [V] (entry: ptr[HashMapEntry[V]]) void {
@@ -107,6 +166,15 @@ fn freeEntryKey [V] (entry: ptr[HashMapEntry[V]]) void {
 
     entry->key = nullptr;
     entry->keySize = 0;
+}
+
+fn clearEntryValue [V] (entry: ptr[HashMapEntry[V]]) void {
+    @if(isArcSafetyActive()) {
+        @if(hasDeallocator(V)) {
+            var empty: V;
+            entry->value = empty;
+        } @else {}
+    } @else {}
 }
 
 fn insert [K, V] (map: ptr[HashMap[K, V]], key: ptr, value: V) bool @public {
@@ -173,8 +241,11 @@ fn remove [K, V] (map: ptr[HashMap[K, V]], key: ptr) bool @public {
             && entryHash(map->entries[index]) == hash
             && entryKeyEquals(map->entries[index], map, key, keySize)
         {
-            freeEntryKey(map->entries[index]);
-            setEntryState(map->entries[index], ENTRY_TOMBSTONE);
+            var entry: ptr[HashMapEntry[V]] = map->entries[index];
+
+            clearEntryValue[V](entry);
+            freeEntryKey(entry);
+            setEntryState(entry, ENTRY_TOMBSTONE);
             map->length = map->length - 1;
             map->tombstones = map->tombstones + 1;
 
@@ -349,7 +420,20 @@ fn clear [K, V] (map: ptr[HashMap[K, V]]) void @public {
 
     while index < map->capacity {
         if entryState(map->entries[index]) == ENTRY_OCCUPIED {
-            freeEntryKey(map->entries[index]);
+            var entry: ptr[HashMapEntry[V]] = map->entries[index];
+
+            clearEntryValue[V](entry);
+
+            @if(isArcSafetyActive()) {
+                @if(hasDeallocator(K)) {
+                    if map->keyMode == KEY_MODE_RAW && entry.key != nullptr {
+                        var keyDropper: Fn[ptr] -> s32 = deallocatorOf(K);
+                        var keyIgnored: s32 = keyDropper(entry.key);
+                    }
+                } @else {}
+            } @else {}
+
+            freeEntryKey(entry);
         }
 
         setEntryState(map->entries[index], ENTRY_EMPTY);
@@ -474,11 +558,32 @@ fn setEntry [K, V] (entry: ptr[HashMapEntry[V]], map: ptr[HashMap[K, V]], key: p
 }
 
 fn copyEntry [V] (target: ptr[HashMapEntry[V]], source: ptr[HashMapEntry[V]]) void {
-    target->key = source->key;
-    target->keySize = source->keySize;
-    target->value = source->value;
-    target->hash = source->hash;
-    target->state = source->state;
+    mem::copyMemory(target as ptr, source as ptr, sizeOf(HashMapEntry[V]));
+}
+
+fn copyHashMapEntry [V] (entry: ptr[HashMapEntry[V]]) HashMapEntry[V] @public {
+    var keyCopy: ptr = nullptr;
+
+    if entry->key != nullptr && entry->keySize > 0 {
+        keyCopy = mem::allocateMemory(entry->keySize);
+        mem::copyMemory(keyCopy, entry->key, entry->keySize);
+    }
+
+    var valueCopy: V = entry->value;
+
+    @if(hasCopyConstructor(V)) {
+        var copier: Fn[ptr[V]] -> V = copyConstructorOf(V);
+
+        valueCopy = copier(ref valueCopy);
+    } @else {}
+
+    return new HashMapEntry[V] {
+        key: keyCopy,
+        keySize: entry->keySize,
+        value: valueCopy,
+        hash: entry->hash,
+        state: entry->state
+    };
 }
 
 fn entryKeyEquals [K, V] (entry: ptr[HashMapEntry[V]], map: ptr[HashMap[K, V]], key: ptr, keySize: usize) bool {

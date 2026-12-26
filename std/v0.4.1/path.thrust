@@ -57,6 +57,14 @@ struct PathPart @public {
     length: usize
 }
 
+fn copyPathPart(value: ptr[PathPart]) PathPart @public {
+    return new PathPart {
+        found: value->found,
+        start: value->start,
+        length: value->length
+    };
+}
+
 @if(isWindows()) const PATH_SEPARATOR: char @public = '\\';
 @else const PATH_SEPARATOR: char @public = '/';
 

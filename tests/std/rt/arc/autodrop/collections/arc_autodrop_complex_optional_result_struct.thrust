@@ -1,0 +1,54 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::optional;
+import std::result;
+import std::tstring;
+
+struct Bundle {
+    name: tstring::TString,
+    values: vec::Vector[tstring::TString]
+}
+
+fn makeBundle(name: CString, count: usize) Bundle {
+    var values := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < count {
+        vec::push[tstring::TString](ref values, tstring::fromCString("item"));
+        index = index + 1;
+    }
+
+    return new Bundle {
+        name: tstring::fromCString(name),
+        values: values
+    };
+}
+
+fn main() s32 @public {
+    var bundle := makeBundle("bundle", 3);
+    var outcome := result::newResult[Bundle, tstring::TString](
+        bundle,
+        tstring::fromCString("error"),
+        true
+    );
+    var wrapped := optional::some[result::Result[Bundle, tstring::TString]](outcome);
+
+    if !optional::isSome[result::Result[Bundle, tstring::TString]](ref wrapped) { return 1; }
+
+    var inner: result::Result[Bundle, tstring::TString] = optional::unwrap[result::Result[Bundle, tstring::TString]](ref wrapped);
+
+    if !result::isOk[Bundle, tstring::TString](ref inner) { return 2; }
+
+    var payload: Bundle = inner->value;
+    var name: tstring::TString = payload->name;
+
+    if tstring::len(ref name) != 6 { return 3; }
+
+    var payloadValues: vec::Vector[tstring::TString] = payload->values;
+
+    if vec::getLength[tstring::TString](ref payloadValues) != 3 { return 4; }
+
+    return 0;
+}

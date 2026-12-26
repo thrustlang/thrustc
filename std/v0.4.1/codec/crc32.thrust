@@ -110,3 +110,10 @@ fn toTString(value: u32) tstring::TString @public {
 fn toCString(text: ptr[tstring::TString]) CString @public {
     return tstring::toCString(text);
 }
+
+fn copyCrc32DecodeResult(value: ptr[Crc32DecodeResult]) Crc32DecodeResult @public {
+    return new Crc32DecodeResult {
+        value: value->value,
+        ok: value->ok
+    };
+}

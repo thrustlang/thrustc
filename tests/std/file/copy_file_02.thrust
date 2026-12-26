@@ -1,0 +1,38 @@
+/*
+ * Exercises file::copyDirectoryEntry and file::copyDirectory.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::file;
+import std::path;
+import std::tstring;
+
+fn main() s32 @public {
+    var entry := new file::DirectoryEntry {
+        name: tstring::fromCString("name"),
+        path: path::fromCString("a/b"),
+        kind: 1
+    };
+
+    var entryCopy := file::copyDirectoryEntry(ref entry);
+
+    if entryCopy->kind != 1 { return 1; }
+    if !tstring::equals(entryCopy.name, entry.name) { return 2; }
+
+    var directory := file::newDirectory();
+    directory->open = true;
+
+    var directoryCopy := file::copyDirectory(ref directory);
+
+    if directoryCopy->open != true { return 3; }
+
+    directory->open = false;
+    if directoryCopy->open != true { return 4; }
+
+    file::dropDirectoryEntry(ref entry);
+    file::dropDirectoryEntry(ref entryCopy);
+    file::dropDirectory(ref directory);
+    file::dropDirectory(ref directoryCopy);
+
+    return 0;
+}

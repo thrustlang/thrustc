@@ -1,0 +1,52 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::result;
+import std::tstring;
+
+fn main() s32 @public {
+    var values := vec::newVector[result::Result[tstring::TString, tstring::TString]]();
+
+    vec::push[result::Result[tstring::TString, tstring::TString]](
+        ref values,
+        result::newResult[tstring::TString, tstring::TString](
+            tstring::fromCString("ok"),
+            tstring::fromCString("error"),
+            true
+        )
+    );
+    vec::push[result::Result[tstring::TString, tstring::TString]](
+        ref values,
+        result::newResult[tstring::TString, tstring::TString](
+            tstring::fromCString("unused"),
+            tstring::fromCString("failed"),
+            false
+        )
+    );
+
+    values->data[0] = result::newResult[tstring::TString, tstring::TString](
+        tstring::fromCString("updated"),
+        tstring::fromCString("none"),
+        true
+    );
+
+    if vec::getLength[result::Result[tstring::TString, tstring::TString]](ref values) != 2 { return 1; }
+
+    var first: result::Result[tstring::TString, tstring::TString] = vec::pop[result::Result[tstring::TString, tstring::TString]](ref values);
+    var second: result::Result[tstring::TString, tstring::TString] = vec::pop[result::Result[tstring::TString, tstring::TString]](ref values);
+
+    if !result::isOk[tstring::TString, tstring::TString](ref second) { return 2; }
+
+    var value: tstring::TString = result::unwrapOr[tstring::TString, tstring::TString](ref second, tstring::fromCString("fallback"));
+
+    if tstring::len(ref value) != 7 { return 3; }
+
+    if result::isOk[tstring::TString, tstring::TString](ref first) { return 4; }
+
+    var error: tstring::TString = result::getError[tstring::TString, tstring::TString](ref first);
+
+    if tstring::len(ref error) != 6 { return 5; }
+
+    return 0;
+}

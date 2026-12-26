@@ -1,0 +1,44 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::stack;
+import std::collections::vector as vec;
+import std::tstring;
+
+struct Item {
+    name: tstring::TString,
+    tags: vec::Vector[tstring::TString]
+}
+
+fn makeItem(name: CString) Item {
+    var tags := vec::newVector[tstring::TString]();
+    vec::push[tstring::TString](ref tags, tstring::fromCString("tag"));
+
+    return new Item {
+        name: tstring::fromCString(name),
+        tags: tags
+    };
+}
+
+fn main() s32 @public {
+    var values := stack::newStack[Item]();
+
+    stack::push[Item](ref values, makeItem("first"));
+    stack::push[Item](ref values, makeItem("second"));
+    stack::push[Item](ref values, makeItem("third"));
+
+    var third: Item = stack::pop[Item](ref values);
+    var second: Item = stack::pop[Item](ref values);
+    var first: Item = stack::pop[Item](ref values);
+
+    var firstName: tstring::TString = first->name;
+    var thirdName: tstring::TString = third->name;
+
+    if tstring::len(ref firstName) != 5 { return 1; }
+    if tstring::len(ref thirdName) != 5 { return 2; }
+    var secondTags: vec::Vector[tstring::TString] = second->tags;
+
+    if vec::getLength[tstring::TString](ref secondTags) != 1 { return 3; }
+
+    return 0;
+}

@@ -658,7 +658,10 @@ impl AstBuiltinExtensions for Ast<'_> {
                 ..
             } => true,
             Ast::Builtin {
-                builtin: AstBuiltin::HasDeallocator { .. } | AstBuiltin::DeallocatorOf { .. },
+                builtin: AstBuiltin::HasDeallocator { .. }
+                    | AstBuiltin::DeallocatorOf { .. }
+                    | AstBuiltin::HasCopyConstructor { .. }
+                    | AstBuiltin::CopyConstructorOf { .. },
                 ..
             } => true,
             Ast::Group { node, .. } => node.contains_deferred_builtin(),

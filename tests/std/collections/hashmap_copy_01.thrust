@@ -1,0 +1,36 @@
+/*
+ * Exercises hashmap::copyHashMap as an independent deep copy.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::hashmap;
+
+fn main() s32 @public {
+    var map := hashmap::newHashMap[s32, s32]();
+
+    var key1: s32 = 1;
+    var value1: s32 = 10;
+    var key2: s32 = 2;
+    var value2: s32 = 20;
+
+    hashmap::insert[s32, s32](ref map, ref key1, value1);
+    hashmap::insert[s32, s32](ref map, ref key2, value2);
+
+    var copied := hashmap::copyHashMap[s32, s32](ref map);
+
+    if hashmap::getLength[s32, s32](ref copied) != 2 { return 1; }
+    if !hashmap::containsKey[s32, s32](ref copied, ref key1) { return 2; }
+    if !hashmap::containsKey[s32, s32](ref copied, ref key2) { return 3; }
+
+    var key3: s32 = 3;
+    var value3: s32 = 30;
+    hashmap::insert[s32, s32](ref map, ref key3, value3);
+
+    if hashmap::getLength[s32, s32](ref copied) != 2 { return 4; }
+    if hashmap::containsKey[s32, s32](ref copied, ref key3) { return 5; }
+
+    hashmap::dropHashMap[s32, s32](ref map);
+    hashmap::dropHashMap[s32, s32](ref copied);
+
+    return 0;
+}

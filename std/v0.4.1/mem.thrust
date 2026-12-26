@@ -162,3 +162,12 @@ fn unlockMemory(base_addr: ptr, length: usize) s32 @public {
 fn getPageSize() s32 @public {
     return c::getpagesize();
 }
+
+fn dropValueSlot [T] (slot: ptr[T]) void @public {
+    @if(isArcSafetyActive()) {
+        @if(hasDeallocator(T)) {
+            var dropper: Fn[ptr] -> s32 = deallocatorOf(T);
+            var ignored: s32 = dropper(slot as ptr);
+        } @else {}
+    } @else {}
+}

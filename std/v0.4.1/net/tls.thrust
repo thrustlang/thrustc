@@ -53,6 +53,14 @@ fn dropTlsConnection(connection: ptr[TlsConnection]) void @public @deallocator {
     connection->stream = tcp::newTcpStream(tcp::INVALID_HANDLE);
 }
 
+fn copyTlsConnection(value: ptr[TlsConnection]) TlsConnection @public {
+    return new TlsConnection {
+        stream: tcp::copyTcpStream(value.stream),
+        ssl: value->ssl,
+        active: value->active
+    };
+}
+
 fn dropServerContext(context: ptr) void @public {
     if context != nullptr {
         sslc::sslCtxFree(context);

@@ -73,6 +73,7 @@ pub fn register_default_builtins(registry: &mut BuiltinRegistry) {
     registry.register_function(typeinfo::IsStructTypeFromModule::new(BuiltinKind::Normal));
 
     registry.register_function(compiler::CompilerVersion::new(BuiltinKind::Normal));
+    registry.register_function(compiler::IsArcSafetyActive::new(BuiltinKind::Normal));
     registry.register_function(compiler::IsDebugBuild::new(BuiltinKind::Normal));
 
     registry.register_function(strings::StringLength::new(BuiltinKind::Normal));

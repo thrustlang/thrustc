@@ -1,0 +1,13 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::stack;
+
+fn main() s32 @public {
+    var values := stack::newStack[s32]();
+    stack::push[s32](ref values, 1);
+    stack::push[s32](ref values, 2);
+    if stack::pop[s32](ref values) != 2 { return 1; }
+    if stack::pop[s32](ref values) != 1 { return 2; }
+    return 0;
+}

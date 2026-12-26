@@ -17,6 +17,7 @@
 
 */
 
+pub mod arc;
 pub mod util;
 
 use std::{

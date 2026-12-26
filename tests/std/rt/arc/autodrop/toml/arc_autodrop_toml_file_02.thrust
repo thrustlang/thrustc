@@ -1,0 +1,14 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::toml::toml_file;
+import std::toml::toml_parser;
+import std::toml::toml_value;
+
+fn main() s32 @public {
+    var file: toml_file::TomlFile = toml_parser::parseCString("[table]\nkey = \"value\"\nok = true\n");
+    if !toml_value::isOk(ref file) { return 1; }
+    var invalid: toml_file::TomlFile = toml_parser::parseCString("[broken");
+    if toml_value::isOk(ref invalid) { return 2; }
+    return 0;
+}

@@ -67,6 +67,51 @@ impl CompileTimeBuiltinFunction for CompilerVersion {
 }
 
 #[derive(Debug)]
+pub struct IsArcSafetyActive {
+    kind: BuiltinKind,
+}
+
+impl IsArcSafetyActive {
+    pub const fn new(kind: BuiltinKind) -> Self {
+        Self { kind }
+    }
+}
+
+impl CompileTimeBuiltinFunction for IsArcSafetyActive {
+    #[inline]
+    fn name(&self) -> &'static str {
+        "isArcSafetyActive"
+    }
+
+    #[inline]
+    fn kind(&self) -> BuiltinKind {
+        self.kind
+    }
+
+    #[inline]
+    fn signature(&self) -> BuiltinFunctionSignature {
+        BuiltinFunctionSignature::new(
+            Type::Bool {
+                span: Span::nothing(),
+            },
+            Vec::new(),
+        )
+    }
+
+    fn evaluate(
+        &self,
+        _args: &[BuiltinArgument],
+        context: &mut BuiltinContext<'_>,
+    ) -> Result<BuiltinValue, CompilationIssue> {
+        Ok(BuiltinValue::Bool(
+            context
+                .get_options()
+                .is_arc_memory_safety_enabled(),
+        ))
+    }
+}
+
+#[derive(Debug)]
 pub struct IsDebugBuild {
     kind: BuiltinKind,
 }

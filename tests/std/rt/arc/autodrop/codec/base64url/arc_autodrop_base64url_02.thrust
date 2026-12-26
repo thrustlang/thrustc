@@ -1,0 +1,10 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::codec::base64url;
+
+fn main() s32 @public {
+    var value := base64url::decodeCString("!!!!");
+    if value->ok { return 1; }
+    return 0;
+}

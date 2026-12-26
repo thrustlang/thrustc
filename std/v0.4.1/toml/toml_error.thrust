@@ -189,3 +189,13 @@ fn tomlErrorMessage(kind: u8) CString @public {
 fn tomlErrorHasError(error: ptr[TomlError]) bool @public {
     return error->hasError;
 }
+
+fn copyTomlError(value: ptr[TomlError]) TomlError @public {
+    return new TomlError {
+        kind: value->kind,
+        offset: value->offset,
+        line: value->line,
+        column: value->column,
+        hasError: value->hasError
+    };
+}

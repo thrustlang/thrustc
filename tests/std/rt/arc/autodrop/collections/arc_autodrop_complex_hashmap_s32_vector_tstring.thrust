@@ -1,0 +1,45 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::hashmap;
+import std::collections::vector as vec;
+import std::tstring;
+
+fn makeRow(count: usize) vec::Vector[tstring::TString] {
+    var row := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < count {
+        vec::push[tstring::TString](ref row, tstring::fromCString("value"));
+        index = index + 1;
+    }
+
+    return row;
+}
+
+fn main() s32 @public {
+    var map := hashmap::newHashMap[s32, vec::Vector[tstring::TString]]();
+    var key1: s32 = 1;
+    var key2: s32 = 2;
+
+    if !hashmap::insert[s32, vec::Vector[tstring::TString]](ref map, (ref key1) as ptr, makeRow(2)) { return 1; }
+    if !hashmap::insert[s32, vec::Vector[tstring::TString]](ref map, (ref key2) as ptr, makeRow(3)) { return 2; }
+
+    var found: ptr[vec::Vector[tstring::TString]] = hashmap::get[s32, vec::Vector[tstring::TString]](ref map, (ref key1) as ptr);
+
+    if found == nullptr { return 3; }
+
+    var row: vec::Vector[tstring::TString] = found->[0];
+
+    if vec::getLength[tstring::TString](ref row) != 2 { return 4; }
+
+    hashmap::insert[s32, vec::Vector[tstring::TString]](ref map, (ref key1) as ptr, makeRow(4));
+
+    if hashmap::getLength[s32, vec::Vector[tstring::TString]](ref map) != 2 { return 5; }
+
+    if !hashmap::remove[s32, vec::Vector[tstring::TString]](ref map, (ref key2) as ptr) { return 6; }
+
+    hashmap::clear[s32, vec::Vector[tstring::TString]](ref map);
+
+    return 0;
+}

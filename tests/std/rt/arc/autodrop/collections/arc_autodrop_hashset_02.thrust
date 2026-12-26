@@ -1,0 +1,13 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::hashset;
+import std::tstring;
+
+fn main() s32 @public {
+    var set := hashset::newHashSet[tstring::TString]();
+    var key := tstring::fromCString("alpha");
+    if !hashset::insert[tstring::TString](ref set, (ref key) as ptr) { return 1; }
+    if hashset::getLength[tstring::TString](ref set) != 1 { return 2; }
+    return 0;
+}

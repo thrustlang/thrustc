@@ -160,3 +160,19 @@ fn parseUnsignedTString(text: ptr[tstring::TString]) ParseUnsignedResult @public
 fn parseUnsignedTStringWithBase(text: ptr[tstring::TString], base: s32) ParseUnsignedResult @public {
     return parseUnsignedWithBase(tstring::toCString(text), base);
 }
+
+fn copyParseSignedResult(value: ptr[ParseSignedResult]) ParseSignedResult @public {
+    return new ParseSignedResult {
+        value: value->value,
+        end: value->end,
+        ok: value->ok
+    };
+}
+
+fn copyParseUnsignedResult(value: ptr[ParseUnsignedResult]) ParseUnsignedResult @public {
+    return new ParseUnsignedResult {
+        value: value->value,
+        end: value->end,
+        ok: value->ok
+    };
+}

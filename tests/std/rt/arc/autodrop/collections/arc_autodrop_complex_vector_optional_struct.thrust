@@ -1,0 +1,64 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::optional;
+import std::tstring;
+
+struct Bundle {
+    name: tstring::TString,
+    values: vec::Vector[s32]
+}
+
+fn makeBundle(name: CString, count: usize) Bundle {
+    var values := vec::newVector[s32]();
+    var index: usize = 0;
+
+    while index < count {
+        vec::push[s32](ref values, index as s32);
+        index = index + 1;
+    }
+
+    return new Bundle {
+        name: tstring::fromCString(name),
+        values: values
+    };
+}
+
+fn main() s32 @public {
+    var values := vec::newVector[optional::Optional[Bundle]]();
+
+    vec::push[optional::Optional[Bundle]](
+        ref values,
+        optional::some[Bundle](makeBundle("first", 2))
+    );
+    values->data[0] = optional::some[Bundle](makeBundle("updated", 3));
+
+    vec::push[optional::Optional[Bundle]](
+        ref values,
+        optional::none[Bundle]()
+    );
+    vec::push[optional::Optional[Bundle]](
+        ref values,
+        optional::some[Bundle](makeBundle("third", 4))
+    );
+
+    var first: optional::Optional[Bundle] = vec::pop[optional::Optional[Bundle]](ref values);
+    var second: optional::Optional[Bundle] = vec::pop[optional::Optional[Bundle]](ref values);
+    var third: optional::Optional[Bundle] = vec::pop[optional::Optional[Bundle]](ref values);
+
+    if !optional::isSome[Bundle](ref first) { return 1; }
+    if optional::isSome[Bundle](ref second) { return 2; }
+    if !optional::isSome[Bundle](ref third) { return 3; }
+
+    var bundle: Bundle = optional::unwrap[Bundle](ref third);
+    var name: tstring::TString = bundle->name;
+
+    if tstring::len(ref name) != 7 { return 4; }
+
+    var bundleValues: vec::Vector[s32] = bundle->values;
+
+    if vec::getLength[s32](ref bundleValues) != 3 { return 5; }
+
+    return 0;
+}

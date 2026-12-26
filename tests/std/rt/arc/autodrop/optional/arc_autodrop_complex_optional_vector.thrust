@@ -1,0 +1,52 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::optional;
+import std::tstring;
+
+fn makeRow(count: usize) vec::Vector[tstring::TString] {
+    var row := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < count {
+        vec::push[tstring::TString](ref row, tstring::fromCString("entry"));
+        index = index + 1;
+    }
+
+    return row;
+}
+
+fn main() s32 @public {
+    var value := optional::some[vec::Vector[tstring::TString]](makeRow(2));
+
+    if !optional::isSome[vec::Vector[tstring::TString]](ref value) { return 1; }
+
+    var previous: optional::Optional[vec::Vector[tstring::TString]] =
+        optional::replace[vec::Vector[tstring::TString]](ref value, makeRow(3));
+
+    if !optional::isSome[vec::Vector[tstring::TString]](ref previous) { return 2; }
+
+    var previousValue: vec::Vector[tstring::TString] =
+        optional::unwrap[vec::Vector[tstring::TString]](ref previous);
+    var currentValue: vec::Vector[tstring::TString] =
+        optional::unwrap[vec::Vector[tstring::TString]](ref value);
+
+    if vec::getLength[tstring::TString](ref previousValue) != 2 { return 3; }
+    if vec::getLength[tstring::TString](ref currentValue) != 3 { return 4; }
+
+    var taken: optional::Optional[vec::Vector[tstring::TString]] =
+        optional::take[vec::Vector[tstring::TString]](ref value);
+
+    if optional::isSome[vec::Vector[tstring::TString]](ref value) { return 5; }
+    if !optional::isSome[vec::Vector[tstring::TString]](ref taken) { return 6; }
+
+    var takenValue: vec::Vector[tstring::TString] =
+        optional::unwrap[vec::Vector[tstring::TString]](ref taken);
+
+    if vec::getLength[tstring::TString](ref takenValue) != 3 { return 7; }
+
+    optional::clear[vec::Vector[tstring::TString]](ref value);
+
+    return 0;
+}

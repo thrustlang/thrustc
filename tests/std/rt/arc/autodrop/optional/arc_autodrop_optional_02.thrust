@@ -1,0 +1,13 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::optional;
+import std::tstring;
+
+fn main() s32 @public {
+    var value := optional::some[tstring::TString](tstring::fromCString("option"));
+    if !optional::isSome[tstring::TString](ref value) { return 1; }
+    var empty := optional::none[tstring::TString]();
+    if optional::isSome[tstring::TString](ref empty) { return 2; }
+    return 0;
+}

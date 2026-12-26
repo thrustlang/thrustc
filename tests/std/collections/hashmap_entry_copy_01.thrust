@@ -1,0 +1,26 @@
+/*
+ * Exercises hashmap::copyHashMapEntry as an independent shallow copy.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::hashmap;
+
+fn main() s32 @public {
+    var entry := new hashmap::HashMapEntry[s32] {
+        key: nullptr,
+        keySize: 0,
+        value: 7,
+        hash: 1,
+        state: 1
+    };
+
+    var copied := hashmap::copyHashMapEntry[s32](ref entry);
+
+    if copied->value != 7 { return 1; }
+    if copied->hash != 1 { return 2; }
+
+    entry->value = 9;
+    if copied->value != 7 { return 3; }
+
+    return 0;
+}

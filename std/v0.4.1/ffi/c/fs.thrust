@@ -149,6 +149,13 @@ struct FileTime @public {
     high: u32
 }
 
+fn copyFileTime(value: ptr[FileTime]) FileTime @public {
+    return new FileTime {
+        low: value->low,
+        high: value->high
+    };
+}
+
 struct Win32FindDataW @public {
     attributes: u32,
     creationTime: FileTime,

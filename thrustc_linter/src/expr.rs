@@ -260,6 +260,7 @@ pub fn analyze<'linter>(linter: &mut Linter<'linter>, expr: &'linter Ast) {
             }
             AstBuiltin::AtomicFence { .. } => (),
             AstBuiltin::HasDeallocator { .. } | AstBuiltin::DeallocatorOf { .. } => (),
+            AstBuiltin::HasCopyConstructor { .. } | AstBuiltin::CopyConstructorOf { .. } => (),
             AstBuiltin::ARCRTWeakDowngrade { value, .. }
             | AstBuiltin::ARCRTWeakUpgrade { value, .. }
             | AstBuiltin::ARCRTWeakIsNull { value, .. } => {

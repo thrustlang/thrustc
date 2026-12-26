@@ -1,0 +1,56 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::tstring;
+
+struct Payload {
+    title: tstring::TString,
+    values: vec::Vector[tstring::TString]
+}
+
+fn makePayload(title: CString, count: usize) Payload {
+    var values := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < count {
+        vec::push[tstring::TString](ref values, tstring::fromCString("value"));
+        index = index + 1;
+    }
+
+    return new Payload {
+        title: tstring::fromCString(title),
+        values: values
+    };
+}
+
+fn main() s32 @public {
+    var first: Payload = makePayload("first", 2);
+    var alias: Payload = first;
+
+    first = makePayload("second", 3);
+
+    var aliasTitle: tstring::TString = alias->title;
+    var firstTitle: tstring::TString = first->title;
+
+    if tstring::len(ref aliasTitle) != 5 { return 1; }
+    if tstring::len(ref firstTitle) != 6 { return 2; }
+
+    var aliasValues: vec::Vector[tstring::TString] = alias->values;
+    var firstValues: vec::Vector[tstring::TString] = first->values;
+
+    if vec::getLength[tstring::TString](ref aliasValues) != 2 { return 3; }
+    if vec::getLength[tstring::TString](ref firstValues) != 3 { return 4; }
+
+    alias = makePayload("third", 4);
+
+    var finalTitle: tstring::TString = alias->title;
+
+    if tstring::len(ref finalTitle) != 5 { return 5; }
+
+    var finalValues: vec::Vector[tstring::TString] = alias->values;
+
+    if vec::getLength[tstring::TString](ref finalValues) != 4 { return 6; }
+
+    return 0;
+}

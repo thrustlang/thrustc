@@ -143,3 +143,10 @@ fn toTString(digest: ptr[u8]) tstring::TString @public {
 fn toCString(text: ptr[tstring::TString]) CString @public {
     return tstring::toCString(text);
 }
+
+fn copyHmacSha256DecodeResult(value: ptr[HmacSha256DecodeResult]) HmacSha256DecodeResult @public {
+    return new HmacSha256DecodeResult {
+        digest: value->digest,
+        ok: value->ok
+    };
+}

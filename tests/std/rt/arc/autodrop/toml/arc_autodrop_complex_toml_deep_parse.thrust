@@ -1,0 +1,42 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::optional;
+import std::toml::toml_file;
+import std::toml::toml_parser;
+import std::toml::toml_value;
+
+fn main() s32 @public {
+    var file: toml_file::TomlFile = toml_parser::parseCString(
+        "[server]\nname = \"alpha\"\nports = [1, 2, 3]\n[server.tls]\nenabled = true\n[[server.nodes]]\nid = 1\n[[server.nodes]]\nid = 2\n"
+    );
+
+    if !toml_value::isOk(ref file) { return 1; }
+
+    var root: u32 = toml_value::root(ref file);
+    var server: u32 = toml_value::atKey(ref file, root, "server");
+
+    if server == toml_value::TOML_NONE { return 2; }
+    if !toml_value::isTomlTable(ref file, server) { return 3; }
+
+    var tls: u32 = toml_value::atKey(ref file, server, "tls");
+
+    if tls == toml_value::TOML_NONE { return 4; }
+    if !toml_value::isTomlTable(ref file, tls) { return 5; }
+
+    var ports: u32 = toml_value::atKey(ref file, server, "ports");
+
+    if ports == toml_value::TOML_NONE { return 6; }
+
+    var portCount: optional::Optional[usize] = toml_value::arrayLengthAt(ref file, ports);
+
+    if !optional::isSome[usize](ref portCount) { return 7; }
+    if optional::unwrap[usize](ref portCount) != 3 { return 8; }
+
+    var nodes: u32 = toml_value::atKey(ref file, server, "nodes");
+
+    if nodes == toml_value::TOML_NONE { return 9; }
+    if !toml_value::isArrayOfTables(ref file, nodes) { return 10; }
+
+    return 0;
+}

@@ -84,6 +84,26 @@ struct FileResult [T] @public {
     ok: bool
 }
 
+fn dropFileResult [T] (result: ptr[FileResult[T]]) void @public @deallocator(FileResult) {
+    result->ok = false;
+}
+
+fn copyFileResult [T] (result: ptr[FileResult[T]]) FileResult[T] @public {
+    var value: T = result->value;
+
+    @if(hasCopyConstructor(T)) {
+        var copier: Fn[ptr[T]] -> T = copyConstructorOf(T);
+
+        value = copier(ref value);
+    } @else {}
+
+    return new FileResult[T] {
+        value: value,
+        error: result->error,
+        ok: result->ok
+    };
+}
+
 enum FileErrorKind @public {
     None: u32 = 0;
     NotFound: u32 = 1;
@@ -258,7 +278,7 @@ fn dropDirectory(directory: ptr[Directory]) void @public @deallocator {
     tstring::dropTString(ref directoryPath);
 }
 
-fn dropDirectoryEntry(entry: ptr[DirectoryEntry]) void @public {
+fn dropDirectoryEntry(entry: ptr[DirectoryEntry]) void @public @deallocator(DirectoryEntry) {
     var entryName: tstring::TString = entry->name;
     var entryPath: path::Path = entry->path;
 
@@ -269,18 +289,69 @@ fn dropDirectoryEntry(entry: ptr[DirectoryEntry]) void @public {
 fn dropDirectoryEntries(entries: ptr[vec::Vector[DirectoryEntry]]) void @public {
     // The vector owns the entry array but not the strings inside each entry.
     // Drop each nested TString before releasing the array.
-    var data: ptr[DirectoryEntry] = vec::getDataPointer[DirectoryEntry](entries);
-    var index: usize = 0;
+    @if(isArcSafetyActive()) {
+    } @else {
+        var data: ptr[DirectoryEntry] = vec::getDataPointer[DirectoryEntry](entries);
+        var index: usize = 0;
 
-    while index < vec::getLength[DirectoryEntry](entries) {
-        var entry: DirectoryEntry = data->[index];
+        while index < vec::getLength[DirectoryEntry](entries) {
+            var entry: DirectoryEntry = data->[index];
 
-        dropDirectoryEntry(ref entry);
+            dropDirectoryEntry(ref entry);
 
-        index = index + 1;
+            index = index + 1;
+        }
     }
 
     vec::dropVector[DirectoryEntry](entries);
+}
+
+fn copyOpenOptions(value: ptr[OpenOptions]) OpenOptions @public {
+    return new OpenOptions {
+        canRead: value->canRead,
+        canWrite: value->canWrite,
+        canAppend: value->canAppend,
+        canCreate: value->canCreate,
+        canCreateNew: value->canCreateNew,
+        canTruncate: value->canTruncate
+    };
+}
+
+fn copyFileHandle(value: ptr[File]) File @public {
+    return new File {
+        stream: value->stream,
+        open: value->open
+    };
+}
+
+fn copyFileMetadata(value: ptr[FileMetadata]) FileMetadata @public {
+    return new FileMetadata {
+        kind: value->kind,
+        size: value->size,
+        modified: value->modified,
+        accessed: value->accessed,
+        created: value->created,
+        readonly: value->readonly,
+        mode: value->mode
+    };
+}
+
+fn copyDirectoryEntry(value: ptr[DirectoryEntry]) DirectoryEntry @public {
+    return new DirectoryEntry {
+        name: tstring::copy(value.name),
+        path: path::copyPath(value.path),
+        kind: value->kind
+    };
+}
+
+fn copyDirectory(value: ptr[Directory]) Directory @public {
+    return new Directory {
+        handle: value->handle,
+        first: value->first,
+        open: value->open,
+        path: path::copyPath(value.path),
+        firstData: value->firstData
+    };
 }
 
 fn readFileMetadata(pathValue: CString, followSymlinks: bool, error: ptr[FileError]) FileMetadata {
@@ -3012,4 +3083,12 @@ fn writeAllBytesPath(value: ptr[path::Path], data: ptr, length: usize) FileResul
 
 fn writeAllToPath(value: ptr[path::Path], text: ptr[tstring::TString]) FileResult[usize] @public {
     return writeAll(path::asCString(value), text);
+}
+
+fn copyFileError(value: ptr[FileError]) FileError @public {
+    return new FileError {
+        kind: value->kind,
+        code: value->code,
+        hasError: value->hasError
+    };
 }

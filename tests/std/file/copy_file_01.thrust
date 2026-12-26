@@ -1,0 +1,30 @@
+/*
+ * Exercises file copy helpers as independent shallow copies.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::file;
+
+fn main() s32 @public {
+    var options := file::newOpenOptions();
+    options->canRead = true;
+
+    var optionsCopy := file::copyOpenOptions(ref options);
+
+    if !optionsCopy->canRead { return 1; }
+
+    options->canRead = false;
+    if !optionsCopy->canRead { return 2; }
+
+    var metadata := file::newFileMetadata();
+    metadata->size = 42;
+
+    var metadataCopy := file::copyFileMetadata(ref metadata);
+
+    if metadataCopy->size != 42 { return 3; }
+
+    metadata->size = 7;
+    if metadataCopy->size != 42 { return 4; }
+
+    return 0;
+}

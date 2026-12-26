@@ -49,6 +49,15 @@ fn newJsonFile() JsonFile @public {
     };
 }
 
+fn copyJsonFile(value: ptr[JsonFile]) JsonFile @public {
+    return new JsonFile {
+        nodes: vec::copyVector[json_node::JsonNode](value.nodes),
+        root: value->root,
+        ok: value->ok,
+        error: json_error::copyJsonError(value.error)
+    };
+}
+
 fn newJsonFileWithError(kind: u8, offset: usize, line: u32, column: u32) JsonFile @public {
     var file: JsonFile = newJsonFile();
 
@@ -59,28 +68,31 @@ fn newJsonFileWithError(kind: u8, offset: usize, line: u32, column: u32) JsonFil
 }
 
 fn dropJsonFile(file: ptr[JsonFile]) void @public @deallocator {
-    if file == nullptr {
-        return;
+    @if(isArcSafetyActive()) {
+    } @else {
+        if file == nullptr {
+            return;
+        }
+
+        var nodes: vec::Vector[json_node::JsonNode] = file->nodes;
+        var data: ptr[json_node::JsonNode] = vec::getDataPointer[json_node::JsonNode](ref nodes);
+        var count: usize = vec::getLength[json_node::JsonNode](ref nodes);
+        var index: usize = 0;
+
+        while index < count {
+            var node: json_node::JsonNode = data->[index];
+
+            tstring::dropTString(node.text);
+            tstring::dropTString(node.key);
+
+            index = index + 1;
+        }
+
+        vec::dropVector[json_node::JsonNode](ref nodes);
+
+        file->nodes = vec::newVector[json_node::JsonNode]();
+        file->root = JSON_NONE;
+        file->ok = false;
+        file->error = json_error::newJsonError();
     }
-
-    var nodes: vec::Vector[json_node::JsonNode] = file->nodes;
-    var data: ptr[json_node::JsonNode] = vec::getDataPointer[json_node::JsonNode](ref nodes);
-    var count: usize = vec::getLength[json_node::JsonNode](ref nodes);
-    var index: usize = 0;
-
-    while index < count {
-        var node: json_node::JsonNode = data->[index];
-
-        tstring::dropTString(node.text);
-        tstring::dropTString(node.key);
-
-        index = index + 1;
-    }
-
-    vec::dropVector[json_node::JsonNode](ref nodes);
-
-    file->nodes = vec::newVector[json_node::JsonNode]();
-    file->root = JSON_NONE;
-    file->ok = false;
-    file->error = json_error::newJsonError();
 }

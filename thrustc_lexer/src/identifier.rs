@@ -120,6 +120,7 @@ lazy_static! {
         attributes.insert("@dealloc", TokenType::Dealloc);
         attributes.insert("@deallocator", TokenType::Deallocator);
         attributes.insert("@runtimeDealloc", TokenType::RuntimeDealloc);
+        attributes.insert("@copyConstructor", TokenType::CopyConstructor);
         attributes.insert("@simd", TokenType::Simd);
 
         attributes.insert("@if", TokenType::IfAttribute);
@@ -145,6 +146,8 @@ lazy_static! {
         builtins.insert("halloc", TokenType::Halloc);
         builtins.insert("hasDeallocator", TokenType::HasDeallocator);
         builtins.insert("deallocatorOf", TokenType::DeallocatorOf);
+        builtins.insert("hasCopyConstructor", TokenType::HasCopyConstructor);
+        builtins.insert("copyConstructorOf", TokenType::CopyConstructorOf);
         builtins.insert("memset", TokenType::MemSet);
         builtins.insert("memmove", TokenType::MemMove);
         builtins.insert("memcpy", TokenType::MemCpy);

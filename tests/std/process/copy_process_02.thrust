@@ -1,0 +1,25 @@
+/*
+ * Exercises process::copyCommand and process::copyOutput.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::process;
+
+fn main() s32 @public {
+    var command := process::newCommand("demo");
+    var commandCopy := process::copyCommand(ref command);
+
+    if commandCopy->hasWorkingDirectory != command->hasWorkingDirectory { return 1; }
+
+    var output := process::newOutput();
+    var outputCopy := process::copyOutput(ref output);
+
+    if outputCopy->status->code != output->status->code { return 1; }
+
+    process::dropCommand(ref command);
+    process::dropCommand(ref commandCopy);
+    process::dropOutput(ref output);
+    process::dropOutput(ref outputCopy);
+
+    return 0;
+}

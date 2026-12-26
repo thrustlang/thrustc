@@ -41,6 +41,19 @@ fn newVecDeque [T] () VecDeque[T] @public {
 }
 
 fn dropVecDeque [T] (deque: ptr[VecDeque[T]]) void @public @deallocator {
+    @if(isArcSafetyActive()) {
+        if deque->data != nullptr {
+            var data: ptr[T] = deque->data;
+            var index: usize = 0;
+
+            while index < deque->length {
+                var slot: usize = (deque->head + index) % deque->capacity;
+                mem::dropValueSlot[T]((ref data[slot]) as ptr[T]);
+                index = index + 1;
+            }
+        }
+    } @else {}
+
     if deque->data != nullptr {
         mem::freeMemory(deque->data as ptr);
     }
@@ -58,15 +71,26 @@ fn setCapacity [T] (deque: ptr[VecDeque[T]], newCapacity: usize) void {
     var index: usize = 0;
 
     if newCapacity > 0 {
-        newData = (mem::allocateMemory(sizeOf(T) * newCapacity)) as ptr[T];
+        newData = (mem::allocateInitializedMemory(newCapacity, sizeOf(T))) as ptr[T];
     }
 
     while index < deque->length {
-        newData[index] = oldData->[(deque->head + index) % oldCapacity];
+        var sourceSlot: usize = (deque->head + index) % oldCapacity;
+
+        newData[index] = oldData->[sourceSlot];
         index = index + 1;
     }
 
     if oldData != nullptr {
+        index = 0;
+
+        while index < deque->length {
+            var sourceSlot: usize = (deque->head + index) % oldCapacity;
+
+            mem::dropValueSlot[T]((ref oldData[sourceSlot]) as ptr[T]);
+            index = index + 1;
+        }
+
         mem::freeMemory(oldData as ptr);
     }
 
@@ -103,7 +127,7 @@ fn withCapacity [T] (capacity: usize) VecDeque[T] @public {
     };
 
     if capacity > 0 {
-        deque->data = (mem::allocateMemory(sizeOf(T) * capacity)) as ptr[T];
+        deque->data = (mem::allocateInitializedMemory(capacity, sizeOf(T))) as ptr[T];
         deque->capacity = capacity;
     }
 
@@ -126,8 +150,38 @@ fn ensureCapacity [T] (deque: ptr[VecDeque[T]], minimum: usize) void {
     }
 }
 
+fn copyVecDeque [T] (deque: ptr[VecDeque[T]]) VecDeque[T] @public {
+    var result: VecDeque[T] = withCapacity[T](deque->length);
+
+    var index: usize = 0;
+
+    @if(hasCopyConstructor(T)) {
+        var copier: Fn[ptr[T]] -> T = copyConstructorOf(T);
+
+        while index < deque->length {
+            var element: T = deque->data->[(deque->head + index) % deque->capacity];
+
+            result->data[index] = copier(ref element);
+            index = index + 1;
+        }
+    } @else {
+        while index < deque->length {
+            result->data[index] = deque->data->[(deque->head + index) % deque->capacity];
+            index = index + 1;
+        }
+    }
+
+    result->length = deque->length;
+    result->head = 0;
+
+    return result;
+}
+
 fn popFront [T] (deque: ptr[VecDeque[T]]) T @public {
-    var value: T = deque->data->[deque->head];
+    var data: ptr[T] = deque->data;
+    var value: T = data->[deque->head];
+
+    mem::dropValueSlot[T]((ref data[deque->head]) as ptr[T]);
 
     deque->length = deque->length - 1;
 
@@ -164,7 +218,13 @@ fn shrinkToFit [T] (deque: ptr[VecDeque[T]]) void @public {
 fn popBack [T] (deque: ptr[VecDeque[T]]) T @public {
     deque->length = deque->length - 1;
 
-    return deque->data->[(deque->head + deque->length) % deque->capacity];
+    var data: ptr[T] = deque->data;
+    var slot: usize = (deque->head + deque->length) % deque->capacity;
+    var value: T = data->[slot];
+
+    mem::dropValueSlot[T]((ref data[slot]) as ptr[T]);
+
+    return value;
 }
 
 fn reserveCapacity [T] (deque: ptr[VecDeque[T]], newCapacity: usize) void @public {
@@ -174,6 +234,19 @@ fn reserveCapacity [T] (deque: ptr[VecDeque[T]], newCapacity: usize) void @publi
 }
 
 fn clear [T] (deque: ptr[VecDeque[T]]) void @public {
+    @if(isArcSafetyActive()) {
+        if deque->data != nullptr {
+            var data: ptr[T] = deque->data;
+            var index: usize = 0;
+
+            while index < deque->length {
+                var slot: usize = (deque->head + index) % deque->capacity;
+                mem::dropValueSlot[T]((ref data[slot]) as ptr[T]);
+                index = index + 1;
+            }
+        }
+    } @else {}
+
     deque->length = 0;
     deque->head = 0;
 }

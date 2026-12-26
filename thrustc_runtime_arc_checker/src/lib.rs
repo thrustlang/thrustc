@@ -17,6 +17,7 @@
 
 */
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use thrustc_ast::traits::AstCodeLocation;
@@ -58,6 +59,7 @@ pub struct ArcMemoryChecker<'arc_analyzer> {
     diagnostician: Diagnostician,
     context: ArcMemoryContext,
     table: ArcMemoryTable,
+    warned_std_types: HashSet<String>,
 }
 
 impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
@@ -82,6 +84,7 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
             diagnostician: Diagnostician::new(file, options),
             context: ArcMemoryContext::new(),
             table: ArcMemoryTable::new(),
+            warned_std_types: HashSet::new(),
         }
     }
 }
@@ -176,7 +179,11 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                 span,
                 ..
             } => {
-                if !self.is_std_compilation_unit() {
+                let is_imported_std_struct: bool = kind
+                    .get_struct_origin()
+                    .is_some_and(|origin| origin.get_module_path().starts_with("std::"));
+
+                if !self.is_std_compilation_unit() && !is_imported_std_struct {
                     if attributes.has_deallocator_attribute()
                         || attributes
                             .iter()
@@ -212,6 +219,8 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                                 *field_span,
                             );
                         }
+
+                        self.report_warn_std_type_not_managed(field_type, *field_span);
 
                         if self.is_arc_managed_type(field_type) {
                             managed_fields.push(field_name.clone());
@@ -316,6 +325,8 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                                     *span,
                                 );
                             }
+
+                            self.report_warn_std_type_not_managed(kind, *span);
                         }
                     }
 
@@ -325,6 +336,8 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                             *span,
                         );
                     }
+
+                    self.report_warn_std_type_not_managed(return_type, *span);
 
                     let parameter_modes: Vec<ArcParameterMode> = parameter_types
                         .iter()
@@ -502,6 +515,8 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                         *span,
                     );
                 }
+
+                self.report_warn_std_type_not_managed(kind, *span);
 
                 if attributes.has_dealloc_attribute() {
                     let attribute_span: Span = attributes
@@ -893,6 +908,77 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
 }
 
 impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
+    fn report_warn_std_type_not_managed(&mut self, kind: &Type, span: Span) {
+        if self.is_std_compilation_unit() {
+            return;
+        }
+
+        let mut pending: Vec<Type> = vec![kind.clone()];
+        let mut visited: HashSet<String> = HashSet::new();
+        let mut target: Option<String> = None;
+
+        while let Some(current) = pending.pop() {
+            let stripped: Type = current.remove_all_constant_type();
+
+            if !visited.insert(format!("{}", stripped)) {
+                continue;
+            }
+
+            if thrustc_std::arc::is_arc_std_moved_listed_module_or_type(&stripped) {
+                let module_path: &str = stripped
+                    .get_struct_origin()
+                    .map(|origin| origin.get_module_path())
+                    .unwrap_or("");
+
+                let name: &str = stripped.get_struct_name().unwrap_or("unknown");
+
+                target = Some(format!("{}::{}", module_path, name));
+
+                break;
+            }
+
+            match &stripped {
+                Type::Ptr {
+                    subtype: Some(subtype),
+                    ..
+                } => pending.push(subtype.as_ref().clone()),
+                Type::FixedArray { base_type, .. } | Type::Array { base_type, .. } => {
+                    pending.push(base_type.as_ref().clone());
+                }
+                Type::NativeVector { element_type, .. } => {
+                    pending.push(element_type.as_ref().clone());
+                }
+                Type::Struct { fields, .. }
+                    if stripped
+                        .get_struct_origin()
+                        .is_some_and(|origin| origin.get_module_path().starts_with("std::")) =>
+                {
+                    pending.extend(fields.iter().cloned());
+                }
+                _ => {}
+            }
+        }
+
+        let Some(target) = target else {
+            return;
+        };
+
+        if !self.warned_std_types.insert(target.clone()) {
+            return;
+        }
+
+        self.add_warning(CompilationIssue::Warning(
+            CompilationIssueCode::W0039,
+            format!(
+                "The standard type '{}' is not managed by ARC. ARC will not retain or release it automatically.",
+                target
+            ),
+            span,
+        ));
+    }
+}
+
+impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
     fn report_warn_arc_escape(&mut self, message: &str, span: Span) {
         if self.is_std_compilation_unit() {
             return;
@@ -975,3 +1061,5 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
         &self.table
     }
 }
+
+

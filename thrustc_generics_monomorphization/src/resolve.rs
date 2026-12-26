@@ -20,8 +20,8 @@
 #![allow(clippy::too_many_arguments)]
 
 use crate::context::GenericsContext;
-use crate::generics;
-use crate::metadata::DeallocatorMetadata;
+use crate::metadata::{CopyConstructorMetadata, DeallocatorMetadata};
+use crate::{builtins, generics};
 
 use std::collections::{HashMap, HashSet};
 use thrustc_ast::{
@@ -929,6 +929,7 @@ pub fn resolve_children<'parser>(
             ..
         } => {
             let mut report: Option<CompilationIssue> = None;
+            let options = ctx.get_options();
 
             let deallocator_metadata: Vec<DeallocatorMetadata> = ctx.take_deallocator_metadata();
 
@@ -937,10 +938,11 @@ pub fn resolve_children<'parser>(
                     ctx.import_context();
 
                 let imported: bool =
-                    match thrustc_import::synthesis::search_and_build_deallocator_for_type(
+                    match thrustc_import::attributes::search_and_build_deallocator_for_type(
                         &mut import_context,
                         &ty,
                         span,
+                        options,
                     ) {
                         Ok(found) => found.is_some(),
                         Err(error) => {
@@ -964,6 +966,7 @@ pub fn resolve_children<'parser>(
                         span,
                     )
                     .is_some()
+                    || crate::builtins::deallocator::supports_arc_derived_drop(&ty, options)
             };
 
             ctx.set_deallocator_metadata(deallocator_metadata);
@@ -980,6 +983,7 @@ pub fn resolve_children<'parser>(
             ..
         } => {
             let mut report: Option<CompilationIssue> = None;
+            let options = ctx.get_options();
 
             let deallocator_metadata: Vec<DeallocatorMetadata> = ctx.take_deallocator_metadata();
 
@@ -993,6 +997,7 @@ pub fn resolve_children<'parser>(
                         &deallocator_metadata,
                         ty,
                         span,
+                        options,
                     ) {
                         Ok(built) => built,
                         Err(error) => {
@@ -1022,6 +1027,135 @@ pub fn resolve_children<'parser>(
                     CompilationIssueCode::E0019,
                     "The type has no deallocator.".into(),
                     "Mark a function that receives ptr[T] with '@deallocator', or pass a manual dropper to newRcWithDrop/newArcWithDrop.".into(),
+                    None,
+                    span,
+                ));
+
+                return Ast::invalid_ast(span);
+            };
+
+            let wrapper_name: &str = match &wrapper {
+                Ast::Function { name, .. } => name.as_str(),
+                _ => "",
+            };
+
+            let already_synthesized: bool = output.iter().any(
+                |node| matches!(node, Ast::Function { name, .. } if name.as_str() == wrapper_name),
+            );
+
+            if !already_synthesized {
+                let resolved: Ast<'parser> =
+                    self::resolve_ast(ctx, wrapper, templates, memo, output);
+
+                output.push(resolved);
+            }
+
+            reference
+        }
+        Ast::Builtin {
+            builtin: AstBuiltin::HasCopyConstructor { ty, span },
+            ..
+        } => {
+            let mut report: Option<CompilationIssue> = None;
+            let options = ctx.get_options();
+
+            let copy_constructor_metadata: Vec<CopyConstructorMetadata> =
+                ctx.take_copy_constructor_metadata();
+
+            let found: bool = {
+                let mut import_context: thrustc_import::context::ImportContext<'parser, '_> =
+                    ctx.import_context();
+
+                let imported: bool =
+                    match thrustc_import::attributes::search_and_build_copy_constructor_for_type(
+                        &mut import_context,
+                        &ty,
+                        span,
+                        options,
+                    ) {
+                        Ok(found) => found.is_some(),
+                        Err(error) => {
+                            report = Some(error);
+
+                            false
+                        }
+                    };
+
+                let synthesized: Vec<Ast<'parser>> = std::mem::take(import_context.get_mut_ast());
+
+                for node in synthesized {
+                    output.push(node);
+                }
+
+                imported
+                    || crate::builtins::copy_constructor::find_local_copy_constructor_candidate(
+                        &import_context,
+                        &copy_constructor_metadata,
+                        &ty,
+                        span,
+                    )
+                    .is_some()
+            };
+
+            ctx.set_copy_constructor_metadata(copy_constructor_metadata);
+
+            if let Some(error) = report {
+                ctx.add_error_report(error);
+            }
+
+            Ast::new_boolean(Type::Bool { span }, found as u64, span)
+        }
+
+        Ast::Builtin {
+            builtin: AstBuiltin::CopyConstructorOf { ty, span },
+            ..
+        } => {
+            let mut report: Option<CompilationIssue> = None;
+            let options = ctx.get_options();
+
+            let copy_constructor_metadata: Vec<CopyConstructorMetadata> =
+                ctx.take_copy_constructor_metadata();
+
+            let built: Option<(Ast<'parser>, Ast<'parser>)> = {
+                let mut import_context: thrustc_import::context::ImportContext<'parser, '_> =
+                    ctx.import_context();
+
+                let built: Option<(Ast<'parser>, Ast<'parser>)> =
+                    match builtins::copy_constructor::build_copy_constructor_value(
+                        &mut import_context,
+                        &copy_constructor_metadata,
+                        ty.clone(),
+                        span,
+                        options,
+                    ) {
+                        Ok(built) => built,
+                        Err(error) => {
+                            report = Some(error);
+
+                            None
+                        }
+                    };
+
+                let synthesized: Vec<Ast<'parser>> = std::mem::take(import_context.get_mut_ast());
+
+                for node in synthesized {
+                    output.push(node);
+                }
+
+                built
+            };
+
+            ctx.set_copy_constructor_metadata(copy_constructor_metadata);
+
+            if let Some(error) = report {
+                ctx.add_error_report(error);
+            }
+
+            let Some((wrapper, reference)) = built else {
+                ctx.add_error_report(CompilationIssue::Error(
+                    CompilationIssueCode::E0019,
+                    "The type has no copy constructor.".into(),
+                    "Mark a function that receives ptr[T] and returns T with '@copyConstructor', or name it copy<T>.".into(),
                     None,
                     span,
                 ));
@@ -1393,6 +1527,8 @@ pub fn resolve_builtin<'parser>(
         AstBuiltin::AtomicFence { ordering, span } => AstBuiltin::AtomicFence { ordering, span },
         AstBuiltin::HasDeallocator { ty, span } => AstBuiltin::HasDeallocator { ty, span },
         AstBuiltin::DeallocatorOf { ty, span } => AstBuiltin::DeallocatorOf { ty, span },
+        AstBuiltin::HasCopyConstructor { ty, span } => AstBuiltin::HasCopyConstructor { ty, span },
+        AstBuiltin::CopyConstructorOf { ty, span } => AstBuiltin::CopyConstructorOf { ty, span },
         AstBuiltin::ARCRTWeakDowngrade { value, ty, span } => AstBuiltin::ARCRTWeakDowngrade {
             value: std::boxed::Box::new(self::resolve_ast(ctx, *value, templates, memo, output)),
             ty,

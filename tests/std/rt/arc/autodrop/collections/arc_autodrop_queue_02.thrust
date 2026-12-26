@@ -1,0 +1,13 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::queue;
+import std::tstring;
+
+fn main() s32 @public {
+    var values := queue::newQueue[tstring::TString]();
+    var text := tstring::fromCString("queue");
+    queue::enqueue[tstring::TString](ref values, text);
+    if queue::getLength[tstring::TString](ref values) != 1 { return 1; }
+    return 0;
+}

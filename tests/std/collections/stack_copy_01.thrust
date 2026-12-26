@@ -1,0 +1,31 @@
+/*
+ * Exercises stack::copyStack as an independent deep copy.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::stack;
+
+fn main() s32 @public {
+    var original := stack::newStack[s32]();
+
+    stack::push(ref original, 1);
+    stack::push(ref original, 2);
+    stack::push(ref original, 3);
+
+    var copied := stack::copyStack[s32](ref original);
+
+    if stack::len(ref copied) != 3 { return 1; }
+    if stack::peek(ref copied) != 3 { return 2; }
+
+    stack::push(ref original, 4);
+    if stack::len(ref copied) != 3 { return 3; }
+    if stack::peek(ref copied) != 3 { return 4; }
+
+    stack::push(ref copied, 5);
+    if stack::len(ref original) != 4 { return 5; }
+
+    stack::dropStack[s32](ref original);
+    stack::dropStack[s32](ref copied);
+
+    return 0;
+}

@@ -1,0 +1,14 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::tarray;
+
+fn main() s32 @public {
+    var raw: array[s32; 2] = fixed[7, 8];
+    var values := tarray::fromPointer[s32]((ref raw) as ptr[s32], 2);
+    var copy := tarray::copyTArray[s32](ref values);
+    if tarray::getLength[s32](ref copy) != 2 { return 1; }
+    if tarray::front[s32](ref copy) != 7 { return 2; }
+    if tarray::back[s32](ref copy) != 8 { return 3; }
+    return 0;
+}

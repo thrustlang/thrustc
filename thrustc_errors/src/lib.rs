@@ -1980,6 +1980,13 @@ return value;
         );
 
         explanations.insert(
+            CompilationIssueCode::W0039,
+            r##"Some standard library types are outside ARC management. This type keeps its own ownership and release rules, so ARC will not retain or release values of it automatically.
+
+Keep the value inside the API provided by its module, and do not rely on ARC to release it."##,
+        );
+
+        explanations.insert(
             CompilationIssueCode::E0063,
             r##"Manual destruction is not allowed when ARC memory safety is enabled. The compiler releases managed values automatically, so manual deallocators conflict with ARC.
 
@@ -2245,6 +2252,7 @@ pub enum CompilationIssueCode {
     W0036,
     W0037,
     W0038,
+    W0039,
 
     // importC / cbindgen
     W0100,
@@ -2612,6 +2620,9 @@ impl CompilationIssueCode {
             CompilationIssueCode::W0038 => {
                 format!("UNINITIALIZED MEMORY - {}", "W0038".bright_yellow())
             }
+            CompilationIssueCode::W0039 => {
+                format!("STANDARD TYPE OUTSIDE ARC - {}", "W0039".bright_yellow())
+            }
 
             CompilationIssueCode::W0100 => {
                 format!("C IMPORT CLANG DIAGNOSTIC - {}", "W0100".bright_yellow())
@@ -2772,6 +2783,7 @@ impl CompilationIssueCode {
             "W0036" => Ok(CompilationIssueCode::W0036),
             "W0037" => Ok(CompilationIssueCode::W0037),
             "W0038" => Ok(CompilationIssueCode::W0038),
+            "W0039" => Ok(CompilationIssueCode::W0039),
 
             "W0100" => Ok(CompilationIssueCode::W0100),
             "W0101" => Ok(CompilationIssueCode::W0101),

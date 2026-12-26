@@ -129,6 +129,12 @@ struct Sleep @public {
     deadline: time::Instant
 }
 
+fn copySleep(value: ptr[Sleep]) Sleep @public {
+    return new Sleep {
+        deadline: value->deadline
+    };
+}
+
 struct TaskBox [T] {
     header: Task,
     entry: Fn[ptr[T], ptr, usize] -> u32,
@@ -172,6 +178,49 @@ fn pollPending [T] () Poll[T] @public {
     return new Poll[T] {
         value: value,
         ready: false
+    };
+}
+
+fn dropPoll [T] (poll: ptr[Poll[T]]) void @public @deallocator(Poll) {
+    @if(isArcSafetyActive()) {
+        poll->ready = false;
+    } @else {}
+}
+
+fn dropAsyncResult [T] (result: ptr[AsyncResult[T]]) void @public @deallocator(AsyncResult) {
+    @if(isArcSafetyActive()) {
+        result->ok = false;
+    } @else {}
+}
+
+fn copyPoll [T] (poll: ptr[Poll[T]]) Poll[T] @public {
+    var value: T = poll->value;
+
+    @if(hasCopyConstructor(T)) {
+        var copier: Fn[ptr[T]] -> T = copyConstructorOf(T);
+
+        value = copier(ref value);
+    } @else {}
+
+    return new Poll[T] {
+        value: value,
+        ready: poll->ready
+    };
+}
+
+fn copyAsyncResult [T] (result: ptr[AsyncResult[T]]) AsyncResult[T] @public {
+    var value: T = result->value;
+
+    @if(hasCopyConstructor(T)) {
+        var copier: Fn[ptr[T]] -> T = copyConstructorOf(T);
+
+        value = copier(ref value);
+    } @else {}
+
+    return new AsyncResult[T] {
+        value: value,
+        error: result->error,
+        ok: result->ok
     };
 }
 
@@ -1001,4 +1050,70 @@ fn lockExecutor(executor: ptr[Executor]) void {
 
 fn unlockExecutor(executor: ptr[Executor]) void {
     var ignored: bool = mutex::unlock[bool](executor->lock);
+}
+
+fn copyTaskNotifier(value: ptr[TaskNotifier]) TaskNotifier @public {
+    return new TaskNotifier {
+        context: value->context,
+        notifyFn: value->notifyFn
+    };
+}
+
+fn copyExecutor(value: ptr[Executor]) Executor @public {
+    return new Executor {
+        capacity: value->capacity,
+        workerCount: value->workerCount,
+        head: value->head,
+        tail: value->tail,
+        pending: value->pending,
+        active: value->active,
+        lock: value->lock,
+        started: value->started,
+        shutdown: value->shutdown,
+        closed: value->closed,
+        tasks: value->tasks,
+        workers: value->workers
+    };
+}
+
+fn copyTask(value: ptr[Task]) Task @public {
+    return new Task {
+        id: value->id,
+        pollFn: value->pollFn,
+        context: value->context,
+        executor: value->executor,
+        state: value->state,
+        cancelled: value->cancelled,
+        queued: value->queued,
+        woken: value->woken,
+        refs: value->refs,
+        done: value->done,
+        result: value->result,
+        dropFn: value->dropFn,
+        taskNotifier: copyTaskNotifier(value.taskNotifier)
+    };
+}
+
+fn copyJoinHandle [T] (value: ptr[JoinHandle[T]]) JoinHandle[T] @public {
+    return new JoinHandle[T] {
+        task: value->task,
+        state: value->state
+    };
+}
+
+fn copyTaskBox [T] (value: ptr[TaskBox[T]]) TaskBox[T] @public {
+    return new TaskBox[T] {
+        header: copyTask(value.header),
+        entry: value->entry,
+        args: value->args,
+        argsCount: value->argsCount
+    };
+}
+
+fn copyAsyncError(value: ptr[AsyncError]) AsyncError @public {
+    return new AsyncError {
+        kind: value->kind,
+        code: value->code,
+        hasError: value->hasError
+    };
 }

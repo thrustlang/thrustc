@@ -84,6 +84,7 @@ pub fn validate_node<'type_checker>(
         AstBuiltin::AtomicFence { .. } => Ok(()),
 
         AstBuiltin::HasDeallocator { .. } | AstBuiltin::DeallocatorOf { .. } => Ok(()),
+        AstBuiltin::HasCopyConstructor { .. } | AstBuiltin::CopyConstructorOf { .. } => Ok(()),
 
         AstBuiltin::ARCRTWeakDowngrade { value, .. }
         | AstBuiltin::ARCRTWeakUpgrade { value, .. }

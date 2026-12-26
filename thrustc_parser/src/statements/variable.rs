@@ -24,6 +24,7 @@ use thrustc_attributes::traits::ThrustAttributesExtensions;
 use thrustc_attributes::{ThrustAttribute, ThrustAttributeComparator, ThrustAttributes};
 use thrustc_code_location::Span;
 use thrustc_errors::{CompilationIssue, CompilationIssueCode};
+use thrustc_options::CompilerOptions;
 use thrustc_parser_context::{Position, traits::TypeContextExtensions};
 use thrustc_token::{Token, traits::TokenExtensions};
 use thrustc_token_type::TokenType;
@@ -186,10 +187,13 @@ fn exist_or_add_deallocator_function_for_type<'parser>(
         return Ok(());
     }
 
-    let _ = thrustc_import::synthesis::search_and_build_deallocator_for_type(
+    let options: &CompilerOptions = ctx.get_options();
+
+    let _ = thrustc_import::attributes::search_and_build_deallocator_for_type(
         &mut ctx.import_context(),
         kind,
         attr_span,
+        options,
     )?;
 
     Ok(())

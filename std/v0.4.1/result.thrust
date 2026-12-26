@@ -35,6 +35,29 @@ fn dropResult [T, E] (result: ptr[Result[T, E]]) void @public @deallocator {
     result->ok = false;
 }
 
+fn copyResult [T, E] (result: ptr[Result[T, E]]) Result[T, E] @public {
+    var value: T = result->value;
+    var error: E = result->error;
+
+    @if(hasCopyConstructor(T)) {
+        var copier: Fn[ptr[T]] -> T = copyConstructorOf(T);
+
+        value = copier(ref value);
+    } @else {}
+
+    @if(hasCopyConstructor(E)) {
+        var copier: Fn[ptr[E]] -> E = copyConstructorOf(E);
+
+        error = copier(ref error);
+    } @else {}
+
+    return new Result[T, E] {
+        value: value,
+        error: error,
+        ok: result->ok
+    };
+}
+
 fn unwrapOr [T, E] (result: ptr[Result[T, E]], fallback: T) T @public {
     if result->ok {
         return result->value;

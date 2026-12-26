@@ -1,0 +1,23 @@
+/*
+ * Exercises tarray::copyTArrayIterator as an independent shallow copy.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::tarray;
+
+fn main() s32 @public {
+    var raw: array[s32; 3] = fixed[1, 2, 3];
+    var values := tarray::fromFixedArray[s32]((ref raw) as ptr[s32], 3);
+    var iterator := tarray::iter[s32](ref values);
+    var copied := tarray::copyTArrayIterator[s32](ref iterator);
+
+    if copied->index != 0 { return 1; }
+    if copied->length != 3 { return 2; }
+
+    tarray::next[s32](ref iterator);
+    if copied->index != 0 { return 3; }
+
+    tarray::dropTArray[s32](ref values);
+
+    return 0;
+}

@@ -46,6 +46,15 @@ fn newTomlFile() TomlFile @public {
     };
 }
 
+fn copyTomlFile(value: ptr[TomlFile]) TomlFile @public {
+    return new TomlFile {
+        nodes: vec::copyVector[toml_node::TomlNode](value.nodes),
+        root: value->root,
+        ok: value->ok,
+        error: toml_error::copyTomlError(value.error)
+    };
+}
+
 fn newTomlFileWithError(kind: u8, offset: usize, line: u32, column: u32) TomlFile @public {
     var file: TomlFile = newTomlFile();
 
@@ -56,28 +65,31 @@ fn newTomlFileWithError(kind: u8, offset: usize, line: u32, column: u32) TomlFil
 }
 
 fn dropTomlFile(file: ptr[TomlFile]) void @public @deallocator {
-    if file == nullptr {
-        return;
+    @if(isArcSafetyActive()) {
+    } @else {
+        if file == nullptr {
+            return;
+        }
+
+        var nodes: vec::Vector[toml_node::TomlNode] = file->nodes;
+        var data: ptr[toml_node::TomlNode] = vec::getDataPointer[toml_node::TomlNode](ref nodes);
+        var count: usize = vec::getLength[toml_node::TomlNode](ref nodes);
+        var index: usize = 0;
+
+        while index < count {
+            var node: toml_node::TomlNode = data->[index];
+
+            tstring::dropTString(node.text);
+            tstring::dropTString(node.key);
+
+            index = index + 1;
+        }
+
+        vec::dropVector[toml_node::TomlNode](ref nodes);
+
+        file->nodes = vec::newVector[toml_node::TomlNode]();
+        file->root = toml_node::TOML_NONE;
+        file->ok = false;
+        file->error = toml_error::newTomlError();
     }
-
-    var nodes: vec::Vector[toml_node::TomlNode] = file->nodes;
-    var data: ptr[toml_node::TomlNode] = vec::getDataPointer[toml_node::TomlNode](ref nodes);
-    var count: usize = vec::getLength[toml_node::TomlNode](ref nodes);
-    var index: usize = 0;
-
-    while index < count {
-        var node: toml_node::TomlNode = data->[index];
-
-        tstring::dropTString(node.text);
-        tstring::dropTString(node.key);
-
-        index = index + 1;
-    }
-
-    vec::dropVector[toml_node::TomlNode](ref nodes);
-
-    file->nodes = vec::newVector[toml_node::TomlNode]();
-    file->root = toml_node::TOML_NONE;
-    file->ok = false;
-    file->error = toml_error::newTomlError();
 }

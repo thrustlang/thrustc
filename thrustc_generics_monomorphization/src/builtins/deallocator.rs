@@ -27,13 +27,17 @@ use thrustc_ast::ast_metadata::{
 use thrustc_code_location::Span;
 use thrustc_errors::CompilationIssue;
 use thrustc_typesystem::Type;
+use thrustc_typesystem::traits::{
+    ConstantTypeExtensions, TypeIsExtensions, TypeStructExtensions,
+};
 use thrustc_typesystem::type_modificators::{
     FunctionReferenceTypeModificator, GCCFunctionReferenceTypeModificator,
     LLVMFunctionReferenceTypeModificator,
 };
 
 use thrustc_import::context::ImportContext;
-use thrustc_import::synthesis;
+use thrustc_import::attributes;
+use thrustc_options::CompilerOptions;
 
 use crate::metadata::DeallocatorMetadata;
 
@@ -51,22 +55,47 @@ pub fn build_deallocator_value<'parser>(
     deallocator_metadata: &[DeallocatorMetadata],
     ty: Type,
     span: Span,
+    options: &CompilerOptions,
 ) -> Result<Option<(Ast<'parser>, Ast<'parser>)>, CompilationIssue> {
     let mut candidate: Option<(String, Vec<Type>)> =
-        synthesis::search_and_build_deallocator_for_type(ctx, &ty, span)?;
+        attributes::search_and_build_deallocator_for_type(ctx, &ty, span, options)?;
 
     if candidate.is_none() {
         candidate = self::find_local_deallocator_candidate(ctx, deallocator_metadata, &ty, span);
     }
 
-    let Some((deallocator_name, generic_args)) = candidate else {
-        return Ok(None);
-    };
+    let derived_arc_drop: bool =
+        candidate.is_none() && self::supports_arc_derived_drop(&ty, options);
+
+    let (parameter_type, deallocator_call): (Type, Option<(String, Vec<Type>)>) =
+        if let Some((deallocator_name, generic_args)) = candidate {
+            let erased_parameter: Type = Type::Ptr {
+                subtype: None,
+                address_space: None,
+                span,
+            };
+
+            (erased_parameter, Some((deallocator_name, generic_args)))
+        } else if derived_arc_drop {
+            let typed_parameter: Type = Type::Ptr {
+                subtype: Some(std::boxed::Box::new(ty.clone())),
+                address_space: None,
+                span,
+            };
+
+            (typed_parameter, None)
+        } else {
+            return Ok(None);
+        };
 
     let mut hasher: std::collections::hash_map::DefaultHasher =
         std::collections::hash_map::DefaultHasher::new();
 
-    format!("{:?}:{}", ty, deallocator_name).hash(&mut hasher);
+    if let Some((deallocator_name, _)) = &deallocator_call {
+        format!("{:?}:{}", ty, deallocator_name).hash(&mut hasher);
+    } else {
+        format!("{:?}:arc_derived_drop", ty).hash(&mut hasher);
+    }
 
     let wrapper_name: String = format!("__deallocator_of_{:016x}", hasher.finish());
 
@@ -97,14 +126,15 @@ pub fn build_deallocator_value<'parser>(
         id: NodeId::new(),
     };
 
-    let deallocator_call: Ast<'parser> = Ast::Call {
-        name: deallocator_name,
-        args: vec![erased_argument],
-        generic_args,
-        kind: Type::Void { span },
-        span,
-        id: NodeId::new(),
-    };
+    let deallocator_call: Option<Ast<'parser>> =
+        deallocator_call.map(|(deallocator_name, generic_args)| Ast::Call {
+            name: deallocator_name,
+            args: vec![erased_argument],
+            generic_args,
+            kind: Type::Void { span },
+            span,
+            id: NodeId::new(),
+        });
 
     let return_node: Ast<'parser> = Ast::Return {
         expression: Some(std::boxed::Box::new(Ast::new_integer(
@@ -117,8 +147,16 @@ pub fn build_deallocator_value<'parser>(
         id: NodeId::new(),
     };
 
+    let mut body_nodes: Vec<Ast<'parser>> = Vec::with_capacity(2);
+
+    if let Some(deallocator_call) = deallocator_call {
+        body_nodes.push(deallocator_call);
+    }
+
+    body_nodes.push(return_node);
+
     let body: Ast<'parser> = Ast::Block {
-        nodes: vec![deallocator_call, return_node],
+        nodes: body_nodes,
         post: Vec::new(),
         kind: Type::Void { span },
         span,
@@ -128,7 +166,7 @@ pub fn build_deallocator_value<'parser>(
     let parameter: Ast<'parser> = Ast::FunctionParameter {
         name: "value".to_string(),
         ascii_name: "value".to_string(),
-        kind: hook_parameter.clone(),
+        kind: parameter_type.clone(),
         position: 0,
         metadata: FunctionParameterMetadata::new(true),
         span,
@@ -141,7 +179,7 @@ pub fn build_deallocator_value<'parser>(
         demangling_name: wrapper_name.clone(),
         original_name: Some(wrapper_name.clone()),
         parameters: vec![parameter],
-        parameter_types: vec![hook_parameter.clone()],
+        parameter_types: vec![parameter_type],
         body: Some(std::boxed::Box::new(body)),
         return_type: Type::S32 { span },
         attributes: Vec::new(),
@@ -228,4 +266,26 @@ pub fn find_local_deallocator_candidate<'parser>(
     }
 
     None
+}
+
+pub fn supports_arc_derived_drop(ty: &Type, options: &CompilerOptions) -> bool {
+    if !options.is_arc_memory_safety_enabled() {
+        return false;
+    }
+
+    let stripped: Type = ty.remove_all_constant_type();
+
+    if !stripped.is_struct_type() {
+        return false;
+    }
+
+    let Some(origin) = stripped.get_struct_origin() else {
+        return false;
+    };
+
+    if origin.get_module_path() == "std::rt::weak" && stripped.get_struct_name() == Some("Weak") {
+        return false;
+    }
+
+    true
 }

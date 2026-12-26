@@ -1,0 +1,16 @@
+/*
+ * hasCopyConstructor is true when a type has a copy constructor.
+ */
+
+struct Sample {
+    value: s32
+}
+
+fn copySample(value: ptr[Sample]) Sample @copyConstructor(Sample) {
+    return new Sample { value: value->value };
+}
+
+fn main() s32 @public {
+    if !hasCopyConstructor(Sample) { return 1; }
+    return 0;
+}

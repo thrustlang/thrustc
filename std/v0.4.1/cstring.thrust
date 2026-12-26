@@ -444,3 +444,10 @@ fn setNullTerminator(destination: ptr[char], index: usize) void @public {
 fn isEmpty(value: CString) bool @public {
     return length(value) == 0;
 }
+
+fn copySearchResult(value: ptr[SearchResult]) SearchResult @public {
+    return new SearchResult {
+        found: value->found,
+        index: value->index
+    };
+}

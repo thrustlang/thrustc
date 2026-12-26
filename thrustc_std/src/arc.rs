@@ -1,0 +1,82 @@
+/*
+
+    Copyright (C) 2026  Stevens Benavides
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+use thrustc_typesystem::Type;
+use thrustc_typesystem::traits::{
+    ConstantTypeExtensions, TypeIsExtensions, TypeStructExtensions,
+};
+
+pub fn is_arc_std_moved_listed_module_or_type(kind: &Type) -> bool {
+    let stripped: Type = kind.remove_all_constant_type();
+
+    if !stripped.is_struct_type() {
+        return false;
+    }
+
+    let Some(name) = stripped.get_struct_name() else {
+        return false;
+    };
+
+    let Some(origin) = stripped.get_struct_origin() else {
+        return false;
+    };
+
+    let module_path: &str = origin.get_module_path();
+
+    if module_path.starts_with("std::ffi::c") {
+        return true;
+    }
+
+    matches!(
+        (module_path, name),
+        (
+            "std::rt::rc",
+            "Rc" | "RcBox" | "RcBoxHeader" | "RcSlotView" | "RcValueView"
+        ) | (
+            "std::rt::arc",
+            "Arc" | "ArcBox" | "ArcBoxHeader" | "ArcSlotView" | "ArcValueView"
+        ) | ("std::rt::weak", "Weak")
+            | ("std::mutex", "Mutex")
+            | ("std::file", "File" | "Directory")
+            | (
+                "std::process",
+                "Stdio" | "ChildStdin" | "ChildStdout" | "ChildStderr" | "Child"
+            )
+            | ("std::net::tcp", "TcpListener" | "TcpStream")
+            | ("std::net::udp", "UdpSocket")
+            | ("std::net::tls", "TlsConnection")
+            | ("std::net::websocket", "WebSocket")
+            | (
+                "std::net::httpx",
+                "HttpConnection" | "HttpServer" | "HttpOptions" | "HttpTlsOptions"
+            )
+            | (
+                "std::async",
+                "Executor" | "Task" | "TaskBox" | "TaskNotifier" | "JoinHandle"
+            )
+            | (
+                "std::threads",
+                "ThreadId" | "Thread" | "ThreadBuilder" | "ThreadContext" | "JoinHandle"
+            )
+            | ("std::collections::vector", "VectorIterator")
+            | ("std::collections::tarray", "TArrayIterator")
+            | ("std::collections::hashmap", "HashMapEntry")
+            | ("std::collections::hashset", "HashSetEntry")
+    )
+}

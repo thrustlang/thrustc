@@ -1,0 +1,25 @@
+/*
+ * Exercises hashset::copyHashSetEntry as an independent shallow copy.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::hashset;
+
+fn main() s32 @public {
+    var entry := new hashset::HashSetEntry {
+        key: nullptr,
+        keySize: 0,
+        hash: 1,
+        state: 1
+    };
+
+    var copied := hashset::copyHashSetEntry(ref entry);
+
+    if copied->hash != 1 { return 1; }
+    if copied->state != 1 { return 2; }
+
+    entry->state = 2;
+    if copied->state != 1 { return 3; }
+
+    return 0;
+}

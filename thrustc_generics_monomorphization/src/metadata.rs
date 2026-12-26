@@ -45,3 +45,30 @@ impl DeallocatorMetadata {
         &self.parameter_types
     }
 }
+
+#[derive(Debug)]
+pub struct CopyConstructorMetadata {
+    name: String,
+    parameter_types: Vec<Type>,
+}
+
+impl CopyConstructorMetadata {
+    pub fn new(name: String, parameter_types: Vec<Type>) -> Self {
+        Self {
+            name,
+            parameter_types,
+        }
+    }
+}
+
+impl CopyConstructorMetadata {
+    #[inline]
+    pub fn get_name(&self) -> &str {
+        &self.name
+    }
+
+    #[inline]
+    pub fn get_parameter_types(&self) -> &[Type] {
+        &self.parameter_types
+    }
+}

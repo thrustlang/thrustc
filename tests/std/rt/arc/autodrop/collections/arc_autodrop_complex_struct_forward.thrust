@@ -1,0 +1,51 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::tstring;
+
+struct Leaf {
+    name: tstring::TString,
+    weights: vec::Vector[s32]
+}
+
+struct Branch {
+    leaf: Leaf,
+    tags: vec::Vector[tstring::TString]
+}
+
+fn buildLeaf(name: CString) Leaf {
+    var weights := vec::newVector[s32]();
+    vec::push[s32](ref weights, 4);
+    vec::push[s32](ref weights, 8);
+
+    return new Leaf {
+        name: tstring::fromCString(name),
+        weights: weights
+    };
+}
+
+fn buildBranch(name: CString) Branch {
+    var leaf := buildLeaf("leaf");
+
+    return new Branch {
+        leaf: leaf,
+        tags: vec::newVector[tstring::TString]()
+    };
+}
+
+fn main() s32 @public {
+    var branch := buildBranch("branch");
+    var leaf: Leaf = branch->leaf;
+    var name: tstring::TString = leaf->name;
+
+    if tstring::len(ref name) != 4 { return 1; }
+
+    var weights: vec::Vector[s32] = leaf->weights;
+    var tags: vec::Vector[tstring::TString] = branch->tags;
+
+    if vec::getLength[s32](ref weights) != 2 { return 2; }
+    if vec::getLength[tstring::TString](ref tags) != 0 { return 3; }
+
+    return 0;
+}

@@ -1,0 +1,48 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::tstring;
+
+struct Item {
+    name: tstring::TString,
+    tags: vec::Vector[tstring::TString]
+}
+
+fn makeItem(name: CString) Item {
+    var tags := vec::newVector[tstring::TString]();
+    vec::push[tstring::TString](ref tags, tstring::fromCString("alpha"));
+    vec::push[tstring::TString](ref tags, tstring::fromCString("beta"));
+
+    return new Item {
+        name: tstring::fromCString(name),
+        tags: tags
+    };
+}
+
+fn main() s32 @public {
+    var items := vec::newVector[Item]();
+    var index: usize = 0;
+
+    while index < 14 {
+        var item := makeItem("item");
+        vec::push[Item](ref items, item);
+        index = index + 1;
+    }
+
+    if vec::getLength[Item](ref items) != 14 { return 1; }
+
+    var first: Item = vec::at[Item](ref items, 0);
+    var last: Item = vec::at[Item](ref items, 13);
+    var firstName: tstring::TString = first->name;
+    var lastName: tstring::TString = last->name;
+
+    if tstring::len(ref firstName) != 4 { return 2; }
+    if tstring::len(ref lastName) != 4 { return 3; }
+
+    var lastTags: vec::Vector[tstring::TString] = last->tags;
+
+    if vec::getLength[tstring::TString](ref lastTags) != 2 { return 4; }
+
+    return 0;
+}

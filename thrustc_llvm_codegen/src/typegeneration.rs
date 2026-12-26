@@ -34,7 +34,7 @@ use thrustc_llvm_abi::LLVMABIConfiguration;
 use thrustc_typesystem::Type;
 use thrustc_typesystem::traits::TypeCodeLocation;
 use thrustc_typesystem::traits::TypeExtensions;
-use thrustc_typesystem::traits::TypeIsExtensions;
+use thrustc_typesystem::traits::{ConstantTypeExtensions, TypeIsExtensions};
 use thrustc_typesystem::traits::TypePointerExtensions;
 use thrustc_typesystem::type_modificators::StructureTypeModificator;
 
@@ -70,17 +70,50 @@ pub fn compile_as_function_type<'ctx>(
         is_variatic && !has_extern && !has_no_arg_count && !lowers_variadic_functions;
 
     let has_arc_managed_struct_type_signature: bool =
-        rt_arc::is_arc_strong_struct_type(context, kind)
-            || rt_arc::is_arc_weak_struct_type(context, kind)
-            || parameters.iter().any(|parameter| match parameter {
-                Ast::FunctionParameter { kind, .. }
-                | Ast::CompilerIntrinsicParameter { kind, .. }
-                | Ast::AssemblerFunctionParameter { kind, .. } => {
-                    rt_arc::is_arc_strong_struct_type(context, kind)
-                        || rt_arc::is_arc_weak_struct_type(context, kind)
+        if context.get_file_options().is_arc_memory_safety_enabled() {
+            let mut pending_types: Vec<Type> = vec![kind.clone()];
+
+            for parameter in parameters.iter() {
+                match parameter {
+                    Ast::FunctionParameter { kind, .. }
+                    | Ast::CompilerIntrinsicParameter { kind, .. }
+                    | Ast::AssemblerFunctionParameter { kind, .. } => {
+                        pending_types.push(kind.clone());
+                    }
+                    _ => {}
                 }
-                _ => false,
-            });
+            }
+
+            let mut contains_managed_struct: bool = false;
+
+            while let Some(current) = pending_types.pop() {
+                let stripped: Type = current.remove_all_constant_type();
+
+                if rt_arc::is_arc_strong_struct_type(context, &stripped)
+                    || rt_arc::is_arc_weak_struct_type(context, &stripped)
+                {
+                    contains_managed_struct = true;
+                    break;
+                }
+
+                match &stripped {
+                    Type::Struct { fields, .. } => {
+                        pending_types.extend(fields.iter().cloned());
+                    }
+                    Type::FixedArray { base_type, .. } | Type::Array { base_type, .. } => {
+                        pending_types.push(base_type.as_ref().clone());
+                    }
+                    Type::NativeVector { element_type, .. } => {
+                        pending_types.push(element_type.as_ref().clone());
+                    }
+                    _ => {}
+                }
+            }
+
+            contains_managed_struct
+        } else {
+            false
+        };
 
     let mut standard_type_generation = |parameters: &[Ast<'ctx>], return_kind: &Type| {
         let mut llvm_parameters_types: Vec<BasicMetadataTypeEnum<'ctx>> =
@@ -507,6 +540,14 @@ pub fn generate_pointer_arithmetic_type<'ctx>(
             subtype: Some(subtype),
             ..
         } => self::generate_type(context, subtype),
+
+        Type::Struct { .. }
+            if context.get_file_options().is_arc_memory_safety_enabled()
+                && (rt_arc::is_arc_strong_struct_type(context, kind)
+                    || rt_arc::is_arc_weak_struct_type(context, kind)) =>
+        {
+            rt_arc::generate_payload_type_for_arc_header(context, kind)
+        }
 
         _ => self::generate_type(context, kind),
     }

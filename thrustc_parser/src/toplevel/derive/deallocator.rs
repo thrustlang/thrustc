@@ -217,7 +217,7 @@ pub fn build_function_deallocator<'parser>(
 
     let derived_name: String = format!("__derived_drop_{}", struct_name);
 
-    let attributes: ThrustAttributes = vec![ThrustAttribute::Deallocator(span)];
+    let attributes: ThrustAttributes = vec![ThrustAttribute::Deallocator(None, span)];
 
     let derived: Ast<'parser> = Ast::Function {
         name: derived_name.clone(),

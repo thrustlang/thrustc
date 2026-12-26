@@ -1,0 +1,21 @@
+/*
+ * Exercises async::copyPoll on pending polls.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::async;
+
+fn main() s32 @public {
+    var original := async::pollPending[s32]();
+    var copied := async::copyPoll[s32](ref original);
+
+    if async::isReady[s32](ref copied) { return 1; }
+
+    var ready := async::pollReady[s32](3);
+    var readyCopy := async::copyPoll[s32](ref ready);
+
+    if !async::isReady[s32](ref readyCopy) { return 2; }
+    if readyCopy->value != 3 { return 3; }
+
+    return 0;
+}

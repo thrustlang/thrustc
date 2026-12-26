@@ -212,6 +212,9 @@ pub fn into_llvm_builtin<'ctx>(ast_builtin: &'ctx AstBuiltin) -> LLVMBuiltin<'ct
         AstBuiltin::HasDeallocator { span, .. } | AstBuiltin::DeallocatorOf { span, .. } => {
             LLVMBuiltin::DeferredCompileTime { span: *span }
         }
+        AstBuiltin::HasCopyConstructor { span, .. } | AstBuiltin::CopyConstructorOf { span, .. } => {
+            LLVMBuiltin::DeferredCompileTime { span: *span }
+        }
         AstBuiltin::ARCRTWeakDowngrade { value, ty, span } => LLVMBuiltin::ARCRTWeakDowngrade {
             value: value.as_ref(),
             ty,

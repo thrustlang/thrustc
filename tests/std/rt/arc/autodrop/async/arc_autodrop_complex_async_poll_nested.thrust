@@ -1,0 +1,49 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::async;
+import std::collections::vector as vec;
+import std::optional;
+import std::tstring;
+
+fn makeRow(count: usize) vec::Vector[tstring::TString] {
+    var row := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < count {
+        vec::push[tstring::TString](ref row, tstring::fromCString("async"));
+        index = index + 1;
+    }
+
+    return row;
+}
+
+fn main() s32 @public {
+    var maybeText := optional::some[tstring::TString](tstring::fromCString("ready"));
+    var ready := async::pollReady[optional::Optional[tstring::TString]](maybeText);
+
+    if !ready->ready { return 1; }
+
+    var readyValue: optional::Optional[tstring::TString] = ready->value;
+
+    if !optional::isSome[tstring::TString](ref readyValue) { return 2; }
+
+    var text: tstring::TString = optional::unwrap[tstring::TString](ref readyValue);
+
+    if tstring::len(ref text) != 5 { return 3; }
+
+    var pending := async::pollPending[optional::Optional[tstring::TString]]();
+
+    if pending->ready { return 4; }
+
+    var error := async::newAsyncError(async::AsyncErrorKind=>None, 0);
+    var result := async::newAsyncResult[vec::Vector[tstring::TString]](makeRow(2), error, true);
+
+    if !result->ok { return 5; }
+
+    var row: vec::Vector[tstring::TString] = result->value;
+
+    if vec::getLength[tstring::TString](ref row) != 2 { return 6; }
+
+    return 0;
+}

@@ -14,3 +14,4 @@ include_dir = "0.7.4"
 
 thrustc_constants = { path = "../thrustc_constants" }
 thrustc_logging = { path = "../thrustc_logging" }
+thrustc_typesystem = { path = "../thrustc_typesystem" }

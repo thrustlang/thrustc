@@ -127,3 +127,27 @@ fn parseF80CString(text: CString) ParseF80Result @public {
 fn parseF80TString(text: ptr[tstring::TString]) ParseF80Result @public {
     return parseF80(tstring::toCString(text));
 }
+
+fn copyParseF32Result(value: ptr[ParseF32Result]) ParseF32Result @public {
+    return new ParseF32Result {
+        value: value->value,
+        end: value->end,
+        ok: value->ok
+    };
+}
+
+fn copyParseF64Result(value: ptr[ParseF64Result]) ParseF64Result @public {
+    return new ParseF64Result {
+        value: value->value,
+        end: value->end,
+        ok: value->ok
+    };
+}
+
+fn copyParseF80Result(value: ptr[ParseF80Result]) ParseF80Result @public {
+    return new ParseF80Result {
+        value: value->value,
+        end: value->end,
+        ok: value->ok
+    };
+}

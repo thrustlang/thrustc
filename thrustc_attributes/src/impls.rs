@@ -36,10 +36,17 @@ impl std::fmt::Display for ThrustAttribute {
                 write!(f, "@dealloc({})", deallocator.join("::"))
             }
             ThrustAttribute::Dealloc(None, ..) => write!(f, "@dealloc"),
-            ThrustAttribute::Deallocator(..) => write!(f, "@deallocator"),
+            ThrustAttribute::Deallocator(Some(access), ..) => {
+                write!(f, "@deallocator({})", access.join("::"))
+            }
+            ThrustAttribute::Deallocator(None, ..) => write!(f, "@deallocator"),
             ThrustAttribute::RuntimeDealloc(access, ..) => {
                 write!(f, "@runtimeDealloc({})", access.join("::"))
             }
+            ThrustAttribute::CopyConstructor(Some(access), ..) => {
+                write!(f, "@copyConstructor({})", access.join("::"))
+            }
+            ThrustAttribute::CopyConstructor(None, ..) => write!(f, "@copyConstructor"),
             ThrustAttribute::Public(..) => write!(f, "@public"),
             ThrustAttribute::EntryPoint(..) => write!(f, "@entrypoint"),
             ThrustAttribute::StrongStack(..) => write!(f, "@strongStack"),

@@ -68,6 +68,36 @@ fn defaultTomlParseOptions() TomlParseOptions @public {
     };
 }
 
+fn dropTomlParser(parser: ptr[TomlParser]) void @public @deallocator(TomlParser) {
+    @if(isArcSafetyActive()) {
+    } @else {}
+}
+
+fn copyTomlParseOptions(value: ptr[TomlParseOptions]) TomlParseOptions @public {
+    return new TomlParseOptions {
+        maxDepth: value->maxDepth
+    };
+}
+
+fn copyTomlParser(value: ptr[TomlParser]) TomlParser @public {
+    return new TomlParser {
+        data: value->data,
+        count: value->count,
+        index: value->index,
+        line: value->line,
+        column: value->column,
+        maxDepth: value->maxDepth,
+        nodes: vec::copyVector[toml_node::TomlNode](value.nodes),
+        root: value->root,
+        currentTable: value->currentTable,
+        ok: value->ok,
+        errorKind: value->errorKind,
+        errorOffset: value->errorOffset,
+        errorLine: value->errorLine,
+        errorColumn: value->errorColumn
+    };
+}
+
 fn newTomlParser(data: ptr[char], count: usize, maxDepth: usize) TomlParser {
     return new TomlParser {
         data: data,
@@ -274,10 +304,9 @@ fn parseValue(parser: ptr[TomlParser], depth: usize, outNode: ptr[u32]) bool {
     var value: char = parser->data->[parser->index];
 
     if value == '"' {
-        var text: tstring::TString = tstring::newTString();
+        var text: tstring::TString = parseBasicString(parser);
 
-        if !(parseBasicString(parser, ref text)) {
-            tstring::dropTString(ref text);
+        if !(parser->ok) {
             return false;
         }
 
@@ -298,10 +327,9 @@ fn parseValue(parser: ptr[TomlParser], depth: usize, outNode: ptr[u32]) bool {
     }
 
     if value == '\'' {
-        var text: tstring::TString = tstring::newTString();
+        var text: tstring::TString = parseLiteralString(parser);
 
-        if !(parseLiteralString(parser, ref text)) {
-            tstring::dropTString(ref text);
+        if !(parser->ok) {
             return false;
         }
 
@@ -546,17 +574,18 @@ fn parseInlineTable(parser: ptr[TomlParser], depth: usize, outNode: ptr[u32]) bo
     return false;
 }
 
-fn parseBasicString(parser: ptr[TomlParser], outText: ptr[tstring::TString]) bool {
+fn parseBasicString(parser: ptr[TomlParser]) tstring::TString {
     if parser->index + 2 < parser->count
         && parser->data->[parser->index] == '"'
         && parser->data->[parser->index + 1] == '"'
         && parser->data->[parser->index + 2] == '"'
     {
-        return parseMultilineBasicString(parser, outText);
+        return parseMultilineBasicString(parser);
     }
 
     if parser->index >= parser->count || parser->data->[parser->index] != '"' {
-        return failParser(parser, toml_error::TomlErrorKind=>InvalidString);
+        failParser(parser, toml_error::TomlErrorKind=>InvalidString);
+        return tstring::newTString();
     }
 
     advanceParser(parser);
@@ -573,7 +602,8 @@ fn parseBasicString(parser: ptr[TomlParser], outText: ptr[tstring::TString]) boo
 
             if parser->index >= parser->count {
                 tstring::dropTString(ref raw);
-                return failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+                failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+        return tstring::newTString();
             }
 
             appendRawByte(ref raw, parser->data->[parser->index]);
@@ -589,12 +619,14 @@ fn parseBasicString(parser: ptr[TomlParser], outText: ptr[tstring::TString]) boo
 
         if (value as u8) < 0x20 && value != '\t' {
             tstring::dropTString(ref raw);
-            return failParser(parser, toml_error::TomlErrorKind=>InvalidString);
+            failParser(parser, toml_error::TomlErrorKind=>InvalidString);
+        return tstring::newTString();
         }
 
         if (value as u8) == 0x7F {
             tstring::dropTString(ref raw);
-            return failParser(parser, toml_error::TomlErrorKind=>InvalidString);
+            failParser(parser, toml_error::TomlErrorKind=>InvalidString);
+        return tstring::newTString();
         }
 
         appendRawByte(ref raw, value);
@@ -603,7 +635,8 @@ fn parseBasicString(parser: ptr[TomlParser], outText: ptr[tstring::TString]) boo
 
     if !closed {
         tstring::dropTString(ref raw);
-        return failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+        failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+        return tstring::newTString();
     }
 
     var decoded: tstring::TString = tstring::newTString();
@@ -613,25 +646,25 @@ fn parseBasicString(parser: ptr[TomlParser], outText: ptr[tstring::TString]) boo
 
     if !valid {
         tstring::dropTString(ref decoded);
-        return failParser(parser, toml_error::TomlErrorKind=>InvalidEscape);
+        failParser(parser, toml_error::TomlErrorKind=>InvalidEscape);
+        return tstring::newTString();
     }
 
-    outText[0] = decoded;
-
-    return true;
+    return decoded;
 }
 
-fn parseLiteralString(parser: ptr[TomlParser], outText: ptr[tstring::TString]) bool {
+fn parseLiteralString(parser: ptr[TomlParser]) tstring::TString {
     if parser->index + 2 < parser->count
         && parser->data->[parser->index] == '\''
         && parser->data->[parser->index + 1] == '\''
         && parser->data->[parser->index + 2] == '\''
     {
-        return parseMultilineLiteralString(parser, outText);
+        return parseMultilineLiteralString(parser);
     }
 
     if parser->index >= parser->count || parser->data->[parser->index] != '\'' {
-        return failParser(parser, toml_error::TomlErrorKind=>InvalidString);
+        failParser(parser, toml_error::TomlErrorKind=>InvalidString);
+        return tstring::newTString();
     }
 
     advanceParser(parser);
@@ -654,7 +687,8 @@ fn parseLiteralString(parser: ptr[TomlParser], outText: ptr[tstring::TString]) b
 
     if !closed {
         tstring::dropTString(ref raw);
-        return failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+        failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+        return tstring::newTString();
     }
 
     var decoded: tstring::TString = tstring::newTString();
@@ -664,15 +698,14 @@ fn parseLiteralString(parser: ptr[TomlParser], outText: ptr[tstring::TString]) b
 
     if !valid {
         tstring::dropTString(ref decoded);
-        return failParser(parser, toml_error::TomlErrorKind=>InvalidString);
+        failParser(parser, toml_error::TomlErrorKind=>InvalidString);
+        return tstring::newTString();
     }
 
-    outText[0] = decoded;
-
-    return true;
+    return decoded;
 }
 
-fn parseMultilineBasicString(parser: ptr[TomlParser], outText: ptr[tstring::TString]) bool {
+fn parseMultilineBasicString(parser: ptr[TomlParser]) tstring::TString {
     advanceParser(parser);
     advanceParser(parser);
     advanceParser(parser);
@@ -709,7 +742,8 @@ fn parseMultilineBasicString(parser: ptr[TomlParser], outText: ptr[tstring::TStr
 
             if parser->index >= parser->count {
                 tstring::dropTString(ref raw);
-                return failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+                failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+        return tstring::newTString();
             }
 
             appendRawByte(ref raw, parser->data->[parser->index]);
@@ -723,7 +757,8 @@ fn parseMultilineBasicString(parser: ptr[TomlParser], outText: ptr[tstring::TStr
 
     if !closed {
         tstring::dropTString(ref raw);
-        return failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+        failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+        return tstring::newTString();
     }
 
     var decoded: tstring::TString = tstring::newTString();
@@ -733,15 +768,14 @@ fn parseMultilineBasicString(parser: ptr[TomlParser], outText: ptr[tstring::TStr
 
     if !valid {
         tstring::dropTString(ref decoded);
-        return failParser(parser, toml_error::TomlErrorKind=>InvalidEscape);
+        failParser(parser, toml_error::TomlErrorKind=>InvalidEscape);
+        return tstring::newTString();
     }
 
-    outText[0] = decoded;
-
-    return true;
+    return decoded;
 }
 
-fn parseMultilineLiteralString(parser: ptr[TomlParser], outText: ptr[tstring::TString]) bool {
+fn parseMultilineLiteralString(parser: ptr[TomlParser]) tstring::TString {
     advanceParser(parser);
     advanceParser(parser);
     advanceParser(parser);
@@ -776,7 +810,8 @@ fn parseMultilineLiteralString(parser: ptr[TomlParser], outText: ptr[tstring::TS
 
     if !closed {
         tstring::dropTString(ref raw);
-        return failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+        failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+        return tstring::newTString();
     }
 
     var decoded: tstring::TString = tstring::newTString();
@@ -786,12 +821,11 @@ fn parseMultilineLiteralString(parser: ptr[TomlParser], outText: ptr[tstring::TS
 
     if !valid {
         tstring::dropTString(ref decoded);
-        return failParser(parser, toml_error::TomlErrorKind=>InvalidString);
+        failParser(parser, toml_error::TomlErrorKind=>InvalidString);
+        return tstring::newTString();
     }
 
-    outText[0] = decoded;
-
-    return true;
+    return decoded;
 }
 
 fn tryParseDateTimeValue(parser: ptr[TomlParser], outNode: ptr[u32], handled: ptr[bool]) bool {
@@ -980,10 +1014,9 @@ fn parseKeyPath(parser: ptr[TomlParser], segments: ptr[KeySegments]) bool {
     skipHorizontalWhitespace(parser);
 
     while true {
-        var segment: tstring::TString = tstring::newTString();
+        var segment: tstring::TString = parseKeySegment(parser);
 
-        if !(parseKeySegment(parser, ref segment)) {
-            tstring::dropTString(ref segment);
+        if !(parser->ok) {
             return false;
         }
 
@@ -1002,31 +1035,32 @@ fn parseKeyPath(parser: ptr[TomlParser], segments: ptr[KeySegments]) bool {
     return true;
 }
 
-fn parseKeySegment(parser: ptr[TomlParser], outSegment: ptr[tstring::TString]) bool {
+fn parseKeySegment(parser: ptr[TomlParser]) tstring::TString {
     if parser->index >= parser->count {
-        return failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+        failParser(parser, toml_error::TomlErrorKind=>UnexpectedEnd);
+        return tstring::newTString();
     }
 
     var value: char = parser->data->[parser->index];
 
     if value == '"' {
-        if !(parseBasicString(parser, outSegment)) {
-            return false;
+        var decoded: tstring::TString = parseBasicString(parser);
+
+        if !(parser->ok) {
+            return tstring::newTString();
         }
 
-        if tstring::len(outSegment) == 0 {
-            return true;
-        }
-
-        return true;
+        return decoded;
     }
 
     if value == '\'' {
-        if !(parseLiteralString(parser, outSegment)) {
-            return false;
+        var decoded: tstring::TString = parseLiteralString(parser);
+
+        if !(parser->ok) {
+            return tstring::newTString();
         }
 
-        return true;
+        return decoded;
     }
 
     var start: usize = parser->index;
@@ -1036,12 +1070,15 @@ fn parseKeySegment(parser: ptr[TomlParser], outSegment: ptr[tstring::TString]) b
     }
 
     if parser->index == start {
-        return failParser(parser, toml_error::TomlErrorKind=>InvalidKey);
+        failParser(parser, toml_error::TomlErrorKind=>InvalidKey);
+        return tstring::newTString();
     }
 
-    appendRange(outSegment, parser->data, start, parser->index);
+    var segment: tstring::TString = tstring::newTString();
 
-    return true;
+    appendRange(ref segment, parser->data, start, parser->index);
+
+    return segment;
 }
 
 fn resolveTableHeader(parser: ptr[TomlParser], segments: ptr[KeySegments], arrayOfTables: bool) u32 {

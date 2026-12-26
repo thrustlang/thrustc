@@ -98,6 +98,56 @@ fn dropHashSet [K] (set: ptr[HashSet[K]]) void @public @deallocator {
     set->tombstones = 0;
 }
 
+fn copyHashSet [K] (set: ptr[HashSet[K]]) HashSet[K] @public {
+    var result: HashSet[K] = newHashSet[K]();
+
+    result->seed0 = set->seed0;
+    result->seed1 = set->seed1;
+    result->keyMode = set->keyMode;
+    result->keySize = set->keySize;
+    result->keyMarker = set->keyMarker;
+
+    if set->capacity == 0 || set->entries == nullptr {
+        return result;
+    }
+
+    result->entries = (mem::allocateMemory(sizeOf(HashSetEntry) * set->capacity)) as ptr[HashSetEntry];
+    result->capacity = set->capacity;
+    result->tombstones = set->tombstones;
+    result->length = set->length;
+
+    var index: usize = 0;
+
+    while index < set->capacity {
+        var entry: ptr[HashSetEntry] = result->entries[index];
+        var sourceEntry: ptr[HashSetEntry] = set->entries[index];
+
+        if entryState(sourceEntry) == ENTRY_OCCUPIED {
+            var keySize: usize = sourceEntry->keySize;
+            var keyCopy: ptr = nullptr;
+
+            if keySize > 0 {
+                keyCopy = mem::allocateMemory(keySize);
+                mem::copyMemory(keyCopy, sourceEntry->key, keySize);
+            }
+
+            entry->key = keyCopy;
+            entry->keySize = keySize;
+            entry->hash = sourceEntry->hash;
+            setEntryState(entry, ENTRY_OCCUPIED);
+        } else {
+            entry->key = nullptr;
+            entry->keySize = 0;
+            entry->hash = sourceEntry->hash;
+            setEntryState(entry, entryState(sourceEntry));
+        }
+
+        index = index + 1;
+    }
+
+    return result;
+}
+
 fn insert [K] (set: ptr[HashSet[K]], key: ptr) bool @public {
     ensureCapacity(set);
 
@@ -277,6 +327,15 @@ fn clear [K] (set: ptr[HashSet[K]]) void @public {
 
     while index < set->capacity {
         if entryState(set->entries[index]) == ENTRY_OCCUPIED {
+            @if(isArcSafetyActive()) {
+                @if(hasDeallocator(K)) {
+                    if set->keyMode == KEY_MODE_RAW && set->entries[index].key != nullptr {
+                        var keyDropper: Fn[ptr] -> s32 = deallocatorOf(K);
+                        var keyIgnored: s32 = keyDropper(set->entries[index].key);
+                    }
+                } @else {}
+            } @else {}
+
             freeEntryKey(set->entries[index]);
         }
 
@@ -434,6 +493,22 @@ fn copyEntry(target: ptr[HashSetEntry], source: ptr[HashSetEntry]) void {
     target->keySize = source->keySize;
     target->hash = source->hash;
     target->state = source->state;
+}
+
+fn copyHashSetEntry(entry: ptr[HashSetEntry]) HashSetEntry @public {
+    var keyCopy: ptr = nullptr;
+
+    if entry->key != nullptr && entry->keySize > 0 {
+        keyCopy = mem::allocateMemory(entry->keySize);
+        mem::copyMemory(keyCopy, entry->key, entry->keySize);
+    }
+
+    return new HashSetEntry {
+        key: keyCopy,
+        keySize: entry->keySize,
+        hash: entry->hash,
+        state: entry->state
+    };
 }
 
 fn getLength [K] (set: ptr[HashSet[K]]) usize @public {

@@ -1,0 +1,37 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::json::json_file;
+import std::json::json_parser;
+import std::json::json_value;
+
+fn main() s32 @public {
+    var file: json_file::JsonFile = json_parser::parseCString(
+        "{\"a\":[{\"b\":{\"c\":\"value\"}},{\"d\":[1,2,3]}],\"e\":{\"f\":\"last\"}}"
+    );
+
+    if !json_value::isOk(ref file) { return 1; }
+
+    var copy: json_file::JsonFile = json_file::copyJsonFile(ref file);
+
+    if !json_value::isOk(ref copy) { return 2; }
+
+    var root: u32 = json_value::root(ref copy);
+    var a: u32 = json_value::atKey(ref copy, root, "a");
+
+    if a == json_value::JSON_NONE { return 3; }
+    if json_value::childCount(ref copy, a) != 2 { return 4; }
+
+    var first: u32 = json_value::arrayGet(ref copy, a, 0);
+    var b: u32 = json_value::atKey(ref copy, first, "b");
+
+    if b == json_value::JSON_NONE { return 5; }
+
+    var invalid: json_file::JsonFile = json_parser::parseCString(
+        "{\"a\":[{\"b\":\"unterminated"
+    );
+
+    if json_value::isOk(ref invalid) { return 6; }
+
+    return 0;
+}

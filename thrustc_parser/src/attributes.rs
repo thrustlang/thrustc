@@ -169,6 +169,32 @@ pub fn build_compiler_attributes<'parser>(
                 ));
             }
 
+            TokenType::CopyConstructor => {
+                ctx.consume(
+                    TokenType::CopyConstructor,
+                    CompilationIssueCode::E0001,
+                    "Expected '@copyConstructor' prologue for an attribute.".into(),
+                )?;
+
+                attributes.push(ThrustAttribute::CopyConstructor(
+                    self::build_copy_constructor_attribute(ctx)?,
+                    span,
+                ));
+            }
+
+            TokenType::Deallocator => {
+                ctx.consume(
+                    TokenType::Deallocator,
+                    CompilationIssueCode::E0001,
+                    "Expected '@deallocator' prologue for an attribute.".into(),
+                )?;
+
+                attributes.push(ThrustAttribute::Deallocator(
+                    self::build_deallocator_attribute(ctx)?,
+                    span,
+                ));
+            }
+
             tk_type if tk_type.is_attribute() => {
                 if let Some(compiler_attribute) = thrustc_attributes::as_attribute(tk_type, span) {
                     attributes.push(compiler_attribute);
@@ -361,6 +387,74 @@ fn build_runtime_dealloc_attribute<'parser>(
     )?;
 
     Ok(access)
+}
+
+fn build_deallocator_attribute<'parser>(
+    ctx: &mut ParserContext<'parser>,
+) -> Result<Option<Vec<String>>, CompilationIssue> {
+    if !ctx.match_token(TokenType::LParen)? {
+        return Ok(None);
+    }
+
+    let first_tk: &Token = ctx.consume(
+        TokenType::Identifier,
+        CompilationIssueCode::E0001,
+        "Expected a deallocator type or function path.".into(),
+    )?;
+
+    let mut access: Vec<String> = vec![first_tk.get_lexeme().to_string()];
+
+    while ctx.match_token(TokenType::ColonColon)? {
+        let part_tk: &Token = ctx.consume(
+            TokenType::Identifier,
+            CompilationIssueCode::E0001,
+            "Expected identifier after '::'.".into(),
+        )?;
+
+        access.push(part_tk.get_lexeme().to_string());
+    }
+
+    ctx.consume(
+        TokenType::RParen,
+        CompilationIssueCode::E0001,
+        "Expected ')'.".into(),
+    )?;
+
+    Ok(Some(access))
+}
+
+fn build_copy_constructor_attribute<'parser>(
+    ctx: &mut ParserContext<'parser>,
+) -> Result<Option<Vec<String>>, CompilationIssue> {
+    if !ctx.match_token(TokenType::LParen)? {
+        return Ok(None);
+    }
+
+    let first_tk: &Token = ctx.consume(
+        TokenType::Identifier,
+        CompilationIssueCode::E0001,
+        "Expected a copy constructor type or function path.".into(),
+    )?;
+
+    let mut access: Vec<String> = vec![first_tk.get_lexeme().to_string()];
+
+    while ctx.match_token(TokenType::ColonColon)? {
+        let part_tk: &Token = ctx.consume(
+            TokenType::Identifier,
+            CompilationIssueCode::E0001,
+            "Expected identifier after '::'.".into(),
+        )?;
+
+        access.push(part_tk.get_lexeme().to_string());
+    }
+
+    ctx.consume(
+        TokenType::RParen,
+        CompilationIssueCode::E0001,
+        "Expected ')'.".into(),
+    )?;
+
+    Ok(Some(access))
 }
 
 fn build_linkage_attribute<'parser>(

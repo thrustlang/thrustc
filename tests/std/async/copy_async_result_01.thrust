@@ -1,0 +1,22 @@
+/*
+ * Exercises async::copyAsyncResult as an independent deep copy.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::async;
+
+fn main() s32 @public {
+    var error := async::newAsyncError(0, 0);
+    var original := async::newAsyncResult[s32](5, error, true);
+    var copied := async::copyAsyncResult[s32](ref original);
+
+    if !copied->ok { return 1; }
+    if copied->value != 5 { return 2; }
+
+    original->value = 9;
+    original->ok = false;
+    if copied->value != 5 { return 3; }
+    if !copied->ok { return 4; }
+
+    return 0;
+}

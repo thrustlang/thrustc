@@ -1,0 +1,50 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::optional;
+import std::tstring;
+
+fn main() s32 @public {
+    var values := vec::newVector[optional::Optional[tstring::TString]]();
+
+    vec::push[optional::Optional[tstring::TString]](
+        ref values,
+        optional::some[tstring::TString](tstring::fromCString("alpha"))
+    );
+    vec::push[optional::Optional[tstring::TString]](
+        ref values,
+        optional::none[tstring::TString]()
+    );
+    vec::push[optional::Optional[tstring::TString]](
+        ref values,
+        optional::some[tstring::TString](tstring::fromCString("beta"))
+    );
+
+    if vec::getLength[optional::Optional[tstring::TString]](ref values) != 3 { return 1; }
+
+    values->data[1] = optional::some[tstring::TString](tstring::fromCString("replaced"));
+
+    var second: optional::Optional[tstring::TString] = vec::at[optional::Optional[tstring::TString]](ref values, 1);
+
+    if !optional::isSome[tstring::TString](ref second) { return 2; }
+
+    var text: tstring::TString = optional::unwrap[tstring::TString](ref second);
+
+    if tstring::len(ref text) != 8 { return 3; }
+
+    var last: optional::Optional[tstring::TString] = vec::pop[optional::Optional[tstring::TString]](ref values);
+    var taken: optional::Optional[tstring::TString] = optional::take[tstring::TString](ref last);
+
+    if !optional::isSome[tstring::TString](ref taken) { return 4; }
+
+    var remaining: optional::Optional[tstring::TString] = vec::pop[optional::Optional[tstring::TString]](ref values);
+
+    if !optional::isSome[tstring::TString](ref remaining) { return 5; }
+
+    var replacedText: tstring::TString = optional::unwrap[tstring::TString](ref remaining);
+
+    if tstring::len(ref replacedText) != 8 { return 6; }
+
+    return 0;
+}

@@ -18,6 +18,7 @@
 */
 
 mod abort;
+pub mod resolve_arc_auto_drop;
 pub mod builtins;
 pub mod context;
 pub mod metadata;

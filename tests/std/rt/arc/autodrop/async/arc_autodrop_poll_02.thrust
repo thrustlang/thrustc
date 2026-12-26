@@ -1,0 +1,11 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::async;
+import std::tstring;
+
+fn main() s32 @public {
+    var ready := async::pollReady[tstring::TString](tstring::fromCString("poll"));
+    if !ready->ready { return 1; }
+    return 0;
+}

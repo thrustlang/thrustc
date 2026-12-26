@@ -1,0 +1,14 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::hashmap;
+import std::tstring;
+
+fn main() s32 @public {
+    var map := hashmap::newHashMap[s32, tstring::TString]();
+    var key: s32 = 3;
+    var value := tstring::fromCString("three");
+    if !hashmap::insert[s32, tstring::TString](ref map, (ref key) as ptr, value) { return 1; }
+    if hashmap::getLength[s32, tstring::TString](ref map) != 1 { return 2; }
+    return 0;
+}

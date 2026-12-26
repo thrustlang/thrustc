@@ -782,6 +782,7 @@ impl<'attr_checker> AttributeChecker<'attr_checker> {
             ThrustAttributeComparator::Cuda,
             ThrustAttributeComparator::Promote,
             ThrustAttributeComparator::Deallocator,
+            ThrustAttributeComparator::CopyConstructor,
             ThrustAttributeComparator::Simd,
         ];
 

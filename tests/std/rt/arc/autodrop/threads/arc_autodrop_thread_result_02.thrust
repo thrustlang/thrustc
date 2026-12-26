@@ -1,0 +1,12 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::threads;
+import std::tstring;
+
+fn main() s32 @public {
+    var error := threads::newThreadError(0, 0);
+    var value := threads::newThreadResult[tstring::TString](tstring::fromCString("thread"), error, true);
+    if !value->ok { return 1; }
+    return 0;
+}

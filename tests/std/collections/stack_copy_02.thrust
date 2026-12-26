@@ -1,0 +1,29 @@
+/*
+ * Exercises stack::copyStack on empty stacks.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::stack;
+
+fn main() s32 @public {
+    var empty := stack::newStack[s32]();
+    var emptyCopy := stack::copyStack[s32](ref empty);
+
+    if !stack::isEmpty(ref emptyCopy) { return 1; }
+    if stack::len(ref emptyCopy) != 0 { return 2; }
+
+    var values := stack::newStack[s32]();
+    stack::push(ref values, 7);
+    var copied := stack::copyStack[s32](ref values);
+
+    if stack::len(ref copied) != 1 { return 3; }
+    if stack::pop(ref copied) != 7 { return 4; }
+    if stack::len(ref values) != 1 { return 5; }
+
+    stack::dropStack[s32](ref values);
+    stack::dropStack[s32](ref copied);
+    stack::dropStack[s32](ref empty);
+    stack::dropStack[s32](ref emptyCopy);
+
+    return 0;
+}

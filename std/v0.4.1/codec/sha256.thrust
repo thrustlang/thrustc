@@ -159,3 +159,10 @@ fn toTString(digest: ptr[u8]) tstring::TString @public {
 fn toCString(text: ptr[tstring::TString]) CString @public {
     return tstring::toCString(text);
 }
+
+fn copySha256DecodeResult(value: ptr[Sha256DecodeResult]) Sha256DecodeResult @public {
+    return new Sha256DecodeResult {
+        digest: value->digest,
+        ok: value->ok
+    };
+}

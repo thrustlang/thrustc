@@ -33,7 +33,7 @@ use thrustc_token::{Token, traits::TokenExtensions};
 use thrustc_token_type::TokenType;
 
 use crate::abort;
-use crate::metadata::DeallocatorMetadata;
+use crate::metadata::{CopyConstructorMetadata, DeallocatorMetadata};
 
 #[derive(Debug)]
 pub struct GenericsContext<'parser, 'ctx> {
@@ -50,6 +50,7 @@ pub struct GenericsContext<'parser, 'ctx> {
     options: &'parser CompilerOptions,
     current_function_name: Option<&'parser str>,
     deallocator_metadata: Vec<DeallocatorMetadata>,
+    copy_constructor_metadata: Vec<CopyConstructorMetadata>,
 
     errors: &'ctx mut Vec<CompilationIssue>,
     warnings: &'ctx mut Vec<CompilationIssue>,
@@ -86,6 +87,7 @@ impl<'parser, 'ctx> GenericsContext<'parser, 'ctx> {
             current_function_name,
             modules,
             deallocator_metadata: Vec::new(),
+            copy_constructor_metadata: Vec::new(),
             errors,
             warnings,
             diagnostician,
@@ -233,6 +235,20 @@ impl<'parser, 'ctx> GenericsContext<'parser, 'ctx> {
 }
 
 impl<'parser, 'ctx> GenericsContext<'parser, 'ctx> {
+    #[inline]
+    pub fn set_copy_constructor_metadata(&mut self, metadata: Vec<CopyConstructorMetadata>) {
+        self.copy_constructor_metadata = metadata;
+    }
+}
+
+impl<'parser, 'ctx> GenericsContext<'parser, 'ctx> {
+    #[inline]
+    pub fn take_copy_constructor_metadata(&mut self) -> Vec<CopyConstructorMetadata> {
+        std::mem::take(&mut self.copy_constructor_metadata)
+    }
+}
+
+impl<'parser, 'ctx> GenericsContext<'parser, 'ctx> {
     #[inline(always)]
     pub fn get_symbols(&self) -> &SymbolTable<'parser> {
         self.symbols
@@ -241,6 +257,11 @@ impl<'parser, 'ctx> GenericsContext<'parser, 'ctx> {
     #[inline(always)]
     pub fn get_file(&self) -> &'parser CompilationUnit {
         self.file
+    }
+
+    #[inline(always)]
+    pub fn get_options(&self) -> &'parser CompilerOptions {
+        self.options
     }
 }
 

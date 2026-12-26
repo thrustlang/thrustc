@@ -1,0 +1,25 @@
+/*
+ * Exercises vector::copyVectorIterator as an independent shallow copy.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::vector;
+
+fn main() s32 @public {
+    var values := vector::newVector[s32]();
+    vector::push(ref values, 10);
+    vector::push(ref values, 20);
+
+    var iterator := vector::iter[s32](ref values);
+    var copied := vector::copyVectorIterator[s32](ref iterator);
+
+    if copied->index != 0 { return 1; }
+    if copied->length != 2 { return 2; }
+
+    vector::next[s32](ref iterator);
+    if copied->index != 0 { return 3; }
+
+    vector::dropVector[s32](ref values);
+
+    return 0;
+}

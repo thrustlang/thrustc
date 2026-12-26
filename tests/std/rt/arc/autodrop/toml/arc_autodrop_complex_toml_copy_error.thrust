@@ -1,0 +1,36 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::toml::toml_file;
+import std::toml::toml_parser;
+import std::toml::toml_value;
+
+fn main() s32 @public {
+    var file: toml_file::TomlFile = toml_parser::parseCString(
+        "[root]\nname = \"root\"\n[[root.items]]\nid = 1\nname = \"a\"\n[[root.items]]\nid = 2\nname = \"b\"\n"
+    );
+
+    if !toml_value::isOk(ref file) { return 1; }
+
+    var copy: toml_file::TomlFile = toml_file::copyTomlFile(ref file);
+
+    if !toml_value::isOk(ref copy) { return 2; }
+
+    var root: u32 = toml_value::root(ref copy);
+    var table: u32 = toml_value::atKey(ref copy, root, "root");
+
+    if table == toml_value::TOML_NONE { return 3; }
+
+    var items: u32 = toml_value::atKey(ref copy, table, "items");
+
+    if items == toml_value::TOML_NONE { return 4; }
+    if !toml_value::isArrayOfTables(ref copy, items) { return 5; }
+
+    var invalid: toml_file::TomlFile = toml_parser::parseCString(
+        "[root]\nname = \"unterminated"
+    );
+
+    if toml_value::isOk(ref invalid) { return 6; }
+
+    return 0;
+}

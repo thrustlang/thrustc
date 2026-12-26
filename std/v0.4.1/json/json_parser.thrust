@@ -65,6 +65,36 @@ fn defaultJsonParseOptions() JsonParseOptions @public {
     };
 }
 
+fn dropJsonParser(parser: ptr[JsonParser]) void @public @deallocator(JsonParser) {
+    @if(isArcSafetyActive()) {
+    } @else {}
+}
+
+fn copyJsonParseOptions(value: ptr[JsonParseOptions]) JsonParseOptions @public {
+    return new JsonParseOptions {
+        maxDepth: value->maxDepth,
+        rejectDuplicateKeys: value->rejectDuplicateKeys
+    };
+}
+
+fn copyJsonParser(value: ptr[JsonParser]) JsonParser @public {
+    return new JsonParser {
+        data: value->data,
+        count: value->count,
+        index: value->index,
+        line: value->line,
+        column: value->column,
+        maxDepth: value->maxDepth,
+        rejectDuplicateKeys: value->rejectDuplicateKeys,
+        nodes: vec::copyVector[json_node::JsonNode](value.nodes),
+        ok: value->ok,
+        errorKind: value->errorKind,
+        errorOffset: value->errorOffset,
+        errorLine: value->errorLine,
+        errorColumn: value->errorColumn
+    };
+}
+
 fn newJsonParser(data: ptr[char], count: usize, maxDepth: usize, rejectDuplicateKeys: bool) JsonParser {
     return new JsonParser {
         data: data,
@@ -169,10 +199,9 @@ fn parseValue(parser: ptr[JsonParser], depth: usize, outNode: ptr[u32]) bool {
     }
 
     if value == '"' {
-        var text: tstring::TString = tstring::newTString();
+        var text: tstring::TString = parseString(parser);
 
-        if !(parseString(parser, ref text)) {
-            tstring::dropTString(ref text);
+        if !(parser->ok) {
             return false;
         }
 
@@ -191,9 +220,9 @@ fn parseValue(parser: ptr[JsonParser], depth: usize, outNode: ptr[u32]) bool {
     }
 
     if value == '-' || (value >= '0' && value <= '9') {
-        var node: json_node::JsonNode;
+        var node: json_node::JsonNode = parseNumber(parser);
 
-        if !(parseNumber(parser, ref node)) {
+        if !(parser->ok) {
             return false;
         }
 
@@ -248,10 +277,9 @@ fn parseObject(parser: ptr[JsonParser], depth: usize, outNode: ptr[u32]) bool {
             return failParser(parser, json_error::JsonErrorKind=>UnexpectedToken);
         }
 
-        var key: tstring::TString = tstring::newTString();
+        var key: tstring::TString = parseString(parser);
 
-        if !(parseString(parser, ref key)) {
-            tstring::dropTString(ref key);
+        if !(parser->ok) {
             return false;
         }
 
@@ -309,7 +337,7 @@ fn parseObject(parser: ptr[JsonParser], depth: usize, outNode: ptr[u32]) bool {
     return false;
 }
 
-fn parseNumber(parser: ptr[JsonParser], outNode: ptr[json_node::JsonNode]) bool {
+fn parseNumber(parser: ptr[JsonParser]) json_node::JsonNode {
     var raw: tstring::TString = tstring::newTString();
 
     while parser->index < parser->count {
@@ -324,15 +352,15 @@ fn parseNumber(parser: ptr[JsonParser], outNode: ptr[json_node::JsonNode]) bool 
     }
 
     if tstring::len(ref raw) == 0 {
-        tstring::dropTString(ref raw);
-        return failParser(parser, json_error::JsonErrorKind=>InvalidNumber);
+        failParser(parser, json_error::JsonErrorKind=>InvalidNumber);
+        return makeParserNode(0, 0, false, 0, 0, 0.0, tstring::newTString(), tstring::newTString());
     }
 
     var rawText: CString = tstring::toCString(ref raw);
 
     if !(json_number::isValidNumber(rawText)) {
-        tstring::dropTString(ref raw);
-        return failParser(parser, json_error::JsonErrorKind=>InvalidNumber);
+        failParser(parser, json_error::JsonErrorKind=>InvalidNumber);
+        return makeParserNode(0, 0, false, 0, 0, 0.0, tstring::newTString(), tstring::newTString());
     }
 
     var signedValue: optional::Optional[s64] = json_number::parseSigned(rawText);
@@ -340,7 +368,7 @@ fn parseNumber(parser: ptr[JsonParser], outNode: ptr[json_node::JsonNode]) bool 
     if optional::isSome(ref signedValue) {
         var value: s64 = optional::unwrap(ref signedValue);
 
-        outNode[0] = makeParserNode(
+        return makeParserNode(
             json_value::JsonKind=>Number,
             json_value::JsonNumberKind=>Signed,
             false,
@@ -350,8 +378,6 @@ fn parseNumber(parser: ptr[JsonParser], outNode: ptr[json_node::JsonNode]) bool 
             raw,
             tstring::newTString()
         );
-
-        return true;
     }
 
     var unsignedValue: optional::Optional[u64] = json_number::parseUnsigned(rawText);
@@ -359,7 +385,7 @@ fn parseNumber(parser: ptr[JsonParser], outNode: ptr[json_node::JsonNode]) bool 
     if optional::isSome(ref unsignedValue) {
         var value: u64 = optional::unwrap(ref unsignedValue);
 
-        outNode[0] = makeParserNode(
+        return makeParserNode(
             json_value::JsonKind=>Number,
             json_value::JsonNumberKind=>Unsigned,
             false,
@@ -369,8 +395,6 @@ fn parseNumber(parser: ptr[JsonParser], outNode: ptr[json_node::JsonNode]) bool 
             raw,
             tstring::newTString()
         );
-
-        return true;
     }
 
     var floatValue: optional::Optional[f64] = json_number::parseFloat(rawText);
@@ -378,7 +402,7 @@ fn parseNumber(parser: ptr[JsonParser], outNode: ptr[json_node::JsonNode]) bool 
     if optional::isSome(ref floatValue) {
         var value: f64 = optional::unwrap(ref floatValue);
 
-        outNode[0] = makeParserNode(
+        return makeParserNode(
             json_value::JsonKind=>Number,
             json_value::JsonNumberKind=>Float,
             false,
@@ -388,18 +412,16 @@ fn parseNumber(parser: ptr[JsonParser], outNode: ptr[json_node::JsonNode]) bool 
             raw,
             tstring::newTString()
         );
-
-        return true;
     }
 
-    tstring::dropTString(ref raw);
-
-    return failParser(parser, json_error::JsonErrorKind=>NumberOutOfRange);
+    failParser(parser, json_error::JsonErrorKind=>NumberOutOfRange);
+    return makeParserNode(0, 0, false, 0, 0, 0.0, tstring::newTString(), tstring::newTString());
 }
 
-fn parseString(parser: ptr[JsonParser], outText: ptr[tstring::TString]) bool {
+fn parseString(parser: ptr[JsonParser]) tstring::TString {
     if parser->index >= parser->count || parser->data->[parser->index] != '"' {
-        return failParser(parser, json_error::JsonErrorKind=>UnexpectedToken);
+        failParser(parser, json_error::JsonErrorKind=>UnexpectedToken);
+        return tstring::newTString();
     }
 
     advanceParser(parser);
@@ -432,8 +454,8 @@ fn parseString(parser: ptr[JsonParser], outText: ptr[tstring::TString]) bool {
         }
 
         if (value as u8) < 0x20 {
-            tstring::dropTString(ref raw);
-            return failParser(parser, json_error::JsonErrorKind=>InvalidString);
+            failParser(parser, json_error::JsonErrorKind=>InvalidString);
+            return tstring::newTString();
         }
 
         appendRawByte(ref raw, value);
@@ -441,22 +463,18 @@ fn parseString(parser: ptr[JsonParser], outText: ptr[tstring::TString]) bool {
     }
 
     if escaped || !closed {
-        tstring::dropTString(ref raw);
-        return failParser(parser, json_error::JsonErrorKind=>UnexpectedEnd);
+        failParser(parser, json_error::JsonErrorKind=>UnexpectedEnd);
+        return tstring::newTString();
     }
 
     var decoded: tstring::TString = tstring::newTString();
 
     if !(json_string::unescapeInto(tstring::toCString(ref raw), ref decoded)) {
-        tstring::dropTString(ref raw);
-        tstring::dropTString(ref decoded);
-        return failParser(parser, json_error::JsonErrorKind=>InvalidEscape);
+        failParser(parser, json_error::JsonErrorKind=>InvalidEscape);
+        return tstring::newTString();
     }
 
-    tstring::dropTString(ref raw);
-    outText[0] = decoded;
-
-    return true;
+    return decoded;
 }
 
 fn parseArray(parser: ptr[JsonParser], depth: usize, outNode: ptr[u32]) bool {

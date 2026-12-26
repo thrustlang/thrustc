@@ -75,7 +75,8 @@ pub enum ThrustAttribute {
     Heap(Span),
     Dealloc(Option<Vec<String>>, Span),
     RuntimeDealloc(Vec<String>, Span),
-    Deallocator(Span),
+    Deallocator(Option<Vec<String>>, Span),
+    CopyConstructor(Option<Vec<String>>, Span),
 
     AsmThrow(Span),
     AsmSyntax(String, Span),
@@ -128,6 +129,7 @@ pub enum ThrustAttributeComparator {
     Dealloc,
     RuntimeDealloc,
     Deallocator,
+    CopyConstructor,
 
     AsmThrow,
     AsmSyntax,
@@ -214,6 +216,11 @@ impl ThrustAttribute {
     #[inline]
     pub fn is_runtime_dealloc_attribute(&self) -> bool {
         matches!(self, ThrustAttribute::RuntimeDealloc(..))
+    }
+
+    #[inline]
+    pub fn is_copy_constructor_attribute(&self) -> bool {
+        matches!(self, ThrustAttribute::CopyConstructor(..))
     }
 
     #[inline]
@@ -305,7 +312,8 @@ impl ThrustAttribute {
             ThrustAttribute::Heap(span) => *span,
             ThrustAttribute::Dealloc(_, span) => *span,
             ThrustAttribute::RuntimeDealloc(_, span) => *span,
-            ThrustAttribute::Deallocator(span) => *span,
+            ThrustAttribute::Deallocator(_, span) => *span,
+            ThrustAttribute::CopyConstructor(_, span) => *span,
             ThrustAttribute::Packed(span) => *span,
             ThrustAttribute::NoUnwind(span) => *span,
             ThrustAttribute::NoReturn(span) => *span,
@@ -352,7 +360,8 @@ pub fn as_attribute(token_type: TokenType, span: Span) -> Option<ThrustAttribute
         TokenType::EntryPoint => Some(ThrustAttribute::EntryPoint(span)),
         TokenType::Constructor => Some(ThrustAttribute::Constructor(span)),
         TokenType::Destructor => Some(ThrustAttribute::Destructor(span)),
-        TokenType::Deallocator => Some(ThrustAttribute::Deallocator(span)),
+        TokenType::Deallocator => Some(ThrustAttribute::Deallocator(None, span)),
+        TokenType::CopyConstructor => Some(ThrustAttribute::CopyConstructor(None, span)),
         TokenType::Cuda => Some(ThrustAttribute::Cuda(span)),
 
         _ => None,
@@ -397,6 +406,11 @@ impl ThrustAttributesExtensions for ThrustAttributes {
     #[inline]
     fn has_deallocator_attribute(&self) -> bool {
         self.iter().any(|attr| attr.is_deallocator_attribute())
+    }
+
+    #[inline]
+    fn has_copy_constructor_attribute(&self) -> bool {
+        self.iter().any(|attr| attr.is_copy_constructor_attribute())
     }
 
     #[inline]
@@ -515,6 +529,7 @@ impl ThrustAttributeComparatorExtensions for ThrustAttribute {
             ThrustAttribute::Dealloc(..) => ThrustAttributeComparator::Dealloc,
             ThrustAttribute::RuntimeDealloc(..) => ThrustAttributeComparator::RuntimeDealloc,
             ThrustAttribute::Deallocator(..) => ThrustAttributeComparator::Deallocator,
+            ThrustAttribute::CopyConstructor(..) => ThrustAttributeComparator::CopyConstructor,
             ThrustAttribute::Public(..) => ThrustAttributeComparator::Public,
             ThrustAttribute::EntryPoint(..) => ThrustAttributeComparator::EntryPoint,
             ThrustAttribute::Ignore(..) => ThrustAttributeComparator::Ignore,

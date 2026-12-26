@@ -1,0 +1,39 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::tstring;
+
+struct Slot {
+    name: tstring::TString,
+    weight: s32
+}
+
+struct Group {
+    slots: array[Slot; 2],
+    label: tstring::TString
+}
+
+fn main() s32 @public {
+    var group := new Group {
+        slots: fixed[
+            new Slot { name: tstring::fromCString("left"), weight: 1 },
+            new Slot { name: tstring::fromCString("right"), weight: 2 }
+        ],
+        label: tstring::fromCString("group")
+    };
+
+    var first: Slot = group.slots->[0];
+    var second: Slot = group.slots->[1];
+    var firstName: tstring::TString = first->name;
+    var secondName: tstring::TString = second->name;
+
+    if tstring::len(ref firstName) != 4 { return 1; }
+    if tstring::len(ref secondName) != 5 { return 2; }
+    if second->weight != 2 { return 3; }
+
+    var groupLabel: tstring::TString = group->label;
+
+    if tstring::len(ref groupLabel) != 5 { return 4; }
+
+    return 0;
+}

@@ -1,0 +1,47 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::tstring;
+
+struct Payload {
+    title: tstring::TString,
+    values: vec::Vector[tstring::TString]
+}
+
+fn makePayload(title: CString, count: usize) Payload {
+    var values := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < count {
+        vec::push[tstring::TString](ref values, tstring::fromCString("item"));
+        index = index + 1;
+    }
+
+    return new Payload {
+        title: tstring::fromCString(title),
+        values: values
+    };
+}
+
+fn early(flag: bool) s32 {
+    var payload := makePayload("early", 3);
+
+    if flag {
+        var title: tstring::TString = payload->title;
+
+        if tstring::len(ref title) != 5 { return 1; }
+        return 7;
+    }
+
+    var values: vec::Vector[tstring::TString] = payload->values;
+
+    if vec::getLength[tstring::TString](ref values) != 3 { return 2; }
+    return 0;
+}
+
+fn main() s32 @public {
+    if early(true) != 7 { return 1; }
+    if early(false) != 0 { return 2; }
+    return 0;
+}

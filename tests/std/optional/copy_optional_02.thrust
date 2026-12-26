@@ -1,0 +1,23 @@
+/*
+ * Exercises optional::copyOptional on empty optionals.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::optional;
+
+fn main() s32 @public {
+    var original := optional::none[s32]();
+    var copied := optional::copyOptional[s32](ref original);
+
+    if !optional::isNone(ref copied) { return 1; }
+
+    var value := optional::some[s32](9);
+    var valueCopy := optional::copyOptional[s32](ref value);
+
+    if optional::unwrap[s32](ref valueCopy) != 9 { return 2; }
+
+    optional::clear(ref value);
+    if optional::unwrap[s32](ref valueCopy) != 9 { return 3; }
+
+    return 0;
+}

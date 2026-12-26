@@ -1,0 +1,50 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::optional;
+import std::result;
+import std::tstring;
+
+struct Envelope {
+    title: tstring::TString,
+    maybeText: optional::Optional[tstring::TString],
+    outcome: result::Result[tstring::TString, tstring::TString],
+    tags: vec::Vector[tstring::TString]
+}
+
+fn main() s32 @public {
+    var tags := vec::newVector[tstring::TString]();
+    vec::push[tstring::TString](ref tags, tstring::fromCString("one"));
+    vec::push[tstring::TString](ref tags, tstring::fromCString("two"));
+
+    var envelope := new Envelope {
+        title: tstring::fromCString("title"),
+        maybeText: optional::some[tstring::TString](tstring::fromCString("maybe")),
+        outcome: result::newResult[tstring::TString, tstring::TString](
+            tstring::fromCString("ok"),
+            tstring::fromCString("error"),
+            true
+        ),
+        tags: tags
+    };
+
+    var title: tstring::TString = envelope->title;
+    var maybeText: optional::Optional[tstring::TString] = envelope->maybeText;
+    var outcome: result::Result[tstring::TString, tstring::TString] = envelope->outcome;
+    var envelopeTags: vec::Vector[tstring::TString] = envelope->tags;
+
+    if tstring::len(ref title) != 5 { return 1; }
+    if !optional::isSome[tstring::TString](ref maybeText) { return 2; }
+    if !result::isOk[tstring::TString, tstring::TString](ref outcome) { return 3; }
+    if vec::getLength[tstring::TString](ref envelopeTags) != 2 { return 4; }
+
+    var value: tstring::TString = result::unwrapOr[tstring::TString, tstring::TString](
+        ref outcome,
+        tstring::fromCString("fallback")
+    );
+
+    if tstring::len(ref value) != 2 { return 5; }
+
+    return 0;
+}

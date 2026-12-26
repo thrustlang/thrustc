@@ -1,0 +1,24 @@
+/*
+ * Exercises result::copyResult as an independent deep copy.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::result;
+
+fn main() s32 @public {
+    var original := result::newResult[s32, s32](1, 0, true);
+    var copied := result::copyResult[s32, s32](ref original);
+
+    if !copied->ok { return 1; }
+    if copied->value != 1 { return 2; }
+
+    original->value = 9;
+    original->ok = false;
+    if copied->value != 1 { return 3; }
+    if !copied->ok { return 4; }
+
+    result::dropResult[s32, s32](ref original);
+    result::dropResult[s32, s32](ref copied);
+
+    return 0;
+}

@@ -1,0 +1,45 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::hashmap;
+import std::collections::vector as vec;
+import std::tstring;
+
+struct Item {
+    name: tstring::TString,
+    tags: vec::Vector[tstring::TString]
+}
+
+fn makeItem(name: CString) Item {
+    var tags := vec::newVector[tstring::TString]();
+    vec::push[tstring::TString](ref tags, tstring::fromCString("tag"));
+
+    return new Item {
+        name: tstring::fromCString(name),
+        tags: tags
+    };
+}
+
+fn main() s32 @public {
+    var map := hashmap::newHashMap[s32, Item]();
+    var key1: s32 = 1;
+    var key2: s32 = 2;
+
+    hashmap::insert[s32, Item](ref map, (ref key1) as ptr, makeItem("first"));
+    hashmap::insert[s32, Item](ref map, (ref key2) as ptr, makeItem("second"));
+
+    var found: ptr[Item] = hashmap::get[s32, Item](ref map, (ref key1) as ptr);
+
+    if found == nullptr { return 1; }
+
+    var item: Item = found->[0];
+    var name: tstring::TString = item->name;
+
+    if tstring::len(ref name) != 5 { return 2; }
+
+    hashmap::insert[s32, Item](ref map, (ref key1) as ptr, makeItem("updated"));
+    hashmap::remove[s32, Item](ref map, (ref key2) as ptr);
+    hashmap::clear[s32, Item](ref map);
+
+    return 0;
+}

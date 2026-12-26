@@ -1,0 +1,41 @@
+/*
+ * copyResult deep-copies values that provide a copy constructor.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::result;
+import std::tstring;
+
+struct Node {
+    text: tstring::TString,
+    value: s32
+}
+
+fn copyNode(node: ptr[Node]) Node @copyConstructor(Node) {
+    return new Node {
+        text: tstring::copyTString(node.text),
+        value: node->value
+    };
+}
+
+fn main() s32 @public {
+    var node := new Node { text: tstring::fromCString("abc"), value: 1 };
+    var outcome := result::newResult[Node, s32](node, 0, true);
+    var outcomeCopy := result::copyResult[Node, s32](ref outcome);
+
+    var replacement := new Node { text: tstring::fromCString("replaced"), value: 2 };
+    outcome->value = replacement;
+
+    var copiedNode: Node = outcomeCopy->value;
+    var originalNode: Node = outcome->value;
+
+    if tstring::len(copiedNode.text) != 3 { return 1; }
+    if tstring::len(originalNode.text) != 8 { return 2; }
+    if copiedNode->value != 1 { return 3; }
+    if originalNode->value != 2 { return 4; }
+
+    result::dropResult[Node, s32](ref outcome);
+    result::dropResult[Node, s32](ref outcomeCopy);
+
+    return 0;
+}

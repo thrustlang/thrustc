@@ -1,0 +1,13 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::queue;
+
+fn main() s32 @public {
+    var values := queue::newQueue[s32]();
+    queue::enqueue[s32](ref values, 1);
+    queue::enqueue[s32](ref values, 2);
+    if queue::dequeue[s32](ref values) != 1 { return 1; }
+    if queue::dequeue[s32](ref values) != 2 { return 2; }
+    return 0;
+}

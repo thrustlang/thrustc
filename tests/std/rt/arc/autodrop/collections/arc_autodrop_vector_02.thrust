@@ -1,0 +1,17 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::tstring;
+
+fn main() s32 @public {
+    var values := vec::newVector[tstring::TString]();
+    var text := tstring::fromCString("item");
+    vec::push[tstring::TString](ref values, text);
+    var other := tstring::fromCString("more");
+    vec::push[tstring::TString](ref values, other);
+    if vec::getLength[tstring::TString](ref values) != 2 { return 1; }
+    var first: tstring::TString = vec::at[tstring::TString](ref values, 0);
+    if tstring::len(ref first) != 4 { return 2; }
+    return 0;
+}

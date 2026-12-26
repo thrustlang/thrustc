@@ -1535,6 +1535,7 @@ dependencies = [
  "thrustc_entities",
  "thrustc_errors",
  "thrustc_generics",
+ "thrustc_options",
  "thrustc_parser_external_table",
  "thrustc_parser_table",
  "thrustc_preprocessor",
@@ -1705,6 +1706,7 @@ dependencies = [
  "thrustc_llvm_target_triple",
  "thrustc_logging",
  "thrustc_options",
+ "thrustc_std",
  "thrustc_thread_mode",
  "thrustc_token",
  "thrustc_token_type",
@@ -2072,6 +2074,7 @@ dependencies = [
  "include_dir",
  "thrustc_constants",
  "thrustc_logging",
+ "thrustc_typesystem",
 ]
 
 [[package]]

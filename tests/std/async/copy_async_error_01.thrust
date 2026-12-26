@@ -1,0 +1,24 @@
+/*
+ * Exercises async::copyAsyncError as an independent shallow copy.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::async;
+
+fn main() s32 @public {
+    var original := async::newAsyncError(1, 2);
+    original->hasError = true;
+
+    var copied := async::copyAsyncError(ref original);
+
+    if copied->kind != 1 { return 1; }
+    if copied->code != 2 { return 2; }
+    if !copied->hasError { return 3; }
+
+    original->code = 9;
+    original->hasError = false;
+    if copied->code != 2 { return 4; }
+    if !copied->hasError { return 5; }
+
+    return 0;
+}

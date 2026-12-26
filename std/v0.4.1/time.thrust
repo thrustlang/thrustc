@@ -798,3 +798,30 @@ fn sleepMillis(milliseconds: u64) void @public {
 fn orderedSeconds(secs: s64) u64 {
     return (secs as u64) ^ SIGN_BIT;
 }
+
+fn copyDuration(value: ptr[Duration]) Duration @public {
+    return new Duration {
+        secs: value->secs,
+        nanos: value->nanos
+    };
+}
+
+fn copySystemTime(value: ptr[SystemTime]) SystemTime @public {
+    return new SystemTime {
+        secs: value->secs,
+        nanos: value->nanos
+    };
+}
+
+fn copyInstant(value: ptr[Instant]) Instant @public {
+    return new Instant {
+        secs: value->secs,
+        nanos: value->nanos
+    };
+}
+
+fn copySystemTimeError(value: ptr[SystemTimeError]) SystemTimeError @public {
+    return new SystemTimeError {
+        duration: copyDuration(value.duration)
+    };
+}

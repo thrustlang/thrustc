@@ -1,0 +1,12 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::async;
+
+fn main() s32 @public {
+    var ready := async::pollReady[s32](5);
+    if !ready->ready { return 1; }
+    var pending := async::pollPending[s32]();
+    if pending->ready { return 2; }
+    return 0;
+}

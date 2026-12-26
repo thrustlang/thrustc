@@ -1,0 +1,30 @@
+/*
+ * Exercises process copy helpers as independent shallow copies.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::process;
+
+fn main() s32 @public {
+    var status := process::newExitStatus();
+    status->code = 7;
+
+    var statusCopy := process::copyExitStatus(ref status);
+
+    if statusCopy->code != 7 { return 1; }
+
+    status->code = 9;
+    if statusCopy->code != 7 { return 2; }
+
+    var stdio := process::newStdio();
+    var stdioCopy := process::copyStdio(ref stdio);
+
+    if stdioCopy->kind != stdio->kind { return 3; }
+
+    process::dropExitStatus(ref status);
+    process::dropExitStatus(ref statusCopy);
+    process::dropStdio(ref stdio);
+    process::dropStdio(ref stdioCopy);
+
+    return 0;
+}

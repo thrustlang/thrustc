@@ -305,6 +305,7 @@ pub fn validate_node<'analyzer>(
             }
 
             AstBuiltin::HasDeallocator { .. } | AstBuiltin::DeallocatorOf { .. } => Ok(()),
+            AstBuiltin::HasCopyConstructor { .. } | AstBuiltin::CopyConstructorOf { .. } => Ok(()),
 
             AstBuiltin::ARCRTWeakDowngrade { value, .. }
             | AstBuiltin::ARCRTWeakUpgrade { value, .. }

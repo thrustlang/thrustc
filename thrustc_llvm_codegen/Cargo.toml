@@ -36,6 +36,7 @@ thrustc_ast_external = { path = "../thrustc_ast_external" }
 thrustc_logging = { path = "../thrustc_logging" }
 thrustc_diagnostician = { path = "../thrustc_diagnostician" }
 thrustc_options = { path = "../thrustc_options" }
+thrustc_std = { path = "../thrustc_std" }
 thrustc_entities = { path = "../thrustc_entities" }
 thrustc_constants = { path = "../thrustc_constants" }
 thrustc_token = { path = "../thrustc_token" }

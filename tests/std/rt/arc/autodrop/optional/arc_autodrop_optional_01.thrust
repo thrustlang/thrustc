@@ -1,0 +1,11 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::optional;
+
+fn main() s32 @public {
+    var value := optional::some[s32](12);
+    if !optional::isSome[s32](ref value) { return 1; }
+    if optional::unwrap[s32](ref value) != 12 { return 2; }
+    return 0;
+}

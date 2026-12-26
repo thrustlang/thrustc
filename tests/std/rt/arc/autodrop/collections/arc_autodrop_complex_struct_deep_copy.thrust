@@ -1,0 +1,57 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::optional;
+import std::tstring;
+
+struct Bundle {
+    text: tstring::TString,
+    values: vec::Vector[tstring::TString],
+    maybe: optional::Optional[tstring::TString]
+}
+
+fn copyBundle(value: ptr[Bundle]) Bundle @copyConstructor(Bundle) {
+    var values := vec::copyVector[tstring::TString](value.values);
+    var maybe := optional::copyOptional[tstring::TString](value.maybe);
+
+    return new Bundle {
+        text: tstring::copy(value.text),
+        values: values,
+        maybe: maybe
+    };
+}
+
+fn main() s32 @public {
+    var values := vec::newVector[tstring::TString]();
+    vec::push[tstring::TString](ref values, tstring::fromCString("hello"));
+
+    var original := new Bundle {
+        text: tstring::fromCString("hello"),
+        values: values,
+        maybe: optional::some[tstring::TString](tstring::fromCString("maybe"))
+    };
+
+    var copier: Fn[ptr[Bundle]] -> Bundle = copyConstructorOf(Bundle);
+    var copied: Bundle = copier(ref original);
+
+    original->text = tstring::fromCString("changed");
+
+    var copiedText: tstring::TString = copied->text;
+
+    if tstring::len(ref copiedText) != 5 { return 1; }
+
+    var copiedValues: vec::Vector[tstring::TString] = copied->values;
+
+    if vec::getLength[tstring::TString](ref copiedValues) != 1 { return 2; }
+
+    var copiedMaybe: optional::Optional[tstring::TString] = copied->maybe;
+
+    if !optional::isSome[tstring::TString](ref copiedMaybe) { return 3; }
+
+    var copiedFirst: tstring::TString = vec::at[tstring::TString](ref copiedValues, 0);
+
+    if tstring::len(ref copiedFirst) != 5 { return 4; }
+
+    return 0;
+}

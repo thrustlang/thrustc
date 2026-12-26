@@ -1,0 +1,23 @@
+/*
+ * The value produced through copyConstructorOf is independent of the original.
+ */
+
+struct Sample {
+    value: s32
+}
+
+fn copySample(value: ptr[Sample]) Sample @copyConstructor(Sample) {
+    return new Sample { value: value->value };
+}
+
+fn main() s32 @public {
+    var original := new Sample { value: 11 };
+    var copier: Fn[ptr[Sample]] -> Sample = copyConstructorOf(Sample);
+    var copied := copier(ref original);
+
+    original->value = 99;
+
+    if copied->value != 11 { return 1; }
+    if original->value != 99 { return 2; }
+    return 0;
+}

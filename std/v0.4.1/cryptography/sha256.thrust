@@ -85,6 +85,28 @@ fn dropSha256(context: ptr[Sha256]) void @public @deallocator {
     context->bufferLength = 0;
 }
 
+fn copySha256(value: ptr[Sha256]) Sha256 @public {
+    var stateCopy: ptr[u32] = nullptr;
+    var bufferCopy: ptr[u8] = nullptr;
+
+    if value->state != nullptr {
+        stateCopy = (mem::allocateMemory(sizeOf(u32) * 8)) as ptr[u32];
+        mem::copyMemory(stateCopy as ptr, value->state as ptr, sizeOf(u32) * 8);
+    }
+
+    if value->buffer != nullptr {
+        bufferCopy = (mem::allocateMemory(64)) as ptr[u8];
+        mem::copyMemory(bufferCopy as ptr, value->buffer as ptr, 64);
+    }
+
+    return new Sha256 {
+        state: stateCopy,
+        buffer: bufferCopy,
+        totalLength: value->totalLength,
+        bufferLength: value->bufferLength
+    };
+}
+
 fn compress(context: ptr[Sha256]) void {
     var words: array[u32; 64];
     var index: usize = 0;

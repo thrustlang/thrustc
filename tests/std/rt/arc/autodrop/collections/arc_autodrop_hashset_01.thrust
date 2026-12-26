@@ -1,0 +1,12 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::hashset;
+
+fn main() s32 @public {
+    var set := hashset::newHashSet[u64]();
+    var key: u64 = 9;
+    if !hashset::insert[u64](ref set, (ref key) as ptr) { return 1; }
+    if !hashset::contains[u64](ref set, (ref key) as ptr) { return 2; }
+    return 0;
+}

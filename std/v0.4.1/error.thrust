@@ -221,3 +221,11 @@ fn clearError(error: ptr[Error]) void @public {
 fn isSet(error: ptr[Error]) bool @public {
     return error->hasError;
 }
+
+fn copyError(value: ptr[Error]) Error @public {
+    return new Error {
+        kind: value->kind,
+        code: value->code,
+        hasError: value->hasError
+    };
+}

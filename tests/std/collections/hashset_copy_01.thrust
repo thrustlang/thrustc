@@ -1,0 +1,33 @@
+/*
+ * Exercises hashset::copyHashSet as an independent deep copy.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::hashset;
+
+fn main() s32 @public {
+    var set := hashset::newHashSet[s32]();
+
+    var key1: s32 = 1;
+    var key2: s32 = 2;
+
+    hashset::insert[s32](ref set, ref key1);
+    hashset::insert[s32](ref set, ref key2);
+
+    var copied := hashset::copyHashSet[s32](ref set);
+
+    if hashset::getLength[s32](ref copied) != 2 { return 1; }
+    if !hashset::contains[s32](ref copied, ref key1) { return 2; }
+    if !hashset::contains[s32](ref copied, ref key2) { return 3; }
+
+    var key3: s32 = 3;
+    hashset::insert[s32](ref set, ref key3);
+
+    if hashset::getLength[s32](ref copied) != 2 { return 4; }
+    if hashset::contains[s32](ref copied, ref key3) { return 5; }
+
+    hashset::dropHashSet[s32](ref set);
+    hashset::dropHashSet[s32](ref copied);
+
+    return 0;
+}

@@ -1,0 +1,35 @@
+/*
+ * Exercises vecdeque::copyVecDeque on empty and front-pushed deques.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::vecdeque;
+
+fn main() s32 @public {
+    var empty := vecdeque::newVecDeque[s32]();
+    var emptyCopy := vecdeque::copyVecDeque[s32](ref empty);
+
+    if vecdeque::len(ref emptyCopy) != 0 { return 1; }
+    if !vecdeque::isEmpty(ref emptyCopy) { return 2; }
+
+    var deque := vecdeque::newVecDeque[s32]();
+    vecdeque::pushFront(ref deque, 7);
+    vecdeque::pushFront(ref deque, 8);
+
+    var copied := vecdeque::copyVecDeque[s32](ref deque);
+
+    if vecdeque::len(ref copied) != 2 { return 3; }
+    if vecdeque::front(ref copied) != 8 { return 4; }
+    if vecdeque::back(ref copied) != 7 { return 5; }
+
+    vecdeque::popFront(ref deque);
+    if vecdeque::len(ref copied) != 2 { return 6; }
+    if vecdeque::front(ref copied) != 8 { return 7; }
+
+    vecdeque::dropVecDeque[s32](ref deque);
+    vecdeque::dropVecDeque[s32](ref copied);
+    vecdeque::dropVecDeque[s32](ref empty);
+    vecdeque::dropVecDeque[s32](ref emptyCopy);
+
+    return 0;
+}

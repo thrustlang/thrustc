@@ -1,0 +1,11 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::result;
+
+fn main() s32 @public {
+    var value := result::newResult[s32, s32](8, 0, true);
+    if !value->ok { return 1; }
+    if result::unwrapOr[s32, s32](ref value, 0) != 8 { return 2; }
+    return 0;
+}

@@ -69,6 +69,18 @@ fn dropTcpStream(stream: ptr[TcpStream]) void @public @deallocator {
     stream->handle = INVALID_HANDLE;
 }
 
+fn copyTcpListener(value: ptr[TcpListener]) TcpListener @public {
+    return new TcpListener {
+        handle: value->handle
+    };
+}
+
+fn copyTcpStream(value: ptr[TcpStream]) TcpStream @public {
+    return new TcpStream {
+        handle: value->handle
+    };
+}
+
 fn connectWithTimeout(host: CString, port: u16, timeoutMs: u32) result::Result[TcpStream, error::Error] @public {
     socket::initSocket();
 

@@ -115,6 +115,52 @@ pub fn build_attributes<'parser>(
                 ));
             }
 
+            TokenType::Deallocator => {
+                parser.consume(TokenType::Deallocator)?;
+
+                let access: Option<Vec<String>> = if parser.match_token(TokenType::LParen)? {
+                    let first_tk: &Token = parser.consume(TokenType::Identifier)?;
+                    let mut access: Vec<String> = vec![first_tk.get_lexeme().to_string()];
+
+                    while parser.match_token(TokenType::ColonColon)? {
+                        let part_tk: &Token = parser.consume(TokenType::Identifier)?;
+
+                        access.push(part_tk.get_lexeme().to_string());
+                    }
+
+                    parser.consume(TokenType::RParen)?;
+
+                    Some(access)
+                } else {
+                    None
+                };
+
+                attributes.push(ThrustAttribute::Deallocator(access, span));
+            }
+
+            TokenType::CopyConstructor => {
+                parser.consume(TokenType::CopyConstructor)?;
+
+                let access: Option<Vec<String>> = if parser.match_token(TokenType::LParen)? {
+                    let first_tk: &Token = parser.consume(TokenType::Identifier)?;
+                    let mut access: Vec<String> = vec![first_tk.get_lexeme().to_string()];
+
+                    while parser.match_token(TokenType::ColonColon)? {
+                        let part_tk: &Token = parser.consume(TokenType::Identifier)?;
+
+                        access.push(part_tk.get_lexeme().to_string());
+                    }
+
+                    parser.consume(TokenType::RParen)?;
+
+                    Some(access)
+                } else {
+                    None
+                };
+
+                attributes.push(ThrustAttribute::CopyConstructor(access, span));
+            }
+
             TokenType::Align => {
                 parser.consume(TokenType::Align)?;
 

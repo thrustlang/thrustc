@@ -1,0 +1,12 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::async;
+import std::tstring;
+
+fn main() s32 @public {
+    var error := async::newAsyncError(async::AsyncErrorKind=>None, 0);
+    var value := async::newAsyncResult[tstring::TString](tstring::fromCString("async"), error, true);
+    if !value->ok { return 1; }
+    return 0;
+}

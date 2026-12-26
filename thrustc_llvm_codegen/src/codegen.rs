@@ -436,6 +436,7 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
 
                     for (idx, node) in nodes.iter().enumerate() {
                         let is_final_node: bool = idx == nodes_size.saturating_sub(1);
+
                         let is_terminator_node: bool = node.is_unreacheable_keyword()
                             || node.is_break_keyword()
                             || node.is_breakall_keyword()
@@ -452,7 +453,16 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                             } else {
                                 self.codegen_block(node);
 
-                                self.codegen_block_defers_from(stack_depth);
+                                // A final nested block can already end with a return.
+                                // Emitting defers here would add instructions after the terminator.
+                                let current_block: Option<BasicBlock> =
+                                    self.get_mut_context().get_llvm_builder().get_insert_block();
+
+                                if current_block
+                                    .is_some_and(|block| block.get_terminator().is_none())
+                                {
+                                    self.codegen_block_defers_from(stack_depth);
+                                }
                             }
 
                             continue;
@@ -1805,19 +1815,6 @@ pub fn compile_as_value<'ctx>(
 
         // Direct Reference
         Ast::GetLocation { expr, .. } => {
-            let expr_type: &Type = expr.get_type_for_llvm();
-
-            if rt_arc::is_arc_strong_struct_type(context, expr_type) {
-                context.add_codegen_location(CodeGenLocation::RValue);
-
-                let value: BasicValueEnum<'_> =
-                    self::compile_as_value(context, expr, cast_type.as_ref());
-
-                context.pop_current_codegen_location();
-
-                return value;
-            }
-
             context.add_codegen_location(CodeGenLocation::LValue);
 
             let value: BasicValueEnum<'_> =

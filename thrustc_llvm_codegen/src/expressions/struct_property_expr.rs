@@ -17,6 +17,8 @@
 
 */
 
+#![allow(clippy::collapsible_if)]
+
 use inkwell::types::BasicTypeEnum;
 use inkwell::values::PointerValue;
 use inkwell::{builder::Builder, values::BasicValueEnum};
@@ -44,10 +46,12 @@ pub fn compile<'ctx>(
 ) -> BasicValueEnum<'ctx> {
     let source_type: &Type = source.get_type_for_llvm();
 
-    if rt_arc::is_arc_strong_struct_type(context, source_type)
-        || rt_arc::is_arc_strong_struct_reference_type(context, source_type)
-    {
-        return rt_arc::compile_property(context, source, data, metadata);
+    if context.get_file_options().is_arc_memory_safety_enabled() {
+        if rt_arc::is_arc_strong_struct_type(context, source_type)
+            || rt_arc::is_arc_strong_struct_reference_type(context, source_type)
+        {
+            return rt_arc::compile_property(context, source, data, metadata);
+        }
     }
 
     let is_allocated: bool = source.is_memory_assigned_value().unwrap_or_else(|_| {

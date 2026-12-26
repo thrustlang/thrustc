@@ -1,0 +1,22 @@
+/*
+ * copyConstructorOf discovers a copy<Type> function by naming convention.
+ */
+
+struct Sample {
+    value: s32
+}
+
+fn copySample(value: ptr[Sample]) Sample {
+    return new Sample { value: value->value };
+}
+
+fn main() s32 @public {
+    if !hasCopyConstructor(Sample) { return 1; }
+
+    var original := new Sample { value: 5 };
+    var copier: Fn[ptr[Sample]] -> Sample = copyConstructorOf(Sample);
+    var copied := copier(ref original);
+
+    if copied->value != 5 { return 2; }
+    return 0;
+}

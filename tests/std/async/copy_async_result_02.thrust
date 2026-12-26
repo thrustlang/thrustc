@@ -1,0 +1,21 @@
+/*
+ * Exercises async::copyAsyncResult on error results.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::async;
+
+fn main() s32 @public {
+    var error := async::newAsyncError(1, 2);
+    var original := async::newAsyncResult[s32](0, error, false);
+    var copied := async::copyAsyncResult[s32](ref original);
+
+    if copied->ok { return 1; }
+    if copied->error.kind != 1 { return 2; }
+    if copied->error.code != 2 { return 3; }
+
+    original->error.code = 9;
+    if copied->error.code != 2 { return 4; }
+
+    return 0;
+}

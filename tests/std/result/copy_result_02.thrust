@@ -1,0 +1,22 @@
+/*
+ * Exercises result::copyResult on error results.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::result;
+
+fn main() s32 @public {
+    var original := result::newResult[s32, s32](0, 7, false);
+    var copied := result::copyResult[s32, s32](ref original);
+
+    if copied->ok { return 1; }
+    if copied->error != 7 { return 2; }
+
+    original->error = 9;
+    if copied->error != 7 { return 3; }
+
+    result::dropResult[s32, s32](ref original);
+    result::dropResult[s32, s32](ref copied);
+
+    return 0;
+}

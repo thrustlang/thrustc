@@ -17,4 +17,5 @@
 
 */
 
+pub mod copy_constructor;
 pub mod deallocator;

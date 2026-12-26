@@ -115,6 +115,14 @@ pub enum AstBuiltin<'compiler_builtin> {
         ty: Type,
         span: Span,
     },
+    HasCopyConstructor {
+        ty: Type,
+        span: Span,
+    },
+    CopyConstructorOf {
+        ty: Type,
+        span: Span,
+    },
     ARCRTWeakDowngrade {
         value: std::boxed::Box<Ast<'compiler_builtin>>,
         ty: Type,

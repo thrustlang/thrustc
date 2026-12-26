@@ -49,3 +49,24 @@ struct TomlNode @public {
     firstChild: u32,
     nextSibling: u32
 }
+
+fn copyTomlNode(value: ptr[TomlNode]) TomlNode @public {
+    return new TomlNode {
+        kind: value->kind,
+        numberKind: value->numberKind,
+        datetimeKind: value->datetimeKind,
+        flags: value->flags,
+        boolean: value->boolean,
+        signedValue: value->signedValue,
+        numberValue: value->numberValue,
+        text: tstring::copy(value.text),
+        key: tstring::copy(value.key),
+        firstChild: value->firstChild,
+        nextSibling: value->nextSibling
+    };
+}
+
+fn dropTomlNode(value: ptr[TomlNode]) void @public @deallocator(TomlNode) {
+    tstring::dropTString(value.text);
+    tstring::dropTString(value.key);
+}

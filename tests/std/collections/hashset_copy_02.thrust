@@ -1,0 +1,19 @@
+/*
+ * Exercises hashset::copyHashSet on empty sets.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::hashset;
+
+fn main() s32 @public {
+    var empty := hashset::newHashSet[s32]();
+    var emptyCopy := hashset::copyHashSet[s32](ref empty);
+
+    if hashset::getLength[s32](ref emptyCopy) != 0 { return 1; }
+    if !hashset::isEmpty[s32](ref emptyCopy) { return 2; }
+
+    hashset::dropHashSet[s32](ref empty);
+    hashset::dropHashSet[s32](ref emptyCopy);
+
+    return 0;
+}

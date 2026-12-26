@@ -62,7 +62,27 @@ fn fromFixedArray [T] (data: ptr[T], length: usize) TArray[T] @public {
     return fromPointer[T](data, length);
 }
 
+fn copyTArrayIterator [T] (iterator: ptr[TArrayIterator[T]]) TArrayIterator[T] @public {
+    return new TArrayIterator[T] {
+        data: iterator->data,
+        length: iterator->length,
+        index: iterator->index
+    };
+}
+
 fn dropTArray [T] (value: ptr[TArray[T]]) void @public @deallocator {
+    @if(isArcSafetyActive()) {
+        if value->data != nullptr {
+            var data: ptr[T] = value->data;
+            var index: usize = 0;
+
+            while index < value->length {
+                mem::dropValueSlot[T]((ref data[index]) as ptr[T]);
+                index = index + 1;
+            }
+        }
+    } @else {}
+
     if value->data != nullptr {
         mem::freeMemory(value->data as ptr);
     }
@@ -72,7 +92,28 @@ fn dropTArray [T] (value: ptr[TArray[T]]) void @public @deallocator {
 }
 
 fn copyTArray [T] (value: ptr[TArray[T]]) TArray[T] @public {
-    return fromPointer[T](value->data, value->length);
+    var result: TArray[T] = newTArray[T]();
+
+    if value->length > 0 && value->data != nullptr {
+        result->data = (mem::allocateMemory(sizeOf(T) * value->length)) as ptr[T];
+        result->length = value->length;
+
+        @if(hasCopyConstructor(T)) {
+            var copier: Fn[ptr[T]] -> T = copyConstructorOf(T);
+            var index: usize = 0;
+
+            while index < result->length {
+                var element: T = value->data->[index];
+
+                result->data[index] = copier(ref element);
+                index = index + 1;
+            }
+        } @else {
+            mem::copyMemory(result->data as ptr, value->data as ptr, sizeOf(T) * value->length);
+        }
+    }
+
+    return result;
 }
 
 fn filter [T] (value: ptr[TArray[T]], predicate: Fn[T] -> bool) TArray[T] @public {

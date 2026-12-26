@@ -19,7 +19,9 @@
 
 use inkwell::AddressSpace;
 use inkwell::basic_block::BasicBlock;
+use inkwell::builder::Builder;
 use inkwell::context::Context;
+use inkwell::module::Linkage;
 use inkwell::types::{BasicTypeEnum, FunctionType, IntType, PointerType, StructType, VoidType};
 use inkwell::values::{BasicValueEnum, FunctionValue, IntValue, PointerValue};
 use thrustc_ast::Ast;
@@ -70,7 +72,12 @@ pub fn compile_constructor<'ctx>(
                 .add_function("thrustc_alloc", function_type, None)
         };
 
-    let arc_drop: FunctionValue = self::get_or_create_drop_function(context, struct_type, span);
+    let arc_drop: FunctionValue =
+        if crate::rt_arc_autodrop::is_arc_managed_std_type(context, struct_type) {
+            crate::rt_arc_autodrop::get_or_create_autodrop_function(context, struct_type, span)
+        } else {
+            self::get_or_create_drop_function(context, struct_type, span)
+        };
 
     let alloc_args: [inkwell::values::BasicMetadataValueEnum; 2] = [
         size_type.const_int(total_size, false).into(),
@@ -382,7 +389,7 @@ fn emit_struct_field_reference_retains<'ctx>(
     }
 }
 
-fn emit_struct_field_owned_releases<'ctx>(
+pub(crate) fn emit_struct_field_owned_releases<'ctx>(
     context: &mut LLVMCodeGenContext<'_, 'ctx>,
     slot_ptr: PointerValue<'ctx>,
     value_type: &Type,
@@ -493,7 +500,9 @@ pub fn get_or_create_drop_function<'ctx>(
             .get_llvm_module()
             .add_function(&name, function_type, None);
 
-    let entry: BasicBlock<'_> = llvm_context.append_basic_block(function, "entry");
+    function.set_linkage(Linkage::Internal);
+
+    let entry: BasicBlock<'_> = llvm_context.append_basic_block(function, "");
     let saved_block: Option<BasicBlock<'_>> = context.get_llvm_builder().get_insert_block();
 
     context.get_llvm_builder().position_at_end(entry);
@@ -585,6 +594,189 @@ pub fn get_or_create_drop_function<'ctx>(
     function
 }
 
+pub fn compile_deallocator_call<'ctx>(
+    context: &mut LLVMCodeGenContext<'_, 'ctx>,
+    function_name: &str,
+    function_value: FunctionValue<'ctx>,
+    function_parameters_types: &[Type],
+    function_body: &Ast<'ctx>,
+    span: Span,
+) -> bool {
+    if !function_name.starts_with("__deallocator_of_") {
+        return false;
+    }
+
+    let mut target_type: Option<Type> = function_parameters_types.first().and_then(|parameter| {
+        let stripped: Type = parameter.remove_all_constant_type();
+
+        match &stripped {
+            Type::Ptr {
+                subtype: Some(subtype),
+                ..
+            } if subtype.is_struct_type() => Some(subtype.as_ref().clone()),
+            _ => None,
+        }
+    });
+
+    // Generated wrapper passes its value as a pointer cast. Pull the
+    // pointed type out of that call to identify the struct being released.
+    if target_type.is_none() {
+        if let Ast::Block { nodes, .. } = function_body {
+            for node in nodes.iter() {
+                if let Ast::Call { args, .. } = node {
+                    if let Some(Ast::As {
+                        cast:
+                            Type::Ptr {
+                                subtype: Some(subtype),
+                                ..
+                            },
+                        ..
+                    }) = args.first()
+                    {
+                        target_type = Some(subtype.as_ref().clone());
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    let Some(target_type) = target_type else {
+        return false;
+    };
+
+    if !self::is_arc_strong_struct_type(context, &target_type) {
+        return false;
+    }
+
+    let llvm_context: &Context = context.get_llvm_context();
+    let llvm_builder: &Builder = context.get_llvm_builder();
+
+    let ptr_type: PointerType<'_> = llvm_context.ptr_type(AddressSpace::default());
+
+    let value: PointerValue<'_> = function_value
+        .get_nth_param(0)
+        .unwrap_or_else(|| {
+            abort::abort_codegen(
+                context,
+                "Missing ARC deallocator value parameter!",
+                span,
+                std::path::PathBuf::from(file!()),
+                line!(),
+            )
+        })
+        .into_pointer_value();
+
+    let release: FunctionValue<'_> = if let Some(function) = context
+        .get_llvm_module()
+        .get_function("thrustc_arc_release")
+    {
+        function
+    } else {
+        let release_type: FunctionType =
+            llvm_context.void_type().fn_type(&[ptr_type.into()], false);
+
+        context
+            .get_llvm_module()
+            .add_function("thrustc_arc_release", release_type, None)
+    };
+
+    llvm_builder
+        .build_call(release, &[value.into()], "")
+        .unwrap_or_else(|_| {
+            abort::abort_codegen(
+                context,
+                "Failed to call ARC release for deallocator!",
+                span,
+                std::path::PathBuf::from(file!()),
+                line!(),
+            )
+        });
+
+    llvm_builder
+        .build_return(Some(&llvm_context.i32_type().const_zero()))
+        .unwrap_or_else(|_| {
+            abort::abort_codegen(
+                context,
+                "Failed to return from ARC deallocator wrapper!",
+                span,
+                std::path::PathBuf::from(file!()),
+                line!(),
+            )
+        });
+
+    true
+}
+
+pub fn emit_temporary_argument_releases<'ctx>(
+    context: &mut LLVMCodeGenContext<'_, 'ctx>,
+    arguments: &[Ast<'_>],
+    values: &[BasicValueEnum<'ctx>],
+    span: Span,
+) {
+    if !context.get_file_options().is_arc_memory_safety_enabled() {
+        return;
+    }
+
+    for (argument, value) in arguments.iter().zip(values.iter()) {
+        let kind: Type = argument.get_type_for_llvm().remove_all_constant_type();
+
+        let is_strong: bool = self::is_arc_strong_struct_type(context, &kind);
+        let is_weak: bool = self::is_arc_weak_struct_type(context, &kind);
+
+        if !is_strong && !is_weak {
+            continue;
+        }
+
+        let mut root: &Ast<'_> = argument;
+
+        while let Ast::Group { node, .. } = root {
+            root = node.as_ref();
+        }
+
+        while let Ast::As { from, .. } = root {
+            root = from.as_ref();
+
+            while let Ast::Group { node, .. } = root {
+                root = node.as_ref();
+            }
+        }
+
+        if !matches!(root, Ast::Call { .. } | Ast::Constructor { .. }) {
+            continue;
+        }
+
+        let llvm_type: BasicTypeEnum = typegeneration::generate_type(context, &kind);
+
+        let slot: PointerValue<'ctx> = memory::allocate_at_function_entry(
+            context,
+            llvm_type,
+            "",
+            span,
+            "Failed to allocate ARC temporary release slot!",
+        );
+
+        context
+            .get_llvm_builder()
+            .build_store(slot, *value)
+            .unwrap_or_else(|_| {
+                abort::abort_codegen(
+                    context,
+                    "Failed to store ARC temporary release value!",
+                    span,
+                    std::path::PathBuf::from(file!()),
+                    line!(),
+                )
+            });
+
+        if is_strong {
+            self::emit_release_function_call(context, slot, span);
+        } else {
+            self::emit_weak_release_function_call(context, slot, span);
+        }
+    }
+}
+
 pub fn compile_property<'ctx>(
     context: &mut LLVMCodeGenContext<'_, 'ctx>,
     source: &'ctx Ast<'ctx>,
@@ -604,15 +796,22 @@ pub fn compile_property<'ctx>(
             None => std::borrow::Cow::Borrowed(source_type),
         };
 
-    let mut current_ptr: PointerValue = self::get_payload_ptr(
-        context,
-        source_value.into_pointer_value(),
-        &current_type,
-        span,
-    );
+    let source_value: PointerValue<'_> = if context
+        .get_file_options()
+        .is_arc_memory_safety_enabled()
+        && self::is_arc_strong_struct_reference_type(context, source_type)
+    {
+        memory::load_pointer(context, source_value.into_pointer_value(), span).into_pointer_value()
+    } else {
+        source_value.into_pointer_value()
+    };
+
+    let mut current_ptr: PointerValue =
+        self::get_payload_ptr(context, source_value, &current_type, span);
+
+    let mut address: PointerValue = current_ptr;
 
     let field_count: usize = data.len();
-    let mut address: PointerValue = current_ptr;
 
     for (position, field) in data.iter().enumerate() {
         let property_type: BasicTypeEnum =
@@ -634,9 +833,12 @@ pub fn compile_property<'ctx>(
             });
 
         if position + 1 < field_count {
-            let field_type: Type = field.get_property_type();
+            let raw_field_type: Type = current_type
+                .get_struct_fields()
+                .and_then(|fields| fields.get(index as usize).cloned())
+                .unwrap_or_else(|| field.get_property_type());
 
-            if self::is_arc_strong_struct_type(context, &field_type) {
+            if self::is_arc_strong_struct_type(context, &raw_field_type) {
                 let field_handle = context
                     .get_llvm_builder()
                     .build_load(
@@ -655,13 +857,29 @@ pub fn compile_property<'ctx>(
                     })
                     .into_pointer_value();
 
-                current_ptr = self::get_payload_ptr(context, field_handle, &field_type, span);
+                current_ptr = self::get_payload_ptr(context, field_handle, &raw_field_type, span);
 
-                current_type = std::borrow::Cow::Owned(field_type);
+                current_type = std::borrow::Cow::Owned(raw_field_type);
+            } else if self::is_arc_strong_struct_reference_type(context, &raw_field_type) {
+                let field_slot: PointerValue<'_> =
+                    memory::load_pointer(context, address, span).into_pointer_value();
+                let field_handle: PointerValue<'_> =
+                    memory::load_pointer(context, field_slot, span).into_pointer_value();
+
+                let inner_type: Type = self::get_arc_strong_struct_type(&raw_field_type)
+                    .unwrap_or_else(|| raw_field_type.clone());
+
+                current_ptr = self::get_payload_ptr(context, field_handle, &inner_type, span);
+
+                current_type = std::borrow::Cow::Owned(inner_type);
             } else {
                 current_ptr = address;
 
-                current_type = std::borrow::Cow::Owned(field_type);
+                current_type = if raw_field_type.is_struct_type() {
+                    std::borrow::Cow::Owned(raw_field_type)
+                } else {
+                    std::borrow::Cow::Owned(field.get_property_type())
+                };
             }
         }
     }
@@ -981,7 +1199,11 @@ pub fn is_arc_strong_struct_type(context: &LLVMCodeGenContext<'_, '_>, kind: &Ty
         return false;
     }
 
-    !module_path.starts_with("std::")
+    if module_path.starts_with("std::") {
+        return crate::rt_arc_autodrop::is_arc_managed_std_type(context, &stripped);
+    }
+
+    true
 }
 
 pub fn is_arc_strong_struct_reference_type(

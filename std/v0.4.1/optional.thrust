@@ -37,11 +37,34 @@ fn some [T] (item: T) Optional[T] @public {
 }
 
 fn none [T] () Optional[T] @public {
-    var optional: Optional[T];
+    var value: T;
 
-    optional->hasValue = false;
+    return new Optional[T] {
+        value: value,
+        hasValue: false
+    };
+}
 
-    return optional;
+fn dropOptional [T] (optional: ptr[Optional[T]]) void @public @deallocator(Optional) {
+    @if(isArcSafetyActive()) {
+        optional->hasValue = false;
+    } @else {}
+}
+
+fn copyOptional [T] (optional: ptr[Optional[T]]) Optional[T] @public {
+    if optional->hasValue {
+        var value: T = optional->value;
+
+        @if(hasCopyConstructor(T)) {
+            var copier: Fn[ptr[T]] -> T = copyConstructorOf(T);
+
+            value = copier(ref value);
+        } @else {}
+
+        return some[T](value);
+    }
+
+    return none[T]();
 }
 
 fn unwrapOr [T] (optional: ptr[Optional[T]], fallback: T) T @public {
@@ -53,7 +76,12 @@ fn unwrapOr [T] (optional: ptr[Optional[T]], fallback: T) T @public {
 }
 
 fn replace [T] (optional: ptr[Optional[T]], value: T) Optional[T] @public {
-    var previous: Optional[T] = optional->[0];
+    var previous: Optional[T] = none[T]();
+
+    if optional->hasValue {
+        var previousValue: T = optional->value;
+        previous = some[T](previousValue);
+    }
 
     set(optional, value);
 
@@ -61,7 +89,12 @@ fn replace [T] (optional: ptr[Optional[T]], value: T) Optional[T] @public {
 }
 
 fn take [T] (optional: ptr[Optional[T]]) Optional[T] @public {
-    var current: Optional[T] = optional->[0];
+    var current: Optional[T] = none[T]();
+
+    if optional->hasValue {
+        var currentValue: T = optional->value;
+        current = some[T](currentValue);
+    }
 
     clear(optional);
 
@@ -70,10 +103,16 @@ fn take [T] (optional: ptr[Optional[T]]) Optional[T] @public {
 
 fn orElse [T] (optional: ptr[Optional[T]], fallback: Optional[T]) Optional[T] @public {
     if optional->hasValue {
-        return optional->[0];
+        var currentValue: T = optional->value;
+        return some[T](currentValue);
     }
 
-    return fallback;
+    if fallback->hasValue {
+        var fallbackValue: T = fallback->value;
+        return some[T](fallbackValue);
+    }
+
+    return none[T]();
 }
 
 fn fromPtr [T] (value: ptr[T]) Optional[ptr[T]] @public {

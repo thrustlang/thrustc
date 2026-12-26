@@ -1,0 +1,20 @@
+/*
+ * Exercises optional::copyOptional as an independent deep copy.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::optional;
+
+fn main() s32 @public {
+    var original := optional::some[s32](5);
+    var copied := optional::copyOptional[s32](ref original);
+
+    if !optional::isSome(ref copied) { return 1; }
+    if optional::unwrap[s32](ref copied) != 5 { return 2; }
+
+    optional::clear(ref original);
+    if !optional::isSome(ref copied) { return 3; }
+    if optional::unwrap[s32](ref copied) != 5 { return 4; }
+
+    return 0;
+}

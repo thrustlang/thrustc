@@ -505,9 +505,7 @@ impl<'scoper> Scoper<'scoper> {
                 }
 
                 AstBuiltin::AtomicRMW {
-                    destination,
-                    value,
-                    ..
+                    destination, value, ..
                 } => {
                     self.analyze_local_node(destination);
                     self.analyze_local_node(value);
@@ -540,6 +538,7 @@ impl<'scoper> Scoper<'scoper> {
                 AstBuiltin::ArbitraryArgsCount { .. } => (),
                 AstBuiltin::AtomicFence { .. } => (),
                 AstBuiltin::HasDeallocator { .. } | AstBuiltin::DeallocatorOf { .. } => (),
+                AstBuiltin::HasCopyConstructor { .. } | AstBuiltin::CopyConstructorOf { .. } => (),
 
                 AstBuiltin::ARCRTWeakDowngrade { value, .. }
                 | AstBuiltin::ARCRTWeakUpgrade { value, .. }

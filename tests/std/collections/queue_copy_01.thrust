@@ -1,0 +1,32 @@
+/*
+ * Exercises queue::copyQueue as an independent deep copy.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::queue;
+
+fn main() s32 @public {
+    var original := queue::newQueue[s32]();
+
+    queue::enqueue(ref original, 1);
+    queue::enqueue(ref original, 2);
+    queue::enqueue(ref original, 3);
+
+    var copied := queue::copyQueue[s32](ref original);
+
+    if queue::len(ref copied) != 3 { return 1; }
+    if queue::front(ref copied) != 1 { return 2; }
+    if queue::back(ref copied) != 3 { return 3; }
+
+    queue::enqueue(ref original, 4);
+    if queue::len(ref copied) != 3 { return 4; }
+    if queue::back(ref copied) != 3 { return 5; }
+
+    queue::enqueue(ref copied, 5);
+    if queue::len(ref original) != 4 { return 6; }
+
+    queue::dropQueue[s32](ref original);
+    queue::dropQueue[s32](ref copied);
+
+    return 0;
+}

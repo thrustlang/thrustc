@@ -59,7 +59,11 @@ pub fn validate_node<'arc_analyzer>(
         Ast::Load { source, .. } => checker.analyze_expr(source),
         Ast::Property { source, .. } => checker.analyze_expr(source),
 
-        Ast::Constructor { data, .. } => {
+        Ast::Constructor {
+            data, kind, span, ..
+        } => {
+            checker.report_warn_std_type_not_managed(kind, *span);
+
             for (_, expression, ..) in data.iter() {
                 checker.analyze_expr(expression)?;
             }
@@ -68,7 +72,11 @@ pub fn validate_node<'arc_analyzer>(
         }
 
         Ast::Call {
-            name, args, span, ..
+            name,
+            args,
+            kind,
+            span,
+            ..
         } => {
             if checker
                 .get_table()
@@ -85,6 +93,8 @@ pub fn validate_node<'arc_analyzer>(
                     *span,
                 );
             }
+
+            checker.report_warn_std_type_not_managed(kind, *span);
 
             for argument in args.iter() {
                 checker.analyze_expr(argument)?;
@@ -115,6 +125,7 @@ pub fn validate_node<'arc_analyzer>(
                 );
             }
 
+            checker.report_warn_std_type_not_managed(cast, *span);
             checker.analyze_expr(from)
         }
 
@@ -198,6 +209,8 @@ pub fn validate_node<'arc_analyzer>(
 
             AstBuiltin::AtomicFence { .. }
             | AstBuiltin::HasDeallocator { .. }
+            | AstBuiltin::HasCopyConstructor { .. }
+            | AstBuiltin::CopyConstructorOf { .. }
             | AstBuiltin::ArbitraryArgsStart { .. }
             | AstBuiltin::ArbitraryArgsCount { .. }
             | AstBuiltin::AbiSizeOf { .. }
@@ -218,6 +231,8 @@ pub fn validate_node<'arc_analyzer>(
         Ast::Reference {
             name, kind, span, ..
         } => {
+            checker.report_warn_std_type_not_managed(kind, *span);
+
             if checker.is_arc_managed_type(kind) {
                 if let Some(node) = checker.get_context().find_local(name) {
                     if matches!(

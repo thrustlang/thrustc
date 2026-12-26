@@ -1,0 +1,21 @@
+/*
+ * Exercises threads::copyThreadResult on error results.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::threads;
+
+fn main() s32 @public {
+    var error := threads::newThreadError(2, 3);
+    var original := threads::newThreadResult[s32](0, error, false);
+    var copied := threads::copyThreadResult[s32](ref original);
+
+    if copied->ok { return 1; }
+    if copied->error.kind != 2 { return 2; }
+    if copied->error.code != 3 { return 3; }
+
+    original->error.code = 9;
+    if copied->error.code != 3 { return 4; }
+
+    return 0;
+}

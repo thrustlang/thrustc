@@ -1,0 +1,14 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vecdeque;
+
+fn main() s32 @public {
+    var values := vecdeque::newVecDeque[s32]();
+    vecdeque::pushBack[s32](ref values, 10);
+    vecdeque::pushFront[s32](ref values, 5);
+    if vecdeque::getLength[s32](ref values) != 2 { return 1; }
+    if vecdeque::popFront[s32](ref values) != 5 { return 2; }
+    if vecdeque::popBack[s32](ref values) != 10 { return 3; }
+    return 0;
+}

@@ -1,0 +1,53 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vecdeque;
+import std::collections::vector as vec;
+import std::tstring;
+
+fn makeRow(count: usize) vec::Vector[tstring::TString] {
+    var row := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < count {
+        vec::push[tstring::TString](ref row, tstring::fromCString("row"));
+        index = index + 1;
+    }
+
+    return row;
+}
+
+fn main() s32 @public {
+    var values := vecdeque::newVecDeque[vec::Vector[tstring::TString]]();
+    var frontRow := makeRow(2);
+    var backRow := makeRow(3);
+
+    vecdeque::pushFront[vec::Vector[tstring::TString]](ref values, frontRow);
+    vecdeque::pushBack[vec::Vector[tstring::TString]](ref values, backRow);
+
+    if vecdeque::getLength[vec::Vector[tstring::TString]](ref values) != 2 { return 1; }
+
+    var poppedFront: vec::Vector[tstring::TString] = vecdeque::popFront[vec::Vector[tstring::TString]](ref values);
+    var poppedBack: vec::Vector[tstring::TString] = vecdeque::popBack[vec::Vector[tstring::TString]](ref values);
+
+    if vec::getLength[tstring::TString](ref poppedFront) != 2 { return 2; }
+    if vec::getLength[tstring::TString](ref poppedBack) != 3 { return 3; }
+
+    var index: usize = 0;
+
+    while index < 6 {
+        var row := makeRow(1);
+        vecdeque::pushBack[vec::Vector[tstring::TString]](ref values, row);
+        index = index + 1;
+    }
+
+    if vecdeque::getLength[vec::Vector[tstring::TString]](ref values) != 6 { return 4; }
+
+    var kept: vec::Vector[tstring::TString] = vecdeque::at[vec::Vector[tstring::TString]](ref values, 2);
+
+    if vec::getLength[tstring::TString](ref kept) != 1 { return 5; }
+
+    vecdeque::clear[vec::Vector[tstring::TString]](ref values);
+
+    return 0;
+}

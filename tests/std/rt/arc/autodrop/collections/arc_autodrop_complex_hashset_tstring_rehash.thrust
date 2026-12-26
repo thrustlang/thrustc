@@ -1,0 +1,43 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::hashset;
+import std::tstring;
+
+fn main() s32 @public {
+    var set := hashset::newHashSet[tstring::TString]();
+    var first := tstring::fromCString("first");
+    var second := tstring::fromCString("second");
+    var third := tstring::fromCString("third");
+    var fourth := tstring::fromCString("fourth");
+    var fifth := tstring::fromCString("fifth");
+    var sixth := tstring::fromCString("sixth");
+    var seventh := tstring::fromCString("seventh");
+    var eighth := tstring::fromCString("eighth");
+    var duplicate := tstring::fromCString("first");
+
+    hashset::insert[tstring::TString](ref set, (ref first) as ptr);
+    hashset::insert[tstring::TString](ref set, (ref second) as ptr);
+    hashset::insert[tstring::TString](ref set, (ref third) as ptr);
+    hashset::insert[tstring::TString](ref set, (ref fourth) as ptr);
+    hashset::insert[tstring::TString](ref set, (ref fifth) as ptr);
+    hashset::insert[tstring::TString](ref set, (ref sixth) as ptr);
+    hashset::insert[tstring::TString](ref set, (ref seventh) as ptr);
+    hashset::insert[tstring::TString](ref set, (ref eighth) as ptr);
+    hashset::insert[tstring::TString](ref set, (ref duplicate) as ptr);
+
+    if hashset::getLength[tstring::TString](ref set) != 8 { return 1; }
+
+    var copy := hashset::copyHashSet[tstring::TString](ref set);
+
+    if hashset::getLength[tstring::TString](ref copy) != 8 { return 2; }
+    if !hashset::contains[tstring::TString](ref copy, (ref duplicate) as ptr) { return 3; }
+
+    if !hashset::remove[tstring::TString](ref set, (ref second) as ptr) { return 4; }
+
+    if hashset::contains[tstring::TString](ref set, (ref second) as ptr) { return 5; }
+
+    hashset::clear[tstring::TString](ref set);
+
+    return 0;
+}

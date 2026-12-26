@@ -231,6 +231,7 @@ impl TokenTypeAttributesExtensions for TokenType {
                 | TokenType::Destructor
                 | TokenType::Dealloc
                 | TokenType::Deallocator
+                | TokenType::CopyConstructor
                 | TokenType::Public
                 | TokenType::EntryPoint
                 | TokenType::Linkage
@@ -273,6 +274,8 @@ impl TokenTypeBuiltinExtensions for TokenType {
                 | TokenType::AtomicFence
                 | TokenType::HasDeallocator
                 | TokenType::DeallocatorOf
+                | TokenType::HasCopyConstructor
+                | TokenType::CopyConstructorOf
                 | TokenType::ARCRTWeakDowngrade
                 | TokenType::ARCRTWeakUpgrade
                 | TokenType::ARCRTWeakIsNull
@@ -409,6 +412,7 @@ impl std::fmt::Display for TokenType {
             TokenType::Dealloc => write!(f, "@dealloc"),
             TokenType::Deallocator => write!(f, "@deallocator"),
             TokenType::RuntimeDealloc => write!(f, "@runtimeDealloc"),
+            TokenType::CopyConstructor => write!(f, "@copyConstructor"),
             TokenType::Promote => write!(f, "@promote"),
 
             // Operators, Punctuation, and Special Constructs
@@ -500,6 +504,8 @@ impl std::fmt::Display for TokenType {
             TokenType::AtomicFence => write!(f, "atomicFence"),
             TokenType::HasDeallocator => write!(f, "hasDeallocator"),
             TokenType::DeallocatorOf => write!(f, "deallocatorOf"),
+            TokenType::HasCopyConstructor => write!(f, "hasCopyConstructor"),
+            TokenType::CopyConstructorOf => write!(f, "copyConstructorOf"),
 
             // ARC Weak Builtins
             TokenType::ARCRTWeakDowngrade => write!(f, "ARCRTWeakDowngrade"),

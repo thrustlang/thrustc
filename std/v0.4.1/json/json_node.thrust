@@ -39,3 +39,23 @@ struct JsonNode @public {
     firstChild: u32,
     nextSibling: u32
 }
+
+fn copyJsonNode(value: ptr[JsonNode]) JsonNode @public {
+    return new JsonNode {
+        kind: value->kind,
+        numberKind: value->numberKind,
+        boolean: value->boolean,
+        signedValue: value->signedValue,
+        unsignedValue: value->unsignedValue,
+        numberValue: value->numberValue,
+        text: tstring::copy(value.text),
+        key: tstring::copy(value.key),
+        firstChild: value->firstChild,
+        nextSibling: value->nextSibling
+    };
+}
+
+fn dropJsonNode(value: ptr[JsonNode]) void @public @deallocator(JsonNode) {
+    tstring::dropTString(value.text);
+    tstring::dropTString(value.key);
+}

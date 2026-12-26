@@ -1,0 +1,39 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::queue;
+import std::optional;
+import std::tstring;
+
+fn main() s32 @public {
+    var values := queue::newQueue[optional::Optional[tstring::TString]]();
+
+    queue::enqueue[optional::Optional[tstring::TString]](
+        ref values,
+        optional::some[tstring::TString](tstring::fromCString("first"))
+    );
+    queue::enqueue[optional::Optional[tstring::TString]](
+        ref values,
+        optional::none[tstring::TString]()
+    );
+    queue::enqueue[optional::Optional[tstring::TString]](
+        ref values,
+        optional::some[tstring::TString](tstring::fromCString("third"))
+    );
+
+    if queue::getLength[optional::Optional[tstring::TString]](ref values) != 3 { return 1; }
+
+    var first: optional::Optional[tstring::TString] = queue::dequeue[optional::Optional[tstring::TString]](ref values);
+    var second: optional::Optional[tstring::TString] = queue::dequeue[optional::Optional[tstring::TString]](ref values);
+    var third: optional::Optional[tstring::TString] = queue::dequeue[optional::Optional[tstring::TString]](ref values);
+
+    if !optional::isSome[tstring::TString](ref first) { return 2; }
+    if optional::isSome[tstring::TString](ref second) { return 3; }
+    if !optional::isSome[tstring::TString](ref third) { return 4; }
+
+    var text: tstring::TString = optional::unwrap[tstring::TString](ref third);
+
+    if tstring::len(ref text) != 5 { return 5; }
+
+    return 0;
+}

@@ -1,0 +1,31 @@
+/*
+ * Exercises vecdeque::copyVecDeque as an independent deep copy.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::vecdeque;
+
+fn main() s32 @public {
+    var deque := vecdeque::newVecDeque[s32]();
+
+    vecdeque::pushBack(ref deque, 1);
+    vecdeque::pushBack(ref deque, 2);
+    vecdeque::pushBack(ref deque, 3);
+
+    var copied := vecdeque::copyVecDeque[s32](ref deque);
+
+    if vecdeque::len(ref copied) != 3 { return 1; }
+    if vecdeque::at(ref copied, 1) != 2 { return 2; }
+
+    vecdeque::pushBack(ref deque, 4);
+    if vecdeque::len(ref copied) != 3 { return 3; }
+    if vecdeque::at(ref copied, 2) != 3 { return 4; }
+
+    vecdeque::pushBack(ref copied, 5);
+    if vecdeque::len(ref deque) != 4 { return 5; }
+
+    vecdeque::dropVecDeque[s32](ref deque);
+    vecdeque::dropVecDeque[s32](ref copied);
+
+    return 0;
+}

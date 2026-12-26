@@ -18,23 +18,24 @@
 */
 
 use thrustc_ast::{
+    Ast, NodeId,
     ast_metadata::{ReferenceMetadata, ReferenceType},
     traits::AstStandardExtensions,
-    Ast, NodeId,
 };
 use thrustc_attributes::{
-    traits::ThrustAttributesExtensions, ThrustAttribute, ThrustAttributeComparator,
+    ThrustAttribute, ThrustAttributeComparator, traits::ThrustAttributesExtensions,
 };
 use thrustc_code_location::Span;
 use thrustc_errors::{CompilationIssue, CompilationIssueCode};
-use thrustc_token::{traits::TokenExtensions, Token};
+use thrustc_options::CompilerOptions;
+use thrustc_token::{Token, traits::TokenExtensions};
 use thrustc_token_type::TokenType;
 use thrustc_typesystem::{
-    traits::{TypeExtensions, TypeIsExtensions},
     Type,
+    traits::{TypeExtensions, TypeIsExtensions},
 };
 
-use crate::{statements, ParserContext};
+use crate::{ParserContext, statements};
 
 pub fn parse_code_block_stmt<'parser>(
     ctx: &mut ParserContext<'parser>,
@@ -170,18 +171,27 @@ fn build_dealloc_defer<'parser>(
                 deallocator.pop()
             };
         }
-    } else if let Some((name, args)) =
-        thrustc_import::synthesis::search_and_build_deallocator_for_type(
-            &mut ctx.import_context(),
-            kind,
-            *span,
-        )?
-    {
-        deallocator_name = Some(name);
-        generic_args = args;
-    } else if let Some((name, args)) = self::find_local_deallocator(ctx, kind, *span) {
-        deallocator_name = Some(name);
-        generic_args = args;
+    } else {
+        let options: &CompilerOptions = ctx.get_options();
+
+        let imported: Option<(String, Vec<Type>)> = {
+            let mut import_context = ctx.import_context();
+
+            thrustc_import::attributes::search_and_build_deallocator_for_type(
+                &mut import_context,
+                kind,
+                *span,
+                options,
+            )?
+        };
+
+        if let Some((name, args)) = imported {
+            deallocator_name = Some(name);
+            generic_args = args;
+        } else if let Some((name, args)) = self::find_local_deallocator(ctx, kind, *span) {
+            deallocator_name = Some(name);
+            generic_args = args;
+        }
     }
 
     let Some(deallocator_name) = deallocator_name else {
@@ -189,10 +199,7 @@ fn build_dealloc_defer<'parser>(
     };
 
     if generic_args.is_empty() {
-        if let Some(entry) = ctx
-            .get_symbols()
-            .get_generic_function(&deallocator_name)
-        {
+        if let Some(entry) = ctx.get_symbols().get_generic_function(&deallocator_name) {
             let expected_arg: Type = Type::Ptr {
                 subtype: Some(std::boxed::Box::new(kind.clone())),
                 address_space: None,

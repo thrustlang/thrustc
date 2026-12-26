@@ -102,6 +102,42 @@ fn dropWebSocket(socket: ptr[WebSocket]) void @public @deallocator {
     socket->tls = false;
 }
 
+fn copyWebSocket(value: ptr[WebSocket]) WebSocket @public {
+    return new WebSocket {
+        stream: tcp::copyTcpStream(value.stream),
+        ssl: value->ssl,
+        tls: value->tls,
+        client: value->client
+    };
+}
+
+fn dropWebSocketFrame(value: ptr[WebSocketFrame]) void @public @deallocator(WebSocketFrame) {
+    @if(isArcSafetyActive()) {
+        var payload: tarray::TArray[u8] = value->payload;
+
+        tarray::dropTArray[u8](ref payload);
+
+        value->payload = tarray::newTArray[u8]();
+    } @else {}
+}
+
+fn copyWebSocketFrame(value: ptr[WebSocketFrame]) WebSocketFrame @public {
+    return new WebSocketFrame {
+        fin: value->fin,
+        opcode: value->opcode,
+        masked: value->masked,
+        payload: tarray::copyTArray[u8](value.payload)
+    };
+}
+
+fn copyFrameDecodeResult(value: ptr[FrameDecodeResult]) FrameDecodeResult @public {
+    return new FrameDecodeResult {
+        frame: copyWebSocketFrame(value.frame),
+        consumed: value->consumed,
+        ok: value->ok
+    };
+}
+
 fn receiveFrame(socket: ptr[WebSocket]) FrameDecodeResult @public {
     var first: array[u8; 2];
     var got: ssize = readBytesInnerImplementation(socket, (ref first) as ptr[u8], 2);
@@ -732,7 +768,7 @@ fn sendClose(socket: ptr[WebSocket]) bool @public {
     return sent;
 }
 
-fn dropDecodedPayload(result: ptr[FrameDecodeResult]) void @public {
+fn dropDecodedPayload(result: ptr[FrameDecodeResult]) void @public @deallocator(FrameDecodeResult) {
     var payload: tarray::TArray[u8] = result->frame->payload;
 
     tarray::dropTArray[u8](ref payload);

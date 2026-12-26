@@ -1,0 +1,38 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::hashmap;
+import std::tstring;
+
+struct Registry {
+    name: tstring::TString,
+    entries: hashmap::HashMap[s32, tstring::TString]
+}
+
+fn main() s32 @public {
+    var entries := hashmap::newHashMap[s32, tstring::TString]();
+    var key1: s32 = 1;
+    var key2: s32 = 2;
+
+    hashmap::insert[s32, tstring::TString](ref entries, (ref key1) as ptr, tstring::fromCString("one"));
+    hashmap::insert[s32, tstring::TString](ref entries, (ref key2) as ptr, tstring::fromCString("two"));
+
+    var registry := new Registry {
+        name: tstring::fromCString("registry"),
+        entries: entries
+    };
+
+    var registryEntries: hashmap::HashMap[s32, tstring::TString] = registry->entries;
+
+    if hashmap::getLength[s32, tstring::TString](ref registryEntries) != 2 { return 1; }
+
+    var found: ptr[tstring::TString] = hashmap::get[s32, tstring::TString](ref registryEntries, (ref key2) as ptr);
+
+    if found == nullptr { return 2; }
+
+    var text: tstring::TString = found->[0];
+
+    if tstring::len(ref text) != 3 { return 3; }
+
+    return 0;
+}

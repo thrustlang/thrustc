@@ -342,6 +342,21 @@ fn read2(text: CString, start: usize, count: usize, outValue: ptr[u8]) bool {
     return true;
 }
 
+fn copyTomlDateTime(value: ptr[TomlDateTime]) TomlDateTime @public {
+    return new TomlDateTime {
+        kind: value->kind,
+        year: value->year,
+        month: value->month,
+        day: value->day,
+        hour: value->hour,
+        minute: value->minute,
+        second: value->second,
+        nanosecond: value->nanosecond,
+        offsetMinutes: value->offsetMinutes,
+        hasOffset: value->hasOffset
+    };
+}
+
 fn read4(text: CString, start: usize, count: usize, outValue: ptr[u16]) bool {
     if start + 4 > count {
         return false;

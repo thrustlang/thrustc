@@ -1,0 +1,12 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::hashmap;
+
+fn main() s32 @public {
+    var map := hashmap::newHashMap[u64, s32]();
+    var key: u64 = 7;
+    if !hashmap::insert[u64, s32](ref map, (ref key) as ptr, 42) { return 1; }
+    if hashmap::getLength[u64, s32](ref map) != 1 { return 2; }
+    return 0;
+}

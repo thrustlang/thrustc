@@ -1,0 +1,42 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::json::json_file;
+import std::json::json_parser;
+import std::json::json_value;
+import std::optional;
+import std::tstring;
+
+fn main() s32 @public {
+    var file: json_file::JsonFile = json_parser::parseCString(
+        "{\"outer\":{\"items\":[{\"name\":\"alpha\",\"n\":1},{\"name\":\"beta\",\"n\":2}],\"flag\":true},\"tail\":\"end\"}"
+    );
+
+    if !json_value::isOk(ref file) { return 1; }
+
+    var root: u32 = json_value::root(ref file);
+    var outer: u32 = json_value::atKey(ref file, root, "outer");
+
+    if outer == json_value::JSON_NONE { return 2; }
+
+    var items: u32 = json_value::atKey(ref file, outer, "items");
+
+    if items == json_value::JSON_NONE { return 3; }
+    if json_value::childCount(ref file, items) != 2 { return 4; }
+
+    var first: u32 = json_value::arrayGet(ref file, items, 0);
+    var firstName: u32 = json_value::atKey(ref file, first, "name");
+
+    if firstName == json_value::JSON_NONE { return 5; }
+
+    var name: optional::Optional[ptr[tstring::TString]] = json_value::stringAt(ref file, firstName);
+
+    if !optional::isSome[ptr[tstring::TString]](ref name) { return 6; }
+    if tstring::len(optional::unwrap[ptr[tstring::TString]](ref name)) != 5 { return 7; }
+
+    var tail: u32 = json_value::atKey(ref file, root, "tail");
+
+    if tail == json_value::JSON_NONE { return 8; }
+
+    return 0;
+}

@@ -302,15 +302,18 @@ fn dropHttpHeader(header: ptr[HttpHeader]) void @public @deallocator {
 }
 
 fn dropHttpHeaders(headers: ptr[HttpHeaderList]) void @public @deallocator {
-    var data: ptr[HttpHeader] = vec::getDataPointer[HttpHeader](headers);
-    var index: usize = 0;
+    @if(isArcSafetyActive()) {
+    } @else {
+        var data: ptr[HttpHeader] = vec::getDataPointer[HttpHeader](headers);
+        var index: usize = 0;
 
-    while index < vec::getLength[HttpHeader](headers) {
-        var current: HttpHeader = data->[index];
+        while index < vec::getLength[HttpHeader](headers) {
+            var current: HttpHeader = data->[index];
 
-        dropHttpHeader(ref current);
+            dropHttpHeader(ref current);
 
-        index = index + 1;
+            index = index + 1;
+        }
     }
 
     vec::dropVector[HttpHeader](headers);
@@ -383,14 +386,17 @@ fn dropHttpServer(server: ptr[HttpServer]) void @public @deallocator {
 }
 
 fn dropTStringVector(items: ptr[vec::Vector[tstring::TString]]) void {
-    var index: usize = 0;
+    @if(isArcSafetyActive()) {
+    } @else {
+        var index: usize = 0;
 
-    while index < vec::getLength[tstring::TString](items) {
-        var item: tstring::TString = vec::at[tstring::TString](items, index);
+        while index < vec::getLength[tstring::TString](items) {
+            var item: tstring::TString = vec::at[tstring::TString](items, index);
 
-        tstring::dropTString(ref item);
+            tstring::dropTString(ref item);
 
-        index = index + 1;
+            index = index + 1;
+        }
     }
 
     vec::dropVector[tstring::TString](items);
@@ -1926,4 +1932,121 @@ fn setTLSServerName(options: ptr[HttpOptions], value: CString) void @public {
 
 fn setTLSVerifyPeer(options: ptr[HttpOptions], value: bool) void @public {
     options->tls.verifyPeer = value;
+}
+
+fn copyHttpError(value: ptr[HttpError]) HttpError @public {
+    return new HttpError {
+        kind: value->kind,
+        code: value->code,
+        offset: value->offset,
+        hasError: value->hasError
+    };
+}
+
+fn copyHttpHeader(value: ptr[HttpHeader]) HttpHeader @public {
+    return new HttpHeader {
+        name: tstring::copy(value.name),
+        value: tstring::copy(value.value)
+    };
+}
+
+fn copyHttpTlsOptions(value: ptr[HttpTlsOptions]) HttpTlsOptions @public {
+    return new HttpTlsOptions {
+        caFile: value->caFile,
+        serverName: value->serverName,
+        verifyPeer: value->verifyPeer,
+        minVersion: value->minVersion
+    };
+}
+
+fn copyHttpOptions(value: ptr[HttpOptions]) HttpOptions @public {
+    return new HttpOptions {
+        maxStartLine: value->maxStartLine,
+        maxHeaderBytes: value->maxHeaderBytes,
+        maxHeaders: value->maxHeaders,
+        maxBodyBytes: value->maxBodyBytes,
+        maxChunkLine: value->maxChunkLine,
+        maxChunkBytes: value->maxChunkBytes,
+        connectTimeoutMs: value->connectTimeoutMs,
+        readTimeoutMs: value->readTimeoutMs,
+        writeTimeoutMs: value->writeTimeoutMs,
+        tls: copyHttpTlsOptions(value.tls)
+    };
+}
+
+fn copyHttpUrl(value: ptr[HttpUrl]) HttpUrl @public {
+    return new HttpUrl {
+        scheme: tstring::copy(value.scheme),
+        host: tstring::copy(value.host),
+        port: value->port,
+        path: tstring::copy(value.path),
+        query: tstring::copy(value.query),
+        hasQuery: value->hasQuery,
+        fragment: tstring::copy(value.fragment),
+        hasFragment: value->hasFragment
+    };
+}
+
+fn copyHttpRequest(value: ptr[HttpRequest]) HttpRequest @public {
+    return new HttpRequest {
+        method: tstring::copy(value.method),
+        target: tstring::copy(value.target),
+        version: tstring::copy(value.version),
+        headers: vec::copyVector[HttpHeader](value.headers),
+        body: vec::copyVector[u8](value.body),
+        keepAlive: value->keepAlive
+    };
+}
+
+fn copyHttpResponse(value: ptr[HttpResponse]) HttpResponse @public {
+    return new HttpResponse {
+        version: tstring::copy(value.version),
+        status: value->status,
+        reason: tstring::copy(value.reason),
+        headers: vec::copyVector[HttpHeader](value.headers),
+        body: vec::copyVector[u8](value.body),
+        keepAlive: value->keepAlive
+    };
+}
+
+fn copyHttpRequestParse(value: ptr[HttpRequestParse]) HttpRequestParse @public {
+    return new HttpRequestParse {
+        request: copyHttpRequest(value.request),
+        consumed: value->consumed
+    };
+}
+
+fn copyHttpResponseParse(value: ptr[HttpResponseParse]) HttpResponseParse @public {
+    return new HttpResponseParse {
+        response: copyHttpResponse(value.response),
+        consumed: value->consumed
+    };
+}
+
+fn copyHttpChunkedParse(value: ptr[HttpChunkedParse]) HttpChunkedParse @public {
+    return new HttpChunkedParse {
+        body: vec::copyVector[u8](value.body),
+        consumed: value->consumed
+    };
+}
+
+fn copyHttpConnection(value: ptr[HttpConnection]) HttpConnection @public {
+    return new HttpConnection {
+        stream: value->stream,
+        ssl: value->ssl,
+        tls: value->tls,
+        buffer: vec::copyVector[u8](value.buffer),
+        readOffset: value->readOffset,
+        options: copyHttpOptions(value.options),
+        closed: value->closed
+    };
+}
+
+fn copyHttpServer(value: ptr[HttpServer]) HttpServer @public {
+    return new HttpServer {
+        listener: value->listener,
+        options: copyHttpOptions(value.options),
+        tlsContext: value->tlsContext,
+        tls: value->tls
+    };
 }

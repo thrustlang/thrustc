@@ -1,0 +1,13 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::result;
+import std::tstring;
+
+fn main() s32 @public {
+    var value := result::newResult[tstring::TString, s32](tstring::fromCString("ok"), 0, true);
+    if !value->ok { return 1; }
+    var failed := result::newResult[s32, tstring::TString](0, tstring::fromCString("failed"), false);
+    if failed->ok { return 2; }
+    return 0;
+}

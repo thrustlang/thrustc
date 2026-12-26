@@ -163,6 +163,13 @@ impl<'ctx> LLVMSymbolsTable<'ctx> {
 
 impl<'ctx> LLVMSymbolsTable<'ctx> {
     #[inline]
+    pub fn get_all_functions(&self) -> &LLVMFunctions<'ctx> {
+        &self.functions
+    }
+}
+
+impl<'ctx> LLVMSymbolsTable<'ctx> {
+    #[inline]
     pub fn get_mut_all_functions(&mut self) -> &mut LLVMFunctions<'ctx> {
         &mut self.functions
     }

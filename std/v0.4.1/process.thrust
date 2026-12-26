@@ -366,37 +366,40 @@ fn dropChild(child: ptr[Child]) void @public @deallocator {
 }
 
 fn dropCommand(command: ptr[Command]) void @public @deallocator {
-    var arguments: ptr[tstring::TString] = vec::getDataPointer[tstring::TString](command.arguments);
-    var environment: ptr[tstring::TString] = vec::getDataPointer[tstring::TString](command.environment);
-    var removed: ptr[tstring::TString] = vec::getDataPointer[tstring::TString](command.removedEnvironment);
-    var index: usize = 0;
+    @if(isArcSafetyActive()) {
+    } @else {
+        var arguments: ptr[tstring::TString] = vec::getDataPointer[tstring::TString](command.arguments);
+        var environment: ptr[tstring::TString] = vec::getDataPointer[tstring::TString](command.environment);
+        var removed: ptr[tstring::TString] = vec::getDataPointer[tstring::TString](command.removedEnvironment);
+        var index: usize = 0;
 
-    while index < vec::getLength[tstring::TString](command.arguments) {
-        var value: tstring::TString = arguments->[index];
+        while index < vec::getLength[tstring::TString](command.arguments) {
+            var value: tstring::TString = arguments->[index];
 
-        tstring::dropTString(ref value);
+            tstring::dropTString(ref value);
 
-        index = index + 1;
-    }
+            index = index + 1;
+        }
 
-    index = 0;
+        index = 0;
 
-    while index < vec::getLength[tstring::TString](command.environment) {
-        var value: tstring::TString = environment->[index];
+        while index < vec::getLength[tstring::TString](command.environment) {
+            var value: tstring::TString = environment->[index];
 
-        tstring::dropTString(ref value);
+            tstring::dropTString(ref value);
 
-        index = index + 1;
-    }
+            index = index + 1;
+        }
 
-    index = 0;
+        index = 0;
 
-    while index < vec::getLength[tstring::TString](command.removedEnvironment) {
-        var value: tstring::TString = removed->[index];
+        while index < vec::getLength[tstring::TString](command.removedEnvironment) {
+            var value: tstring::TString = removed->[index];
 
-        tstring::dropTString(ref value);
+            tstring::dropTString(ref value);
 
-        index = index + 1;
+            index = index + 1;
+        }
     }
 
     vec::dropVector[tstring::TString](command.arguments);
@@ -412,6 +415,98 @@ fn dropCommand(command: ptr[Command]) void @public @deallocator {
     command->program = tstring::fromCString("");
     command->hasWorkingDirectory = false;
     command->clearEnvironment = false;
+}
+
+fn copyExitStatus(status: ptr[ExitStatus]) ExitStatus @public {
+    return new ExitStatus {
+        code: status->code,
+        signal: status->signal,
+        exited: status->exited,
+        hasSignal: status->hasSignal
+    };
+}
+
+fn copyExitStatusError(error: ptr[ExitStatusError]) ExitStatusError @public {
+    return new ExitStatusError {
+        status: copyExitStatus(error.status)
+    };
+}
+
+fn copyStdio(stdio: ptr[Stdio]) Stdio @public {
+    return new Stdio {
+        kind: stdio->kind,
+        descriptor: stdio->descriptor,
+        handle: stdio->handle,
+        owned: stdio->owned
+    };
+}
+
+fn copyChildStdin(stream: ptr[ChildStdin]) ChildStdin @public {
+    return new ChildStdin {
+        descriptor: stream->descriptor,
+        handle: stream->handle,
+        open: stream->open
+    };
+}
+
+fn copyChildStdout(stream: ptr[ChildStdout]) ChildStdout @public {
+    return new ChildStdout {
+        descriptor: stream->descriptor,
+        handle: stream->handle,
+        open: stream->open
+    };
+}
+
+fn copyChildStderr(stream: ptr[ChildStderr]) ChildStderr @public {
+    return new ChildStderr {
+        descriptor: stream->descriptor,
+        handle: stream->handle,
+        open: stream->open
+    };
+}
+
+fn copyOutput(output: ptr[Output]) Output @public {
+    return new Output {
+        status: copyExitStatus(output.status),
+        stdout: vec::copyVector[u8](output.stdout),
+        stderr: vec::copyVector[u8](output.stderr)
+    };
+}
+
+fn copyChild(child: ptr[Child]) Child @public {
+    return new Child {
+        pid: child->pid,
+        processHandle: child->processHandle,
+        processId: child->processId,
+        stdin: copyChildStdin(child.stdin),
+        stdout: copyChildStdout(child.stdout),
+        stderr: copyChildStderr(child.stderr),
+        state: child->state,
+        status: copyExitStatus(child.status)
+    };
+}
+
+fn copyCommand(command: ptr[Command]) Command @public {
+    return new Command {
+        program: tstring::copy(command.program),
+        arguments: vec::copyVector[tstring::TString](command.arguments),
+        environment: vec::copyVector[tstring::TString](command.environment),
+        removedEnvironment: vec::copyVector[tstring::TString](command.removedEnvironment),
+        workingDirectory: path::copyPath(command.workingDirectory),
+        hasWorkingDirectory: command->hasWorkingDirectory,
+        clearEnvironment: command->clearEnvironment,
+        stdinMode: copyStdio(command.stdinMode),
+        stdoutMode: copyStdio(command.stdoutMode),
+        stderrMode: copyStdio(command.stderrMode)
+    };
+}
+
+fn copyProcessError(value: ptr[ProcessError]) ProcessError @public {
+    return new ProcessError {
+        kind: value->kind,
+        code: value->code,
+        hasError: value->hasError
+    };
 }
 
 fn arg(command: ptr[Command], value: CString) void @public {

@@ -1,0 +1,21 @@
+/*
+ * Exercises async::copyPoll as an independent deep copy.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::async;
+
+fn main() s32 @public {
+    var original := async::pollReady[s32](7);
+    var copied := async::copyPoll[s32](ref original);
+
+    if !async::isReady[s32](ref copied) { return 1; }
+    if copied->value != 7 { return 2; }
+
+    original->value = 9;
+    original->ready = false;
+    if copied->value != 7 { return 3; }
+    if !async::isReady[s32](ref copied) { return 4; }
+
+    return 0;
+}

@@ -51,6 +51,12 @@ fn dropUdpSocket(socket: ptr[UdpSocket]) void @public @deallocator {
     socket->handle = INVALID_HANDLE;
 }
 
+fn copyUdpSocket(value: ptr[UdpSocket]) UdpSocket @public {
+    return new UdpSocket {
+        handle: value->handle
+    };
+}
+
 fn bind(host: CString, port: u16) result::Result[UdpSocket, error::Error] @public {
     socket::initSocket();
 

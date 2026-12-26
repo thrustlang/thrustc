@@ -1,0 +1,12 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::tstring;
+
+fn main() s32 @public {
+    var text := tstring::fromCString("hello");
+    if tstring::len(ref text) != 5 { return 1; }
+    tstring::appendCString(ref text, "!");
+    if tstring::len(ref text) != 6 { return 2; }
+    return 0;
+}

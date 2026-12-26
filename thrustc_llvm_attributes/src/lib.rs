@@ -263,6 +263,7 @@ pub fn into_llvm_attribute(attribute: &ThrustAttribute) -> LLVMAttribute<'_> {
         ThrustAttribute::Dealloc(..) => LLVMAttribute::Dealloc,
         ThrustAttribute::RuntimeDealloc(..) => LLVMAttribute::Dealloc,
         ThrustAttribute::Deallocator(..) => LLVMAttribute::Deallocator,
+        ThrustAttribute::CopyConstructor(..) => LLVMAttribute::Ignore,
         ThrustAttribute::Packed(..) => LLVMAttribute::Packed,
         ThrustAttribute::NoUnwind(..) => LLVMAttribute::NoUnwind,
         ThrustAttribute::NoReturn(..) => LLVMAttribute::NoReturn,

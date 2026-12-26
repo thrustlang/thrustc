@@ -37,7 +37,7 @@ use thrustc_preprocessor::signatures::{Signature, Variant};
 use thrustc_thread_mode::ThrustThreadMode;
 
 use thrustc_typesystem::Type;
-use thrustc_typesystem::traits::{TypeCodeLocation, TypePointerExtensions, VoidTypeExtensions};
+use thrustc_typesystem::traits::{TypeCodeLocation, TypePointerExtensions};
 use thrustc_typesystem::type_metadata::StructTypeMetadata;
 
 use crate::context::ImportContext;
@@ -534,6 +534,64 @@ pub fn build_qualified_function<'parser>(
         parameter_names,
         attributes.clone(),
         demangling_name.clone(),
+        span,
+    );
+
+    Ok(qualified_symbol)
+}
+
+pub fn build_qualified_function_from_module<'parser>(
+    ctx: &mut ImportContext<'parser, '_>,
+    module: &Module,
+    access: &[String],
+    symbol: &str,
+    span: Span,
+) -> Result<String, CompilationIssue> {
+    let qualified_symbol: String = self::generate_qualified_symbol_name(access, symbol);
+
+    let table: ExternalParserSymbolTable<'_> =
+        ExternalParserSymbolTable::new(std::slice::from_ref(module));
+
+    let Some(Signature::Function {
+        kind,
+        demangling_name,
+        parameters,
+        attributes,
+        type_params,
+        ..
+    }) = table
+        .search_signature(access, symbol, Variant::Function)
+        .cloned()
+    else {
+        return Err(CompilationIssue::Error(
+            CompilationIssueCode::E0028,
+            format!("'{}::{}' not found.", access.join("::"), symbol),
+            "The module does not export a function with that name.".into(),
+            None,
+            span,
+        ));
+    };
+
+    let parameter_types: Vec<Type> = parameters.iter().map(|(_, ty, _)| ty.clone()).collect();
+    let parameter_names: Vec<String> = parameters.iter().map(|(name, ..)| name.clone()).collect();
+
+    if type_params.is_some() {
+        return Ok(qualified_symbol);
+    }
+
+    if self::has_any_existing_function(ctx, &qualified_symbol) {
+        return Ok(qualified_symbol);
+    }
+
+    self::add_function(
+        ctx,
+        &qualified_symbol,
+        symbol,
+        kind,
+        parameter_types,
+        parameter_names,
+        attributes,
+        demangling_name,
         span,
     );
 
@@ -1047,322 +1105,6 @@ pub fn build_qualified_custom_type<'parser>(
     });
 
     Ok(qualified_symbol)
-}
-
-pub fn search_and_build_deallocator_for_type<'parser>(
-    ctx: &mut ImportContext<'parser, '_>,
-    kind: &Type,
-    span: Span,
-) -> Result<Option<(String, Vec<Type>)>, CompilationIssue> {
-    let found: Option<(Vec<String>, &'parser str, Vec<Type>)> = {
-        let mut found: Option<(Vec<String>, &'parser str, Vec<Type>)> = None;
-
-        for module in ctx.get_modules() {
-            let access: Vec<String> = if let Some(alias) = module.get_alias() {
-                if alias.is_empty() {
-                    vec![module.get_name().to_string()]
-                } else {
-                    alias.to_vec()
-                }
-            } else {
-                vec![module.get_name().to_string()]
-            };
-
-            if let Some(candidate) = self::find_deallocator_function_in_module(module, access, kind)
-            {
-                found = Some(candidate);
-                break;
-            }
-        }
-
-        found
-    };
-
-    let Some((access, symbol, generic_args)) = found else {
-        return Ok(None);
-    };
-
-    if generic_args
-        .iter()
-        .any(|argument| argument.contains_an_unresolved_type())
-    {
-        let deallocator_name: String = self::synthetize_generic_qualified_function_for_deallocator(
-            ctx, &access, symbol, span,
-        )?;
-
-        return Ok(Some((deallocator_name, generic_args)));
-    }
-
-    let deallocator_name: String = if generic_args.is_empty() {
-        self::build_qualified_function(ctx, &access, symbol, span)?
-    } else {
-        self::synthetize_specific_qualified_function_for_deallocator(
-            ctx,
-            &access,
-            symbol,
-            &generic_args,
-            span,
-        )?
-    };
-
-    Ok(Some((deallocator_name, Vec::new())))
-}
-
-fn synthetize_generic_qualified_function_for_deallocator<'parser>(
-    ctx: &mut ImportContext<'parser, '_>,
-    access: &[String],
-    symbol: &'parser str,
-    span: Span,
-) -> Result<String, CompilationIssue> {
-    let qualified_symbol: String = self::generate_qualified_symbol_name(access, symbol);
-
-    if ctx.get_symbols().has_generic_function(&qualified_symbol) {
-        return Ok(qualified_symbol);
-    }
-
-    let origin: Option<std::path::PathBuf> = ExternalParserSymbolTable::new(ctx.get_modules())
-        .resolve(access)
-        .map(|module| module.get_path().to_path_buf());
-
-    let Some(Signature::Function {
-        kind,
-        parameters,
-        attributes,
-        type_params: Some(type_params),
-        ..
-    }) = self::resolve_signature(ctx, access, symbol, Variant::Function)
-    else {
-        return Err(CompilationIssue::Error(
-            CompilationIssueCode::E0028,
-            format!("'{}::{}' not found.", access.join("::"), symbol),
-            "The module does not export a generic function with that name.".into(),
-            None,
-            span,
-        ));
-    };
-
-    let parameter_types: Vec<Type> = parameters.iter().map(|(_, ty, _)| ty.clone()).collect();
-    let parameter_names: Vec<String> = parameters.iter().map(|(name, ..)| name.clone()).collect();
-    let has_ignore: bool = attributes.has_ignore_attribute();
-    let generic_function: GenericFunction = GenericFunction::new(
-        symbol.to_string(),
-        type_params.clone(),
-        (parameter_types, parameter_names, kind.clone()),
-        attributes.clone(),
-        false,
-        has_ignore,
-        span,
-    );
-
-    ctx.get_mut_symbols()
-        .new_generic_function(qualified_symbol.clone(), generic_function);
-
-    if let Some(origin) = origin {
-        ctx.get_mut_symbols()
-            .add_import_symbol_origin(qualified_symbol.clone(), origin);
-    }
-
-    Ok(qualified_symbol)
-}
-
-fn synthetize_specific_qualified_function_for_deallocator<'parser>(
-    ctx: &mut ImportContext<'parser, '_>,
-    access: &[String],
-    symbol: &'parser str,
-    generic_args: &[Type],
-    span: Span,
-) -> Result<String, CompilationIssue> {
-    let origin: Option<std::path::PathBuf> = ExternalParserSymbolTable::new(ctx.get_modules())
-        .resolve(access)
-        .map(|module| module.get_path().to_path_buf());
-
-    let Some(Signature::Function {
-        kind,
-        parameters,
-        attributes,
-        type_params: Some(type_params),
-        ..
-    }) = self::resolve_signature(ctx, access, symbol, Variant::Function)
-    else {
-        return Err(CompilationIssue::Error(
-            CompilationIssueCode::E0028,
-            format!("'{}::{}' not found.", access.join("::"), symbol),
-            "The module does not export a function with that name.".into(),
-            None,
-            span,
-        ));
-    };
-
-    let mut env: thrustc_generics::TypeEnv =
-        thrustc_generics::TypeEnv::with_capacity(type_params.len());
-
-    for (parameter, argument) in type_params.iter().zip(generic_args.iter()) {
-        env.insert(parameter.clone(), argument.clone());
-    }
-
-    let origin_key: Option<String> = origin
-        .as_ref()
-        .map(|path| path.to_string_lossy().to_string());
-    let key: String = thrustc_generics::get_key(origin_key.as_deref(), symbol, &env);
-
-    if !self::has_any_existing_function(ctx, &key) {
-        let parameter_types: Vec<Type> = parameters
-            .iter()
-            .map(|(_, ty, _)| thrustc_generics::substitute(ty, &env))
-            .collect();
-
-        let parameter_names: Vec<String> =
-            parameters.iter().map(|(name, ..)| name.clone()).collect();
-
-        let return_type: Type = thrustc_generics::substitute(kind, &env);
-
-        let concrete_demangling_name: String = origin
-            .as_ref()
-            .and_then(|path| path.file_stem())
-            .map_or_else(
-                || format!("{}.{key}", access.join("_")),
-                |module| format!("{}.{}", module.to_string_lossy(), key),
-            );
-
-        self::add_function(
-            ctx,
-            &key,
-            symbol,
-            return_type,
-            parameter_types,
-            parameter_names,
-            attributes.clone(),
-            concrete_demangling_name,
-            span,
-        );
-    }
-
-    if let Some(origin) = origin {
-        thrustc_generics::record_pending(origin, symbol.to_string(), env);
-    }
-
-    Ok(key)
-}
-
-fn find_deallocator_function_in_module<'parser>(
-    module: &'parser Module,
-    access: Vec<String>,
-    kind: &Type,
-) -> Option<(Vec<String>, &'parser str, Vec<Type>)> {
-    fn deallocator_type_matches(declared: &Type, provided: &Type) -> bool {
-        match (declared, provided) {
-            (Type::Struct { name: left, .. }, Type::Struct { name: right, .. }) => left == right,
-            (Type::Const(left, _), Type::Const(right, _)) => deallocator_type_matches(left, right),
-            (
-                Type::Ptr {
-                    subtype: Some(left),
-                    ..
-                },
-                Type::Ptr {
-                    subtype: Some(right),
-                    ..
-                },
-            ) => deallocator_type_matches(left, right),
-            _ => true,
-        }
-    }
-
-    for symbol in module.get_symbols() {
-        if *symbol.get_variant() != Variant::Function {
-            continue;
-        }
-
-        let Signature::Function {
-            parameters,
-            attributes,
-            type_params,
-            ..
-        } = symbol.get_signature()
-        else {
-            continue;
-        };
-
-        if !attributes.has_deallocator_attribute() {
-            continue;
-        }
-
-        if parameters.len() != 1 {
-            continue;
-        }
-
-        let expected_arg: Type = Type::Ptr {
-            subtype: Some(std::boxed::Box::new(kind.clone())),
-            address_space: None,
-            span: kind.get_code_location(),
-        };
-
-        if let Some(type_params) = type_params {
-            let Type::Ptr {
-                subtype: Some(subtype),
-                ..
-            } = &parameters[0].1
-            else {
-                continue;
-            };
-
-            if !deallocator_type_matches(subtype, kind) {
-                continue;
-            }
-
-            let parameter_types: Vec<Type> =
-                parameters.iter().map(|(_, ty, _)| ty.clone()).collect();
-            let argument_types: Vec<Type> = vec![expected_arg];
-
-            if let Ok(result) = thrustc_generics::solve_generic_call(
-                type_params,
-                &[],
-                &parameter_types,
-                &argument_types,
-                &Type::Void {
-                    span: kind.get_code_location(),
-                },
-                false,
-                kind.get_code_location(),
-            ) {
-                let generic_args: Vec<Type> = type_params
-                    .iter()
-                    .filter_map(|parameter| result.get_env().get(parameter).cloned())
-                    .collect();
-
-                if generic_args.len() == type_params.len() {
-                    return Some((access, symbol.get_name(), generic_args));
-                }
-            }
-
-            continue;
-        }
-
-        let Type::Ptr {
-            subtype: Some(subtype),
-            ..
-        } = &parameters[0].1
-        else {
-            continue;
-        };
-
-        if subtype.as_ref() == kind {
-            return Some((access, symbol.get_name(), Vec::new()));
-        }
-    }
-
-    for submodule in module.get_submodules() {
-        let mut submodule_access: Vec<String> = access.clone();
-
-        submodule_access.push(submodule.get_name().to_string());
-
-        if let Some(candidate) =
-            self::find_deallocator_function_in_module(submodule, submodule_access, kind)
-        {
-            return Some(candidate);
-        }
-    }
-
-    None
 }
 
 pub fn resolve_qualified_generic<'parser>(

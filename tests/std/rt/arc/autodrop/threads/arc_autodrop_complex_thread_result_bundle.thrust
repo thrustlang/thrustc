@@ -1,0 +1,65 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::threads;
+import std::tstring;
+
+struct Bundle {
+    name: tstring::TString,
+    values: vec::Vector[tstring::TString]
+}
+
+fn makeBundle(name: CString, count: usize) Bundle {
+    var values := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < count {
+        vec::push[tstring::TString](ref values, tstring::fromCString("item"));
+        index = index + 1;
+    }
+
+    return new Bundle {
+        name: tstring::fromCString(name),
+        values: values
+    };
+}
+
+fn makeRow(count: usize) vec::Vector[tstring::TString] {
+    var row := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < count {
+        vec::push[tstring::TString](ref row, tstring::fromCString("thread"));
+        index = index + 1;
+    }
+
+    return row;
+}
+
+fn main() s32 @public {
+    var error := threads::newThreadError(threads::ThreadErrorKind=>None, 0);
+    var result := threads::newThreadResult[Bundle](makeBundle("bundle", 2), error, true);
+
+    if !result->ok { return 1; }
+
+    var bundle: Bundle = result->value;
+    var name: tstring::TString = bundle->name;
+
+    if tstring::len(ref name) != 6 { return 2; }
+
+    var bundleValues: vec::Vector[tstring::TString] = bundle->values;
+
+    if vec::getLength[tstring::TString](ref bundleValues) != 2 { return 3; }
+
+    var failedError := threads::newThreadError(threads::ThreadErrorKind=>JoinFailed, 5);
+    var failed := threads::newThreadResult[vec::Vector[tstring::TString]](makeRow(3), failedError, false);
+
+    if failed->ok { return 4; }
+
+    var row: vec::Vector[tstring::TString] = failed->value;
+
+    if vec::getLength[tstring::TString](ref row) != 3 { return 5; }
+
+    return 0;
+}

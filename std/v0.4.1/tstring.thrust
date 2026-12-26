@@ -136,8 +136,11 @@ fn fromTArray [T] (source: ptr[tarray::TArray[T]]) TString @public {
     return text;
 }
 
-fn dropTString(text: ptr[TString]) void @public {
-    vec::dropVector[char](text.buffer);
+fn dropTString(text: ptr[TString]) void @public @deallocator(TString) {
+    @if(isArcSafetyActive()) {
+    } @else {
+        vec::dropVector[char](text.buffer);
+    }
 }
 
 fn decodeNextData(data: ptr[char], length: usize, index: usize, outCodePoint: ptr[UnicodeCodePoint]) usize {

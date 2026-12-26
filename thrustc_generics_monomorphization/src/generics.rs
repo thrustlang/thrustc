@@ -34,7 +34,7 @@ use thrustc_typesystem::{
 };
 
 use crate::context::GenericsContext;
-use crate::metadata::DeallocatorMetadata;
+use crate::metadata::{CopyConstructorMetadata, DeallocatorMetadata};
 use crate::resolve::resolve_ast;
 
 pub fn parse_type_parameters<'parser>(
@@ -105,8 +105,11 @@ pub fn resolve_generics<'parser>(
     ctx: &mut GenericsContext<'parser, '_>,
     force_deferred: bool,
     needs_deallocator_metadata: bool,
+    needs_copy_constructor_metadata: bool,
 ) {
-    if !ctx.get_symbols().has_any_generic() && !force_deferred {
+    let arc_autodrop_active: bool = ctx.get_options().is_arc_memory_safety_enabled();
+
+    if !ctx.get_symbols().has_any_generic() && !force_deferred && !arc_autodrop_active {
         return;
     }
 
@@ -118,7 +121,14 @@ pub fn resolve_generics<'parser>(
         Vec::new()
     };
 
+    let copy_constructor_metadata: Vec<CopyConstructorMetadata> = if needs_copy_constructor_metadata {
+        self::collect_all_copy_constructor_metadata_from_ast(&existing)
+    } else {
+        Vec::new()
+    };
+
     ctx.set_deallocator_metadata(deallocator_metadata);
+    ctx.set_copy_constructor_metadata(copy_constructor_metadata);
 
     let (templates, remaining): (HashMap<String, Ast<'parser>>, Vec<Ast<'parser>>) =
         self::split_local_generic_function_templates_from_ast(ctx.get_symbols(), existing);
@@ -205,6 +215,15 @@ pub fn resolve_generics<'parser>(
 
             output.push(resolved);
         }
+    }
+
+    if arc_autodrop_active {
+        crate::resolve_arc_auto_drop::resolve_arc_generic_autodrop_deallocators(
+            ctx,
+            &templates,
+            &mut memo,
+            &mut output,
+        );
     }
 
     self::create_and_emit_unused_type_parameter_warnings(ctx, &templates);
@@ -468,6 +487,31 @@ fn collect_all_deallocator_metadata_from_ast<'parser>(
         {
             if attributes.has_deallocator_attribute() {
                 metadata.push(DeallocatorMetadata::new(name.clone(), parameter_types.clone()));
+            }
+        }
+    }
+
+    metadata
+}
+
+fn collect_all_copy_constructor_metadata_from_ast<'parser>(
+    ast: &[Ast<'parser>],
+) -> Vec<CopyConstructorMetadata> {
+    let mut metadata: Vec<CopyConstructorMetadata> = Vec::new();
+
+    for node in ast.iter() {
+        if let Ast::Function {
+            name,
+            parameter_types,
+            attributes,
+            ..
+        } = node
+        {
+            if attributes.has_copy_constructor_attribute() || name.starts_with("copy") {
+                metadata.push(CopyConstructorMetadata::new(
+                    name.clone(),
+                    parameter_types.clone(),
+                ));
             }
         }
     }

@@ -226,3 +226,35 @@ fn wrappingMulU32(left: u32, right: u32) u32 @public {
     return unsignedMulWithOverflowU32(left, right)->value; 
 }
 
+fn copyS8OverflowResult(value: ptr[S8OverflowResult]) S8OverflowResult @public {
+    return new S8OverflowResult { value: value->value, overflow: value->overflow };
+}
+
+fn copyS16OverflowResult(value: ptr[S16OverflowResult]) S16OverflowResult @public {
+    return new S16OverflowResult { value: value->value, overflow: value->overflow };
+}
+
+fn copyS32OverflowResult(value: ptr[S32OverflowResult]) S32OverflowResult @public {
+    return new S32OverflowResult { value: value->value, overflow: value->overflow };
+}
+
+fn copyS64OverflowResult(value: ptr[S64OverflowResult]) S64OverflowResult @public {
+    return new S64OverflowResult { value: value->value, overflow: value->overflow };
+}
+
+fn copyU8OverflowResult(value: ptr[U8OverflowResult]) U8OverflowResult @public {
+    return new U8OverflowResult { value: value->value, overflow: value->overflow };
+}
+
+fn copyU16OverflowResult(value: ptr[U16OverflowResult]) U16OverflowResult @public {
+    return new U16OverflowResult { value: value->value, overflow: value->overflow };
+}
+
+fn copyU32OverflowResult(value: ptr[U32OverflowResult]) U32OverflowResult @public {
+    return new U32OverflowResult { value: value->value, overflow: value->overflow };
+}
+
+fn copyU64OverflowResult(value: ptr[U64OverflowResult]) U64OverflowResult @public {
+    return new U64OverflowResult { value: value->value, overflow: value->overflow };
+}
+

@@ -37,7 +37,7 @@ use thrustc_llvm_attributes::LLVMAttributes;
 use thrustc_llvm_attributes::traits::LLVMAttributesExtensions;
 use thrustc_llvm_call_conventions::LLVMCallConvention;
 use thrustc_typesystem::Type;
-use thrustc_typesystem::traits::TypeIsExtensions;
+use thrustc_typesystem::traits::{ConstantTypeExtensions, TypeIsExtensions};
 
 use crate::abort;
 use crate::attribute_builder::AttributeBuilder;
@@ -251,6 +251,7 @@ pub fn compile_body<'ctx>(codegen: &mut LLVMCodegen<'_, 'ctx>, function: Functio
     let function_name: &str = function.0;
     let function_type: &Type = function.3;
     let function_parameters: &[Ast<'ctx>] = function.4;
+    let function_parameters_types: &[Type] = function.5;
     let function_body: Option<&Ast> = function.6;
 
     let prototype: LLVMFunction<'ctx> = codegen
@@ -281,15 +282,49 @@ pub fn compile_body<'ctx>(codegen: &mut LLVMCodegen<'_, 'ctx>, function: Functio
         .any(|attribute| attribute.is_no_arg_count_attribute());
 
     let has_arc_managed_struct_type_signature: bool =
-        rt_arc::is_arc_strong_struct_type(codegen.get_context(), function_type)
-            || rt_arc::is_arc_weak_struct_type(codegen.get_context(), function_type)
-            || function_parameters.iter().any(|parameter| match parameter {
-                Ast::FunctionParameter { kind, .. } => {
-                    rt_arc::is_arc_strong_struct_type(codegen.get_context(), kind)
-                        || rt_arc::is_arc_weak_struct_type(codegen.get_context(), kind)
+        if codegen
+            .get_context()
+            .get_file_options()
+            .is_arc_memory_safety_enabled()
+        {
+            let mut pending_types: Vec<Type> = vec![function_type.clone()];
+
+            for parameter in function_parameters.iter() {
+                if let Ast::FunctionParameter { kind, .. } = parameter {
+                    pending_types.push(kind.clone());
                 }
-                _ => false,
-            });
+            }
+
+            let mut contains_managed_struct: bool = false;
+
+            while let Some(current) = pending_types.pop() {
+                let stripped: Type = current.remove_all_constant_type();
+
+                if rt_arc::is_arc_strong_struct_type(codegen.get_context(), &stripped)
+                    || rt_arc::is_arc_weak_struct_type(codegen.get_context(), &stripped)
+                {
+                    contains_managed_struct = true;
+                    break;
+                }
+
+                match &stripped {
+                    Type::Struct { fields, .. } => {
+                        pending_types.extend(fields.iter().cloned());
+                    }
+                    Type::FixedArray { base_type, .. } | Type::Array { base_type, .. } => {
+                        pending_types.push(base_type.as_ref().clone());
+                    }
+                    Type::NativeVector { element_type, .. } => {
+                        pending_types.push(element_type.as_ref().clone());
+                    }
+                    _ => {}
+                }
+            }
+
+            contains_managed_struct
+        } else {
+            false
+        };
 
     let has_hidden_count: bool =
         is_variadic && !has_extern && !has_no_arg_count && !lowers_variadic_functions;
@@ -500,7 +535,25 @@ pub fn compile_body<'ctx>(codegen: &mut LLVMCodegen<'_, 'ctx>, function: Functio
             let saved_defer_scopes: Vec<&[Ast<'ctx>]> =
                 codegen.get_mut_context().take_pending_defer_scopes();
 
-            codegen.codegen_block(function_body);
+            let is_arc_memory_safety_enabled: bool = codegen
+                .get_context()
+                .get_file_options()
+                .is_arc_memory_safety_enabled();
+
+            if is_arc_memory_safety_enabled {
+                if !rt_arc::compile_deallocator_call(
+                    codegen.get_mut_context(),
+                    function_name,
+                    function_value,
+                    function_parameters_types,
+                    function_body,
+                    span,
+                ) {
+                    codegen.codegen_block(function_body);
+                }
+            } else {
+                codegen.codegen_block(function_body);
+            }
 
             codegen
                 .get_mut_context()

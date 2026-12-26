@@ -1,0 +1,29 @@
+/*
+ * copyVector deep-copies elements that provide a copy constructor.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::vector;
+import std::tstring;
+
+fn main() s32 @public {
+    var values := vector::newVector[tstring::TString]();
+    var hello := tstring::fromCString("hello");
+    vector::push[tstring::TString](ref values, hello);
+
+    var copied := vector::copyVector[tstring::TString](ref values);
+
+    var changed := tstring::fromCString("changed");
+    values->data[0] = changed;
+
+    var copiedFirst: tstring::TString = vector::at[tstring::TString](ref copied, 0);
+    var originalFirst: tstring::TString = vector::at[tstring::TString](ref values, 0);
+
+    if tstring::len(ref copiedFirst) != 5 { return 1; }
+    if tstring::len(ref originalFirst) != 7 { return 2; }
+
+    vector::dropVector[tstring::TString](ref values);
+    vector::dropVector[tstring::TString](ref copied);
+
+    return 0;
+}

@@ -78,6 +78,9 @@ pub fn build_compiler_builtin<'parser>(
         TokenType::HasDeallocator => self::build_has_deallocator(ctx),
         TokenType::DeallocatorOf => self::build_deallocator_of(ctx),
 
+        TokenType::HasCopyConstructor => self::build_has_copy_constructor(ctx),
+        TokenType::CopyConstructorOf => self::build_copy_constructor_of(ctx),
+
         TokenType::ARCRTWeakDowngrade => self::build_arc_rt_weak_downgrade(ctx),
         TokenType::ARCRTWeakUpgrade => self::build_arc_rt_weak_upgrade(ctx),
         TokenType::ARCRTWeakIsNull => self::build_arc_rt_weak_is_null(ctx),
@@ -951,6 +954,96 @@ pub fn build_has_deallocator<'parser>(
     Ok(Ast::Builtin {
         builtin: AstBuiltin::HasDeallocator { ty, span },
         kind: Type::Bool { span },
+        span,
+        id: NodeId::new(),
+    })
+}
+
+pub fn build_has_copy_constructor<'parser>(
+    ctx: &mut ParserContext<'parser>,
+) -> Result<Ast<'parser>, CompilationIssue> {
+    let tk: &Token = ctx.consume(
+        TokenType::HasCopyConstructor,
+        CompilationIssueCode::E0001,
+        "Expected 'hasCopyConstructor' keyword.".into(),
+    )?;
+
+    let span: Span = tk.get_code_location();
+
+    ctx.consume(
+        TokenType::LParen,
+        CompilationIssueCode::E0001,
+        "Expected '('.".into(),
+    )?;
+
+    let ty: Type = typegeneration::build_type(ctx, true)?;
+
+    ctx.consume(
+        TokenType::RParen,
+        CompilationIssueCode::E0001,
+        "Expected ')'.".into(),
+    )?;
+
+    ctx.mark_has_deferred_builtin();
+    ctx.mark_has_local_copy_constructor_builtin();
+
+    Ok(Ast::Builtin {
+        builtin: AstBuiltin::HasCopyConstructor { ty, span },
+        kind: Type::Bool { span },
+        span,
+        id: NodeId::new(),
+    })
+}
+
+pub fn build_copy_constructor_of<'parser>(
+    ctx: &mut ParserContext<'parser>,
+) -> Result<Ast<'parser>, CompilationIssue> {
+    let tk: &Token = ctx.consume(
+        TokenType::CopyConstructorOf,
+        CompilationIssueCode::E0001,
+        "Expected 'copyConstructorOf' keyword.".into(),
+    )?;
+
+    let span: Span = tk.get_code_location();
+
+    ctx.consume(
+        TokenType::LParen,
+        CompilationIssueCode::E0001,
+        "Expected '('.".into(),
+    )?;
+
+    let ty: Type = typegeneration::build_type(ctx, true)?;
+
+    ctx.consume(
+        TokenType::RParen,
+        CompilationIssueCode::E0001,
+        "Expected ')'.".into(),
+    )?;
+
+    let parameter_type: Type = Type::Ptr {
+        subtype: Some(std::boxed::Box::new(ty.clone())),
+        address_space: None,
+        span,
+    };
+
+    let modificator: FunctionReferenceTypeModificator = FunctionReferenceTypeModificator::new(
+        LLVMFunctionReferenceTypeModificator::new(false),
+        GCCFunctionReferenceTypeModificator::default(),
+    );
+
+    let kind: Type = Type::Fn {
+        return_type: std::boxed::Box::new(ty.clone()),
+        parameter_types: vec![parameter_type],
+        modificator,
+        span,
+    };
+
+    ctx.mark_has_deferred_builtin();
+    ctx.mark_has_local_copy_constructor_builtin();
+
+    Ok(Ast::Builtin {
+        builtin: AstBuiltin::CopyConstructorOf { ty, span },
+        kind,
         span,
         id: NodeId::new(),
     })

@@ -26,6 +26,7 @@ use crate::abort;
 use crate::codegen;
 use crate::context::CodeGenLocation;
 use crate::context::LLVMCodeGenContext;
+use crate::rt_arc;
 use crate::traits::AstLLVMGetType;
 use crate::type_cast;
 use crate::typegeneration;
@@ -76,6 +77,7 @@ pub fn compile<'ctx>(
             .any(|attribute| attribute.is_extern_attribute())
             && !name.contains("__generic_");
 
+        // thrust variadic argument count '@noArgCount' (supressor)
         let has_hidden_count: bool = is_variatic
             && !has_user_extern
             && !attributes
@@ -83,7 +85,7 @@ pub fn compile<'ctx>(
                 .any(|attribute| attribute.is_no_arg_count_attribute())
             && !lowers_variadic_functions;
 
-        let mut compiled_args: Vec<BasicMetadataValueEnum> = args
+        let compiled_values: Vec<BasicValueEnum> = args
             .iter()
             .enumerate()
             .map(|(i, expr)| {
@@ -98,14 +100,14 @@ pub fn compile<'ctx>(
 
                         context.pop_current_codegen_location();
 
-                        value.into()
+                        value
                     } else {
                         let value: BasicValueEnum<'_> =
                             codegen::compile_as_value(context, expr, cast);
 
                         context.pop_current_codegen_location();
 
-                        value.into()
+                        value
                     }
                 } else {
                     // it is variatic at this point..
@@ -114,13 +116,19 @@ pub fn compile<'ctx>(
 
                     context.pop_current_codegen_location();
 
-                    value.into()
+                    value
                 }
             })
             .collect();
 
+        let mut compiled_args: Vec<BasicMetadataValueEnum> = compiled_values
+            .iter()
+            .map(|value| (*value).into())
+            .collect();
+
         if has_hidden_count {
             let variadic_count: usize = args.len().saturating_sub(function_arg_types.len());
+
             let count_llvm_type: inkwell::types::BasicTypeEnum<'_> =
                 typegeneration::generate_type(context, &Type::USize { span });
 
@@ -169,6 +177,10 @@ pub fn compile<'ctx>(
                     line!(),
                 ),
             };
+
+        if context.get_file_options().is_arc_memory_safety_enabled() {
+            rt_arc::emit_temporary_argument_releases(context, args, &compiled_values, span);
+        }
 
         type_cast::try_smart_cast(context, cast, kind, ret_value, span)
     };
@@ -250,7 +262,7 @@ pub fn compile<'ctx>(
             abi,
             llvm_function,
             configuration,
-            compiled_args,
+            compiled_args.clone(),
             &argument_types,
             codegen_location,
             span,
@@ -328,6 +340,10 @@ pub fn compile<'ctx>(
                     line!(),
                 ),
             };
+
+        if context.get_file_options().is_arc_memory_safety_enabled() {
+            rt_arc::emit_temporary_argument_releases(context, args, &compiled_args, span);
+        }
 
         type_cast::try_smart_cast(context, cast, kind, ret_value, span)
     }

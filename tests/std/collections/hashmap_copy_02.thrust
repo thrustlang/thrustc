@@ -1,0 +1,19 @@
+/*
+ * Exercises hashmap::copyHashMap on empty maps.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::collections::hashmap;
+
+fn main() s32 @public {
+    var empty := hashmap::newHashMap[s32, s32]();
+    var emptyCopy := hashmap::copyHashMap[s32, s32](ref empty);
+
+    if hashmap::getLength[s32, s32](ref emptyCopy) != 0 { return 1; }
+    if !hashmap::isEmpty[s32, s32](ref emptyCopy) { return 2; }
+
+    hashmap::dropHashMap[s32, s32](ref empty);
+    hashmap::dropHashMap[s32, s32](ref emptyCopy);
+
+    return 0;
+}

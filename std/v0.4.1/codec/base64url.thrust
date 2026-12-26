@@ -325,3 +325,21 @@ fn toTString(data: ptr[u8], length: usize) tstring::TString @public {
 fn toCString(text: ptr[tstring::TString]) CString @public {
     return tstring::toCString(text);
 }
+
+fn dropBase64UrlDecodeResult(value: ptr[Base64UrlDecodeResult]) void @public @deallocator(Base64UrlDecodeResult) {
+    @if(isArcSafetyActive()) {
+        var data: tarray::TArray[u8] = value->data;
+
+        tarray::dropTArray[u8](ref data);
+
+        value->data = tarray::newTArray[u8]();
+        value->ok = false;
+    } @else {}
+}
+
+fn copyBase64UrlDecodeResult(value: ptr[Base64UrlDecodeResult]) Base64UrlDecodeResult @public {
+    return new Base64UrlDecodeResult {
+        data: tarray::copyTArray[u8](value.data),
+        ok: value->ok
+    };
+}

@@ -1,0 +1,26 @@
+/*
+ * Exercises file::copyFileResult as an independent deep copy.
+ * Returns 0 on success, non-zero on failure.
+ */
+
+import std::file;
+
+fn main() s32 @public {
+    var original := new file::FileResult[s32] {
+        value: 5,
+        error: file::newFileError(),
+        ok: true
+    };
+
+    var copied := file::copyFileResult[s32](ref original);
+
+    if !copied->ok { return 1; }
+    if copied->value != 5 { return 2; }
+
+    original->value = 9;
+    original->ok = false;
+    if copied->value != 5 { return 3; }
+    if !copied->ok { return 4; }
+
+    return 0;
+}
