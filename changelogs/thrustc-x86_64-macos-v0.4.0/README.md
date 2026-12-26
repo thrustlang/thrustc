@@ -4,6 +4,10 @@ All notable changes to the Thrust Compiler (thrustc) are documented here.
 
 ## [thrustc-x86_64-windows-msvc-v0.4.0] - 2026-12-26
 
+### Bug Fixes
+- **project**: Fix(project) Fixing linking issue on Windows build and dependecies installation issue on macos ([`35cc051`](https://github.com/thrustlang/thrustc/commit/35cc0511bf32341731494926404d54efcf861026))
+
+
 ### Features
 - **frontend**: (feat(std),feat(llvm_codegen),feat(frontend)) Adding ARC std autodrop functionality, a ton of testing. ([`c6bf582`](https://github.com/thrustlang/thrustc/commit/c6bf5829328da74ac713f80abdd0b7ea71119e8e))
 - **std**: Feat(std) Featuring v0.4.1 ([`caab57a`](https://github.com/thrustlang/thrustc/commit/caab57a7253ebea8b41038fd215d5c808803b6dd))
