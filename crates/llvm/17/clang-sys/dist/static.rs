@@ -97,7 +97,8 @@ pub fn link() {
     }
 
     // Specify required system libraries.
-    // MSVC doesn't need this, as it tracks dependencies inside `.lib` files.
+    // MSVC static libraries do not always carry system imports, so `version.lib`
+    // is emitted explicitly for the Windows version APIs used by libclang.
     if cfg!(target_os = "freebsd") {
         println!("cargo:rustc-flags=-l ffi -l ncursesw -l c++ -l z");
     } else if cfg!(any(target_os = "haiku", target_os = "linux")) {
@@ -108,6 +109,8 @@ pub fn link() {
         }
     } else if cfg!(target_os = "macos") {
         println!("cargo:rustc-flags=-l ffi -l ncurses -l c++ -l z");
+    } else if cfg!(target_env = "msvc") {
+        println!("cargo:rustc-link-lib=dylib=version");
     }
 
     cep.discard();

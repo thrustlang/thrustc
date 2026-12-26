@@ -78,8 +78,6 @@ jobs:
       - name: Installing dependencies
         run: |
           brew install cmake ninja zstd
-          brew install llvm@18
-          echo "$(brew --prefix llvm@18)/bin" >> $GITHUB_PATH
 
       - name: Cloning the Compiler Dependency Builder
         run: |
@@ -87,10 +85,8 @@ jobs:
 
       - name: Running the Compiler Dependency Builder
         run: |
-          LLVM_PREFIX=$(brew --prefix llvm@18)
           SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
 
-          export LLVM_PREFIX
           export SDKROOT
 
           cargo run -- --llvm-major 17 \
@@ -103,7 +99,7 @@ jobs:
             --llvm-config-arg "-DCLANG_LINK_CLANG_DYLIB=OFF" \
             --llvm-libcpp true \
             --llvm-c-flags "-isysroot $SDKROOT" \
-            --llvm-cpp-flags "-nostdinc++ -isystem $LLVM_PREFIX/include/c++/v1 -isysroot $SDKROOT"
+            --llvm-cpp-flags "-nostdinc++ -isystem $SDKROOT/usr/include/c++/v1 -isysroot $SDKROOT"
         working-directory: compiler-dependency-builder
 
       - name: Installing and Configuring Build Cache
