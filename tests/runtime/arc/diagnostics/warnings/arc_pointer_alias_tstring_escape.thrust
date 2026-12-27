@@ -1,0 +1,14 @@
+// test-expect-warning: W0041
+
+import std::tstring;
+
+fn escapeText() ptr[tstring::TString] {
+    var text: tstring::TString = tstring::fromCString("alias");
+    var raw: ptr[tstring::TString] = (ref text) as ptr[tstring::TString];
+
+    return raw;
+}
+
+fn main() s32 @public {
+    return 0;
+}

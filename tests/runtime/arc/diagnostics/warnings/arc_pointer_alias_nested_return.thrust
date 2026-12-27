@@ -1,0 +1,20 @@
+// test-expect-warning: W0041
+
+struct Node {
+    value: s32,
+}
+
+fn escapeNested(flag: bool) ptr[Node] {
+    var node: Node = new Node { value: 1 };
+    var raw: ptr[Node] = (ref node) as ptr[Node];
+
+    if flag {
+        return raw;
+    }
+
+    return raw;
+}
+
+fn main() s32 @public {
+    return 0;
+}

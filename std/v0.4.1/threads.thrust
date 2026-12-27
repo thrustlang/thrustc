@@ -76,7 +76,7 @@ struct Thread @public {
 struct ThreadContext [T] {
     entry: Fn[ptr] -> T,
     argument: ptr,
-    result: T,
+    result: ptr[T],
     name: CString,
     refs: u32
 }
@@ -310,7 +310,7 @@ fn join [T] (handle: ptr[JoinHandle[T]]) ThreadResult[T] @public {
     }
 
     var context: ptr[ThreadContext[T]] = handle->context;
-    var value: T = context->result;
+    var value: T = context->result->[0];
 
     releaseThreadContext[T](context);
 
@@ -392,6 +392,12 @@ fn releaseThreadContext [T] (context: ptr[ThreadContext[T]]) void {
             mem::freeMemory(context->name as ptr);
         }
 
+        if context->result != nullptr {
+            mem::dropValueSlot[T](context->result);
+            mem::freeMemory(context->result as ptr);
+            context->result = nullptr;
+        }
+
         mem::freeMemory(context as ptr);
     }
 }
@@ -439,7 +445,10 @@ fn threadRun [T] (argument: ptr) void {
         setCurrentThreadName(context->name);
     }
 
-    context->result = (context->entry)(context->argument);
+    var resultPointer: ptr[T] = mem::allocateInitializedMemory(1, sizeOf(T)) as ptr[T];
+
+    context->result = resultPointer;
+    context->result->[0] = (context->entry)(context->argument);
 
     releaseThreadContext[T](context);
 }

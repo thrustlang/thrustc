@@ -381,7 +381,7 @@ fn local_import_symbols_from_file(
 
     let content: String = format!("import \"{}\";", import_path);
 
-    let target_info: thrustc_typesystem::type_layout::TargetInfo =
+    let mut target_info: thrustc_typesystem::type_layout::TargetInfo =
         thrustc_typesystem::type_layout::TargetInfo::new(
             options
                 .get_llvm_backend()
@@ -389,6 +389,8 @@ fn local_import_symbols_from_file(
                 .get_normalized_target_triple()
                 .clone(),
         );
+
+    target_info.set_arc_memory_safety_enabled(options.is_arc_memory_safety_enabled());
 
     let builtins: thrustc_builtins::BuiltinRegistry =
         thrustc_builtins::default_registry(target_info);

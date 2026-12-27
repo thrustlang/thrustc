@@ -1,0 +1,17 @@
+// test-expect-error: E0064
+
+import std::tstring;
+
+fn choose(flag: bool) tstring::TString {
+    var value: tstring::TString = tstring::fromCString("text");
+
+    if flag {
+        return value;
+    }
+
+    return value;
+}
+
+fn main() s32 @public {
+    return 0;
+}

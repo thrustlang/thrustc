@@ -1,0 +1,21 @@
+// test-expect-warning: W0041
+
+struct Node {
+    value: s32,
+}
+
+fn dangling() s32 {
+    var raw: ptr[Node] = nullptr as ptr[Node];
+
+    {
+        var node: Node = new Node { value: 1 };
+        raw = (ref node) as ptr[Node];
+    }
+
+    var value: s32 = raw->value;
+    return value;
+}
+
+fn main() s32 @public {
+    return 0;
+}

@@ -1,0 +1,25 @@
+// test-expect-error: E0064
+
+struct Node {
+    value: s32,
+}
+
+struct Wrapper {
+    node: Node,
+}
+
+fn choose(flag: bool) Node {
+    var item: Node = new Node { value: 8 };
+
+    if flag {
+        return item;
+    }
+
+    var wrapped: Wrapper = new Wrapper { node: item };
+    if wrapped->node->value < 0 { return item; }
+    return item;
+}
+
+fn main() s32 @public {
+    return 0;
+}

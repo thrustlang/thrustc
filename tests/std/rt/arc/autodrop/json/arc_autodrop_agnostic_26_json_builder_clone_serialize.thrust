@@ -1,0 +1,134 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::json::json_builder;
+import std::json::json_file;
+import std::json::json_parser;
+import std::json::json_serialization;
+import std::json::json_value;
+import std::optional;
+import std::tstring;
+
+fn main() s32 @public {
+    var file: json_file::JsonFile = json_file::newJsonFile();
+    var root: u32 = json_builder::appendObject(ref file);
+
+    if root == json_value::JSON_NONE { return 1; }
+    if !json_builder::setRoot(ref file, root) { return 2; }
+
+    var titleNode: u32 = json_builder::appendString(ref file, "built");
+
+    if titleNode == json_value::JSON_NONE { return 3; }
+    if !json_builder::objectInsert(ref file, root, "title", titleNode) { return 4; }
+
+    var rows: u32 = json_builder::appendArray(ref file);
+
+    if rows == json_value::JSON_NONE { return 5; }
+    if !json_builder::objectInsert(ref file, root, "rows", rows) { return 6; }
+
+    var index: usize = 0;
+
+    while index < 15 {
+        var row: u32 = json_builder::appendObject(ref file);
+
+        if row == json_value::JSON_NONE { return 7; }
+
+        var idNode: u32 = json_builder::appendSigned(ref file, index as s64);
+
+        if idNode == json_value::JSON_NONE { return 8; }
+        if !json_builder::objectInsert(ref file, row, "id", idNode) { return 9; }
+
+        var name: tstring::TString = tstring::fromCString("row");
+        tstring::appendCString(ref name, "-name");
+
+        var nameNode: u32 = json_builder::appendTString(ref file, ref name);
+
+        if nameNode == json_value::JSON_NONE { return 10; }
+        if !json_builder::objectInsert(ref file, row, "name", nameNode) { return 11; }
+
+        var tags: u32 = json_builder::appendArray(ref file);
+
+        if tags == json_value::JSON_NONE { return 12; }
+        if !json_builder::arrayPush(ref file, tags, json_builder::appendString(ref file, "alpha")) { return 13; }
+        if !json_builder::arrayPush(ref file, tags, json_builder::appendUnsigned(ref file, (index + 1) as u64)) { return 14; }
+        if !json_builder::arrayPush(ref file, tags, json_builder::appendBool(ref file, index == 0)) { return 15; }
+        if !json_builder::objectInsert(ref file, row, "tags", tags) { return 16; }
+        if !json_builder::arrayPush(ref file, rows, row) { return 17; }
+
+        index = index + 1;
+    }
+
+    var rowCount: optional::Optional[usize] = json_value::arrayLengthAt(ref file, rows);
+
+    if !optional::isSome[usize](ref rowCount) { return 18; }
+    if optional::unwrap[usize](ref rowCount) != 15 { return 19; }
+
+    var firstRow: u32 = json_value::arrayGet(ref file, rows, 0);
+    var firstIdNode: u32 = json_value::atKey(ref file, firstRow, "id");
+    var firstId: optional::Optional[s64] = json_value::integerAt(ref file, firstIdNode);
+
+    if !optional::isSome[s64](ref firstId) { return 20; }
+    if optional::unwrap[s64](ref firstId) != 0 { return 21; }
+
+    var firstNameNode: u32 = json_value::atKey(ref file, firstRow, "name");
+    var firstName: optional::Optional[ptr[tstring::TString]] =
+        json_value::stringAt(ref file, firstNameNode);
+
+    if !optional::isSome[ptr[tstring::TString]](ref firstName) { return 22; }
+    if tstring::len(optional::unwrap[ptr[tstring::TString]](ref firstName)) != 8 { return 23; }
+
+    var clonedRows: u32 = json_builder::cloneNode(ref file, rows);
+
+    if clonedRows == json_value::JSON_NONE { return 24; }
+    if !json_builder::objectInsert(ref file, root, "rowsCopy", clonedRows) { return 25; }
+
+    var clonedCount: optional::Optional[usize] = json_value::arrayLengthAt(ref file, clonedRows);
+
+    if !optional::isSome[usize](ref clonedCount) { return 26; }
+    if optional::unwrap[usize](ref clonedCount) != 15 { return 27; }
+
+    var clonedFile: json_file::JsonFile = json_builder::cloneFile(ref file);
+
+    if !json_value::isOk(ref clonedFile) { return 28; }
+
+    var clonedRoot: u32 = json_value::root(ref clonedFile);
+
+    if !json_value::hasKey(ref clonedFile, clonedRoot, "rowsCopy") { return 29; }
+    if !json_value::hasKey(ref clonedFile, clonedRoot, "rows") { return 30; }
+
+    var pretty: tstring::TString = json_serialization::stringifyPretty(ref file, 2);
+
+    if tstring::len(ref pretty) < 100 { return 31; }
+
+    var reparsed: json_file::JsonFile = json_parser::parseTString(ref pretty);
+
+    if !json_value::isOk(ref reparsed) { return 32; }
+
+    var reparsedRoot: u32 = json_value::root(ref reparsed);
+    var reparsedRows: u32 = json_value::atKey(ref reparsed, reparsedRoot, "rows");
+
+    if reparsedRows == json_value::JSON_NONE { return 33; }
+
+    var reparsedCount: optional::Optional[usize] =
+        json_value::arrayLengthAt(ref reparsed, reparsedRows);
+
+    if !optional::isSome[usize](ref reparsedCount) { return 34; }
+    if optional::unwrap[usize](ref reparsedCount) != 15 { return 35; }
+
+    var lastRow: u32 = json_value::arrayGet(ref reparsed, reparsedRows, 14);
+    var lastIdNode: u32 = json_value::atKey(ref reparsed, lastRow, "id");
+    var lastId: optional::Optional[s64] = json_value::integerAt(ref reparsed, lastIdNode);
+
+    if !optional::isSome[s64](ref lastId) { return 36; }
+    if optional::unwrap[s64](ref lastId) != 14 { return 37; }
+
+    var compact: tstring::TString = json_serialization::stringify(ref clonedFile);
+
+    if tstring::len(ref compact) < 50 { return 38; }
+
+    var reparsedClone: json_file::JsonFile = json_parser::parseTString(ref compact);
+
+    if !json_value::isOk(ref reparsedClone) { return 39; }
+
+    return 0;
+}

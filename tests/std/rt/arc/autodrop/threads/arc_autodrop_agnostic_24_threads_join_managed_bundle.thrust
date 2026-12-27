@@ -1,0 +1,140 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::threads;
+import std::tstring;
+
+struct Bundle {
+    name: tstring::TString,
+    values: vec::Vector[tstring::TString]
+}
+
+fn copyBundle(value: ptr[Bundle]) Bundle @copyConstructor(Bundle) {
+    var values: vec::Vector[tstring::TString] =
+        vec::copyVector[tstring::TString](value.values);
+
+    return new Bundle {
+        name: tstring::copy(value.name),
+        values: values
+    };
+}
+
+fn makeBundle(name: CString, count: usize) Bundle {
+    var values := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < count {
+        vec::push[tstring::TString](ref values, tstring::fromCString("bundle-item"));
+        index = index + 1;
+    }
+
+    return new Bundle {
+        name: tstring::fromCString(name),
+        values: values
+    };
+}
+
+fn smallWorker(argument: ptr) Bundle {
+    return makeBundle("bundle", 2);
+}
+
+fn largeWorker(argument: ptr) Bundle {
+    return makeBundle("bundle", 5);
+}
+
+fn main() s32 @public {
+    var iteration: usize = 0;
+
+    while iteration < 6 {
+        var firstSpawn: threads::ThreadResult[threads::JoinHandle[Bundle]] =
+            threads::spawn(smallWorker, nullptr);
+
+        if !firstSpawn->ok { return 1; }
+
+        var secondSpawn: threads::ThreadResult[threads::JoinHandle[Bundle]] =
+            threads::spawn(largeWorker, nullptr);
+
+        if !secondSpawn->ok { return 2; }
+
+        var firstHandle: threads::JoinHandle[Bundle] = firstSpawn->value;
+        var secondHandle: threads::JoinHandle[Bundle] = secondSpawn->value;
+        var firstJoined: threads::ThreadResult[Bundle] = threads::join(ref firstHandle);
+
+        if !firstJoined->ok { return 3; }
+
+        var secondJoined: threads::ThreadResult[Bundle] = threads::join(ref secondHandle);
+
+        if !secondJoined->ok { return 4; }
+
+        var firstCopy: threads::ThreadResult[Bundle] =
+            threads::copyThreadResult[Bundle](ref firstJoined);
+
+        if !firstCopy->ok { return 5; }
+
+        var secondCopy: threads::ThreadResult[Bundle] =
+            threads::copyThreadResult[Bundle](ref secondJoined);
+
+        if !secondCopy->ok { return 6; }
+
+        var firstBundle: Bundle = firstCopy->value;
+        var secondBundle: Bundle = secondCopy->value;
+        var firstName: tstring::TString = firstBundle->name;
+        var secondName: tstring::TString = secondBundle->name;
+
+        if tstring::len(ref firstName) != 6 { return 7; }
+        if tstring::len(ref secondName) != 6 { return 8; }
+        if !tstring::equals(ref firstName, ref secondName) { return 9; }
+
+        var firstValues: vec::Vector[tstring::TString] = firstBundle->values;
+        var secondValues: vec::Vector[tstring::TString] = secondBundle->values;
+
+        if vec::getLength[tstring::TString](ref firstValues) != 2 { return 10; }
+        if vec::getLength[tstring::TString](ref secondValues) != 5 { return 11; }
+
+        var firstItem: tstring::TString = vec::at[tstring::TString](ref firstValues, 0);
+        var secondLast: tstring::TString = vec::at[tstring::TString](ref secondValues, 4);
+
+        if tstring::len(ref firstItem) != 11 { return 12; }
+        if !tstring::equals(ref firstItem, ref secondLast) { return 13; }
+
+        firstJoined = threads::newThreadResult[Bundle](
+            makeBundle("replaced", 4),
+            threads::newThreadError(threads::ThreadErrorKind=>None, 0),
+            true
+        );
+
+        if !firstJoined->ok { return 14; }
+
+        var replacedBundle: Bundle = firstJoined->value;
+        var replacedName: tstring::TString = replacedBundle->name;
+        var replacedValues: vec::Vector[tstring::TString] = replacedBundle->values;
+
+        if tstring::len(ref replacedName) != 8 { return 15; }
+        if vec::getLength[tstring::TString](ref replacedValues) != 4 { return 16; }
+
+        var failed: threads::ThreadResult[Bundle] = threads::newThreadResult[Bundle](
+            makeBundle("failed", 3),
+            threads::newThreadError(threads::ThreadErrorKind=>InvalidHandle, 9),
+            false
+        );
+
+        if failed->ok { return 17; }
+
+        var failedCopy: threads::ThreadResult[Bundle] =
+            threads::copyThreadResult[Bundle](ref failed);
+
+        if failedCopy->ok { return 18; }
+
+        var failedBundle: Bundle = failedCopy->value;
+        var failedName: tstring::TString = failedBundle->name;
+        var failedValues: vec::Vector[tstring::TString] = failedBundle->values;
+
+        if tstring::len(ref failedName) != 6 { return 19; }
+        if vec::getLength[tstring::TString](ref failedValues) != 3 { return 20; }
+
+        iteration = iteration + 1;
+    }
+
+    return 0;
+}

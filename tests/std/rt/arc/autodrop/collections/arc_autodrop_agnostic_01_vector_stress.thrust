@@ -1,0 +1,164 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::tstring;
+
+struct Entry {
+    id: s32,
+    label: tstring::TString,
+    tags: vec::Vector[tstring::TString]
+}
+
+fn makeEntry(id: s32, tagCount: usize, label: CString) Entry {
+    var tags := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < tagCount {
+        vec::push[tstring::TString](ref tags, tstring::fromCString("tag"));
+        index = index + 1;
+    }
+
+    return new Entry {
+        id: id,
+        label: tstring::fromCString(label),
+        tags: tags
+    };
+}
+
+fn exercise(flag: bool) s32 {
+    var items := vec::withCapacity[Entry](3);
+    var index: usize = 0;
+
+    while index < 10 {
+        vec::push[Entry](ref items, makeEntry(index as s32, (index % 3) + 1, "early"));
+        index = index + 1;
+    }
+
+    if flag {
+        var top: Entry = vec::front[Entry](ref items);
+
+        if top->id != 0 { return 20; }
+
+        var removed: Entry = vec::pop[Entry](ref items);
+
+        if removed->id != 9 { return 21; }
+        if vec::getLength[Entry](ref items) != 9 { return 22; }
+
+        return 23;
+    }
+
+    var removedMiddle: Entry = vec::removeAt[Entry](ref items, 4);
+
+    if removedMiddle->id != 4 { return 24; }
+    if vec::getLength[Entry](ref items) != 9 { return 25; }
+    if vec::isEmpty[Entry](ref items) { return 26; }
+
+    return 0;
+}
+
+fn main() s32 @public {
+    var items := vec::withCapacity[Entry](4);
+    var index: usize = 0;
+
+    while index < 96 {
+        vec::push[Entry](ref items, makeEntry(index as s32, (index % 4) + 1, "item"));
+        index = index + 1;
+    }
+
+    if vec::getLength[Entry](ref items) != 96 { return 1; }
+    if vec::getCapacity[Entry](ref items) < 96 { return 2; }
+    if vec::isEmpty[Entry](ref items) { return 3; }
+
+    var first: Entry = vec::front[Entry](ref items);
+
+    if first->id != 0 { return 4; }
+
+    var firstLabel: tstring::TString = first->label;
+
+    if tstring::len(ref firstLabel) != 4 { return 5; }
+
+    var firstTags: vec::Vector[tstring::TString] = first->tags;
+
+    if vec::getLength[tstring::TString](ref firstTags) != 1 { return 6; }
+
+    var last: Entry = vec::back[Entry](ref items);
+
+    if last->id != 95 { return 7; }
+
+    var lastTags: vec::Vector[tstring::TString] = last->tags;
+
+    if vec::getLength[tstring::TString](ref lastTags) != 4 { return 8; }
+
+    var middle: Entry = vec::at[Entry](ref items, 48);
+
+    if middle->id != 48 { return 9; }
+
+    var viaGet: Entry = vec::get[Entry](ref items, 47);
+
+    if viaGet->id != 47 { return 10; }
+
+    vec::reserveCapacity[Entry](ref items, 256);
+
+    if vec::getCapacity[Entry](ref items) < 256 { return 11; }
+
+    var removed: Entry = vec::removeAt[Entry](ref items, 10);
+
+    if removed->id != 10 { return 12; }
+    if vec::getLength[Entry](ref items) != 95 { return 13; }
+
+    vec::insertAt[Entry](ref items, 5, makeEntry(777, 3, "new"));
+
+    if vec::getLength[Entry](ref items) != 96 { return 14; }
+
+    var inserted: Entry = vec::at[Entry](ref items, 5);
+
+    if inserted->id != 777 { return 15; }
+
+    var insertedTags: vec::Vector[tstring::TString] = inserted->tags;
+
+    if vec::getLength[tstring::TString](ref insertedTags) != 3 { return 16; }
+
+    vec::swapElements[Entry](ref items, 0, 95);
+
+    var swappedFront: Entry = vec::front[Entry](ref items);
+    var swappedBack: Entry = vec::back[Entry](ref items);
+
+    if swappedFront->id != 95 { return 17; }
+    if swappedBack->id != 0 { return 18; }
+
+    var popped: Entry = vec::pop[Entry](ref items);
+
+    if popped->id != 0 { return 19; }
+    if vec::getLength[Entry](ref items) != 95 { return 27; }
+
+    vec::shrinkToFit[Entry](ref items);
+
+    if vec::getCapacity[Entry](ref items) != 95 { return 28; }
+
+    var drained: usize = 0;
+
+    while !vec::isEmpty[Entry](ref items) {
+        var item: Entry = vec::pop[Entry](ref items);
+        drained = drained + 1;
+        if item->id < 0 { return 29; }
+    }
+
+    if drained != 95 { return 30; }
+    if vec::getLength[Entry](ref items) != 0 { return 31; }
+
+    vec::clear[Entry](ref items);
+
+    vec::push[Entry](ref items, makeEntry(1, 1, "again"));
+    vec::push[Entry](ref items, makeEntry(2, 2, "again"));
+
+    if vec::getLength[Entry](ref items) != 2 { return 32; }
+
+    vec::clear[Entry](ref items);
+
+    if !vec::isEmpty[Entry](ref items) { return 33; }
+    if exercise(true) != 23 { return 34; }
+    if exercise(false) != 0 { return 35; }
+
+    return 0;
+}

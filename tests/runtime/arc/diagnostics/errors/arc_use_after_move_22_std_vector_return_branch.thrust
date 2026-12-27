@@ -1,0 +1,18 @@
+// test-expect-error: E0064
+
+import std::collections::vector as vec;
+
+fn choose(flag: bool) vec::Vector[s32] {
+    var value := vec::newVector[s32]();
+    vec::push[s32](ref value, 1);
+
+    if flag {
+        return value;
+    }
+
+    return value;
+}
+
+fn main() s32 @public {
+    return 0;
+}

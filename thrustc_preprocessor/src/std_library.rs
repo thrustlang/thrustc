@@ -453,7 +453,9 @@ fn build_library(options: &CompilerOptions) -> Result<StdLibrary, ()> {
     let target: &LLVMTarget = llvm_backend.get_target();
     let target_triple: &LLVMTargetTriple = target.get_normalized_target_triple();
 
-    let target_info: TargetInfo = TargetInfo::new(target_triple.clone());
+    let mut target_info: TargetInfo = TargetInfo::new(target_triple.clone());
+
+    target_info.set_arc_memory_safety_enabled(options.is_arc_memory_safety_enabled());
 
     let builtins: BuiltinRegistry = default_registry(target_info);
 

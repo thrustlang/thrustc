@@ -1071,13 +1071,15 @@ fn analyze_and_transform_imported_modules(
         |name| name.to_string_lossy().to_string(),
     );
 
-    let target_info: TargetInfo = TargetInfo::new(
+    let mut target_info: TargetInfo = TargetInfo::new(
         options
             .get_llvm_backend()
             .get_target()
             .get_normalized_target_triple()
             .clone(),
     );
+
+    target_info.set_arc_memory_safety_enabled(options.is_arc_memory_safety_enabled());
 
     let builtins: BuiltinRegistry = thrustc_builtins::default_registry(target_info);
     let file: CompilationUnit = CompilationUnit::new(name, path, text.to_string(), base_name);

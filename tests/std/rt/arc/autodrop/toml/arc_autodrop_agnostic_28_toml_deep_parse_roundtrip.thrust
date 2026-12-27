@@ -1,0 +1,161 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::optional;
+import std::toml::toml_file;
+import std::toml::toml_parser;
+import std::toml::toml_serialization;
+import std::toml::toml_value;
+import std::tstring;
+
+fn main() s32 @public {
+    var payload: CString = "title = \"deep\"\n[server]\nname = \"alpha\"\nports = [1, 2, 3]\n[server.tls]\nenabled = true\n[server.limits]\nmax = 128\nratios = [0.5, 1.5]\n[[server.nodes]]\nid = 1\nlabel = \"one\"\n[[server.nodes]]\nid = 2\nlabel = \"two\"\n[[server.nodes]]\nid = 3\nlabel = \"three\"\n";
+    var active: toml_file::TomlFile = toml_parser::parseCString(payload);
+
+    if !toml_value::isOk(ref active) { return 1; }
+
+    var root: u32 = toml_value::root(ref active);
+    var title: u32 = toml_value::atKey(ref active, root, "title");
+
+    if title == toml_value::TOML_NONE { return 2; }
+
+    var titleText: optional::Optional[ptr[tstring::TString]] = toml_value::stringAt(ref active, title);
+
+    if !optional::isSome[ptr[tstring::TString]](ref titleText) { return 3; }
+    if tstring::len(optional::unwrap[ptr[tstring::TString]](ref titleText)) != 4 { return 4; }
+
+    var server: u32 = toml_value::atKey(ref active, root, "server");
+
+    if server == toml_value::TOML_NONE { return 5; }
+    if !toml_value::isTomlTable(ref active, server) { return 6; }
+
+    var tls: u32 = toml_value::atKey(ref active, server, "tls");
+
+    if tls == toml_value::TOML_NONE { return 7; }
+    if !toml_value::isTomlTable(ref active, tls) { return 8; }
+
+    var enabledNode: u32 = toml_value::atKey(ref active, tls, "enabled");
+    var enabled: optional::Optional[bool] = toml_value::boolAt(ref active, enabledNode);
+
+    if !optional::isSome[bool](ref enabled) { return 9; }
+    if !optional::unwrap[bool](ref enabled) { return 10; }
+
+    var limits: u32 = toml_value::atKey(ref active, server, "limits");
+
+    if limits == toml_value::TOML_NONE { return 11; }
+
+    var maxNode: u32 = toml_value::atKey(ref active, limits, "max");
+    var maxValue: optional::Optional[s64] = toml_value::integerAt(ref active, maxNode);
+
+    if !optional::isSome[s64](ref maxValue) { return 12; }
+    if optional::unwrap[s64](ref maxValue) != 128 { return 13; }
+
+    var ratios: u32 = toml_value::atKey(ref active, limits, "ratios");
+
+    if ratios == toml_value::TOML_NONE { return 14; }
+
+    var ratioCount: optional::Optional[usize] = toml_value::arrayLengthAt(ref active, ratios);
+
+    if !optional::isSome[usize](ref ratioCount) { return 15; }
+    if optional::unwrap[usize](ref ratioCount) != 2 { return 16; }
+
+    var ports: u32 = toml_value::atKey(ref active, server, "ports");
+    var portCount: optional::Optional[usize] = toml_value::arrayLengthAt(ref active, ports);
+
+    if !optional::isSome[usize](ref portCount) { return 17; }
+    if optional::unwrap[usize](ref portCount) != 3 { return 18; }
+
+    var nodes: u32 = toml_value::atKey(ref active, server, "nodes");
+
+    if nodes == toml_value::TOML_NONE { return 19; }
+    if !toml_value::isArrayOfTables(ref active, nodes) { return 20; }
+    if toml_value::childCount(ref active, nodes) != 3 { return 21; }
+
+    var thirdNode: u32 = toml_value::childAt(ref active, nodes, 2);
+    var thirdLabelNode: u32 = toml_value::atKey(ref active, thirdNode, "label");
+    var thirdLabel: optional::Optional[ptr[tstring::TString]] =
+        toml_value::stringAt(ref active, thirdLabelNode);
+
+    if !optional::isSome[ptr[tstring::TString]](ref thirdLabel) { return 22; }
+    if tstring::len(optional::unwrap[ptr[tstring::TString]](ref thirdLabel)) != 5 { return 23; }
+
+    var iteration: usize = 0;
+
+    while iteration < 8 {
+        var parsed: toml_file::TomlFile = toml_parser::parseCString(payload);
+
+        if !toml_value::isOk(ref parsed) { return 24; }
+
+        var copied: toml_file::TomlFile = toml_file::copyTomlFile(ref parsed);
+
+        if !toml_value::isOk(ref copied) { return 25; }
+
+        active = toml_file::copyTomlFile(ref copied);
+
+        if !toml_value::isOk(ref active) { return 26; }
+
+        var activeRoot: u32 = toml_value::root(ref active);
+        var activeServer: u32 = toml_value::atKey(ref active, activeRoot, "server");
+
+        if activeServer == toml_value::TOML_NONE { return 27; }
+
+        var activeTls: u32 = toml_value::atKey(ref active, activeServer, "tls");
+        var activeEnabledNode: u32 = toml_value::atKey(ref active, activeTls, "enabled");
+        var activeEnabled: optional::Optional[bool] =
+            toml_value::boolAt(ref active, activeEnabledNode);
+
+        if !optional::isSome[bool](ref activeEnabled) { return 28; }
+        if !optional::unwrap[bool](ref activeEnabled) { return 29; }
+
+        var activeLimits: u32 = toml_value::atKey(ref active, activeServer, "limits");
+        var activeMaxNode: u32 = toml_value::atKey(ref active, activeLimits, "max");
+        var activeMax: optional::Optional[s64] = toml_value::integerAt(ref active, activeMaxNode);
+
+        if !optional::isSome[s64](ref activeMax) { return 30; }
+        if optional::unwrap[s64](ref activeMax) != 128 { return 31; }
+
+        var activeNodes: u32 = toml_value::atKey(ref active, activeServer, "nodes");
+
+        if !toml_value::isArrayOfTables(ref active, activeNodes) { return 32; }
+        if toml_value::childCount(ref active, activeNodes) != 3 { return 33; }
+
+        var pretty: tstring::TString = toml_serialization::stringifyPretty(ref active, 2);
+
+        if tstring::len(ref pretty) < 60 { return 34; }
+
+        var reparsed: toml_file::TomlFile = toml_parser::parseTString(ref pretty);
+
+        if !toml_value::isOk(ref reparsed) { return 35; }
+
+        var reparsedRoot: u32 = toml_value::root(ref reparsed);
+        var reparsedTitle: u32 = toml_value::atKey(ref reparsed, reparsedRoot, "title");
+
+        if reparsedTitle == toml_value::TOML_NONE { return 36; }
+
+        var reparsedServer: u32 = toml_value::atKey(ref reparsed, reparsedRoot, "server");
+
+        if reparsedServer == toml_value::TOML_NONE { return 37; }
+
+        var reparsedNodes: u32 = toml_value::atKey(ref reparsed, reparsedServer, "nodes");
+
+        if !toml_value::isArrayOfTables(ref reparsed, reparsedNodes) { return 38; }
+        if toml_value::childCount(ref reparsed, reparsedNodes) != 3 { return 39; }
+
+        var reparsedFirst: u32 = toml_value::childAt(ref reparsed, reparsedNodes, 0);
+        var reparsedLabelNode: u32 = toml_value::atKey(ref reparsed, reparsedFirst, "label");
+        var reparsedLabel: optional::Optional[ptr[tstring::TString]] =
+            toml_value::stringAt(ref reparsed, reparsedLabelNode);
+
+        if !optional::isSome[ptr[tstring::TString]](ref reparsedLabel) { return 40; }
+        if tstring::len(optional::unwrap[ptr[tstring::TString]](ref reparsedLabel)) != 3 { return 41; }
+
+        var compact: tstring::TString = toml_serialization::stringify(ref active);
+        var reparsedCompact: toml_file::TomlFile = toml_parser::parseTString(ref compact);
+
+        if !toml_value::isOk(ref reparsedCompact) { return 42; }
+
+        iteration = iteration + 1;
+    }
+
+    return 0;
+}

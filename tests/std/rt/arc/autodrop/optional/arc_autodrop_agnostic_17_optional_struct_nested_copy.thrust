@@ -1,0 +1,158 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::optional;
+import std::tstring;
+
+struct Ticket {
+    title: tstring::TString,
+    tags: vec::Vector[tstring::TString],
+    note: optional::Optional[tstring::TString]
+}
+
+fn copyTicket(source: ptr[Ticket]) Ticket @copyConstructor(Ticket) {
+    var tags := vec::copyVector[tstring::TString](source.tags);
+    var note := optional::copyOptional[tstring::TString](source.note);
+
+    return new Ticket {
+        title: tstring::copy(source.title),
+        tags: tags,
+        note: note
+    };
+}
+
+fn makeTicket(label: CString, tagCount: usize, withNote: bool) Ticket {
+    var tags := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < tagCount {
+        vec::push[tstring::TString](ref tags, tstring::fromCString(label));
+        index = index + 1;
+    }
+
+    var note := optional::none[tstring::TString]();
+
+    if withNote {
+        var noteText := tstring::fromCString("note");
+        tstring::appendCString(ref noteText, "!");
+        note = optional::some[tstring::TString](noteText);
+    }
+
+    var title := tstring::fromCString(label);
+    tstring::appendCString(ref title, "-ticket");
+
+    return new Ticket {
+        title: title,
+        tags: tags,
+        note: note
+    };
+}
+
+fn main() s32 @public {
+    var outer := optional::none[optional::Optional[Ticket]]();
+    var outerPresent: bool = false;
+    var outerTagCount: usize = 0;
+    var index: usize = 0;
+
+    while index < 32 {
+        var innerTicket := makeTicket("t", 1 + (index % 4), (index % 2) == 0);
+        var inner := optional::some[Ticket](innerTicket);
+        var previousOuter := optional::replace[optional::Optional[Ticket]](ref outer, inner);
+
+        if outerPresent {
+            if !optional::isSome[optional::Optional[Ticket]](ref previousOuter) { return 1; }
+
+            var previousInner: optional::Optional[Ticket] =
+                optional::unwrap[optional::Optional[Ticket]](ref previousOuter);
+
+            if !optional::isSome[Ticket](ref previousInner) { return 2; }
+
+            var previousTicket: Ticket = optional::unwrap[Ticket](ref previousInner);
+            var previousTags: vec::Vector[tstring::TString] = previousTicket->tags;
+
+            if vec::getLength[tstring::TString](ref previousTags) != outerTagCount { return 3; }
+        } else {
+            if optional::isSome[optional::Optional[Ticket]](ref previousOuter) { return 4; }
+        }
+
+        outerPresent = true;
+        outerTagCount = 1 + (index % 4);
+
+        if !optional::isSome[optional::Optional[Ticket]](ref outer) { return 5; }
+
+        var unwrappedInner: optional::Optional[Ticket] =
+            optional::unwrap[optional::Optional[Ticket]](ref outer);
+
+        if !optional::isSome[Ticket](ref unwrappedInner) { return 6; }
+
+        var currentInner := optional::copyOptional[Ticket](ref unwrappedInner);
+        var copiedInner := optional::copyOptional[Ticket](ref currentInner);
+
+        optional::clear[Ticket](ref currentInner);
+
+        if optional::isSome[Ticket](ref currentInner) { return 7; }
+        if !optional::isSome[Ticket](ref copiedInner) { return 8; }
+
+        var copiedTicket: Ticket = optional::unwrap[Ticket](ref copiedInner);
+        var copiedTitle: tstring::TString = copiedTicket->title;
+        var copiedTags: vec::Vector[tstring::TString] = copiedTicket->tags;
+
+        if tstring::len(ref copiedTitle) != 8 { return 9; }
+        if vec::getLength[tstring::TString](ref copiedTags) != 1 + (index % 4) { return 10; }
+
+        var copiedNote: optional::Optional[tstring::TString] = copiedTicket->note;
+
+        if (index % 2) == 0 {
+            if !optional::isSome[tstring::TString](ref copiedNote) { return 11; }
+
+            var copiedNoteText: tstring::TString =
+                optional::unwrap[tstring::TString](ref copiedNote);
+
+            if tstring::len(ref copiedNoteText) != 5 { return 12; }
+        } else {
+            if optional::isSome[tstring::TString](ref copiedNote) { return 13; }
+        }
+
+        var noneInner := optional::none[Ticket]();
+        var fallbackTicket := makeTicket("f", 2, false);
+        var fallbackOpt := optional::some[Ticket](fallbackTicket);
+        var picked := optional::orElse[Ticket](ref noneInner, fallbackOpt);
+
+        if !optional::isSome[Ticket](ref picked) { return 14; }
+
+        var pickedTicket: Ticket = optional::unwrap[Ticket](ref picked);
+        var pickedTitle: tstring::TString = pickedTicket->title;
+        var pickedTags: vec::Vector[tstring::TString] = pickedTicket->tags;
+
+        if tstring::len(ref pickedTitle) != 8 { return 15; }
+        if vec::getLength[tstring::TString](ref pickedTags) != 2 { return 16; }
+
+        if index % 5 == 0 {
+            var takenOuter := optional::take[optional::Optional[Ticket]](ref outer);
+
+            if !optional::isSome[optional::Optional[Ticket]](ref takenOuter) { return 17; }
+            if optional::isSome[optional::Optional[Ticket]](ref outer) { return 18; }
+
+            var takenInner: optional::Optional[Ticket] =
+                optional::unwrap[optional::Optional[Ticket]](ref takenOuter);
+
+            if !optional::isSome[Ticket](ref takenInner) { return 19; }
+
+            var takenTicket: Ticket = optional::unwrap[Ticket](ref takenInner);
+            var takenTitle: tstring::TString = takenTicket->title;
+
+            if tstring::len(ref takenTitle) != 8 { return 20; }
+
+            outerPresent = false;
+        }
+
+        index = index + 1;
+    }
+
+    optional::clear[optional::Optional[Ticket]](ref outer);
+
+    if optional::isSome[optional::Optional[Ticket]](ref outer) { return 21; }
+
+    return 0;
+}

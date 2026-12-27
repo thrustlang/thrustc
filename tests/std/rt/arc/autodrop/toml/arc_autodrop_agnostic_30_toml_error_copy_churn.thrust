@@ -1,0 +1,112 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::optional;
+import std::toml::toml_error;
+import std::toml::toml_file;
+import std::toml::toml_parser;
+import std::toml::toml_value;
+
+fn main() s32 @public {
+    var recycled: toml_file::TomlFile = toml_parser::parseCString("seed = 1\n");
+
+    if !toml_value::isOk(ref recycled) { return 1; }
+
+    var iteration: usize = 0;
+
+    while iteration < 8 {
+        var duplicate: toml_file::TomlFile = toml_parser::parseCString("a = 1\na = 2\n");
+
+        if toml_value::isOk(ref duplicate) { return 2; }
+        if toml_value::errorKind(ref duplicate) != toml_error::TomlErrorKind=>DuplicateKey { return 3; }
+        if !toml_value::hasError(ref duplicate) { return 4; }
+
+        var duplicateCopy: toml_file::TomlFile = toml_file::copyTomlFile(ref duplicate);
+
+        if toml_value::isOk(ref duplicateCopy) { return 5; }
+        if toml_value::errorKind(ref duplicateCopy) != toml_error::TomlErrorKind=>DuplicateKey { return 6; }
+
+        var redefined: toml_file::TomlFile =
+            toml_parser::parseCString("[a]\nx = 1\n[a]\ny = 2\n");
+
+        if toml_value::isOk(ref redefined) { return 7; }
+        if toml_value::errorKind(ref redefined) != toml_error::TomlErrorKind=>TableRedefinition { return 8; }
+
+        var redefinedCopy: toml_file::TomlFile = toml_file::copyTomlFile(ref redefined);
+
+        if toml_value::isOk(ref redefinedCopy) { return 9; }
+        if toml_value::errorKind(ref redefinedCopy) != toml_error::TomlErrorKind=>TableRedefinition { return 10; }
+
+        var missingEquals: toml_file::TomlFile = toml_parser::parseCString("a = 1\nb\n");
+
+        if toml_value::isOk(ref missingEquals) { return 11; }
+        if toml_value::errorKind(ref missingEquals) != toml_error::TomlErrorKind=>MissingEquals { return 12; }
+
+        var missingEqualsCopy: toml_file::TomlFile = toml_file::copyTomlFile(ref missingEquals);
+
+        if toml_value::isOk(ref missingEqualsCopy) { return 13; }
+        if toml_value::errorKind(ref missingEqualsCopy) != toml_error::TomlErrorKind=>MissingEquals { return 14; }
+
+        var tooDeep: toml_file::TomlFile = toml_parser::parseCStringWithDepth("a = [[[[0]]]]\n", 2);
+
+        if toml_value::isOk(ref tooDeep) { return 15; }
+        if toml_value::errorKind(ref tooDeep) != toml_error::TomlErrorKind=>DepthLimit { return 16; }
+        if toml_value::errorLine(ref tooDeep) < 1 { return 17; }
+        if toml_value::errorColumn(ref tooDeep) < 1 { return 18; }
+
+        var tooDeepCopy: toml_file::TomlFile = toml_file::copyTomlFile(ref tooDeep);
+
+        if toml_value::isOk(ref tooDeepCopy) { return 19; }
+        if toml_value::errorKind(ref tooDeepCopy) != toml_error::TomlErrorKind=>DepthLimit { return 20; }
+
+        var sealedInline: toml_file::TomlFile = toml_parser::parseCString("a = { b = 1 }\na.c = 2\n");
+
+        if toml_value::isOk(ref sealedInline) { return 21; }
+        if toml_value::errorKind(ref sealedInline) != toml_error::TomlErrorKind=>InlineTableSealed { return 22; }
+
+        var sealedInlineCopy: toml_file::TomlFile = toml_file::copyTomlFile(ref sealedInline);
+
+        if toml_value::isOk(ref sealedInlineCopy) { return 23; }
+        if toml_value::errorKind(ref sealedInlineCopy) != toml_error::TomlErrorKind=>InlineTableSealed { return 24; }
+
+        recycled = toml_parser::parseCString("[ok]\nitems = [1, 2, 3]\nname = \"kept\"\n");
+
+        if !toml_value::isOk(ref recycled) { return 25; }
+
+        var recycledRoot: u32 = toml_value::root(ref recycled);
+        var okTable: u32 = toml_value::atKey(ref recycled, recycledRoot, "ok");
+
+        if okTable == toml_value::TOML_NONE { return 26; }
+
+        var items: u32 = toml_value::atKey(ref recycled, okTable, "items");
+
+        if items == toml_value::TOML_NONE { return 27; }
+
+        var itemCount: optional::Optional[usize] = toml_value::arrayLengthAt(ref recycled, items);
+
+        if !optional::isSome[usize](ref itemCount) { return 28; }
+        if optional::unwrap[usize](ref itemCount) != 3 { return 29; }
+
+        var okCopy: toml_file::TomlFile = toml_file::copyTomlFile(ref recycled);
+
+        if !toml_value::isOk(ref okCopy) { return 30; }
+
+        var copiedTable: u32 = toml_value::atKey(ref okCopy, toml_value::root(ref okCopy), "ok");
+
+        if copiedTable == toml_value::TOML_NONE { return 31; }
+        if !toml_value::hasKey(ref okCopy, copiedTable, "name") { return 32; }
+
+        recycled = toml_parser::parseCString("a = ");
+
+        if toml_value::isOk(ref recycled) { return 33; }
+        if !toml_value::hasError(ref recycled) { return 34; }
+
+        var brokenCopy: toml_file::TomlFile = toml_file::copyTomlFile(ref recycled);
+
+        if toml_value::isOk(ref brokenCopy) { return 35; }
+
+        iteration = iteration + 1;
+    }
+
+    return 0;
+}

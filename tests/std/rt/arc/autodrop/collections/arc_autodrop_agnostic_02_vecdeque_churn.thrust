@@ -1,0 +1,167 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vecdeque;
+import std::collections::vector as vec;
+import std::tstring;
+
+struct Job {
+    id: s32,
+    label: tstring::TString,
+    tags: vec::Vector[tstring::TString]
+}
+
+fn makeJob(id: s32, tagCount: usize, label: CString) Job {
+    var tags := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < tagCount {
+        vec::push[tstring::TString](ref tags, tstring::fromCString("tag"));
+        index = index + 1;
+    }
+
+    return new Job {
+        id: id,
+        label: tstring::fromCString(label),
+        tags: tags
+    };
+}
+
+fn drainJobs(flag: bool) s32 {
+    var jobs := vecdeque::withCapacity[Job](2);
+
+    vecdeque::pushFront[Job](ref jobs, makeJob(1, 2, "front"));
+    vecdeque::pushBack[Job](ref jobs, makeJob(2, 3, "back"));
+    vecdeque::pushFront[Job](ref jobs, makeJob(3, 1, "front"));
+    vecdeque::pushBack[Job](ref jobs, makeJob(4, 4, "back"));
+
+    if flag {
+        var front: Job = vecdeque::front[Job](ref jobs);
+        if front->id != 3 { return 40; }
+        var popped: Job = vecdeque::popFront[Job](ref jobs);
+        if popped->id != 3 { return 41; }
+        if vecdeque::getLength[Job](ref jobs) != 3 { return 42; }
+        return 43;
+    }
+
+    var back: Job = vecdeque::back[Job](ref jobs);
+    if back->id != 4 { return 44; }
+    var poppedBack: Job = vecdeque::popBack[Job](ref jobs);
+    if poppedBack->id != 4 { return 45; }
+    vecdeque::clear[Job](ref jobs);
+    if !vecdeque::isEmpty[Job](ref jobs) { return 46; }
+    return 0;
+}
+
+fn main() s32 @public {
+    var jobs := vecdeque::withCapacity[Job](4);
+    var index: usize = 0;
+
+    while index < 72 {
+        if (index % 2) == 0 {
+            vecdeque::pushBack[Job](ref jobs, makeJob(index as s32, (index % 3) + 1, "job"));
+        } else {
+            vecdeque::pushFront[Job](ref jobs, makeJob(index as s32, (index % 3) + 1, "job"));
+        }
+        index = index + 1;
+    }
+
+    if vecdeque::getLength[Job](ref jobs) != 72 { return 1; }
+    if vecdeque::getCapacity[Job](ref jobs) < 72 { return 2; }
+    if vecdeque::isEmpty[Job](ref jobs) { return 3; }
+    if vecdeque::len[Job](ref jobs) != 72 { return 4; }
+
+    var front: Job = vecdeque::front[Job](ref jobs);
+    if front->id != 71 { return 5; }
+    var frontLabel: tstring::TString = front->label;
+    if tstring::len(ref frontLabel) != 3 { return 6; }
+    var frontTags: vec::Vector[tstring::TString] = front->tags;
+    if vec::getLength[tstring::TString](ref frontTags) != 3 { return 7; }
+
+    var back: Job = vecdeque::back[Job](ref jobs);
+    if back->id != 70 { return 8; }
+    var backTags: vec::Vector[tstring::TString] = back->tags;
+    if vec::getLength[tstring::TString](ref backTags) != 2 { return 9; }
+
+    var second: Job = vecdeque::at[Job](ref jobs, 1);
+    if second->id != 69 { return 10; }
+    var viaGet: Job = vecdeque::get[Job](ref jobs, 2);
+    if viaGet->id != 67 { return 11; }
+
+    var poppedFront: usize = 0;
+    while poppedFront < 6 {
+        var popped: Job = vecdeque::popFront[Job](ref jobs);
+        if popped->id != (71 - (poppedFront as s32) * 2) { return 12; }
+        poppedFront = poppedFront + 1;
+    }
+
+    var poppedBack: usize = 0;
+    while poppedBack < 4 {
+        var popped: Job = vecdeque::popBack[Job](ref jobs);
+        if popped->id != (70 - (poppedBack as s32) * 2) { return 13; }
+        poppedBack = poppedBack + 1;
+    }
+
+    if vecdeque::getLength[Job](ref jobs) != 62 { return 14; }
+
+    index = 0;
+    while index < 30 {
+        vecdeque::pushBack[Job](ref jobs, makeJob(1000 + (index as s32), 2, "churn"));
+        var churned: Job = vecdeque::popFront[Job](ref jobs);
+        if churned->id < 0 { return 15; }
+        if (index % 5) == 0 {
+            vecdeque::pushFront[Job](ref jobs, makeJob(2000 + (index as s32), 1, "front"));
+            var removedEnd: Job = vecdeque::popBack[Job](ref jobs);
+            if removedEnd->id < 0 { return 16; }
+        }
+        index = index + 1;
+    }
+
+    if vecdeque::getLength[Job](ref jobs) != 62 { return 17; }
+
+    var numbers := vecdeque::withCapacity[s32](3);
+    index = 0;
+    while index < 14 {
+        vecdeque::pushFront[s32](ref numbers, index as s32);
+        index = index + 1;
+    }
+
+    var numbersCopy := vecdeque::copyVecDeque[s32](ref numbers);
+
+    if vecdeque::getLength[s32](ref numbers) != 14 { return 18; }
+    if vecdeque::getLength[s32](ref numbersCopy) != 14 { return 19; }
+    if vecdeque::front[s32](ref numbers) != 13 { return 20; }
+    if vecdeque::back[s32](ref numbers) != 0 { return 21; }
+    if vecdeque::front[s32](ref numbersCopy) != 13 { return 22; }
+    if vecdeque::back[s32](ref numbersCopy) != 0 { return 23; }
+
+    vecdeque::pushBack[s32](ref numbers, 999);
+    var removedNumber: s32 = vecdeque::popFront[s32](ref numbers);
+
+    if removedNumber != 13 { return 24; }
+    if vecdeque::getLength[s32](ref numbers) != 14 { return 25; }
+    if vecdeque::getLength[s32](ref numbersCopy) != 14 { return 26; }
+    if vecdeque::front[s32](ref numbersCopy) != 13 { return 27; }
+    if vecdeque::at[s32](ref numbers, 13) != 999 { return 28; }
+
+    vecdeque::clear[s32](ref numbers);
+    if !vecdeque::isEmpty[s32](ref numbers) { return 29; }
+    if vecdeque::getLength[s32](ref numbersCopy) != 14 { return 30; }
+
+    vecdeque::reserveCapacity[Job](ref jobs, 128);
+    if vecdeque::getCapacity[Job](ref jobs) < 128 { return 31; }
+
+    vecdeque::clear[Job](ref jobs);
+    if !vecdeque::isEmpty[Job](ref jobs) { return 32; }
+
+    vecdeque::pushFront[Job](ref jobs, makeJob(9, 2, "again"));
+    vecdeque::pushBack[Job](ref jobs, makeJob(10, 2, "again"));
+    if vecdeque::getLength[Job](ref jobs) != 2 { return 33; }
+    vecdeque::shrinkToFit[Job](ref jobs);
+    if vecdeque::getLength[Job](ref jobs) != 2 { return 34; }
+
+    if drainJobs(true) != 43 { return 35; }
+    if drainJobs(false) != 0 { return 36; }
+
+    return 0;
+}

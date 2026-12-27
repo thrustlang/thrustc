@@ -17,18 +17,346 @@
 
 */
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use thrustc_ast::NodeId;
+use thrustc_ast::{Ast, NodeId};
+use thrustc_token_type::TokenType;
 
-use crate::table::{ArcOwnershipState, NodeKey};
+use crate::table::{ArcAliasTable, ArcOwnershipState, ArcOwnershipStateSet, NodeKey};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArcConstantValue {
+    Bool(bool),
+    Integer(i128),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum ArcRelationOperator {
+    Equal,
+    NotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum ArcConditionOperand {
+    Boolean(bool),
+    Integer(i128),
+    Variable(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct ArcConditionRelation {
+    left: ArcConditionOperand,
+    operator: ArcRelationOperator,
+    right: ArcConditionOperand,
+}
+
+#[derive(Debug, Clone)]
+pub struct ArcConditionFacts {
+    constants: HashMap<String, ArcConstantValue>,
+    relations: HashSet<ArcConditionRelation>,
+}
+
+impl ArcConditionFacts {
+    #[inline]
+    pub fn new() -> Self {
+        Self {
+            constants: HashMap::new(),
+            relations: HashSet::new(),
+        }
+    }
+}
+
+impl ArcConditionFacts {
+    pub fn evaluate_value(&self, node: &Ast) -> Option<ArcConstantValue> {
+        match node {
+            Ast::Boolean { value, .. } => Some(ArcConstantValue::Bool(*value != 0)),
+            Ast::Integer { value, .. } => Some(ArcConstantValue::Integer(*value as i128)),
+            Ast::Group { node, .. } => self.evaluate_value(node),
+            Ast::Reference { name, .. } => self.constants.get(name).copied(),
+            Ast::UnaryOp { operator, node, .. } if *operator == TokenType::Bang => {
+                self.evaluate_value(node).map(|value| {
+                    let truth: bool = match value {
+                        ArcConstantValue::Bool(value) => !value,
+                        ArcConstantValue::Integer(value) => value == 0,
+                    };
+
+                    ArcConstantValue::Bool(truth)
+                })
+            }
+            Ast::UnaryOp { operator, node, .. } if *operator == TokenType::Minus => {
+                match self.evaluate_value(node) {
+                    Some(ArcConstantValue::Integer(value)) => {
+                        Some(ArcConstantValue::Integer(value.wrapping_neg()))
+                    }
+                    _ => None,
+                }
+            }
+            Ast::BinaryOp {
+                left,
+                operator,
+                right,
+                ..
+            } => self.evaluate_binary(left, *operator, right),
+            _ => None,
+        }
+    }
+}
+
+impl ArcConditionFacts {
+    pub fn evaluate_condition(&self, node: &Ast) -> Option<bool> {
+        match node {
+            Ast::Group { node, .. } => self.evaluate_condition(node),
+            Ast::UnaryOp { operator, node, .. } if *operator == TokenType::Bang => {
+                self.evaluate_condition(node).map(|value| !value)
+            }
+            Ast::BinaryOp {
+                left,
+                operator,
+                right,
+                ..
+            } if *operator == TokenType::And => {
+                let left_value: Option<bool> = self.evaluate_condition(left);
+                let right_value: Option<bool> = self.evaluate_condition(right);
+
+                if left_value == Some(false) || right_value == Some(false) {
+                    Some(false)
+                } else if left_value == Some(true) && right_value == Some(true) {
+                    Some(true)
+                } else {
+                    None
+                }
+            }
+            Ast::BinaryOp {
+                left,
+                operator,
+                right,
+                ..
+            } if *operator == TokenType::Or => {
+                let left_value: Option<bool> = self.evaluate_condition(left);
+                let right_value: Option<bool> = self.evaluate_condition(right);
+
+                if left_value == Some(true) || right_value == Some(true) {
+                    Some(true)
+                } else if left_value == Some(false) && right_value == Some(false) {
+                    Some(false)
+                } else {
+                    None
+                }
+            }
+            _ => self.evaluate_value(node).map(|value| match value {
+                ArcConstantValue::Bool(value) => value,
+                ArcConstantValue::Integer(value) => value != 0,
+            }),
+        }
+    }
+}
+
+impl ArcConditionFacts {
+    pub fn assume_condition(&mut self, node: &Ast, truth: bool) {
+        match node {
+            Ast::Group { node, .. } => self.assume_condition(node, truth),
+            Ast::UnaryOp { operator, node, .. } if *operator == TokenType::Bang => {
+                self.assume_condition(node, !truth)
+            }
+            Ast::Reference { name, .. } => {
+                self.set_constant(name, Some(ArcConstantValue::Bool(truth)));
+            }
+            Ast::BinaryOp {
+                left,
+                operator,
+                right,
+                ..
+            } if *operator == TokenType::EqEq || *operator == TokenType::BangEq => {
+                let left_operand: Option<ArcConditionOperand> = self.operand_from_ast(left);
+                let right_operand: Option<ArcConditionOperand> = self.operand_from_ast(right);
+
+                let Some(left_operand) = left_operand else {
+                    return;
+                };
+
+                let Some(right_operand) = right_operand else {
+                    return;
+                };
+
+                let equal_condition: bool = if *operator == TokenType::EqEq {
+                    truth
+                } else {
+                    !truth
+                };
+
+                let operator: ArcRelationOperator = if equal_condition {
+                    ArcRelationOperator::Equal
+                } else {
+                    ArcRelationOperator::NotEqual
+                };
+
+                self.relations.insert(ArcConditionRelation {
+                    left: left_operand,
+                    operator,
+                    right: right_operand,
+                });
+            }
+            _ => {}
+        }
+    }
+}
+
+impl ArcConditionFacts {
+    #[inline]
+    pub fn set_constant(&mut self, name: &str, value: Option<ArcConstantValue>) {
+        match value {
+            Some(value) => {
+                self.constants.insert(name.to_string(), value);
+            }
+            None => {
+                self.constants.remove(name);
+            }
+        }
+
+        self.relations.retain(|relation| {
+            !matches!(&relation.left, ArcConditionOperand::Variable(left) if left == name)
+                && !matches!(&relation.right, ArcConditionOperand::Variable(right) if right == name)
+        });
+    }
+}
+
+impl ArcConditionFacts {
+    #[inline]
+    pub fn invalidate(&mut self) {
+        self.constants.clear();
+        self.relations.clear();
+    }
+
+    #[inline]
+    pub fn merge(&mut self, other: &Self) {
+        self.constants
+            .retain(|name, value| other.constants.get(name) == Some(value));
+        self.relations
+            .retain(|relation| other.relations.contains(relation));
+    }
+}
+
+impl ArcConditionFacts {
+    fn operand_from_ast(&self, node: &Ast) -> Option<ArcConditionOperand> {
+        match node {
+            Ast::Group { node, .. } => self.operand_from_ast(node),
+            Ast::Reference { name, .. } => match self.constants.get(name) {
+                Some(ArcConstantValue::Bool(value)) => Some(ArcConditionOperand::Boolean(*value)),
+                Some(ArcConstantValue::Integer(value)) => {
+                    Some(ArcConditionOperand::Integer(*value))
+                }
+                None => Some(ArcConditionOperand::Variable(name.clone())),
+            },
+            _ => match self.evaluate_value(node) {
+                Some(ArcConstantValue::Bool(value)) => Some(ArcConditionOperand::Boolean(value)),
+                Some(ArcConstantValue::Integer(value)) => Some(ArcConditionOperand::Integer(value)),
+                None => None,
+            },
+        }
+    }
+}
+
+impl ArcConditionFacts {
+    fn evaluate_binary(
+        &self,
+        left: &Ast,
+        operator: TokenType,
+        right: &Ast,
+    ) -> Option<ArcConstantValue> {
+        let left_value: Option<ArcConstantValue> = self.evaluate_value(left);
+        let right_value: Option<ArcConstantValue> = self.evaluate_value(right);
+
+        if let (Some(ArcConstantValue::Integer(left)), Some(ArcConstantValue::Integer(right))) =
+            (left_value, right_value)
+        {
+            let integer_result: Option<i128> = match operator {
+                TokenType::Plus => Some(left.wrapping_add(right)),
+                TokenType::Minus => Some(left.wrapping_sub(right)),
+                TokenType::Star => left.checked_mul(right),
+
+                TokenType::Slash if right != 0 => left.checked_div(right),
+                TokenType::Arith if right != 0 => left.checked_rem(right),
+                _ => None,
+            };
+
+            if let Some(result) = integer_result {
+                return Some(ArcConstantValue::Integer(result));
+            }
+        }
+
+        let left_operand: Option<ArcConditionOperand> = self.operand_from_ast(left);
+        let right_operand: Option<ArcConditionOperand> = self.operand_from_ast(right);
+
+        let (Some(left_operand), Some(right_operand)) = (left_operand, right_operand) else {
+            return None;
+        };
+
+        let relation_operator: Option<ArcRelationOperator> = match operator {
+            TokenType::EqEq => Some(ArcRelationOperator::Equal),
+            TokenType::BangEq => Some(ArcRelationOperator::NotEqual),
+            TokenType::Less => Some(ArcRelationOperator::Less),
+            TokenType::LessEq => Some(ArcRelationOperator::LessEqual),
+            TokenType::Greater => Some(ArcRelationOperator::Greater),
+            TokenType::GreaterEq => Some(ArcRelationOperator::GreaterEqual),
+            _ => None,
+        };
+
+        let operator = relation_operator?;
+
+        let relation: ArcConditionRelation = ArcConditionRelation {
+            left: left_operand.clone(),
+            operator,
+            right: right_operand.clone(),
+        };
+
+        if self.relations.contains(&relation) {
+            return Some(ArcConstantValue::Bool(true));
+        }
+
+        let negated: ArcConditionRelation = ArcConditionRelation {
+            left: left_operand,
+            operator: Self::negate_operator(operator),
+            right: right_operand,
+        };
+
+        if self.relations.contains(&negated) {
+            return Some(ArcConstantValue::Bool(false));
+        }
+
+        None
+    }
+
+    fn negate_operator(operator: ArcRelationOperator) -> ArcRelationOperator {
+        match operator {
+            ArcRelationOperator::Equal => ArcRelationOperator::NotEqual,
+            ArcRelationOperator::NotEqual => ArcRelationOperator::Equal,
+            ArcRelationOperator::Less => ArcRelationOperator::GreaterEqual,
+            ArcRelationOperator::LessEqual => ArcRelationOperator::Greater,
+            ArcRelationOperator::Greater => ArcRelationOperator::LessEqual,
+            ArcRelationOperator::GreaterEqual => ArcRelationOperator::Less,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ArcFlowSnapshot {
+    ownership_states: HashMap<NodeKey, ArcOwnershipStateSet>,
+    facts: ArcConditionFacts,
+    aliases: ArcAliasTable,
+}
 
 #[derive(Debug)]
 pub struct ArcMemoryContext {
     node_depth: u32,
-    current_function: Option<thrustc_ast::NodeId>,
+    current_function: Option<NodeId>,
     local_scopes: Vec<HashMap<String, NodeKey>>,
-    ownership_states: HashMap<NodeKey, ArcOwnershipState>,
+    ownership_states: HashMap<NodeKey, ArcOwnershipStateSet>,
+    facts: ArcConditionFacts,
+    aliases: ArcAliasTable,
 }
 
 impl ArcMemoryContext {
@@ -39,7 +367,65 @@ impl ArcMemoryContext {
             current_function: None,
             local_scopes: Vec::with_capacity(u8::MAX as usize),
             ownership_states: HashMap::new(),
+            facts: ArcConditionFacts::new(),
+            aliases: ArcAliasTable::new(),
         }
+    }
+}
+
+impl ArcMemoryContext {
+    #[inline]
+    pub fn snapshot_flow(&self) -> ArcFlowSnapshot {
+        ArcFlowSnapshot {
+            ownership_states: self.ownership_states.clone(),
+            facts: self.facts.clone(),
+            aliases: self.aliases.clone(),
+        }
+    }
+
+    #[inline]
+    pub fn restore_flow(&mut self, snapshot: ArcFlowSnapshot) {
+        self.ownership_states = snapshot.ownership_states;
+        self.facts = snapshot.facts;
+        self.aliases = snapshot.aliases;
+    }
+
+    pub fn merge_flow(&mut self, snapshot: &ArcFlowSnapshot) {
+        for (key, states) in snapshot.ownership_states.iter() {
+            match self.ownership_states.get_mut(key) {
+                Some(current) => current.merge(*states),
+                None => {
+                    self.ownership_states.insert(key.clone(), *states);
+                }
+            }
+        }
+
+        self.facts.merge(&snapshot.facts);
+        self.aliases.merge(&snapshot.aliases);
+    }
+}
+
+impl ArcMemoryContext {
+    #[inline]
+    pub fn get_aliases(&self) -> &ArcAliasTable {
+        &self.aliases
+    }
+
+    #[inline]
+    pub fn get_mut_aliases(&mut self) -> &mut ArcAliasTable {
+        &mut self.aliases
+    }
+}
+
+impl ArcMemoryContext {
+    #[inline]
+    pub fn get_facts(&self) -> &ArcConditionFacts {
+        &self.facts
+    }
+
+    #[inline]
+    pub fn get_mut_facts(&mut self) -> &mut ArcConditionFacts {
+        &mut self.facts
     }
 }
 
@@ -67,7 +453,16 @@ impl ArcMemoryContext {
 impl ArcMemoryContext {
     #[inline]
     pub fn set_state(&mut self, key: NodeKey, state: ArcOwnershipState) {
-        self.ownership_states.insert(key, state);
+        self.ownership_states
+            .insert(key, ArcOwnershipStateSet::from_state(state));
+    }
+
+    #[inline]
+    pub fn merge_state(&mut self, key: NodeKey, state: ArcOwnershipState) {
+        self.ownership_states
+            .entry(key)
+            .and_modify(|states| states.insert(state))
+            .or_insert_with(|| ArcOwnershipStateSet::from_state(state));
     }
 }
 
@@ -103,8 +498,8 @@ impl ArcMemoryContext {
 
 impl ArcMemoryContext {
     #[inline]
-    pub fn get_state(&self, key: &NodeKey) -> Option<&ArcOwnershipState> {
-        self.ownership_states.get(key)
+    pub fn get_state(&self, key: &NodeKey) -> Option<ArcOwnershipStateSet> {
+        self.ownership_states.get(key).copied()
     }
 }
 

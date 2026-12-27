@@ -25,7 +25,6 @@ use thrustc_errors::{CompilationIssue, CompilationPosition};
 use thrustc_typesystem::traits::TypePointerExtensions;
 
 use crate::ArcMemoryChecker;
-use crate::table::ArcOwnershipState;
 
 pub fn validate_node<'arc_analyzer>(
     checker: &mut ArcMemoryChecker<'arc_analyzer>,
@@ -235,10 +234,11 @@ pub fn validate_node<'arc_analyzer>(
 
             if checker.is_arc_managed_type(kind) {
                 if let Some(node) = checker.get_context().find_local(name) {
-                    if matches!(
-                        checker.get_context().get_state(node),
-                        Some(ArcOwnershipState::Moved | ArcOwnershipState::Released)
-                    ) {
+                    if checker
+                        .get_context()
+                        .get_state(node)
+                        .is_some_and(|states| states.has_moved_or_released())
+                    {
                         checker.report_arc_invalid_use_error(
                             "This managed value was already moved or released.",
                             *span,

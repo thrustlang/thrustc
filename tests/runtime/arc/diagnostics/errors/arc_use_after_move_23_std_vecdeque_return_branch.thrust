@@ -1,0 +1,18 @@
+// test-expect-error: E0064
+
+import std::collections::vecdeque;
+
+fn choose(flag: bool) vecdeque::VecDeque[s32] {
+    var value := vecdeque::newVecDeque[s32]();
+    vecdeque::pushBack[s32](ref value, 1);
+
+    if flag {
+        return value;
+    }
+
+    return value;
+}
+
+fn main() s32 @public {
+    return 0;
+}

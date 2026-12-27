@@ -17,6 +17,8 @@
 
 */
 
+#![allow(clippy::collapsible_match)]
+
 use std::collections::HashSet;
 use std::path::PathBuf;
 
@@ -33,16 +35,19 @@ use thrustc_typesystem::traits::{
     ConstantTypeExtensions, TypeIsExtensions, TypePointerExtensions, TypeStructExtensions,
 };
 
-use crate::context::ArcMemoryContext;
+use crate::context::{ArcFlowSnapshot, ArcMemoryContext};
+use crate::table::{ArcAliasStatus, ArcAliasTarget};
 use crate::table::{
-    ArcDropEvent, ArcFunctionSignature, ArcMemoryTable, ArcOwnershipAction, ArcOwnershipState,
-    ArcParameterMode, ArcReturnMode, ArcStructInfo, ArcStructRole, BranchPath, DropArcTypeInfo,
-    FunctionKey, NodeKey, NodeRoot, StructKey, TypeKey,
+    ArcDropEvent, ArcFlowOutcome, ArcFunctionSignature, ArcManagedType, ArcMemoryTable,
+    ArcOwnershipAction, ArcOwnershipState, ArcParameterMode, ArcReturnMode, ArcStructInfo,
+    ArcStructRole, BranchPath, DropArcTypeInfo, FunctionKey, NodeKey, NodeRoot, StructKey, TypeKey,
 };
+use crate::ub::UndefinedBehaviorAnalyzer;
 
 pub mod context;
 pub mod expr;
 pub mod table;
+pub mod ub;
 
 #[derive(Debug)]
 pub struct ArcMemoryChecker<'arc_analyzer> {
@@ -59,6 +64,7 @@ pub struct ArcMemoryChecker<'arc_analyzer> {
     diagnostician: Diagnostician,
     context: ArcMemoryContext,
     table: ArcMemoryTable,
+    ub_analyzer: UndefinedBehaviorAnalyzer,
     warned_std_types: HashSet<String>,
 }
 
@@ -84,6 +90,7 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
             diagnostician: Diagnostician::new(file, options),
             context: ArcMemoryContext::new(),
             table: ArcMemoryTable::new(),
+            ub_analyzer: UndefinedBehaviorAnalyzer::new(),
             warned_std_types: HashSet::new(),
         }
     }
@@ -94,12 +101,108 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
         self.get_mut_context().reset_node_depth();
 
         for node in self.ast.iter() {
+            self.collect_decl(node);
+        }
+
+        for node in self.ast.iter() {
             if let Err(error) = self.analyze_decl(node) {
                 self.add_error(error);
             }
         }
 
         self.check()
+    }
+}
+
+impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
+    fn collect_decl(&mut self, node: &'arc_analyzer Ast) {
+        match node {
+            Ast::Struct {
+                kind, data, name, ..
+            } => {
+                let field_types: &[Type] = kind.get_struct_fields().unwrap_or(&[]);
+
+                let managed_fields: Vec<String> = field_types
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, field_type)| {
+                        if !self.is_arc_managed_type(field_type) {
+                            return None;
+                        }
+
+                        data.1.get(index).map(|entry| entry.0.clone())
+                    })
+                    .collect();
+
+                let module_path: String = kind
+                    .get_struct_origin()
+                    .map(|origin| origin.get_module_path().to_string())
+                    .unwrap_or_default();
+
+                let struct_name: &str = kind.get_struct_name().unwrap_or(name.as_str());
+
+                let role: ArcStructRole = match self.classify_arc_type(kind) {
+                    ArcManagedType::Weak => ArcStructRole::Weak,
+                    ArcManagedType::Strong if module_path.starts_with("std::") => {
+                        ArcStructRole::Legacy
+                    }
+                    ArcManagedType::Strong => ArcStructRole::Strong,
+                    ArcManagedType::StdUnmanaged | ArcManagedType::NotManaged => {
+                        ArcStructRole::Foreign
+                    }
+                };
+
+                let drop_symbol: String = format!("__arc_drop_{}", struct_name);
+
+                self.get_mut_table().get_mut_structs().insert(
+                    StructKey::new(module_path, struct_name.to_string(), format!("{}", kind)),
+                    ArcStructInfo::new(role, managed_fields, drop_symbol),
+                );
+            }
+            Ast::Function {
+                name,
+                parameter_types,
+                return_type,
+                attributes,
+                ..
+            } => {
+                if !self.is_std_compilation_unit() {
+                    let parameter_modes: Vec<ArcParameterMode> = parameter_types
+                        .iter()
+                        .map(|parameter_type| {
+                            if self.is_arc_managed_type(parameter_type)
+                                || self.is_arc_managed_reference_type(parameter_type)
+                            {
+                                ArcParameterMode::Borrowed
+                            } else {
+                                ArcParameterMode::Owned
+                            }
+                        })
+                        .collect();
+
+                    let return_mode: ArcReturnMode = if return_type.is_void_type() {
+                        ArcReturnMode::Void
+                    } else if self.is_arc_managed_type(return_type) {
+                        ArcReturnMode::Owned
+                    } else {
+                        ArcReturnMode::Borrowed
+                    };
+
+                    self.get_mut_table().get_mut_function_signatures().insert(
+                        FunctionKey::new(String::new(), name.clone(), String::new()),
+                        ArcFunctionSignature::new(
+                            parameter_modes,
+                            return_mode,
+                            attributes.has_extern_attribute(),
+                            false,
+                            false,
+                            false,
+                        ),
+                    );
+                }
+            }
+            _ => {}
+        }
     }
 }
 
@@ -206,6 +309,7 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                     }
 
                     let mut managed_fields: Vec<String> = Vec::new();
+
                     let field_types: &[Type] = kind.get_struct_fields().unwrap_or(&[]);
 
                     for (index, field_type) in field_types.iter().enumerate() {
@@ -259,6 +363,10 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
 
                     let mut target_info: thrustc_typesystem::type_layout::TargetInfo =
                         thrustc_typesystem::type_layout::TargetInfo::new(target_triple);
+
+                    target_info.set_arc_memory_safety_enabled(
+                        self.options.is_arc_memory_safety_enabled(),
+                    );
 
                     let structure_layout: either::Either<
                         thrustc_typesystem::type_layout::TypeLayout,
@@ -379,18 +487,16 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                 self.get_mut_context().begin_scope();
 
                 for parameter in parameters.iter() {
-                    if let Ast::FunctionParameter { name, kind, id, .. } = parameter {
-                        if self.is_arc_managed_type(kind) {
-                            self.get_mut_context().declare_local(
-                                name.clone(),
-                                NodeKey::new(*id, NodeRoot::Parameter(*id), Vec::new()),
-                            );
-                        }
+                    if let Ast::FunctionParameter { name, id, .. } = parameter {
+                        self.get_mut_context().declare_local(
+                            name.clone(),
+                            NodeKey::new(*id, NodeRoot::Parameter(*id), Vec::new()),
+                        );
                     }
                 }
 
                 let result: Result<(), CompilationIssue> = if let Some(body) = body {
-                    self.analyze_stmt(body)
+                    self.analyze_stmt(body).map(|_| ())
                 } else {
                     Ok(())
                 };
@@ -450,7 +556,10 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
         }
     }
 
-    fn analyze_stmt(&mut self, node: &'arc_analyzer Ast) -> Result<(), CompilationIssue> {
+    fn analyze_stmt(
+        &mut self,
+        node: &'arc_analyzer Ast,
+    ) -> Result<ArcFlowOutcome, CompilationIssue> {
         self.get_mut_context().enter_node();
 
         if self.get_context().get_node_depth()
@@ -466,24 +575,213 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                 node.get_code_location(),
             ));
 
-            return Ok(());
+            return Ok(ArcFlowOutcome::Reachable);
         }
 
-        let result: Result<(), CompilationIssue> = self.analyze_stmt_inner(node);
+        let result: Result<ArcFlowOutcome, CompilationIssue> = self.analyze_stmt_inner(node);
 
+        self.run_undefined_behavior(node);
         self.get_mut_context().leave_node();
 
         result
     }
 
-    fn analyze_stmt_inner(&mut self, node: &'arc_analyzer Ast) -> Result<(), CompilationIssue> {
+    fn run_undefined_behavior(&mut self, node: &'arc_analyzer Ast) {
+        if self.is_std_compilation_unit() {
+            return;
+        }
+
+        let found = self.ub_analyzer.analyze(&self.context, node);
+
+        for (code, result) in found {
+            self.add_warning(CompilationIssue::Warning(
+                code,
+                result.get_message().to_string(),
+                result.get_span(),
+            ));
+        }
+    }
+
+    fn analyze_if(
+        &mut self,
+        condition: &'arc_analyzer Ast,
+        then_branch: &'arc_analyzer Ast,
+        else_if_branch: &'arc_analyzer [Ast<'arc_analyzer>],
+        else_branch: Option<&'arc_analyzer Ast>,
+    ) -> Result<ArcFlowOutcome, CompilationIssue> {
+        let entry: ArcFlowSnapshot = self.get_context().snapshot_flow();
+
+        let condition_truth: Option<bool> =
+            self.get_context().get_facts().evaluate_condition(condition);
+
+        let mut merged: Option<ArcFlowSnapshot> = None;
+        let mut fallthrough: Option<ArcFlowSnapshot> = None;
+        let mut any_reachable: bool = false;
+
+        if condition_truth != Some(false) {
+            self.get_mut_context().restore_flow(entry.clone());
+
+            if condition_truth != Some(true) {
+                self.get_mut_context()
+                    .get_mut_facts()
+                    .assume_condition(condition, true);
+            }
+
+            let outcome: ArcFlowOutcome = self.analyze_stmt(then_branch)?;
+
+            if outcome == ArcFlowOutcome::Reachable {
+                any_reachable = true;
+            }
+
+            let branch_snapshot: ArcFlowSnapshot = self.get_context().snapshot_flow();
+            self.merge_branch_snapshot(&mut merged, branch_snapshot);
+        }
+
+        if condition_truth != Some(true) {
+            self.get_mut_context().restore_flow(entry.clone());
+
+            self.get_mut_context()
+                .get_mut_facts()
+                .assume_condition(condition, false);
+
+            fallthrough = Some(self.get_context().snapshot_flow());
+        }
+
+        for branch in else_if_branch.iter() {
+            let Some(previous) = fallthrough.clone() else {
+                break;
+            };
+
+            let Ast::Elif {
+                condition, block, ..
+            } = branch
+            else {
+                continue;
+            };
+
+            self.get_mut_context().restore_flow(previous.clone());
+            self.analyze_expr(condition)?;
+
+            let truth: Option<bool> = self.get_context().get_facts().evaluate_condition(condition);
+
+            if truth != Some(false) {
+                self.get_mut_context().restore_flow(previous.clone());
+
+                if truth != Some(true) {
+                    self.get_mut_context()
+                        .get_mut_facts()
+                        .assume_condition(condition, true);
+                }
+
+                let outcome: ArcFlowOutcome = self.analyze_stmt(block)?;
+
+                if outcome == ArcFlowOutcome::Reachable {
+                    any_reachable = true;
+                }
+
+                let branch_snapshot: ArcFlowSnapshot = self.get_context().snapshot_flow();
+                self.merge_branch_snapshot(&mut merged, branch_snapshot);
+            }
+
+            if truth != Some(true) {
+                self.get_mut_context().restore_flow(previous);
+                self.get_mut_context()
+                    .get_mut_facts()
+                    .assume_condition(condition, false);
+                fallthrough = Some(self.get_context().snapshot_flow());
+            } else {
+                fallthrough = None;
+            }
+        }
+
+        if let Some(else_branch) = else_branch {
+            if let Some(previous) = fallthrough.clone() {
+                self.get_mut_context().restore_flow(previous);
+                let outcome: ArcFlowOutcome = self.analyze_stmt(else_branch)?;
+
+                if outcome == ArcFlowOutcome::Reachable {
+                    any_reachable = true;
+                }
+
+                let branch_snapshot: ArcFlowSnapshot = self.get_context().snapshot_flow();
+                self.merge_branch_snapshot(&mut merged, branch_snapshot);
+            }
+        } else if let Some(previous) = fallthrough {
+            any_reachable = true;
+            self.merge_branch_snapshot(&mut merged, previous);
+        }
+
+        if let Some(merged_snapshot) = merged {
+            self.get_mut_context().restore_flow(merged_snapshot);
+
+            if any_reachable {
+                return Ok(ArcFlowOutcome::Reachable);
+            }
+        } else {
+            self.get_mut_context().restore_flow(entry);
+        }
+
+        Ok(ArcFlowOutcome::Terminated)
+    }
+
+    fn analyze_loop_body(
+        &mut self,
+        condition: &'arc_analyzer Ast,
+        block: &'arc_analyzer Ast,
+    ) -> Result<ArcFlowOutcome, CompilationIssue> {
+        let entry: ArcFlowSnapshot = self.get_context().snapshot_flow();
+        let condition_truth: Option<bool> =
+            self.get_context().get_facts().evaluate_condition(condition);
+
+        if condition_truth == Some(false) {
+            return Ok(ArcFlowOutcome::Reachable);
+        }
+
+        let mut current: ArcFlowSnapshot = entry.clone();
+
+        for _ in 0..3 {
+            self.get_mut_context().restore_flow(current.clone());
+
+            if condition_truth != Some(true) {
+                self.get_mut_context()
+                    .get_mut_facts()
+                    .assume_condition(condition, true);
+            }
+
+            let outcome: ArcFlowOutcome = self.analyze_stmt(block)?;
+            let body_snapshot: ArcFlowSnapshot = self.get_context().snapshot_flow();
+
+            self.get_mut_context().restore_flow(entry.clone());
+            self.get_mut_context().merge_flow(&body_snapshot);
+            current = self.get_context().snapshot_flow();
+
+            if outcome != ArcFlowOutcome::Reachable {
+                break;
+            }
+        }
+
+        self.get_mut_context().restore_flow(current);
+
+        if condition_truth != Some(true) {
+            self.get_mut_context()
+                .get_mut_facts()
+                .assume_condition(condition, false);
+        }
+
+        Ok(ArcFlowOutcome::Reachable)
+    }
+
+    fn analyze_stmt_inner(
+        &mut self,
+        node: &'arc_analyzer Ast,
+    ) -> Result<ArcFlowOutcome, CompilationIssue> {
         match node {
             Ast::Enum { data, .. } => {
                 for (_, _, expression) in data.iter() {
                     self.analyze_expr(expression)?;
                 }
 
-                Ok(())
+                Ok(ArcFlowOutcome::Reachable)
             }
 
             Ast::Static { value, .. } => {
@@ -491,13 +789,13 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                     self.analyze_expr(value)?;
                 }
 
-                Ok(())
+                Ok(ArcFlowOutcome::Reachable)
             }
 
             Ast::Const { value, .. } => {
                 self.analyze_expr(value)?;
 
-                Ok(())
+                Ok(ArcFlowOutcome::Reachable)
             }
 
             Ast::Var {
@@ -529,41 +827,75 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                     );
                 }
 
-                if self.is_arc_managed_type(kind) {
-                    let function: NodeId = self.get_context().get_current_function().unwrap_or(*id);
-                    let node: NodeKey = NodeKey::new(function, NodeRoot::Local(*id), Vec::new());
+                if let Some(value) = value {
+                    self.analyze_expr(value)?;
+                }
 
+                let function: NodeId = self.get_context().get_current_function().unwrap_or(*id);
+                let local_node: NodeKey = NodeKey::new(function, NodeRoot::Local(*id), Vec::new());
+
+                if self.is_arc_managed_type(kind) {
                     if let Some(value) = value {
-                        if let Ast::Reference { name, .. } = value.as_ref() {
-                            if let Some(source_node) = self.get_context().find_local(name) {
+                        if let Ast::Reference {
+                            name: source_name, ..
+                        } = value.as_ref()
+                        {
+                            if let Some(source_node) = self.get_context().find_local(source_name) {
                                 let source_node: NodeKey = source_node.clone();
 
-                                self.push_ownership_action(
-                                    *id,
-                                    source_node.clone(),
-                                    ArcOwnershipAction::Retain { node: source_node },
-                                    *span,
-                                );
+                                if self
+                                    .get_context()
+                                    .get_state(&source_node)
+                                    .is_some_and(|states| states.has_moved_or_released())
+                                {
+                                    self.report_arc_invalid_use_error(
+                                        "This managed value was already moved or released.",
+                                        *span,
+                                    );
+                                } else {
+                                    self.push_ownership_action(
+                                        *id,
+                                        source_node.clone(),
+                                        ArcOwnershipAction::Retain { node: source_node },
+                                        *span,
+                                    );
+                                }
                             }
                         }
                     }
 
                     self.push_ownership_action(
                         *id,
-                        node.clone(),
-                        ArcOwnershipAction::Initialize { node: node.clone() },
+                        local_node.clone(),
+                        ArcOwnershipAction::Initialize {
+                            node: local_node.clone(),
+                        },
                         *span,
                     );
-
-                    self.get_mut_context()
-                        .declare_local((*name).to_string(), node);
                 }
 
-                if let Some(value) = value {
-                    self.analyze_expr(value)?;
+                if kind.is_just_ptr_type() {
+                    if let Some(value) = value {
+                        if let Some((targets, status)) = self.pointer_alias_from_expression(value) {
+                            self.get_mut_context()
+                                .get_mut_aliases()
+                                .set_pointer_aliases(local_node.clone(), targets, status);
+                        }
+                    }
                 }
 
-                Ok(())
+                self.get_mut_context()
+                    .declare_local((*name).to_string(), local_node);
+
+                let value_fact = value
+                    .as_ref()
+                    .and_then(|value| self.get_context().get_facts().evaluate_value(value));
+
+                self.get_mut_context()
+                    .get_mut_facts()
+                    .set_constant(name, value_fact);
+
+                Ok(ArcFlowOutcome::Reachable)
             }
 
             Ast::If {
@@ -575,33 +907,44 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
             } => {
                 self.analyze_expr(condition)?;
 
-                for node in else_if_branch.iter() {
-                    self.analyze_stmt(node)?;
-                }
-
-                if let Some(node) = else_branch {
-                    self.analyze_stmt(node)?;
-                }
-
-                self.analyze_stmt(then_branch)?;
-
-                Ok(())
+                self.analyze_if(
+                    condition,
+                    then_branch,
+                    else_if_branch,
+                    else_branch.as_deref(),
+                )
             }
 
             Ast::Elif {
                 condition, block, ..
             } => {
                 self.analyze_expr(condition)?;
-                self.analyze_stmt(block)?;
 
-                Ok(())
+                let entry: ArcFlowSnapshot = self.get_context().snapshot_flow();
+                let truth: Option<bool> =
+                    self.get_context().get_facts().evaluate_condition(condition);
+
+                if truth == Some(false) {
+                    return Ok(ArcFlowOutcome::Reachable);
+                }
+
+                if truth != Some(true) {
+                    self.get_mut_context()
+                        .get_mut_facts()
+                        .assume_condition(condition, true);
+                }
+
+                let outcome: ArcFlowOutcome = self.analyze_stmt(block)?;
+
+                if truth != Some(true) && outcome == ArcFlowOutcome::Terminated {
+                    self.get_mut_context().restore_flow(entry);
+                    return Ok(ArcFlowOutcome::Reachable);
+                }
+
+                Ok(outcome)
             }
 
-            Ast::Else { block, .. } => {
-                self.analyze_stmt(block)?;
-
-                Ok(())
-            }
+            Ast::Else { block, .. } => self.analyze_stmt(block),
 
             Ast::For {
                 local,
@@ -612,10 +955,50 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
             } => {
                 self.analyze_stmt(local)?;
                 self.analyze_expr(condition)?;
-                self.analyze_stmt(actions)?;
-                self.analyze_stmt(block)?;
 
-                Ok(())
+                let truth: Option<bool> =
+                    self.get_context().get_facts().evaluate_condition(condition);
+
+                if truth == Some(false) {
+                    return Ok(ArcFlowOutcome::Reachable);
+                }
+
+                let entry: ArcFlowSnapshot = self.get_context().snapshot_flow();
+                let mut current: ArcFlowSnapshot = entry.clone();
+
+                for _ in 0..2 {
+                    self.get_mut_context().restore_flow(current.clone());
+
+                    if truth != Some(true) {
+                        self.get_mut_context()
+                            .get_mut_facts()
+                            .assume_condition(condition, true);
+                    }
+
+                    let block_outcome: ArcFlowOutcome = self.analyze_stmt(block)?;
+                    let actions_outcome: ArcFlowOutcome = self.analyze_stmt(actions)?;
+                    let body_snapshot: ArcFlowSnapshot = self.get_context().snapshot_flow();
+
+                    self.get_mut_context().restore_flow(entry.clone());
+                    self.get_mut_context().merge_flow(&body_snapshot);
+                    current = self.get_context().snapshot_flow();
+
+                    if block_outcome != ArcFlowOutcome::Reachable
+                        || actions_outcome != ArcFlowOutcome::Reachable
+                    {
+                        break;
+                    }
+                }
+
+                self.get_mut_context().restore_flow(current);
+
+                if truth != Some(true) {
+                    self.get_mut_context()
+                        .get_mut_facts()
+                        .assume_condition(condition, false);
+                }
+
+                Ok(ArcFlowOutcome::Reachable)
             }
 
             Ast::While {
@@ -624,26 +1007,34 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                 block,
                 ..
             } => {
-                if let Some(node) = variable {
-                    self.analyze_stmt(node)?;
+                if let Some(variable) = variable {
+                    self.analyze_stmt(variable)?;
                 }
 
                 self.analyze_expr(condition)?;
-                self.analyze_stmt(block)?;
 
-                Ok(())
+                self.analyze_loop_body(condition, block)
             }
 
             Ast::Loop { block, .. } => {
-                self.analyze_stmt(block)?;
+                let entry: ArcFlowSnapshot = self.get_context().snapshot_flow();
+                let outcome: ArcFlowOutcome = self.analyze_stmt(block)?;
 
-                Ok(())
+                if outcome == ArcFlowOutcome::Reachable {
+                    let body_snapshot: ArcFlowSnapshot = self.get_context().snapshot_flow();
+                    self.get_mut_context().restore_flow(entry);
+                    self.get_mut_context().merge_flow(&body_snapshot);
+                } else {
+                    self.get_mut_context().restore_flow(entry);
+                }
+
+                Ok(ArcFlowOutcome::Reachable)
             }
 
             Ast::Continue { .. }
             | Ast::ContinueAll { .. }
             | Ast::Break { .. }
-            | Ast::BreakAll { .. } => Ok(()),
+            | Ast::BreakAll { .. } => Ok(ArcFlowOutcome::Terminated),
 
             Ast::Mutation {
                 source,
@@ -652,25 +1043,58 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                 span,
                 ..
             } => {
-                if let Ast::Reference { name, kind, .. } = source.as_ref() {
+                self.analyze_expr(source)?;
+                self.analyze_expr(value)?;
+
+                if let Ast::Reference {
+                    name: target_name,
+                    kind,
+                    ..
+                } = source.as_ref()
+                {
                     if self.is_arc_managed_type(kind) {
-                        if let Some(target_node) = self.get_context().find_local(name) {
-                            let target_node: NodeKey = target_node.clone();
+                        if let Some(target_node) =
+                            self.get_context().find_local(target_name).cloned()
+                        {
+                            if self
+                                .get_context()
+                                .get_state(&target_node)
+                                .is_some_and(|states| states.has_moved_or_released())
+                            {
+                                self.report_arc_invalid_use_error(
+                                    "This managed value was already moved or released.",
+                                    *span,
+                                );
+                            }
 
                             if let Ast::Reference {
-                                name: value_name, ..
+                                name: value_name,
+                                kind: value_kind,
+                                ..
                             } = value.as_ref()
                             {
-                                if let Some(value_node) = self.get_context().find_local(value_name)
-                                {
-                                    let value_node: NodeKey = value_node.clone();
-
-                                    self.push_ownership_action(
-                                        *id,
-                                        value_node.clone(),
-                                        ArcOwnershipAction::Retain { node: value_node },
-                                        *span,
-                                    );
+                                if self.is_arc_managed_type(value_kind) {
+                                    if let Some(value_node) =
+                                        self.get_context().find_local(value_name).cloned()
+                                    {
+                                        if self
+                                            .get_context()
+                                            .get_state(&value_node)
+                                            .is_some_and(|states| states.has_moved_or_released())
+                                        {
+                                            self.report_arc_invalid_use_error(
+                                                "This managed value was already moved or released.",
+                                                *span,
+                                            );
+                                        } else {
+                                            self.push_ownership_action(
+                                                *id,
+                                                value_node.clone(),
+                                                ArcOwnershipAction::Retain { node: value_node },
+                                                *span,
+                                            );
+                                        }
+                                    }
                                 }
                             }
 
@@ -693,10 +1117,39 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                     }
                 }
 
-                self.analyze_expr(source)?;
-                self.analyze_expr(value)?;
+                if let Ast::Reference {
+                    name: target_name,
+                    kind,
+                    ..
+                } = source.as_ref()
+                {
+                    let value_fact: Option<crate::context::ArcConstantValue> =
+                        self.get_context().get_facts().evaluate_value(value);
 
-                Ok(())
+                    self.get_mut_context()
+                        .get_mut_facts()
+                        .set_constant(target_name, value_fact);
+
+                    if kind.is_just_ptr_type() {
+                        if let Some(target_key) =
+                            self.get_context().find_local(target_name).cloned()
+                        {
+                            if let Some((targets, status)) =
+                                self.pointer_alias_from_expression(value)
+                            {
+                                self.get_mut_context()
+                                    .get_mut_aliases()
+                                    .set_pointer_aliases(target_key, targets, status);
+                            } else {
+                                self.get_mut_context()
+                                    .get_mut_aliases()
+                                    .mark_pointer_status(&target_key, ArcAliasStatus::Unknown);
+                            }
+                        }
+                    }
+                }
+
+                Ok(ArcFlowOutcome::Reachable)
             }
 
             Ast::Block {
@@ -708,17 +1161,38 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
             } => {
                 self.get_mut_context().begin_scope();
 
-                let result: Result<(), CompilationIssue> =
-                    nodes.iter().try_for_each(|node| self.analyze_stmt(node));
+                let mut outcome: ArcFlowOutcome = ArcFlowOutcome::Reachable;
+                let mut pending_error: Option<CompilationIssue> = None;
 
-                if result.is_ok() {
-                    let post_result: Result<(), CompilationIssue> =
-                        post.iter().try_for_each(|node| self.analyze_stmt(node));
+                for node in nodes.iter() {
+                    match self.analyze_stmt(node) {
+                        Ok(node_outcome) => {
+                            if node_outcome == ArcFlowOutcome::Terminated {
+                                outcome = ArcFlowOutcome::Terminated;
+                                break;
+                            }
+                        }
+                        Err(error) => {
+                            pending_error = Some(error);
+                            break;
+                        }
+                    }
+                }
 
-                    if post_result.is_err() {
-                        self.get_mut_context().end_scope();
-
-                        return post_result;
+                if pending_error.is_none() && outcome == ArcFlowOutcome::Reachable {
+                    for node in post.iter() {
+                        match self.analyze_stmt(node) {
+                            Ok(node_outcome) => {
+                                if node_outcome == ArcFlowOutcome::Terminated {
+                                    outcome = ArcFlowOutcome::Terminated;
+                                    break;
+                                }
+                            }
+                            Err(error) => {
+                                pending_error = Some(error);
+                                break;
+                            }
+                        }
                     }
                 }
 
@@ -726,10 +1200,10 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
 
                 for node in scope_keys.iter() {
                     let is_local: bool = matches!(node.get_root(), NodeRoot::Local(_));
-                    let should_release: bool = matches!(
-                        self.get_context().get_state(node),
-                        Some(ArcOwnershipState::Owned)
-                    );
+                    let should_release: bool = self
+                        .get_context()
+                        .get_state(node)
+                        .is_some_and(|states| states.is_owned());
 
                     if is_local && should_release {
                         self.push_ownership_action(
@@ -743,13 +1217,16 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
 
                 self.get_mut_context().end_scope();
 
-                result
+                match pending_error {
+                    Some(error) => Err(error),
+                    None => Ok(outcome),
+                }
             }
 
             Ast::Defer { node, .. } => {
-                self.analyze_stmt(node)?;
+                let _ = self.analyze_stmt(node)?;
 
-                Ok(())
+                Ok(ArcFlowOutcome::Reachable)
             }
 
             Ast::Return {
@@ -763,8 +1240,7 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
 
                     if let Ast::Reference { name, kind, .. } = expression.as_ref() {
                         if self.is_arc_managed_type(kind) {
-                            if let Some(node) = self.get_context().find_local(name) {
-                                let node: NodeKey = node.clone();
+                            if let Some(node) = self.get_context().find_local(name).cloned() {
                                 let action: ArcOwnershipAction = match node.get_root() {
                                     NodeRoot::Parameter(_) => {
                                         ArcOwnershipAction::Retain { node: node.clone() }
@@ -778,12 +1254,16 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                     }
                 }
 
-                Ok(())
+                Ok(ArcFlowOutcome::Terminated)
             }
 
-            Ast::Unreachable { .. } => Ok(()),
+            Ast::Unreachable { .. } => Ok(ArcFlowOutcome::Terminated),
 
-            node => self.analyze_expr(node),
+            node => {
+                self.analyze_expr(node)?;
+
+                Ok(ArcFlowOutcome::Reachable)
+            }
         }
     }
 
@@ -808,9 +1288,32 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
 
         let result: Result<(), CompilationIssue> = expr::validate_node(self, node);
 
+        self.run_undefined_behavior(node);
         self.get_mut_context().leave_node();
 
         result
+    }
+}
+
+impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
+    fn merge_branch_snapshot(
+        &mut self,
+        merged: &mut Option<ArcFlowSnapshot>,
+        branch: ArcFlowSnapshot,
+    ) {
+        match merged {
+            None => {
+                *merged = Some(branch);
+            }
+            Some(existing) => {
+                let existing_snapshot: ArcFlowSnapshot = existing.clone();
+
+                self.get_mut_context().restore_flow(existing_snapshot);
+                self.get_mut_context().merge_flow(&branch);
+
+                *existing = self.get_context().snapshot_flow();
+            }
+        }
     }
 }
 
@@ -826,28 +1329,36 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
 }
 
 impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
-    fn is_arc_managed_type(&self, kind: &Type) -> bool {
+    fn classify_arc_type(&self, kind: &Type) -> ArcManagedType {
         let stripped: Type = kind.remove_all_constant_type();
 
         if !stripped.is_struct_type() {
-            return false;
+            return ArcManagedType::NotManaged;
         }
 
         let Some(name) = stripped.get_struct_name() else {
-            return false;
+            return ArcManagedType::NotManaged;
         };
 
         let Some(origin) = stripped.get_struct_origin() else {
-            return false;
+            return ArcManagedType::NotManaged;
         };
 
         let module_path: &str = origin.get_module_path();
 
         if module_path == "std::rt::weak" && name == "Weak" {
-            return false;
+            return ArcManagedType::Weak;
         }
 
-        !module_path.starts_with("std::")
+        if !module_path.starts_with("std::") {
+            return ArcManagedType::Strong;
+        }
+
+        if thrustc_typesystem::std_type::is_arc_std_moved_listed_module_or_type(&stripped) {
+            return ArcManagedType::StdUnmanaged;
+        }
+
+        ArcManagedType::Strong
     }
 
     fn is_arc_managed_reference_type(&self, kind: &Type) -> bool {
@@ -863,9 +1374,77 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
 
         self.is_arc_managed_type(subtype.as_ref())
     }
+
+    fn is_arc_managed_type(&self, kind: &Type) -> bool {
+        matches!(
+            self.classify_arc_type(kind),
+            ArcManagedType::Strong | ArcManagedType::Weak
+        )
+    }
 }
 
 impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
+    fn pointer_alias_from_expression(
+        &self,
+        expression: &Ast,
+    ) -> Option<(HashSet<ArcAliasTarget>, ArcAliasStatus)> {
+        let mut current: &Ast = expression;
+
+        loop {
+            match current {
+                Ast::Group { node, .. } => current = node,
+                Ast::As { from, .. } => current = from,
+                _ => break,
+            }
+        }
+
+        match current {
+            Ast::GetLocation { expr, .. } | Ast::Address { source: expr, .. } => {
+                let mut base: &Ast = expr;
+
+                loop {
+                    match base {
+                        Ast::Group { node, .. } => base = node,
+                        Ast::Property { source, .. } | Ast::Index { source, .. } => {
+                            base = source;
+                        }
+                        Ast::Deref { value, .. } => base = value,
+                        _ => break,
+                    }
+                }
+
+                let Ast::Reference { name, .. } = base else {
+                    return None;
+                };
+
+                let target_key: NodeKey = self.get_context().find_local(name)?.clone();
+
+                Some((
+                    HashSet::from([ArcAliasTarget::Slot(target_key)]),
+                    ArcAliasStatus::Active,
+                ))
+            }
+            Ast::Reference { name, .. } => {
+                let source_key: NodeKey = self.get_context().find_local(name)?.clone();
+
+                let targets: HashSet<ArcAliasTarget> = self
+                    .get_context()
+                    .get_aliases()
+                    .get_targets(&source_key)?
+                    .clone();
+
+                let status: ArcAliasStatus = self
+                    .get_context()
+                    .get_aliases()
+                    .get_status(&source_key)
+                    .unwrap_or(ArcAliasStatus::Unknown);
+
+                Some((targets, status))
+            }
+            _ => None,
+        }
+    }
+
     fn push_ownership_action(
         &mut self,
         node_id: NodeId,
@@ -885,6 +1464,20 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
 
         if let Some(state) = state {
             self.get_mut_context().set_state(node.clone(), state);
+        }
+
+        match &action {
+            ArcOwnershipAction::Move { node } | ArcOwnershipAction::Release { node } => {
+                self.get_mut_context()
+                    .get_mut_aliases()
+                    .mark_target_status(node, ArcAliasStatus::Dangling);
+            }
+            ArcOwnershipAction::Initialize { node } | ArcOwnershipAction::Retain { node } => {
+                self.get_mut_context()
+                    .get_mut_aliases()
+                    .mark_target_status(node, ArcAliasStatus::Active);
+            }
+            _ => {}
         }
 
         self.get_mut_table()
@@ -924,7 +1517,7 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                 continue;
             }
 
-            if thrustc_std::arc::is_arc_std_moved_listed_module_or_type(&stripped) {
+            if thrustc_typesystem::std_type::is_arc_std_moved_listed_module_or_type(&stripped) {
                 let module_path: &str = stripped
                     .get_struct_origin()
                     .map(|origin| origin.get_module_path())
@@ -970,7 +1563,7 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
         self.add_warning(CompilationIssue::Warning(
             CompilationIssueCode::W0039,
             format!(
-                "The standard type '{}' is not managed by ARC. ARC will not retain or release it automatically.",
+                "The standard type '{}' manages its own ownership, so ARC will not retain or release it automatically.",
                 target
             ),
             span,
@@ -1061,5 +1654,3 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
         &self.table
     }
 }
-
-

@@ -1,0 +1,20 @@
+// test-expect-error: E0064
+
+struct Node {
+    value: s32,
+}
+
+fn choose(flag: bool) Node {
+    var item: Node = new Node { value: 6 };
+
+    if flag {
+        return item;
+    }
+
+    item->value = 60;
+    return item;
+}
+
+fn main() s32 @public {
+    return 0;
+}

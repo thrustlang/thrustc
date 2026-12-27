@@ -1,0 +1,171 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::optional;
+import std::result;
+import std::tstring;
+
+fn makeRow(label: CString, count: usize) vec::Vector[tstring::TString] {
+    var row := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < count {
+        vec::push[tstring::TString](ref row, tstring::fromCString(label));
+        index = index + 1;
+    }
+
+    return row;
+}
+
+fn makeOptionalText(label: CString, present: bool) optional::Optional[tstring::TString] {
+    if present {
+        var text := tstring::fromCString(label);
+        tstring::appendCString(ref text, "-err");
+        return optional::some[tstring::TString](text);
+    }
+
+    return optional::none[tstring::TString]();
+}
+
+fn earlyChain(flag: bool) s32 {
+    var row := makeRow("early", 4);
+    var maybeError := makeOptionalText("early", true);
+    var outcome := result::newResult[vec::Vector[tstring::TString], optional::Optional[tstring::TString]](row, maybeError, true);
+    var copied := result::copyResult[vec::Vector[tstring::TString], optional::Optional[tstring::TString]](ref outcome);
+
+    if flag {
+        var copiedRow: vec::Vector[tstring::TString] = copied->value;
+
+        if vec::getLength[tstring::TString](ref copiedRow) != 4 { return 30; }
+
+        var first: tstring::TString = vec::at[tstring::TString](ref copiedRow, 0);
+
+        if tstring::len(ref first) != 5 { return 31; }
+
+        var failedError := makeOptionalText("early", false);
+        outcome = result::newResult[vec::Vector[tstring::TString], optional::Optional[tstring::TString]](
+            makeRow("ignored", 1),
+            failedError,
+            false
+        );
+
+        if result::isOk[vec::Vector[tstring::TString], optional::Optional[tstring::TString]](ref outcome) { return 32; }
+        if !result::isOk[vec::Vector[tstring::TString], optional::Optional[tstring::TString]](ref copied) { return 33; }
+
+        return 34;
+    }
+
+    var failedError := makeOptionalText("failure", true);
+    var failed := result::newResult[vec::Vector[tstring::TString], optional::Optional[tstring::TString]](
+        makeRow("inactive", 2),
+        failedError,
+        false
+    );
+
+    if result::isOk[vec::Vector[tstring::TString], optional::Optional[tstring::TString]](ref failed) { return 35; }
+
+    var failedCopy := result::copyResult[vec::Vector[tstring::TString], optional::Optional[tstring::TString]](ref failed);
+    var errorOpt: optional::Optional[tstring::TString] = result::getError[vec::Vector[tstring::TString], optional::Optional[tstring::TString]](ref failedCopy);
+
+    if !optional::isSome[tstring::TString](ref errorOpt) { return 36; }
+
+    var errorText: tstring::TString = optional::unwrap[tstring::TString](ref errorOpt);
+
+    if tstring::len(ref errorText) != 11 { return 37; }
+
+    var fallbackRow := makeRow("fallback", 3);
+    var picked: vec::Vector[tstring::TString] = result::unwrapOr[vec::Vector[tstring::TString], optional::Optional[tstring::TString]](ref failedCopy, fallbackRow);
+
+    if vec::getLength[tstring::TString](ref picked) != 3 { return 38; }
+
+    var pickedFirst: tstring::TString = vec::at[tstring::TString](ref picked, 0);
+
+    if tstring::len(ref pickedFirst) != 8 { return 39; }
+
+    var pickedMaybe: vec::Vector[tstring::TString] = result::valueOr[vec::Vector[tstring::TString], optional::Optional[tstring::TString]](ref outcome, makeRow("unused", 1));
+
+    if vec::getLength[tstring::TString](ref pickedMaybe) != 4 { return 40; }
+
+    return 0;
+}
+
+fn main() s32 @public {
+    if earlyChain(true) != 34 { return 1; }
+    if earlyChain(false) != 0 { return 2; }
+
+    var iteration: usize = 0;
+
+    while iteration < 24 {
+        var okText := tstring::fromCString("ok");
+        tstring::appendCString(ref okText, "-value");
+        var errRow := makeRow("err", 2 + (iteration % 4));
+        var outcome := result::newResult[tstring::TString, vec::Vector[tstring::TString]](
+            okText,
+            errRow,
+            (iteration % 2) == 0
+        );
+        var copied := result::copyResult[tstring::TString, vec::Vector[tstring::TString]](ref outcome);
+
+        if result::isOk[tstring::TString, vec::Vector[tstring::TString]](ref copied) != ((iteration % 2) == 0) { return 3; }
+
+        var fallbackText := tstring::fromCString("fallback");
+        var pickedText: tstring::TString = result::unwrapOr[tstring::TString, vec::Vector[tstring::TString]](ref copied, fallbackText);
+
+        if (iteration % 2) == 0 {
+            if tstring::len(ref pickedText) != 8 { return 4; }
+            if !tstring::startsWith(ref pickedText, "ok-") { return 5; }
+        } else {
+            if tstring::len(ref pickedText) != 8 { return 6; }
+            if !tstring::startsWith(ref pickedText, "fall") { return 7; }
+        }
+
+        var errCopy: vec::Vector[tstring::TString] = result::getError[tstring::TString, vec::Vector[tstring::TString]](ref copied);
+
+        if vec::getLength[tstring::TString](ref errCopy) != 2 + (iteration % 4) { return 8; }
+
+        var firstErr: tstring::TString = vec::at[tstring::TString](ref errCopy, 0);
+
+        if tstring::len(ref firstErr) != 3 { return 9; }
+
+        var nextOutcome := result::newResult[tstring::TString, vec::Vector[tstring::TString]](
+            tstring::fromCString("next-ok"),
+            makeRow("next", 1),
+            (iteration % 2) != 0
+        );
+        outcome = nextOutcome;
+
+        if result::isOk[tstring::TString, vec::Vector[tstring::TString]](ref outcome) != ((iteration % 2) != 0) { return 10; }
+        if result::isOk[tstring::TString, vec::Vector[tstring::TString]](ref copied) != ((iteration % 2) == 0) { return 11; }
+
+        iteration = iteration + 1;
+    }
+
+    var maybeText := makeOptionalText("nested", true);
+    var inner := result::newResult[optional::Optional[tstring::TString], vec::Vector[tstring::TString]](
+        maybeText,
+        makeRow("inner", 2),
+        true
+    );
+    var outer := optional::some[result::Result[optional::Optional[tstring::TString], vec::Vector[tstring::TString]]](inner);
+
+    if !optional::isSome[result::Result[optional::Optional[tstring::TString], vec::Vector[tstring::TString]]](ref outer) { return 12; }
+
+    var innerOut: result::Result[optional::Optional[tstring::TString], vec::Vector[tstring::TString]] = optional::unwrap[result::Result[optional::Optional[tstring::TString], vec::Vector[tstring::TString]]](ref outer);
+
+    if !result::isOk[optional::Optional[tstring::TString], vec::Vector[tstring::TString]](ref innerOut) { return 13; }
+
+    var innerOpt: optional::Optional[tstring::TString] = innerOut->value;
+
+    if !optional::isSome[tstring::TString](ref innerOpt) { return 14; }
+
+    var innerText: tstring::TString = optional::unwrap[tstring::TString](ref innerOpt);
+
+    if tstring::len(ref innerText) != 10 { return 15; }
+
+    var innerErr: vec::Vector[tstring::TString] = innerOut->error;
+
+    if vec::getLength[tstring::TString](ref innerErr) != 2 { return 16; }
+
+    return 0;
+}

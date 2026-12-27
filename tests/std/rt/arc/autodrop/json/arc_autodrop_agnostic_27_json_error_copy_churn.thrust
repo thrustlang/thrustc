@@ -1,0 +1,110 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::json::json_error;
+import std::json::json_file;
+import std::json::json_parser;
+import std::json::json_value;
+import std::optional;
+
+fn main() s32 @public {
+    var recycled: json_file::JsonFile = json_parser::parseCString("{\"seed\":1}");
+
+    if !json_value::isOk(ref recycled) { return 1; }
+
+    var iteration: usize = 0;
+
+    while iteration < 8 {
+        var empty: json_file::JsonFile = json_parser::parseCString("");
+
+        if json_value::isOk(ref empty) { return 2; }
+        if json_value::errorKind(ref empty) != json_error::JsonErrorKind=>UnexpectedEnd { return 3; }
+        if !json_value::hasError(ref empty) { return 4; }
+
+        var emptyCopy: json_file::JsonFile = json_file::copyJsonFile(ref empty);
+
+        if json_value::isOk(ref emptyCopy) { return 5; }
+        if json_value::errorKind(ref emptyCopy) != json_error::JsonErrorKind=>UnexpectedEnd { return 6; }
+
+        var badObject: json_file::JsonFile = json_parser::parseCString("{\"a\" 1}");
+
+        if json_value::isOk(ref badObject) { return 7; }
+        if json_value::errorKind(ref badObject) != json_error::JsonErrorKind=>UnexpectedToken { return 8; }
+
+        var badObjectCopy: json_file::JsonFile = json_file::copyJsonFile(ref badObject);
+
+        if json_value::isOk(ref badObjectCopy) { return 9; }
+        if json_value::errorKind(ref badObjectCopy) != json_error::JsonErrorKind=>UnexpectedToken { return 10; }
+
+        var badEscape: json_file::JsonFile = json_parser::parseCString("\"\\q\"");
+
+        if json_value::isOk(ref badEscape) { return 11; }
+        if json_value::errorKind(ref badEscape) != json_error::JsonErrorKind=>InvalidEscape { return 12; }
+
+        var badEscapeCopy: json_file::JsonFile = json_file::copyJsonFile(ref badEscape);
+
+        if json_value::isOk(ref badEscapeCopy) { return 13; }
+        if json_value::errorKind(ref badEscapeCopy) != json_error::JsonErrorKind=>InvalidEscape { return 14; }
+
+        var duplicate: json_file::JsonFile = json_parser::parseCStringStrict("{\"a\":1,\"a\":2}");
+
+        if json_value::isOk(ref duplicate) { return 15; }
+        if json_value::errorKind(ref duplicate) != json_error::JsonErrorKind=>DuplicateKey { return 16; }
+
+        var duplicateCopy: json_file::JsonFile = json_file::copyJsonFile(ref duplicate);
+
+        if json_value::isOk(ref duplicateCopy) { return 17; }
+        if json_value::errorKind(ref duplicateCopy) != json_error::JsonErrorKind=>DuplicateKey { return 18; }
+
+        var tooDeep: json_file::JsonFile = json_parser::parseCStringWithDepth("[[[0]]]", 2);
+
+        if json_value::isOk(ref tooDeep) { return 19; }
+        if json_value::errorKind(ref tooDeep) != json_error::JsonErrorKind=>DepthLimit { return 20; }
+        if json_value::errorLine(ref tooDeep) < 1 { return 21; }
+        if json_value::errorColumn(ref tooDeep) < 1 { return 22; }
+
+        var tooDeepCopy: json_file::JsonFile = json_file::copyJsonFile(ref tooDeep);
+
+        if json_value::isOk(ref tooDeepCopy) { return 23; }
+        if json_value::errorKind(ref tooDeepCopy) != json_error::JsonErrorKind=>DepthLimit { return 24; }
+
+        recycled = json_parser::parseCString("{\"ok\":{\"items\":[1,2,3]},\"tail\":\"end\"}");
+
+        if !json_value::isOk(ref recycled) { return 25; }
+
+        var recycledRoot: u32 = json_value::root(ref recycled);
+        var okNode: u32 = json_value::atKey(ref recycled, recycledRoot, "ok");
+
+        if okNode == json_value::JSON_NONE { return 26; }
+
+        var items: u32 = json_value::atKey(ref recycled, okNode, "items");
+
+        if items == json_value::JSON_NONE { return 27; }
+
+        var itemCount: optional::Optional[usize] = json_value::arrayLengthAt(ref recycled, items);
+
+        if !optional::isSome[usize](ref itemCount) { return 28; }
+        if optional::unwrap[usize](ref itemCount) != 3 { return 29; }
+
+        var okCopy: json_file::JsonFile = json_file::copyJsonFile(ref recycled);
+
+        if !json_value::isOk(ref okCopy) { return 30; }
+
+        var copiedOk: u32 = json_value::atKey(ref okCopy, json_value::root(ref okCopy), "ok");
+
+        if copiedOk == json_value::JSON_NONE { return 31; }
+
+        recycled = json_parser::parseCString("{\"a\":");
+
+        if json_value::isOk(ref recycled) { return 32; }
+        if !json_value::hasError(ref recycled) { return 33; }
+
+        var brokenCopy: json_file::JsonFile = json_file::copyJsonFile(ref recycled);
+
+        if json_value::isOk(ref brokenCopy) { return 34; }
+
+        iteration = iteration + 1;
+    }
+
+    return 0;
+}

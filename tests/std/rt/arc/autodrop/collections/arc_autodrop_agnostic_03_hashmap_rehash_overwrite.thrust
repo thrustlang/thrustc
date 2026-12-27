@@ -1,0 +1,243 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::hashmap;
+import std::collections::vector as vec;
+import std::tstring;
+
+fn main() s32 @public {
+    var scores := hashmap::withCapacity[s32, s32](4);
+    var index: usize = 0;
+
+    while index < 100 {
+        var key: s32 = index as s32;
+
+        if !hashmap::insert[s32, s32](ref scores, (ref key) as ptr, (index as s32) * 3) { return 1; }
+        index = index + 1;
+    }
+
+    if hashmap::getLength[s32, s32](ref scores) != 100 { return 2; }
+
+    index = 0;
+    while index < 100 {
+        var key: s32 = index as s32;
+        var found: ptr[s32] = hashmap::get[s32, s32](ref scores, (ref key) as ptr);
+
+        if found == nullptr { return 3; }
+        if found->[0] != (index as s32) * 3 { return 4; }
+        index = index + 1;
+    }
+
+    index = 0;
+    while index < 34 {
+        var key: s32 = (index * 3) as s32;
+
+        if hashmap::insert[s32, s32](ref scores, (ref key) as ptr, 0 - (index as s32)) { return 5; }
+        index = index + 1;
+    }
+
+    if hashmap::getLength[s32, s32](ref scores) != 100 { return 6; }
+
+    index = 0;
+    while index < 50 {
+        var key: s32 = index as s32;
+
+        if !hashmap::remove[s32, s32](ref scores, (ref key) as ptr) { return 7; }
+        if hashmap::containsKey[s32, s32](ref scores, (ref key) as ptr) { return 8; }
+
+        var missing: ptr[s32] = hashmap::get[s32, s32](ref scores, (ref key) as ptr);
+
+        if missing != nullptr { return 9; }
+        if hashmap::remove[s32, s32](ref scores, (ref key) as ptr) { return 10; }
+        index = index + 1;
+    }
+
+    if hashmap::getLength[s32, s32](ref scores) != 50 { return 11; }
+
+    index = 0;
+    while index < 50 {
+        var key: s32 = index as s32;
+
+        if !hashmap::insert[s32, s32](ref scores, (ref key) as ptr, (index as s32) + 1000) { return 12; }
+        index = index + 1;
+    }
+
+    if hashmap::getLength[s32, s32](ref scores) != 100 { return 13; }
+
+    var keyZero: s32 = 0;
+    var keySeven: s32 = 7;
+    var keyFortyNine: s32 = 49;
+    var keyFifty: s32 = 50;
+    var keyNinetyNine: s32 = 99;
+
+    var foundZero: ptr[s32] = hashmap::get[s32, s32](ref scores, (ref keyZero) as ptr);
+
+    if foundZero == nullptr { return 14; }
+    if foundZero->[0] != 1000 { return 15; }
+
+    var foundFortyNine: ptr[s32] = hashmap::get[s32, s32](ref scores, (ref keyFortyNine) as ptr);
+
+    if foundFortyNine == nullptr { return 16; }
+    if foundFortyNine->[0] != 1049 { return 17; }
+
+    var foundFifty: ptr[s32] = hashmap::get[s32, s32](ref scores, (ref keyFifty) as ptr);
+
+    if foundFifty == nullptr { return 18; }
+    if foundFifty->[0] != 150 { return 19; }
+
+    var foundNinetyNine: ptr[s32] = hashmap::get[s32, s32](ref scores, (ref keyNinetyNine) as ptr);
+
+    if foundNinetyNine == nullptr { return 20; }
+    if foundNinetyNine->[0] != -33 { return 21; }
+
+    var copiedScores := hashmap::copyHashMap[s32, s32](ref scores);
+
+    if !hashmap::remove[s32, s32](ref scores, (ref keySeven) as ptr) { return 22; }
+    if hashmap::getLength[s32, s32](ref scores) != 99 { return 23; }
+    if hashmap::getLength[s32, s32](ref copiedScores) != 100 { return 24; }
+
+    var copiedSeven: ptr[s32] = hashmap::get[s32, s32](ref copiedScores, (ref keySeven) as ptr);
+
+    if copiedSeven == nullptr { return 25; }
+    if copiedSeven->[0] != 1007 { return 26; }
+
+    hashmap::clear[s32, s32](ref scores);
+
+    if hashmap::getLength[s32, s32](ref scores) != 0 { return 27; }
+    if !hashmap::isEmpty[s32, s32](ref scores) { return 28; }
+    if hashmap::getLength[s32, s32](ref copiedScores) != 100 { return 29; }
+
+    var copiedZero: ptr[s32] = hashmap::get[s32, s32](ref copiedScores, (ref keyZero) as ptr);
+
+    if copiedZero == nullptr { return 30; }
+    if copiedZero->[0] != 1000 { return 31; }
+
+    var words := hashmap::withCapacity[tstring::TString, s32](4);
+    var wordKey := tstring::fromCString("key");
+
+    index = 0;
+    while index < 48 {
+        if !hashmap::insert[tstring::TString, s32](ref words, (ref wordKey) as ptr, index as s32) { return 32; }
+        tstring::appendCString(ref wordKey, "x");
+        index = index + 1;
+    }
+
+    if hashmap::getLength[tstring::TString, s32](ref words) != 48 { return 33; }
+
+    var probe := tstring::fromCString("key");
+
+    index = 0;
+    while index < 48 {
+        if index == 0 || index == 17 || index == 47 {
+            var found: ptr[s32] = hashmap::get[tstring::TString, s32](ref words, (ref probe) as ptr);
+
+            if found == nullptr { return 34; }
+            if found->[0] != index as s32 { return 35; }
+        }
+        tstring::appendCString(ref probe, "x");
+        index = index + 1;
+    }
+
+    var duplicateKey := tstring::fromCString("key");
+
+    index = 0;
+    while index < 47 {
+        tstring::appendCString(ref duplicateKey, "x");
+        index = index + 1;
+    }
+
+    if hashmap::insert[tstring::TString, s32](ref words, (ref duplicateKey) as ptr, 999) { return 36; }
+    if hashmap::getLength[tstring::TString, s32](ref words) != 48 { return 37; }
+
+    var duplicateFound: ptr[s32] = hashmap::get[tstring::TString, s32](ref words, (ref duplicateKey) as ptr);
+
+    if duplicateFound == nullptr { return 38; }
+    if duplicateFound->[0] != 999 { return 39; }
+
+    var removeProbe := tstring::fromCString("key");
+
+    index = 0;
+    while index < 48 {
+        if index == 0 || index == 10 || index == 47 {
+            if !hashmap::remove[tstring::TString, s32](ref words, (ref removeProbe) as ptr) { return 40; }
+            if hashmap::containsKey[tstring::TString, s32](ref words, (ref removeProbe) as ptr) { return 41; }
+            if hashmap::get[tstring::TString, s32](ref words, (ref removeProbe) as ptr) != nullptr { return 42; }
+        }
+        tstring::appendCString(ref removeProbe, "x");
+        index = index + 1;
+    }
+
+    if hashmap::getLength[tstring::TString, s32](ref words) != 45 { return 43; }
+
+    var reinsertProbe := tstring::fromCString("key");
+
+    index = 0;
+    while index < 48 {
+        if index == 0 || index == 10 || index == 47 {
+            if !hashmap::insert[tstring::TString, s32](ref words, (ref reinsertProbe) as ptr, 5000 + (index as s32)) { return 44; }
+        }
+        tstring::appendCString(ref reinsertProbe, "x");
+        index = index + 1;
+    }
+
+    if hashmap::getLength[tstring::TString, s32](ref words) != 48 { return 45; }
+
+    var reinsertedProbe := tstring::fromCString("key");
+
+    index = 0;
+    while index < 10 {
+        tstring::appendCString(ref reinsertedProbe, "x");
+        index = index + 1;
+    }
+
+    var reinsertedFound: ptr[s32] = hashmap::get[tstring::TString, s32](ref words, (ref reinsertedProbe) as ptr);
+
+    if reinsertedFound == nullptr { return 46; }
+    if reinsertedFound->[0] != 5010 { return 47; }
+
+    var named := hashmap::newHashMap[tstring::TString, tstring::TString]();
+    var alpha := tstring::fromCString("alpha");
+    var beta := tstring::fromCString("beta");
+    var gamma := tstring::fromCString("gamma");
+
+    if !hashmap::insert[tstring::TString, tstring::TString](ref named, (ref alpha) as ptr, tstring::fromCString("one")) { return 48; }
+    if hashmap::insert[tstring::TString, tstring::TString](ref named, (ref alpha) as ptr, tstring::fromCString("updated")) { return 49; }
+    if !hashmap::insert[tstring::TString, tstring::TString](ref named, (ref beta) as ptr, tstring::fromCString("two")) { return 50; }
+    if !hashmap::insert[tstring::TString, tstring::TString](ref named, (ref gamma) as ptr, tstring::fromCString("three")) { return 51; }
+    if hashmap::getLength[tstring::TString, tstring::TString](ref named) != 3 { return 52; }
+
+    var alphaFound: ptr[tstring::TString] = hashmap::get[tstring::TString, tstring::TString](ref named, (ref alpha) as ptr);
+
+    if alphaFound == nullptr { return 53; }
+
+    var alphaText: tstring::TString = alphaFound->[0];
+
+    if tstring::len(ref alphaText) != 7 { return 54; }
+
+    var keys := hashmap::getKeys[tstring::TString, tstring::TString](ref named);
+
+    if vec::getLength[tstring::TString](ref keys) != 3 { return 55; }
+
+    var values := hashmap::getValues[tstring::TString, tstring::TString](ref named);
+
+    if vec::getLength[tstring::TString](ref values) != 3 { return 56; }
+
+    index = 0;
+    while index < vec::getLength[tstring::TString](ref values) {
+        var text: tstring::TString = vec::at[tstring::TString](ref values, index);
+
+        if tstring::len(ref text) < 3 { return 57; }
+        index = index + 1;
+    }
+
+    if !hashmap::remove[tstring::TString, tstring::TString](ref named, (ref alpha) as ptr) { return 58; }
+    if hashmap::containsKey[tstring::TString, tstring::TString](ref named, (ref alpha) as ptr) { return 59; }
+    if hashmap::remove[tstring::TString, tstring::TString](ref named, (ref alpha) as ptr) { return 60; }
+
+    hashmap::clear[tstring::TString, tstring::TString](ref named);
+
+    if !hashmap::isEmpty[tstring::TString, tstring::TString](ref named) { return 61; }
+    if hashmap::getLength[tstring::TString, tstring::TString](ref named) != 0 { return 62; }
+
+    return 0;
+}

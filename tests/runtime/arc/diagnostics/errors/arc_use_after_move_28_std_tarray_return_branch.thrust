@@ -1,0 +1,18 @@
+// test-expect-error: E0064
+
+import std::collections::tarray;
+
+fn choose(flag: bool) tarray::TArray[s32] {
+    var raw: array[s32; 2] = fixed[1, 2];
+    var value := tarray::fromPointer[s32]((ref raw) as ptr[s32], 2);
+
+    if flag {
+        return value;
+    }
+
+    return value;
+}
+
+fn main() s32 @public {
+    return 0;
+}

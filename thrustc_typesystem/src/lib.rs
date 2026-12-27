@@ -25,6 +25,7 @@ mod impls;
 mod native_vector;
 mod pointer_dereference;
 mod pointer_type;
+pub mod std_type;
 mod structure_type;
 pub mod traits;
 mod type_cast;

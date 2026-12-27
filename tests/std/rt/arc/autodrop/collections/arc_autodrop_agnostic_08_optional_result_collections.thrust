@@ -1,0 +1,170 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::queue;
+import std::collections::vector as vec;
+import std::optional;
+import std::result;
+import std::tstring;
+
+fn makeWords(text: CString, count: usize) vec::Vector[tstring::TString] {
+    var words := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < count {
+        vec::push[tstring::TString](ref words, tstring::fromCString(text));
+        index = index + 1;
+    }
+
+    return words;
+}
+
+fn makeNumbers(count: usize) queue::Queue[s32] {
+    var numbers := queue::newQueue[s32]();
+    var index: usize = 0;
+
+    while index < count {
+        queue::enqueue[s32](ref numbers, index as s32);
+        index = index + 1;
+    }
+
+    return numbers;
+}
+
+fn nestedEarly(flag: bool) s32 {
+    var maybe := optional::some[vec::Vector[tstring::TString]](makeWords("early", 2));
+    var outcome := result::newResult[queue::Queue[s32], tstring::TString](
+        makeNumbers(3),
+        tstring::fromCString("error"),
+        true
+    );
+
+    if flag {
+        var words: vec::Vector[tstring::TString] = optional::unwrap[vec::Vector[tstring::TString]](ref maybe);
+
+        if vec::getLength[tstring::TString](ref words) != 2 { return 60; }
+
+        var numbers: queue::Queue[s32] = outcome->value;
+
+        if queue::getLength[s32](ref numbers) != 3 { return 61; }
+
+        return 62;
+    }
+
+    var numbers: queue::Queue[s32] = outcome->value;
+
+    if queue::getLength[s32](ref numbers) != 3 { return 63; }
+
+    var words: vec::Vector[tstring::TString] = optional::unwrap[vec::Vector[tstring::TString]](ref maybe);
+
+    if vec::getLength[tstring::TString](ref words) != 2 { return 64; }
+
+    return 0;
+}
+
+fn main() s32 @public {
+    var maybeWords := optional::some[vec::Vector[tstring::TString]](makeWords("word", 3));
+
+    if !optional::isSome[vec::Vector[tstring::TString]](ref maybeWords) { return 1; }
+
+    var previous := optional::replace[vec::Vector[tstring::TString]](ref maybeWords, makeWords("next", 5));
+
+    if !optional::isSome[vec::Vector[tstring::TString]](ref previous) { return 2; }
+
+    var previousWords: vec::Vector[tstring::TString] = optional::unwrap[vec::Vector[tstring::TString]](ref previous);
+    var currentWords: vec::Vector[tstring::TString] = optional::unwrap[vec::Vector[tstring::TString]](ref maybeWords);
+
+    if vec::getLength[tstring::TString](ref previousWords) != 3 { return 3; }
+    if vec::getLength[tstring::TString](ref currentWords) != 5 { return 4; }
+
+    var taken := optional::take[vec::Vector[tstring::TString]](ref maybeWords);
+
+    if optional::isSome[vec::Vector[tstring::TString]](ref maybeWords) { return 5; }
+    if !optional::isSome[vec::Vector[tstring::TString]](ref taken) { return 6; }
+
+    var takenWords: vec::Vector[tstring::TString] = optional::unwrap[vec::Vector[tstring::TString]](ref taken);
+
+    if vec::getLength[tstring::TString](ref takenWords) != 5 { return 7; }
+
+    optional::clear[vec::Vector[tstring::TString]](ref taken);
+
+    if optional::hasValue[vec::Vector[tstring::TString]](ref taken) { return 8; }
+
+    var maybeQueue := optional::some[queue::Queue[s32]](makeNumbers(4));
+    var numbers: queue::Queue[s32] = optional::unwrap[queue::Queue[s32]](ref maybeQueue);
+
+    if queue::getLength[s32](ref numbers) != 4 { return 9; }
+    if queue::front[s32](ref numbers) != 0 { return 10; }
+    if queue::back[s32](ref numbers) != 3 { return 11; }
+
+    var okResult := result::newResult[vec::Vector[tstring::TString], tstring::TString](
+        makeWords("ok", 6),
+        tstring::fromCString("failure"),
+        true
+    );
+
+    if !result::isOk[vec::Vector[tstring::TString], tstring::TString](ref okResult) { return 12; }
+    if result::isError[vec::Vector[tstring::TString], tstring::TString](ref okResult) { return 13; }
+
+    var valueWords: vec::Vector[tstring::TString] = result::unwrapOr[vec::Vector[tstring::TString], tstring::TString](
+        ref okResult,
+        makeWords("fallback", 1)
+    );
+
+    if vec::getLength[tstring::TString](ref valueWords) != 6 { return 14; }
+
+    var orWords: vec::Vector[tstring::TString] = result::valueOr[vec::Vector[tstring::TString], tstring::TString](
+        ref okResult,
+        makeWords("unused", 2)
+    );
+
+    if vec::getLength[tstring::TString](ref orWords) != 6 { return 15; }
+
+    var failed := result::newResult[queue::Queue[s32], vec::Vector[tstring::TString]](
+        makeNumbers(2),
+        makeWords("err", 3),
+        false
+    );
+
+    if result::isOk[queue::Queue[s32], vec::Vector[tstring::TString]](ref failed) { return 16; }
+    if !result::isError[queue::Queue[s32], vec::Vector[tstring::TString]](ref failed) { return 17; }
+
+    var errorWords: vec::Vector[tstring::TString] = result::getError[queue::Queue[s32], vec::Vector[tstring::TString]](ref failed);
+
+    if vec::getLength[tstring::TString](ref errorWords) != 3 { return 18; }
+
+    var recovered: queue::Queue[s32] = result::unwrapOr[queue::Queue[s32], vec::Vector[tstring::TString]](
+        ref failed,
+        makeNumbers(7)
+    );
+
+    if queue::getLength[s32](ref recovered) != 7 { return 19; }
+
+    var nestedMaybe := optional::some[result::Result[vec::Vector[tstring::TString], tstring::TString]](
+        result::newResult[vec::Vector[tstring::TString], tstring::TString](
+            makeWords("deep", 4),
+            tstring::fromCString("bad"),
+            true
+        )
+    );
+
+    if !optional::isSome[result::Result[vec::Vector[tstring::TString], tstring::TString]](ref nestedMaybe) { return 20; }
+
+    var innerResult: result::Result[vec::Vector[tstring::TString], tstring::TString] =
+        optional::unwrap[result::Result[vec::Vector[tstring::TString], tstring::TString]](ref nestedMaybe);
+
+    if !result::isOk[vec::Vector[tstring::TString], tstring::TString](ref innerResult) { return 21; }
+
+    var deepWords: vec::Vector[tstring::TString] = innerResult->value;
+
+    if vec::getLength[tstring::TString](ref deepWords) != 4 { return 22; }
+
+    var firstWord: tstring::TString = vec::at[tstring::TString](ref deepWords, 0);
+
+    if tstring::len(ref firstWord) != 4 { return 23; }
+
+    if nestedEarly(true) != 62 { return 24; }
+    if nestedEarly(false) != 0 { return 25; }
+
+    return 0;
+}

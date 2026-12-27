@@ -1,0 +1,115 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::result;
+import std::tstring;
+
+fn makeLabel(prefix: CString, count: usize) tstring::TString {
+    var text := tstring::fromCString(prefix);
+    var index: usize = 0;
+
+    while index < count {
+        tstring::appendCString(ref text, ".");
+        index = index + 1;
+    }
+
+    return text;
+}
+
+fn main() s32 @public {
+    var carried := result::newResult[tstring::TString, tstring::TString](
+        makeLabel("seed", 1),
+        makeLabel("err", 1),
+        true
+    );
+    var index: usize = 0;
+
+    while index < 80 {
+        var valueCount: usize = index % 6;
+        var errorCount: usize = (index * 2) % 7;
+        var value := makeLabel("ok", valueCount);
+        var error := makeLabel("err", errorCount);
+        var isOk: bool = (index % 3) != 0;
+        var outcome := result::newResult[tstring::TString, tstring::TString](
+            value,
+            error,
+            isOk
+        );
+
+        if result::isOk[tstring::TString, tstring::TString](ref outcome) != isOk { return 1; }
+        if result::isError[tstring::TString, tstring::TString](ref outcome) == isOk { return 2; }
+
+        var copied := result::copyResult[tstring::TString, tstring::TString](ref outcome);
+
+        if result::isOk[tstring::TString, tstring::TString](ref copied) != isOk { return 3; }
+
+        var fallback := tstring::fromCString("fallback");
+        var chosen := result::unwrapOr[tstring::TString, tstring::TString](ref copied, fallback);
+
+        if isOk {
+            if tstring::len(ref chosen) != 2 + valueCount { return 4; }
+            if !tstring::startsWith(ref chosen, "ok") { return 5; }
+        } else {
+            if tstring::len(ref chosen) != 8 { return 6; }
+            if !tstring::startsWith(ref chosen, "fallback") { return 7; }
+        }
+
+        var errorCopy: tstring::TString =
+            result::getError[tstring::TString, tstring::TString](ref copied);
+
+        if tstring::len(ref errorCopy) != 3 + errorCount { return 8; }
+
+        var viaValueOr := result::valueOr[tstring::TString, tstring::TString](
+            ref outcome,
+            tstring::fromCString("other")
+        );
+
+        if isOk {
+            if tstring::len(ref viaValueOr) != 2 + valueCount { return 9; }
+        } else {
+            if tstring::len(ref viaValueOr) != 5 { return 10; }
+        }
+
+        carried = outcome;
+        index = index + 1;
+    }
+
+    if !result::isOk[tstring::TString, tstring::TString](ref carried) { return 11; }
+
+    var finalValue := result::unwrapOr[tstring::TString, tstring::TString](
+        ref carried,
+        tstring::fromCString("unused")
+    );
+
+    if tstring::len(ref finalValue) != 3 { return 12; }
+
+    var finalError: tstring::TString =
+        result::getError[tstring::TString, tstring::TString](ref carried);
+
+    if tstring::len(ref finalError) != 7 { return 13; }
+
+    var snapshot := result::copyResult[tstring::TString, tstring::TString](ref carried);
+
+    carried = result::newResult[tstring::TString, tstring::TString](
+        makeLabel("ignored", 1),
+        makeLabel("boom", 0),
+        false
+    );
+
+    if result::isOk[tstring::TString, tstring::TString](ref carried) { return 14; }
+    if !result::isOk[tstring::TString, tstring::TString](ref snapshot) { return 15; }
+
+    var snapshotValue := result::unwrapOr[tstring::TString, tstring::TString](
+        ref snapshot,
+        tstring::fromCString("missing")
+    );
+
+    if tstring::len(ref snapshotValue) != 3 { return 16; }
+
+    var carriedError: tstring::TString =
+        result::getError[tstring::TString, tstring::TString](ref carried);
+
+    if tstring::len(ref carriedError) != 4 { return 17; }
+
+    return 0;
+}

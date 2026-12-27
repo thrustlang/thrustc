@@ -1,0 +1,119 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::hashset;
+import std::tstring;
+
+fn main() s32 @public {
+    var set := hashset::withCapacity[tstring::TString](4);
+    var key := tstring::fromCString("root");
+    var index: usize = 0;
+
+    while index < 64 {
+        if !hashset::insert[tstring::TString](ref set, (ref key) as ptr) { return 1; }
+        tstring::appendCString(ref key, "a");
+        index = index + 1;
+    }
+
+    if hashset::getLength[tstring::TString](ref set) != 64 { return 2; }
+    if hashset::isEmpty[tstring::TString](ref set) { return 3; }
+
+    var duplicateKey := tstring::fromCString("root");
+
+    index = 0;
+    while index < 63 {
+        tstring::appendCString(ref duplicateKey, "a");
+        index = index + 1;
+    }
+
+    if hashset::insert[tstring::TString](ref set, (ref duplicateKey) as ptr) { return 4; }
+    if hashset::getLength[tstring::TString](ref set) != 64 { return 5; }
+    if !hashset::contains[tstring::TString](ref set, (ref duplicateKey) as ptr) { return 6; }
+
+    var copy := hashset::copyHashSet[tstring::TString](ref set);
+
+    if hashset::getLength[tstring::TString](ref copy) != 64 { return 7; }
+
+    var probe := tstring::fromCString("root");
+
+    index = 0;
+    while index < 64 {
+        if (index % 3) == 0 {
+            if !hashset::remove[tstring::TString](ref set, (ref probe) as ptr) { return 8; }
+            if hashset::contains[tstring::TString](ref set, (ref probe) as ptr) { return 9; }
+            if hashset::remove[tstring::TString](ref set, (ref probe) as ptr) { return 10; }
+            if !hashset::contains[tstring::TString](ref copy, (ref probe) as ptr) { return 11; }
+        }
+        tstring::appendCString(ref probe, "a");
+        index = index + 1;
+    }
+
+    if hashset::getLength[tstring::TString](ref set) != 42 { return 12; }
+    if hashset::getLength[tstring::TString](ref copy) != 64 { return 13; }
+
+    var reinsert := tstring::fromCString("root");
+
+    index = 0;
+    while index < 64 {
+        if (index % 3) == 0 {
+            if !hashset::insert[tstring::TString](ref set, (ref reinsert) as ptr) { return 14; }
+        }
+        tstring::appendCString(ref reinsert, "a");
+        index = index + 1;
+    }
+
+    if hashset::getLength[tstring::TString](ref set) != 64 { return 15; }
+
+    var verify := tstring::fromCString("root");
+
+    index = 0;
+    while index < 64 {
+        if !hashset::contains[tstring::TString](ref set, (ref verify) as ptr) { return 16; }
+        tstring::appendCString(ref verify, "a");
+        index = index + 1;
+    }
+
+    var numbers := hashset::withCapacity[s32](4);
+
+    index = 0;
+    while index < 80 {
+        var number: s32 = index as s32;
+
+        if !hashset::insert[s32](ref numbers, (ref number) as ptr) { return 17; }
+        index = index + 1;
+    }
+
+    var duplicate: s32 = 0;
+
+    if hashset::insert[s32](ref numbers, (ref duplicate) as ptr) { return 18; }
+    if hashset::getLength[s32](ref numbers) != 80 { return 19; }
+
+    var numbersCopy := hashset::copyHashSet[s32](ref numbers);
+
+    if hashset::getLength[s32](ref numbersCopy) != 80 { return 20; }
+    if !hashset::remove[s32](ref numbers, (ref duplicate) as ptr) { return 21; }
+    if hashset::remove[s32](ref numbers, (ref duplicate) as ptr) { return 22; }
+    if hashset::getLength[s32](ref numbers) != 79 { return 23; }
+    if hashset::getLength[s32](ref numbersCopy) != 80 { return 24; }
+    if !hashset::contains[s32](ref numbersCopy, (ref duplicate) as ptr) { return 25; }
+
+    var check: s32 = 79;
+
+    if !hashset::contains[s32](ref numbers, (ref check) as ptr) { return 26; }
+    if !hashset::remove[s32](ref numbers, (ref check) as ptr) { return 27; }
+    if hashset::contains[s32](ref numbers, (ref check) as ptr) { return 28; }
+    if !hashset::contains[s32](ref numbersCopy, (ref check) as ptr) { return 29; }
+
+    hashset::clear[s32](ref numbers);
+
+    if !hashset::isEmpty[s32](ref numbers) { return 30; }
+    if hashset::getLength[s32](ref numbers) != 0 { return 31; }
+    if hashset::getLength[s32](ref numbersCopy) != 80 { return 32; }
+
+    hashset::clear[tstring::TString](ref copy);
+
+    if !hashset::isEmpty[tstring::TString](ref copy) { return 33; }
+    if hashset::getLength[tstring::TString](ref set) != 64 { return 34; }
+
+    return 0;
+}

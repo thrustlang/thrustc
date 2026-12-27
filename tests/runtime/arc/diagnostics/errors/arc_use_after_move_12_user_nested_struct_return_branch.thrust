@@ -1,0 +1,23 @@
+// test-expect-error: E0064
+
+struct Node {
+    value: s32,
+}
+
+struct Holder {
+    node: Node,
+}
+
+fn choose(flag: bool) Holder {
+    var holder: Holder = new Holder { node: new Node { value: 12 } };
+
+    if flag {
+        return holder;
+    }
+
+    return holder;
+}
+
+fn main() s32 @public {
+    return 0;
+}

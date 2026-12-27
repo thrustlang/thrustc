@@ -138,7 +138,9 @@ impl<'a, 'ctx> LLVMCodeGenContext<'a, 'ctx> {
         let variatic_context: LLVMVariaticContext =
             LLVMVariaticContext::new(module, context, builder, &llvm_target_triple, file, options);
 
-        let target_info: TargetInfo = TargetInfo::new(llvm_target_triple);
+        let mut target_info: TargetInfo = TargetInfo::new(llvm_target_triple);
+
+        target_info.set_arc_memory_safety_enabled(options.is_arc_memory_safety_enabled());
 
         let atomic_context: LLVMAtomicCodeGenContext<'ctx> =
             LLVMAtomicCodeGenContext::new(builder, target_data, file, options);

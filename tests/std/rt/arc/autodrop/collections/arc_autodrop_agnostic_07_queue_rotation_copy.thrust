@@ -1,0 +1,183 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::queue;
+import std::collections::vector as vec;
+import std::tstring;
+
+struct Task {
+    id: s32,
+    name: tstring::TString,
+    tags: vec::Vector[tstring::TString]
+}
+
+fn makeTask(id: s32, tagCount: usize, name: CString) Task {
+    var tags := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < tagCount {
+        vec::push[tstring::TString](ref tags, tstring::fromCString("tag"));
+        index = index + 1;
+    }
+
+    return new Task {
+        id: id,
+        name: tstring::fromCString(name),
+        tags: tags
+    };
+}
+
+fn queueEarly(flag: bool) s32 {
+    var names := queue::withCapacity[tstring::TString](2);
+    var index: usize = 0;
+
+    while index < 9 {
+        queue::enqueue[tstring::TString](ref names, tstring::fromCString("task"));
+        index = index + 1;
+    }
+
+    if flag {
+        var front: tstring::TString = queue::front[tstring::TString](ref names);
+
+        if tstring::len(ref front) != 4 { return 50; }
+
+        var first: tstring::TString = queue::dequeue[tstring::TString](ref names);
+
+        if tstring::len(ref first) != 4 { return 51; }
+        if queue::getLength[tstring::TString](ref names) != 8 { return 52; }
+
+        return 53;
+    }
+
+    var back: tstring::TString = queue::back[tstring::TString](ref names);
+
+    if tstring::len(ref back) != 4 { return 54; }
+
+    queue::clear[tstring::TString](ref names);
+
+    if !queue::isEmpty[tstring::TString](ref names) { return 55; }
+
+    return 0;
+}
+
+fn main() s32 @public {
+    var tasks := queue::withCapacity[Task](4);
+    var index: usize = 0;
+
+    while index < 75 {
+        queue::enqueue[Task](ref tasks, makeTask(index as s32, (index % 4) + 1, "task"));
+        index = index + 1;
+    }
+
+    if queue::getLength[Task](ref tasks) != 75 { return 1; }
+    if queue::getCapacity[Task](ref tasks) < 75 { return 2; }
+    if queue::isEmpty[Task](ref tasks) { return 3; }
+
+    var front: Task = queue::front[Task](ref tasks);
+
+    if front->id != 0 { return 4; }
+
+    var frontName: tstring::TString = front->name;
+
+    if tstring::len(ref frontName) != 4 { return 5; }
+
+    var frontTags: vec::Vector[tstring::TString] = front->tags;
+
+    if vec::getLength[tstring::TString](ref frontTags) != 1 { return 6; }
+
+    var back: Task = queue::back[Task](ref tasks);
+
+    if back->id != 74 { return 7; }
+
+    var backTags: vec::Vector[tstring::TString] = back->tags;
+
+    if vec::getLength[tstring::TString](ref backTags) != 3 { return 8; }
+
+    index = 0;
+    while index < 20 {
+        var removed: Task = queue::dequeue[Task](ref tasks);
+
+        if removed->id != index as s32 { return 9; }
+        if index == 0 {
+            var removedTags: vec::Vector[tstring::TString] = removed->tags;
+
+            if vec::getLength[tstring::TString](ref removedTags) != 1 { return 10; }
+        }
+        index = index + 1;
+    }
+
+    if queue::getLength[Task](ref tasks) != 55 { return 11; }
+
+    index = 0;
+    while index < 10 {
+        var old: Task = queue::dequeue[Task](ref tasks);
+        var oldTags: vec::Vector[tstring::TString] = old->tags;
+
+        if vec::getLength[tstring::TString](ref oldTags) == 0 { return 12; }
+
+        queue::enqueue[Task](ref tasks, makeTask(1000 + (index as s32), (index % 2) + 1, "new"));
+        index = index + 1;
+    }
+
+    if queue::getLength[Task](ref tasks) != 55 { return 13; }
+
+    var rotatedFront: Task = queue::front[Task](ref tasks);
+
+    if rotatedFront->id != 30 { return 14; }
+
+    var rotatedBack: Task = queue::back[Task](ref tasks);
+
+    if rotatedBack->id != 1009 { return 15; }
+
+    var rotatedName: tstring::TString = rotatedBack->name;
+
+    if tstring::len(ref rotatedName) != 3 { return 16; }
+
+    var numbers := queue::withCapacity[s32](2);
+    index = 0;
+
+    while index < 9 {
+        queue::enqueue[s32](ref numbers, index as s32);
+        index = index + 1;
+    }
+
+    var numbersCopy := queue::copyQueue[s32](ref numbers);
+
+    if queue::getLength[s32](ref numbers) != 9 { return 17; }
+    if queue::getLength[s32](ref numbersCopy) != 9 { return 18; }
+    if queue::front[s32](ref numbers) != 0 { return 19; }
+    if queue::front[s32](ref numbersCopy) != 0 { return 20; }
+    if queue::back[s32](ref numbers) != 8 { return 21; }
+    if queue::back[s32](ref numbersCopy) != 8 { return 22; }
+
+    var dequeued: s32 = queue::dequeue[s32](ref numbers);
+
+    if dequeued != 0 { return 23; }
+    if queue::getLength[s32](ref numbers) != 8 { return 24; }
+    if queue::getLength[s32](ref numbersCopy) != 9 { return 25; }
+    if queue::front[s32](ref numbersCopy) != 0 { return 26; }
+
+    queue::enqueue[s32](ref numbers, 77);
+
+    if queue::back[s32](ref numbers) != 77 { return 27; }
+    if queue::back[s32](ref numbersCopy) != 8 { return 28; }
+
+    queue::reserveCapacity[s32](ref numbers, 64);
+
+    if queue::getCapacity[s32](ref numbers) < 64 { return 29; }
+
+    queue::clear[s32](ref numbers);
+
+    if !queue::isEmpty[s32](ref numbers) { return 30; }
+    if queue::getLength[s32](ref numbersCopy) != 9 { return 31; }
+
+    queue::shrinkToFit[Task](ref tasks);
+    queue::clear[Task](ref tasks);
+
+    if !queue::isEmpty[Task](ref tasks) { return 32; }
+
+    if queueEarly(true) != 53 { return 33; }
+    if queueEarly(false) != 0 { return 34; }
+
+    return 0;
+}

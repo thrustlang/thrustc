@@ -1,0 +1,126 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::async;
+import std::collections::vector as vec;
+import std::tstring;
+
+fn textTask(result: ptr[tstring::TString], args: ptr, count: usize) u32 {
+    var text: tstring::TString = tstring::fromCString("seed-task");
+
+    result->[0] = text;
+
+    return async::POLL_READY;
+}
+
+fn rowTask(result: ptr[vec::Vector[tstring::TString]], args: ptr, count: usize) u32 {
+    var row := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < 5 {
+        vec::push[tstring::TString](ref row, tstring::fromCString("row-task"));
+        index = index + 1;
+    }
+
+    result->[0] = row;
+
+    return async::POLL_READY;
+}
+
+fn main() s32 @public {
+    var iteration: usize = 0;
+
+    while iteration < 6 {
+        var made: async::AsyncResult[async::Executor] = async::newExecutor(2, 16);
+
+        if !made->ok { return 1; }
+
+        var executor: async::Executor = made->value;
+        var textSpawn: async::AsyncResult[async::JoinHandle[tstring::TString]] =
+            async::spawn[tstring::TString](ref executor, textTask);
+
+        if !textSpawn->ok { return 2; }
+
+        var textHandle: async::JoinHandle[tstring::TString] = textSpawn->value;
+        var rowSpawn: async::AsyncResult[async::JoinHandle[vec::Vector[tstring::TString]]] =
+            async::spawn[vec::Vector[tstring::TString]](ref executor, rowTask);
+
+        if !rowSpawn->ok { return 3; }
+
+        var rowHandle: async::JoinHandle[vec::Vector[tstring::TString]] = rowSpawn->value;
+        var joinedText: async::AsyncResult[tstring::TString] =
+            async::join[tstring::TString](ref textHandle);
+
+        if !joinedText->ok { return 4; }
+
+        var joinedTextValue: tstring::TString = joinedText->value;
+
+        if tstring::len(ref joinedTextValue) != 9 { return 5; }
+
+        var joinedTextCopy: async::AsyncResult[tstring::TString] =
+            async::copyAsyncResult[tstring::TString](ref joinedText);
+
+        if !joinedTextCopy->ok { return 6; }
+
+        var copiedText: tstring::TString = joinedTextCopy->value;
+
+        if tstring::len(ref copiedText) != 9 { return 7; }
+        if !tstring::equals(ref joinedTextValue, ref copiedText) { return 8; }
+
+        var joinedRow: async::AsyncResult[vec::Vector[tstring::TString]] =
+            async::join[vec::Vector[tstring::TString]](ref rowHandle);
+
+        if !joinedRow->ok { return 9; }
+
+        var joinedRowValue: vec::Vector[tstring::TString] = joinedRow->value;
+
+        if vec::getLength[tstring::TString](ref joinedRowValue) != 5 { return 10; }
+
+        var rowFirst: tstring::TString =
+            vec::at[tstring::TString](ref joinedRowValue, 0);
+        var rowLast: tstring::TString =
+            vec::at[tstring::TString](ref joinedRowValue, 4);
+
+        if tstring::len(ref rowFirst) != 8 { return 11; }
+        if !tstring::equals(ref rowFirst, ref rowLast) { return 12; }
+
+        var joinedRowCopy: async::AsyncResult[vec::Vector[tstring::TString]] =
+            async::copyAsyncResult[vec::Vector[tstring::TString]](ref joinedRow);
+
+        if !joinedRowCopy->ok { return 13; }
+
+        var copiedRow: vec::Vector[tstring::TString] = joinedRowCopy->value;
+
+        if vec::getLength[tstring::TString](ref copiedRow) != 5 { return 14; }
+
+        joinedText = async::newAsyncResult[tstring::TString](
+            tstring::fromCString("overwritten"),
+            async::newAsyncError(async::AsyncErrorKind=>None, 0),
+            true
+        );
+
+        if !joinedText->ok { return 15; }
+
+        var replacedText: tstring::TString = joinedText->value;
+
+        if tstring::len(ref replacedText) != 11 { return 16; }
+
+        var pendingPoll: async::Poll[tstring::TString] = async::pollPending[tstring::TString]();
+
+        if pendingPoll->ready { return 17; }
+
+        pendingPoll = async::pollReady[tstring::TString](tstring::fromCString("done"));
+
+        if !pendingPoll->ready { return 18; }
+
+        var pendingText: tstring::TString = pendingPoll->value;
+
+        if tstring::len(ref pendingText) != 4 { return 19; }
+
+        async::shutdown(ref executor);
+
+        iteration = iteration + 1;
+    }
+
+    return 0;
+}

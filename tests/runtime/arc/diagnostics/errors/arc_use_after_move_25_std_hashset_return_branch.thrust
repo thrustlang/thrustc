@@ -1,0 +1,19 @@
+// test-expect-error: E0064
+
+import std::collections::hashset;
+
+fn choose(flag: bool) hashset::HashSet[u64] {
+    var value := hashset::newHashSet[u64]();
+    var key: u64 = 9;
+    hashset::insert[u64](ref value, (ref key) as ptr);
+
+    if flag {
+        return value;
+    }
+
+    return value;
+}
+
+fn main() s32 @public {
+    return 0;
+}

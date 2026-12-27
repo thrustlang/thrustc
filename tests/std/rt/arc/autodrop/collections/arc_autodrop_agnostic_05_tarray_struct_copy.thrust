@@ -1,0 +1,92 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::tarray;
+
+struct Cell {
+    x: s32,
+    y: s32
+}
+
+fn main() s32 @public {
+    var empty := tarray::newTArray[s32]();
+
+    if !tarray::isEmpty[s32](ref empty) { return 1; }
+    if tarray::len[s32](ref empty) != 0 { return 2; }
+    if tarray::getLength[s32](ref empty) != 0 { return 3; }
+
+    var emptyCopy := tarray::copyTArray[s32](ref empty);
+
+    if !tarray::isEmpty[s32](ref emptyCopy) { return 4; }
+
+    var total: s32 = 0;
+    var round: usize = 0;
+
+    while round < 24 {
+        var base: s32 = (round as s32) * 10;
+        var raw: array[s32; 5] = fixed[base, base + 1, base + 2, base + 3, base + 4];
+        var values := tarray::fromFixedArray[s32]((ref raw) as ptr[s32], 5);
+
+        if tarray::getLength[s32](ref values) != 5 { return 5; }
+        if tarray::front[s32](ref values) != base { return 6; }
+        if tarray::back[s32](ref values) != base + 4 { return 7; }
+        if tarray::at[s32](ref values, 1) != base + 1 { return 8; }
+        if tarray::get[s32](ref values, 3) != base + 3 { return 9; }
+
+        var copy := tarray::copyTArray[s32](ref values);
+
+        if tarray::getLength[s32](ref copy) != 5 { return 10; }
+        if tarray::at[s32](ref copy, 2) != base + 2 { return 11; }
+        if tarray::back[s32](ref copy) != base + 4 { return 12; }
+
+        var pointerValues := tarray::fromPointer[s32]((ref raw) as ptr[s32], 4);
+
+        if tarray::getLength[s32](ref pointerValues) != 4 { return 13; }
+        if tarray::at[s32](ref pointerValues, 2) != base + 2 { return 14; }
+        if tarray::back[s32](ref pointerValues) != base + 3 { return 15; }
+
+        var cellsRaw: array[Cell; 3] = fixed[
+            new Cell { x: round as s32, y: 1 },
+            new Cell { x: (round as s32) + 1, y: 2 },
+            new Cell { x: (round as s32) + 2, y: 3 }
+        ];
+        var cells := tarray::fromFixedArray[Cell]((ref cellsRaw) as ptr[Cell], 3);
+
+        if tarray::getLength[Cell](ref cells) != 3 { return 16; }
+
+        var cellsCopy := tarray::copyTArray[Cell](ref cells);
+
+        if tarray::getLength[Cell](ref cellsCopy) != 3 { return 17; }
+
+        var firstCell: Cell = tarray::front[Cell](ref cellsCopy);
+
+        if firstCell->x != round as s32 { return 18; }
+        if firstCell->y != 1 { return 19; }
+
+        var lastCell: Cell = tarray::back[Cell](ref cellsCopy);
+
+        if lastCell->x != (round as s32) + 2 { return 20; }
+        if lastCell->y != 3 { return 21; }
+
+        var cellData: const ptr[Cell] = tarray::getDataPointer[Cell](ref cellsCopy);
+
+        if cellData->[1]->y != 2 { return 22; }
+
+        var data: const ptr[s32] = tarray::getDataPointer[s32](ref copy);
+
+        if data->[4] != base + 4 { return 23; }
+
+        total = total + tarray::at[s32](ref copy, 4);
+        round = round + 1;
+    }
+
+    if total != 2856 { return 24; }
+
+    var zeroRaw: array[s32; 1] = fixed[42];
+    var zeroValues := tarray::fromPointer[s32]((ref zeroRaw) as ptr[s32], 0);
+
+    if !tarray::isEmpty[s32](ref zeroValues) { return 25; }
+    if tarray::getLength[s32](ref zeroValues) != 0 { return 26; }
+
+    return 0;
+}

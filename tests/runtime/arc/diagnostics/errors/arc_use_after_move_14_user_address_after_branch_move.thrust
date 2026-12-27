@@ -1,0 +1,21 @@
+// test-expect-error: E0064
+
+struct Node {
+    value: s32,
+}
+
+fn choose(flag: bool) Node {
+    var item: Node = new Node { value: 14 };
+
+    if flag {
+        return item;
+    }
+
+    var ptrItem: ptr[Node] = (ref item);
+    if ptrItem == nullptr { return item; }
+    return item;
+}
+
+fn main() s32 @public {
+    return 0;
+}

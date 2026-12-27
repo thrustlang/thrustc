@@ -1,0 +1,173 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::optional;
+import std::result;
+import std::tstring;
+
+struct Payload {
+    name: tstring::TString,
+    items: vec::Vector[tstring::TString],
+    maybe: optional::Optional[tstring::TString]
+}
+
+fn copyPayload(source: ptr[Payload]) Payload @copyConstructor(Payload) {
+    var items := vec::copyVector[tstring::TString](source.items);
+    var maybe := optional::copyOptional[tstring::TString](source.maybe);
+
+    return new Payload {
+        name: tstring::copy(source.name),
+        items: items,
+        maybe: maybe
+    };
+}
+
+fn makePayload(label: CString, count: usize, withMaybe: bool) Payload {
+    var items := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < count {
+        vec::push[tstring::TString](ref items, tstring::fromCString(label));
+        index = index + 1;
+    }
+
+    var maybe := optional::none[tstring::TString]();
+
+    if withMaybe {
+        var note := tstring::fromCString(label);
+        tstring::appendCString(ref note, "!");
+        maybe = optional::some[tstring::TString](note);
+    }
+
+    var name := tstring::fromCString(label);
+    tstring::appendCString(ref name, "-payload");
+
+    return new Payload {
+        name: name,
+        items: items,
+        maybe: maybe
+    };
+}
+
+fn main() s32 @public {
+    var carried := result::newResult[Payload, Payload](
+        makePayload("carry", 2, true),
+        makePayload("fail", 1, false),
+        true
+    );
+    var index: usize = 0;
+
+    while index < 41 {
+        var okPayload := makePayload("ok", 1 + (index % 5), (index % 2) == 0);
+        var errPayload := makePayload("err", 2 + (index % 4), (index % 3) == 0);
+        var isOk: bool = (index % 4) != 0;
+        var outcome := result::newResult[Payload, Payload](okPayload, errPayload, isOk);
+
+        if result::isOk[Payload, Payload](ref outcome) != isOk { return 1; }
+
+        var copied := result::copyResult[Payload, Payload](ref outcome);
+
+        if result::isOk[Payload, Payload](ref copied) != isOk { return 2; }
+
+        var copiedValue: Payload = copied->value;
+        var copiedError: Payload = copied->error;
+        var copiedValueName: tstring::TString = copiedValue->name;
+        var copiedErrorName: tstring::TString = copiedError->name;
+
+        if tstring::len(ref copiedValueName) != 10 { return 3; }
+        if tstring::len(ref copiedErrorName) != 11 { return 4; }
+
+        var copiedValueItems: vec::Vector[tstring::TString] = copiedValue->items;
+        var copiedErrorItems: vec::Vector[tstring::TString] = copiedError->items;
+
+        if vec::getLength[tstring::TString](ref copiedValueItems) != 1 + (index % 5) { return 5; }
+        if vec::getLength[tstring::TString](ref copiedErrorItems) != 2 + (index % 4) { return 6; }
+
+        var copiedValueMaybe: optional::Optional[tstring::TString] = copiedValue->maybe;
+        var copiedErrorMaybe: optional::Optional[tstring::TString] = copiedError->maybe;
+
+        if (index % 2) == 0 {
+            if !optional::isSome[tstring::TString](ref copiedValueMaybe) { return 7; }
+
+            var copiedValueNote: tstring::TString =
+                optional::unwrap[tstring::TString](ref copiedValueMaybe);
+
+            if tstring::len(ref copiedValueNote) != 3 { return 8; }
+        } else {
+            if optional::isSome[tstring::TString](ref copiedValueMaybe) { return 9; }
+        }
+
+        if (index % 3) == 0 {
+            if !optional::isSome[tstring::TString](ref copiedErrorMaybe) { return 10; }
+
+            var copiedErrorNote: tstring::TString =
+                optional::unwrap[tstring::TString](ref copiedErrorMaybe);
+
+            if tstring::len(ref copiedErrorNote) != 4 { return 11; }
+        } else {
+            if optional::isSome[tstring::TString](ref copiedErrorMaybe) { return 12; }
+        }
+
+        var fallback := makePayload("fallback", 2, false);
+        var picked: Payload = result::unwrapOr[Payload, Payload](ref copied, fallback);
+        var pickedName: tstring::TString = picked->name;
+
+        if isOk {
+            if tstring::len(ref pickedName) != 10 { return 13; }
+        } else {
+            if tstring::len(ref pickedName) != 16 { return 14; }
+        }
+
+        var viaValueOr: Payload = result::valueOr[Payload, Payload](
+            ref outcome,
+            makePayload("unused", 1, false)
+        );
+        var viaName: tstring::TString = viaValueOr->name;
+
+        if isOk {
+            if tstring::len(ref viaName) != 10 { return 15; }
+        } else {
+            if tstring::len(ref viaName) != 14 { return 16; }
+        }
+
+        var gotError: Payload = result::getError[Payload, Payload](ref copied);
+        var gotErrorName: tstring::TString = gotError->name;
+
+        if tstring::len(ref gotErrorName) != 11 { return 17; }
+
+        carried = outcome;
+        index = index + 1;
+    }
+
+    if result::isOk[Payload, Payload](ref carried) { return 18; }
+
+    var finalPicked: Payload = result::unwrapOr[Payload, Payload](
+        ref carried,
+        makePayload("final", 3, true)
+    );
+    var finalName: tstring::TString = finalPicked->name;
+
+    if tstring::len(ref finalName) != 13 { return 19; }
+
+    var finalItems: vec::Vector[tstring::TString] = finalPicked->items;
+
+    if vec::getLength[tstring::TString](ref finalItems) != 3 { return 20; }
+
+    var nestedCopy := result::copyResult[Payload, Payload](ref carried);
+    var nested := optional::some[result::Result[Payload, Payload]](nestedCopy);
+
+    if !optional::isSome[result::Result[Payload, Payload]](ref nested) { return 21; }
+
+    var nestedInner: result::Result[Payload, Payload] =
+        optional::unwrap[result::Result[Payload, Payload]](ref nested);
+
+    if result::isOk[Payload, Payload](ref nestedInner) { return 22; }
+
+    var nestedError: Payload = result::getError[Payload, Payload](ref nestedInner);
+    var nestedErrorName: tstring::TString = nestedError->name;
+
+    if tstring::len(ref nestedErrorName) != 11 { return 23; }
+
+    return 0;
+}

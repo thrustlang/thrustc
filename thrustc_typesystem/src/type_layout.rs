@@ -5,7 +5,9 @@ use thrustc_llvm_target_triple::LLVMTargetTriple;
 use ahash::AHashMap as HashMap;
 use either::Either;
 
-use crate::{type_metadata::StructTypeMetadata, type_modificators::StructureTypeModificator};
+use crate::{
+    std_type, type_metadata::StructTypeMetadata, type_modificators::StructureTypeModificator,
+};
 
 use super::Type;
 
@@ -171,6 +173,7 @@ pub struct TargetInfo {
     triple: LLVMTargetTriple,
 
     type_cached: HashMap<Type, Either<TypeLayout, StructTypeLayout>>,
+    arc_memory_safety_enabled: bool,
 }
 
 impl TargetInfo {
@@ -223,6 +226,21 @@ impl TargetInfo {
         target_info.adjust(triple_triple);
 
         target_info
+    }
+}
+
+impl TargetInfo {
+    #[inline]
+    pub fn is_arc_memory_safety_enabled(&self) -> bool {
+        self.arc_memory_safety_enabled
+    }
+}
+
+impl TargetInfo {
+    #[inline]
+    pub fn set_arc_memory_safety_enabled(&mut self, enabled: bool) {
+        self.arc_memory_safety_enabled = enabled;
+        self.type_cached.clear();
     }
 }
 
@@ -483,6 +501,27 @@ impl TargetInfo {
     ) -> either::Either<TypeLayout, StructTypeLayout> {
         if let Some(cached) = self.type_cached.get(r#type).cloned() {
             return cached;
+        }
+
+        // An arc managed type is literally a pointer in the memory layout, only memory acesss GEP uses full type form with ARC header.
+        // FIX: An arc managed type "struct XXX" = ptr type.
+        if self.arc_memory_safety_enabled && std_type::is_arc_managed_layout_type(r#type) {
+            let mut type_info: TypeLayout = TypeLayout::default();
+
+            // ptr form
+            type_info.width = self.ptr_width;
+            type_info.align = self.ptr_align;
+            type_info.alignof = type_info.align / self.i8_width;
+            type_info.sizeof = type_info.width / self.i8_width;
+
+            type_info.compute_abi_size();
+            type_info.compute_abi_align();
+
+            let layout: Either<TypeLayout, StructTypeLayout> = Either::Left(type_info);
+
+            self.type_cached.insert(r#type.clone(), layout.clone());
+
+            return layout;
         }
 
         let mut type_info: TypeLayout = TypeLayout::default();

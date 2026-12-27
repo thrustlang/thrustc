@@ -1,0 +1,163 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::tstring;
+
+struct Layer {
+    name: tstring::TString,
+    weights: vec::Vector[s32]
+}
+
+struct Bundle {
+    title: tstring::TString,
+    layers: array[Layer; 3],
+    notes: vec::Vector[tstring::TString]
+}
+
+fn makeWeights(base: s32, count: usize) vec::Vector[s32] {
+    var weights := vec::newVector[s32]();
+    var index: usize = 0;
+
+    while index < count {
+        vec::push[s32](ref weights, base + (index as s32));
+        index = index + 1;
+    }
+
+    return weights;
+}
+
+fn makeLayer(name: CString, base: s32, count: usize) Layer {
+    return new Layer {
+        name: tstring::fromCString(name),
+        weights: makeWeights(base, count)
+    };
+}
+
+fn makeBundle(seed: s32, noteCount: usize) Bundle {
+    var notes := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < noteCount {
+        vec::push[tstring::TString](ref notes, tstring::fromCString("note"));
+        index = index + 1;
+    }
+
+    return new Bundle {
+        title: tstring::fromCString("bundle"),
+        layers: fixed[
+            makeLayer("low", seed, 2),
+            makeLayer("mid", seed + 10, 3),
+            makeLayer("high", seed + 20, 4)
+        ],
+        notes: notes
+    };
+}
+
+fn bundleEarly(flag: bool) s32 {
+    var bundle := makeBundle(41, 3);
+
+    if flag {
+        var title: tstring::TString = bundle->title;
+
+        if tstring::len(ref title) != 6 { return 70; }
+
+        var first: Layer = bundle.layers->[0];
+        var firstName: tstring::TString = first->name;
+
+        if tstring::len(ref firstName) != 3 { return 71; }
+
+        var second: Layer = bundle.layers->[1];
+        var secondName: tstring::TString = second->name;
+
+        if tstring::len(ref secondName) != 3 { return 72; }
+
+        return 75;
+    }
+
+    var last: Layer = bundle.layers->[2];
+    var lastName: tstring::TString = last->name;
+
+    if tstring::len(ref lastName) != 4 { return 73; }
+
+    var lastWeights: vec::Vector[s32] = last->weights;
+
+    if vec::getLength[s32](ref lastWeights) != 4 { return 74; }
+
+    return 0;
+}
+
+fn main() s32 @public {
+    var bundle := makeBundle(3, 2);
+
+    var title: tstring::TString = bundle->title;
+
+    if tstring::len(ref title) != 6 { return 1; }
+
+    var notes: vec::Vector[tstring::TString] = bundle->notes;
+
+    if vec::getLength[tstring::TString](ref notes) != 2 { return 2; }
+
+    var first: Layer = bundle.layers->[0];
+    var middle: Layer = bundle.layers->[1];
+    var last: Layer = bundle.layers->[2];
+
+    var firstName: tstring::TString = first->name;
+    var middleName: tstring::TString = middle->name;
+    var lastName: tstring::TString = last->name;
+
+    if tstring::len(ref firstName) != 3 { return 3; }
+    if tstring::len(ref middleName) != 3 { return 4; }
+    if tstring::len(ref lastName) != 4 { return 5; }
+
+    var firstWeights: vec::Vector[s32] = first->weights;
+    var middleWeights: vec::Vector[s32] = middle->weights;
+    var lastWeights: vec::Vector[s32] = last->weights;
+
+    if vec::getLength[s32](ref firstWeights) != 2 { return 6; }
+    if vec::getLength[s32](ref middleWeights) != 3 { return 7; }
+    if vec::getLength[s32](ref lastWeights) != 4 { return 8; }
+    if vec::at[s32](ref firstWeights, 0) != 3 { return 9; }
+    if vec::at[s32](ref middleWeights, 2) != 15 { return 10; }
+    if vec::at[s32](ref lastWeights, 3) != 26 { return 11; }
+
+    var round: usize = 0;
+
+    while round < 24 {
+        var seed: s32 = (round * 5) as s32;
+        var current := makeBundle(seed, (round % 4) + 1);
+        var currentTitle: tstring::TString = current->title;
+
+        if tstring::len(ref currentTitle) != 6 { return 12; }
+
+        var currentNotes: vec::Vector[tstring::TString] = current->notes;
+
+        if vec::getLength[tstring::TString](ref currentNotes) != (round % 4) + 1 { return 13; }
+
+        var layerLow: Layer = current.layers->[0];
+        var layerMid: Layer = current.layers->[1];
+        var layerHigh: Layer = current.layers->[2];
+
+        var lowWeights: vec::Vector[s32] = layerLow->weights;
+        var midWeights: vec::Vector[s32] = layerMid->weights;
+        var highWeights: vec::Vector[s32] = layerHigh->weights;
+
+        if vec::getLength[s32](ref lowWeights) != 2 { return 14; }
+        if vec::getLength[s32](ref midWeights) != 3 { return 15; }
+        if vec::getLength[s32](ref highWeights) != 4 { return 16; }
+        if vec::at[s32](ref lowWeights, 1) != seed + 1 { return 17; }
+        if vec::at[s32](ref midWeights, 0) != seed + 10 { return 18; }
+        if vec::at[s32](ref highWeights, 2) != seed + 22 { return 19; }
+
+        var lowName: tstring::TString = layerLow->name;
+
+        if tstring::len(ref lowName) != 3 { return 20; }
+
+        round = round + 1;
+    }
+
+    if bundleEarly(true) != 75 { return 21; }
+    if bundleEarly(false) != 0 { return 22; }
+
+    return 0;
+}

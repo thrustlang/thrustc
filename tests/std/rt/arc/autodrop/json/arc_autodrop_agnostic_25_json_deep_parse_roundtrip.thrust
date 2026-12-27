@@ -1,0 +1,131 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::json::json_file;
+import std::json::json_parser;
+import std::json::json_serialization;
+import std::json::json_value;
+import std::optional;
+import std::tstring;
+
+fn main() s32 @public {
+    var payload: CString = "{\"meta\":{\"name\":\"root\",\"tag\":\"v1\"},\"layers\":[{\"id\":7,\"child\":{\"leaf\":\"alpha\",\"ok\":true}},{\"id\":8,\"child\":{\"leaf\":\"beta\",\"ok\":false}}],\"trail\":[1,2,3,4]}";
+    var active: json_file::JsonFile = json_parser::parseCString(payload);
+
+    if !json_value::isOk(ref active) { return 1; }
+
+    var root: u32 = json_value::root(ref active);
+    var meta: u32 = json_value::atKey(ref active, root, "meta");
+
+    if meta == json_value::JSON_NONE { return 2; }
+
+    var nameNode: u32 = json_value::atKey(ref active, meta, "name");
+
+    if nameNode == json_value::JSON_NONE { return 3; }
+
+    var nameOpt: optional::Optional[ptr[tstring::TString]] = json_value::stringAt(ref active, nameNode);
+
+    if !optional::isSome[ptr[tstring::TString]](ref nameOpt) { return 4; }
+
+    var rootName: ptr[tstring::TString] = optional::unwrap[ptr[tstring::TString]](ref nameOpt);
+
+    if tstring::len(rootName) != 4 { return 5; }
+
+    var layers: u32 = json_value::atKey(ref active, root, "layers");
+
+    if layers == json_value::JSON_NONE { return 6; }
+    if !json_value::isJsonArray(ref active, layers) { return 7; }
+
+    var layerCount: optional::Optional[usize] = json_value::arrayLengthAt(ref active, layers);
+
+    if !optional::isSome[usize](ref layerCount) { return 8; }
+    if optional::unwrap[usize](ref layerCount) != 2 { return 9; }
+
+    var firstLayer: u32 = json_value::arrayGet(ref active, layers, 0);
+    var child: u32 = json_value::atKey(ref active, firstLayer, "child");
+
+    if child == json_value::JSON_NONE { return 10; }
+
+    var leaf: u32 = json_value::atKey(ref active, child, "leaf");
+    var leafOpt: optional::Optional[ptr[tstring::TString]] = json_value::stringAt(ref active, leaf);
+
+    if !optional::isSome[ptr[tstring::TString]](ref leafOpt) { return 11; }
+    if tstring::len(optional::unwrap[ptr[tstring::TString]](ref leafOpt)) != 5 { return 12; }
+
+    var okNode: u32 = json_value::atKey(ref active, child, "ok");
+    var okOpt: optional::Optional[bool] = json_value::boolAt(ref active, okNode);
+
+    if !optional::isSome[bool](ref okOpt) { return 13; }
+    if !optional::unwrap[bool](ref okOpt) { return 14; }
+
+    var iteration: usize = 0;
+
+    while iteration < 10 {
+        var parsed: json_file::JsonFile = json_parser::parseCString(payload);
+
+        if !json_value::isOk(ref parsed) { return 15; }
+
+        var copied: json_file::JsonFile = json_file::copyJsonFile(ref parsed);
+
+        if !json_value::isOk(ref copied) { return 16; }
+
+        active = json_file::copyJsonFile(ref copied);
+
+        if !json_value::isOk(ref active) { return 17; }
+
+        var activeRoot: u32 = json_value::root(ref active);
+        var trail: u32 = json_value::atKey(ref active, activeRoot, "trail");
+
+        if trail == json_value::JSON_NONE { return 18; }
+
+        var trailLen: optional::Optional[usize] = json_value::arrayLengthAt(ref active, trail);
+
+        if !optional::isSome[usize](ref trailLen) { return 19; }
+        if optional::unwrap[usize](ref trailLen) != 4 { return 20; }
+
+        var lastTrail: u32 = json_value::arrayGet(ref active, trail, 3);
+        var lastValue: optional::Optional[s64] = json_value::integerAt(ref active, lastTrail);
+
+        if !optional::isSome[s64](ref lastValue) { return 21; }
+        if optional::unwrap[s64](ref lastValue) != 4 { return 22; }
+
+        var serialized: tstring::TString = json_serialization::stringifyPretty(ref active, 2);
+
+        if tstring::len(ref serialized) < 40 { return 23; }
+
+        var reparsed: json_file::JsonFile = json_parser::parseTString(ref serialized);
+
+        if !json_value::isOk(ref reparsed) { return 24; }
+
+        var reparsedRoot: u32 = json_value::root(ref reparsed);
+        var reparsedLayers: u32 = json_value::atKey(ref reparsed, reparsedRoot, "layers");
+
+        if reparsedLayers == json_value::JSON_NONE { return 25; }
+
+        var reparsedCount: optional::Optional[usize] =
+            json_value::arrayLengthAt(ref reparsed, reparsedLayers);
+
+        if !optional::isSome[usize](ref reparsedCount) { return 26; }
+        if optional::unwrap[usize](ref reparsedCount) != 2 { return 27; }
+
+        var secondLayer: u32 = json_value::arrayGet(ref reparsed, reparsedLayers, 1);
+        var secondChild: u32 = json_value::atKey(ref reparsed, secondLayer, "child");
+        var secondOkNode: u32 = json_value::atKey(ref reparsed, secondChild, "ok");
+        var secondOk: optional::Optional[bool] = json_value::boolAt(ref reparsed, secondOkNode);
+
+        if !optional::isSome[bool](ref secondOk) { return 28; }
+        if optional::unwrap[bool](ref secondOk) { return 29; }
+
+        iteration = iteration + 1;
+    }
+
+    var finalText: tstring::TString = json_serialization::stringify(ref active);
+
+    if tstring::len(ref finalText) < 40 { return 30; }
+
+    var finalParsed: json_file::JsonFile = json_parser::parseTString(ref finalText);
+
+    if !json_value::isOk(ref finalParsed) { return 31; }
+
+    return 0;
+}

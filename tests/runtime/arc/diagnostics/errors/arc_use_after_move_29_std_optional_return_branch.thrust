@@ -1,0 +1,17 @@
+// test-expect-error: E0064
+
+import std::optional;
+
+fn choose(flag: bool) optional::Optional[s32] {
+    var value := optional::some[s32](29);
+
+    if flag {
+        return value;
+    }
+
+    return value;
+}
+
+fn main() s32 @public {
+    return 0;
+}

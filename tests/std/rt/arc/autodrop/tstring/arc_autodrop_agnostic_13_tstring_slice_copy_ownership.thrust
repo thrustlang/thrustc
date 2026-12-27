@@ -1,0 +1,97 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::tstring;
+
+fn sliceLoop(iterations: usize) s32 {
+    var base := tstring::fromCString("0123456789abcdefghijklmnopqrstuvwxyz");
+
+    if tstring::len(ref base) != 36 { return 40; }
+
+    var index: usize = 0;
+
+    while index < iterations {
+        var start: usize = index % 20;
+        var width: usize = 4 + (index % 5);
+        var end: usize = start + width;
+        var piece := tstring::substring(ref base, start, end);
+
+        if tstring::len(ref piece) != width { return 41; }
+        if tstring::get(ref piece, 0) != tstring::get(ref base, start) { return 42; }
+        if tstring::get(ref piece, width - 1) != tstring::get(ref base, end - 1) { return 43; }
+
+        var copy := tstring::copy(ref piece);
+        var copyVia := tstring::copyTString(ref piece);
+
+        if !tstring::equals(ref piece, ref copy) { return 44; }
+        if !tstring::equals(ref piece, ref copyVia) { return 45; }
+
+        piece = tstring::substring(ref base, 0, width);
+        tstring::appendCString(ref piece, "!");
+
+        if tstring::len(ref piece) != width + 1 { return 46; }
+        if tstring::len(ref copy) != width { return 47; }
+        if tstring::len(ref copyVia) != width { return 48; }
+        if tstring::get(ref copy, 0) != tstring::get(ref base, start) { return 49; }
+
+        tstring::appendCString(ref copy, "?");
+
+        if tstring::len(ref copy) != width + 1 { return 50; }
+        if tstring::len(ref copyVia) != width { return 51; }
+
+        var clamped := tstring::substring(ref base, start, 40 + index);
+
+        if tstring::len(ref clamped) != 36 - start { return 52; }
+        if tstring::len(ref piece) != width + 1 { return 53; }
+
+        index = index + 1;
+    }
+
+    return 0;
+}
+
+fn ownership(flag: bool) s32 {
+    var source := tstring::fromCString("ownership-slice-copy");
+    var prefix := tstring::substring(ref source, 0, 9);
+    var suffix := tstring::removePrefix(ref source, "ownership-");
+    var trimmed := tstring::trim(ref suffix);
+    var reversed := tstring::reverse(ref prefix);
+    var replaced := tstring::replaceAll(ref source, "-", "::");
+
+    if flag {
+        var piece := tstring::substring(ref source, 9, 20);
+        var copy := tstring::copy(ref piece);
+
+        tstring::clear(ref source);
+
+        if tstring::len(ref source) != 0 { return 60; }
+        if tstring::len(ref copy) != 11 { return 61; }
+        if !tstring::startsWith(ref copy, "-slice") { return 62; }
+
+        return 63;
+    }
+
+    if tstring::len(ref source) != 20 { return 64; }
+    if tstring::len(ref prefix) != 9 { return 65; }
+    if tstring::len(ref suffix) != 10 { return 66; }
+    if !tstring::startsWith(ref reversed, "pih") { return 67; }
+    if tstring::len(ref replaced) != 22 { return 68; }
+    if !tstring::endsWith(ref replaced, "::copy") { return 69; }
+    if !tstring::equals(ref trimmed, ref suffix) { return 70; }
+
+    source = tstring::fromCString("replaced");
+
+    if tstring::len(ref source) != 8 { return 71; }
+    if tstring::len(ref prefix) != 9 { return 72; }
+    if !tstring::startsWith(ref prefix, "owner") { return 73; }
+
+    return 0;
+}
+
+fn main() s32 @public {
+    if sliceLoop(72) != 0 { return 1; }
+    if ownership(true) != 63 { return 2; }
+    if ownership(false) != 0 { return 3; }
+
+    return 0;
+}

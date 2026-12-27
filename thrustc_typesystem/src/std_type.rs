@@ -17,10 +17,8 @@
 
 */
 
-use thrustc_typesystem::Type;
-use thrustc_typesystem::traits::{
-    ConstantTypeExtensions, TypeIsExtensions, TypeStructExtensions,
-};
+use crate::Type;
+use crate::traits::{ConstantTypeExtensions, TypeIsExtensions, TypeStructExtensions};
 
 pub fn is_arc_std_moved_listed_module_or_type(kind: &Type) -> bool {
     let stripped: Type = kind.remove_all_constant_type();
@@ -79,4 +77,32 @@ pub fn is_arc_std_moved_listed_module_or_type(kind: &Type) -> bool {
             | ("std::collections::hashmap", "HashMapEntry")
             | ("std::collections::hashset", "HashSetEntry")
     )
+}
+
+pub fn is_arc_managed_layout_type(kind: &Type) -> bool {
+    let stripped: Type = kind.remove_all_constant_type();
+
+    if !stripped.is_struct_type() {
+        return false;
+    }
+
+    let Some(name) = stripped.get_struct_name() else {
+        return false;
+    };
+
+    let Some(origin) = stripped.get_struct_origin() else {
+        return false;
+    };
+
+    let module_path: &str = origin.get_module_path();
+
+    if module_path == "std::rt::weak" && name == "Weak" {
+        return true;
+    }
+
+    if module_path.starts_with("std::") {
+        return !self::is_arc_std_moved_listed_module_or_type(&stripped);
+    }
+
+    true
 }

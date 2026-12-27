@@ -1,0 +1,17 @@
+// test-expect-warning: W0041
+
+struct Node {
+    value: s32,
+}
+
+fn escapeCopy() ptr[Node] {
+    var node: Node = new Node { value: 1 };
+    var first: ptr[Node] = (ref node) as ptr[Node];
+    var second: ptr[Node] = first;
+
+    return second;
+}
+
+fn main() s32 @public {
+    return 0;
+}

@@ -24,7 +24,7 @@ use inkwell::AddressSpace;
 use inkwell::basic_block::BasicBlock;
 use inkwell::context::Context;
 use inkwell::module::Linkage;
-use inkwell::types::{BasicTypeEnum, FunctionType, IntType, PointerType};
+use inkwell::types::{BasicTypeEnum, FunctionType, IntType, PointerType, VoidType};
 use inkwell::values::{FunctionValue, PointerValue};
 
 use thrustc_code_location::Span;
@@ -57,6 +57,7 @@ pub fn get_or_create_autodrop_function<'ctx>(
     };
 
     let llvm_context: &Context = context.get_llvm_context();
+
     let ptr_type: PointerType<'_> = llvm_context.ptr_type(AddressSpace::default());
     let i32_type: IntType<'_> = llvm_context.i32_type();
 
@@ -152,7 +153,7 @@ pub fn get_or_create_autodrop_function<'ctx>(
             )
         });
 
-    let void_type: inkwell::types::VoidType<'_> = llvm_context.void_type();
+    let void_type: VoidType = llvm_context.void_type();
 
     let release: FunctionValue<'_> = if let Some(function) = context
         .get_llvm_module()
@@ -288,5 +289,6 @@ pub fn is_arc_managed_std_type(context: &LLVMCodeGenContext<'_, '_>, kind: &Type
         return false;
     };
 
-    origin.get_module_path().starts_with("std::") && !thrustc_std::arc::is_arc_std_moved_listed_module_or_type(&stripped)
+    origin.get_module_path().starts_with("std::")
+        && !thrustc_typesystem::std_type::is_arc_std_moved_listed_module_or_type(&stripped)
 }

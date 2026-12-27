@@ -1981,9 +1981,16 @@ return value;
 
         explanations.insert(
             CompilationIssueCode::W0039,
-            r##"Some standard library types are outside ARC management. This type keeps its own ownership and release rules, so ARC will not retain or release values of it automatically.
+            r##"Some standard library types manage their own memory instead of relying on ARC. ARC will not retain or release values of this type automatically.
 
-Keep the value inside the API provided by its module, and do not rely on ARC to release it."##,
+Use the API of its module for ownership and cleanup. Do not expect ARC to release the value for you."##,
+        );
+
+        explanations.insert(
+            CompilationIssueCode::W0041,
+            r##"Raw pointers and aliases can outlive the managed value they point to. ARC cannot follow ownership through them, so using one after a move, release, or scope exit can access invalid memory.
+
+Keep managed values in ARC-managed variables and containers. Avoid holding raw aliases across moves, releases, scope exits, and calls that may keep them."##,
         );
 
         explanations.insert(
@@ -2253,6 +2260,7 @@ pub enum CompilationIssueCode {
     W0037,
     W0038,
     W0039,
+    W0041,
 
     // importC / cbindgen
     W0100,
@@ -2623,6 +2631,9 @@ impl CompilationIssueCode {
             CompilationIssueCode::W0039 => {
                 format!("STANDARD TYPE OUTSIDE ARC - {}", "W0039".bright_yellow())
             }
+            CompilationIssueCode::W0041 => {
+                format!("ARC POINTER ALIAS - {}", "W0041".bright_yellow())
+            }
 
             CompilationIssueCode::W0100 => {
                 format!("C IMPORT CLANG DIAGNOSTIC - {}", "W0100".bright_yellow())
@@ -2784,6 +2795,7 @@ impl CompilationIssueCode {
             "W0037" => Ok(CompilationIssueCode::W0037),
             "W0038" => Ok(CompilationIssueCode::W0038),
             "W0039" => Ok(CompilationIssueCode::W0039),
+            "W0041" => Ok(CompilationIssueCode::W0041),
 
             "W0100" => Ok(CompilationIssueCode::W0100),
             "W0101" => Ok(CompilationIssueCode::W0101),

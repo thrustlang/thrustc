@@ -1,0 +1,126 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::optional;
+import std::tstring;
+
+fn makeRow(label: CString, count: usize) vec::Vector[tstring::TString] {
+    var row := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < count {
+        vec::push[tstring::TString](ref row, tstring::fromCString(label));
+        index = index + 1;
+    }
+
+    return row;
+}
+
+fn main() s32 @public {
+    var index: usize = 0;
+
+    while index < 48 {
+        var hasPrimary: bool = (index % 2) == 0;
+        var primaryCount: usize = 1 + (index % 5);
+        var fallbackCount: usize = 2 + (index % 4);
+        var primary := optional::none[vec::Vector[tstring::TString]]();
+
+        if hasPrimary {
+            primary = optional::some[vec::Vector[tstring::TString]](
+                makeRow("primary", primaryCount)
+            );
+        }
+
+        var fallback := optional::some[vec::Vector[tstring::TString]](
+            makeRow("fallback", fallbackCount)
+        );
+        var chosen := optional::orElse[vec::Vector[tstring::TString]](ref primary, fallback);
+
+        if !optional::isSome[vec::Vector[tstring::TString]](ref chosen) { return 1; }
+
+        var chosenRow: vec::Vector[tstring::TString] =
+            optional::unwrap[vec::Vector[tstring::TString]](ref chosen);
+        var expectedCount: usize = fallbackCount;
+
+        if hasPrimary {
+            expectedCount = primaryCount;
+        }
+
+        if vec::getLength[tstring::TString](ref chosenRow) != expectedCount { return 2; }
+
+        var first: tstring::TString = vec::at[tstring::TString](ref chosenRow, 0);
+
+        if hasPrimary {
+            if tstring::len(ref first) != 7 { return 3; }
+        } else {
+            if tstring::len(ref first) != 8 { return 4; }
+        }
+
+        var emptyPrimary := optional::none[vec::Vector[tstring::TString]]();
+        var emptyFallback := optional::none[vec::Vector[tstring::TString]]();
+        var emptyChoice := optional::orElse[vec::Vector[tstring::TString]](
+            ref emptyPrimary,
+            emptyFallback
+        );
+
+        if optional::isSome[vec::Vector[tstring::TString]](ref emptyChoice) { return 5; }
+
+        var fallbackRow := makeRow("fallback", fallbackCount);
+        var orNone: vec::Vector[tstring::TString] =
+            optional::unwrapOr[vec::Vector[tstring::TString]](ref emptyPrimary, fallbackRow);
+
+        if vec::getLength[tstring::TString](ref orNone) != fallbackCount { return 6; }
+
+        var someRow := makeRow("primary", primaryCount);
+        var someMaybe := optional::some[vec::Vector[tstring::TString]](someRow);
+        var orSome: vec::Vector[tstring::TString] =
+            optional::unwrapOr[vec::Vector[tstring::TString]](
+                ref someMaybe,
+                makeRow("unused", 1)
+            );
+
+        if vec::getLength[tstring::TString](ref orSome) != primaryCount { return 7; }
+
+        var valueSome: vec::Vector[tstring::TString] =
+            optional::valueOr[vec::Vector[tstring::TString]](
+                ref someMaybe,
+                makeRow("unused", 1)
+            );
+
+        if vec::getLength[tstring::TString](ref valueSome) != primaryCount { return 8; }
+
+        index = index + 1;
+    }
+
+    var source := optional::some[vec::Vector[tstring::TString]](makeRow("copy", 3));
+
+    if !optional::isSome[vec::Vector[tstring::TString]](ref source) { return 9; }
+
+    var taken := optional::take[vec::Vector[tstring::TString]](ref source);
+
+    if !optional::isSome[vec::Vector[tstring::TString]](ref taken) { return 10; }
+    if optional::isSome[vec::Vector[tstring::TString]](ref source) { return 11; }
+
+    var takenRow: vec::Vector[tstring::TString] =
+        optional::unwrap[vec::Vector[tstring::TString]](ref taken);
+
+    if vec::getLength[tstring::TString](ref takenRow) != 3 { return 12; }
+
+    var refilled := optional::some[vec::Vector[tstring::TString]](makeRow("refill", 2));
+    var replaced := optional::replace[vec::Vector[tstring::TString]](ref refilled, makeRow("new", 4));
+
+    if !optional::isSome[vec::Vector[tstring::TString]](ref replaced) { return 13; }
+
+    var previousRow: vec::Vector[tstring::TString] =
+        optional::unwrap[vec::Vector[tstring::TString]](ref replaced);
+
+    if vec::getLength[tstring::TString](ref previousRow) != 2 { return 14; }
+
+    var currentRow: vec::Vector[tstring::TString] =
+        optional::unwrap[vec::Vector[tstring::TString]](ref refilled);
+
+    if vec::getLength[tstring::TString](ref currentRow) != 4 { return 15; }
+
+    return 0;
+}

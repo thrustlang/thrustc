@@ -186,6 +186,14 @@ pub enum ArcStructRole {
     Legacy,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArcManagedType {
+    Strong,
+    Weak,
+    StdUnmanaged,
+    NotManaged,
+}
+
 #[derive(Debug)]
 pub struct ArcStructInfo {
     role: ArcStructRole,
@@ -366,6 +374,69 @@ pub enum ArcOwnershipState {
     Uninitialized,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ArcOwnershipStateSet {
+    flags: u8,
+}
+
+impl ArcOwnershipStateSet {
+    #[inline]
+    pub const fn new() -> Self {
+        Self { flags: 0 }
+    }
+
+    #[inline]
+    pub const fn from_state(state: ArcOwnershipState) -> Self {
+        let flags: u8 = match state {
+            ArcOwnershipState::Owned => 1 << 0,
+            ArcOwnershipState::Moved => 1 << 1,
+            ArcOwnershipState::Borrowed => 1 << 2,
+            ArcOwnershipState::Released => 1 << 3,
+            ArcOwnershipState::Uninitialized => 1 << 4,
+        };
+
+        Self { flags }
+    }
+}
+
+impl ArcOwnershipStateSet {
+    #[inline]
+    pub fn insert(&mut self, state: ArcOwnershipState) {
+        self.flags |= Self::from_state(state).flags;
+    }
+
+    #[inline]
+    pub fn merge(&mut self, other: Self) {
+        self.flags |= other.flags;
+    }
+}
+
+impl ArcOwnershipStateSet {
+    // a bit mask
+    #[inline]
+    pub fn has_moved_or_released(&self) -> bool {
+        self.flags & ((1 << 1) | (1 << 3)) != 0
+    }
+}
+
+impl ArcOwnershipStateSet {
+    #[inline]
+    pub fn is_owned(&self) -> bool {
+        self.flags & (1 << 0) != 0
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.flags == 0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArcFlowOutcome {
+    Reachable,
+    Terminated,
+}
+
 #[derive(Debug, Clone)]
 pub enum ArcOwnershipAction {
     Retain { node: NodeKey },
@@ -375,6 +446,153 @@ pub enum ArcOwnershipAction {
     Initialize { node: NodeKey },
     DropTemp { node: NodeKey },
     WarnUnsafe { span: Span },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum ArcAliasTarget {
+    Slot(NodeKey),
+    External,
+    Unknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArcAliasStatus {
+    Active,
+    Dangling,
+    Escaped,
+    Unknown,
+}
+
+impl ArcAliasStatus {
+    fn merge(self, other: Self) -> Self {
+        if self == Self::Dangling || other == Self::Dangling {
+            return Self::Dangling;
+        }
+
+        if self == Self::Escaped || other == Self::Escaped {
+            return Self::Escaped;
+        }
+
+        if self == Self::Unknown || other == Self::Unknown {
+            return Self::Unknown;
+        }
+
+        Self::Active
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ArcAliasTable {
+    targets: HashMap<NodeKey, HashSet<ArcAliasTarget>>,
+    statuses: HashMap<NodeKey, ArcAliasStatus>,
+}
+
+impl ArcAliasTable {
+    #[inline]
+    pub fn new() -> Self {
+        Self {
+            targets: HashMap::new(),
+            statuses: HashMap::new(),
+        }
+    }
+}
+
+impl ArcAliasTable {
+    pub fn set_pointer_aliases(
+        &mut self,
+        pointer: NodeKey,
+        targets: HashSet<ArcAliasTarget>,
+        status: ArcAliasStatus,
+    ) {
+        if targets.is_empty() {
+            self.targets.remove(&pointer);
+            self.statuses.insert(pointer, ArcAliasStatus::Unknown);
+            return;
+        }
+
+        self.targets.insert(pointer.clone(), targets);
+        self.statuses.insert(pointer, status);
+    }
+
+    pub fn link_pointer(&mut self, pointer: NodeKey, source: &NodeKey) {
+        let targets: HashSet<ArcAliasTarget> = self
+            .targets
+            .get(source)
+            .cloned()
+            .unwrap_or_else(|| HashSet::from([ArcAliasTarget::Unknown]));
+        let status: ArcAliasStatus = self
+            .statuses
+            .get(source)
+            .copied()
+            .unwrap_or(ArcAliasStatus::Unknown);
+
+        self.targets.insert(pointer.clone(), targets);
+        self.statuses.insert(pointer, status);
+    }
+
+    pub fn mark_target_status(&mut self, target: &NodeKey, status: ArcAliasStatus) {
+        let affected: Vec<NodeKey> = self
+            .targets
+            .iter()
+            .filter_map(|(pointer, targets)| {
+                if targets.contains(&ArcAliasTarget::Slot(target.clone())) {
+                    Some(pointer.clone())
+                } else {
+                    None
+                }
+            })
+            .collect();
+
+        for pointer in affected {
+            if status == ArcAliasStatus::Active {
+                self.statuses.insert(pointer, ArcAliasStatus::Active);
+            } else {
+                let previous: ArcAliasStatus = self
+                    .statuses
+                    .get(&pointer)
+                    .copied()
+                    .unwrap_or(ArcAliasStatus::Unknown);
+                self.statuses.insert(pointer, previous.merge(status));
+            }
+        }
+    }
+
+    pub fn mark_pointer_status(&mut self, pointer: &NodeKey, status: ArcAliasStatus) {
+        self.statuses.insert(pointer.clone(), status);
+    }
+
+    pub fn merge(&mut self, other: &Self) {
+        for (pointer, targets) in other.targets.iter() {
+            self.targets
+                .entry(pointer.clone())
+                .or_default()
+                .extend(targets.iter().cloned());
+        }
+
+        for (pointer, status) in other.statuses.iter() {
+            match self.statuses.get(pointer).copied() {
+                Some(previous) => {
+                    self.statuses
+                        .insert(pointer.clone(), previous.merge(*status));
+                }
+                None => {
+                    self.statuses.insert(pointer.clone(), *status);
+                }
+            }
+        }
+    }
+}
+
+impl ArcAliasTable {
+    #[inline]
+    pub fn get_targets(&self, pointer: &NodeKey) -> Option<&HashSet<ArcAliasTarget>> {
+        self.targets.get(pointer)
+    }
+
+    #[inline]
+    pub fn get_status(&self, pointer: &NodeKey) -> Option<ArcAliasStatus> {
+        self.statuses.get(pointer).copied()
+    }
 }
 
 #[derive(Debug)]

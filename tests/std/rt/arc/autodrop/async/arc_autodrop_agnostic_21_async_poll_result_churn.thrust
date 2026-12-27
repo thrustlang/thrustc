@@ -1,0 +1,145 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::async;
+import std::collections::vector as vec;
+import std::optional;
+import std::tstring;
+
+fn makeRow(label: CString, count: usize) vec::Vector[tstring::TString] {
+    var row := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < count {
+        vec::push[tstring::TString](ref row, tstring::fromCString(label));
+        index = index + 1;
+    }
+
+    return row;
+}
+
+fn makeNested(count: usize) optional::Optional[vec::Vector[tstring::TString]] {
+    return optional::some[vec::Vector[tstring::TString]](makeRow("nested", count));
+}
+
+fn main() s32 @public {
+    var carried: async::AsyncResult[optional::Optional[vec::Vector[tstring::TString]]] =
+        async::newAsyncResult[optional::Optional[vec::Vector[tstring::TString]]](
+            makeNested(2),
+            async::newAsyncError(async::AsyncErrorKind=>None, 0),
+            true
+        );
+
+    if !carried->ok { return 1; }
+
+    var iteration: usize = 0;
+
+    while iteration < 12 {
+        var readyNested: optional::Optional[vec::Vector[tstring::TString]] = makeNested(2);
+        var readyPoll: async::Poll[optional::Optional[vec::Vector[tstring::TString]]] =
+            async::pollReady[optional::Optional[vec::Vector[tstring::TString]]](readyNested);
+
+        if !readyPoll->ready { return 2; }
+
+        var copiedPoll: async::Poll[optional::Optional[vec::Vector[tstring::TString]]] =
+            async::copyPoll[optional::Optional[vec::Vector[tstring::TString]]](ref readyPoll);
+
+        if !copiedPoll->ready { return 3; }
+
+        var copiedNested: optional::Optional[vec::Vector[tstring::TString]] = copiedPoll->value;
+
+        if !optional::isSome[vec::Vector[tstring::TString]](ref copiedNested) { return 4; }
+
+        var copiedRow: vec::Vector[tstring::TString] =
+            optional::unwrap[vec::Vector[tstring::TString]](ref copiedNested);
+
+        if vec::getLength[tstring::TString](ref copiedRow) != 2 { return 5; }
+
+        var pendingPoll: async::Poll[tstring::TString] = async::pollPending[tstring::TString]();
+
+        if pendingPoll->ready { return 6; }
+
+        pendingPoll = async::pollReady[tstring::TString](tstring::fromCString("late"));
+
+        if !pendingPoll->ready { return 7; }
+
+        var lateText: tstring::TString = pendingPoll->value;
+
+        if tstring::len(ref lateText) != 4 { return 8; }
+
+        var failedError: async::AsyncError = async::newAsyncError(async::AsyncErrorKind=>Timeout, 77);
+        var failed: async::AsyncResult[vec::Vector[tstring::TString]] =
+            async::newAsyncResult[vec::Vector[tstring::TString]](
+                makeRow("failed", 3),
+                failedError,
+                false
+            );
+
+        if failed->ok { return 9; }
+        if !async::hasError[vec::Vector[tstring::TString]](ref failed) { return 10; }
+
+        var lookedUpError: async::AsyncError =
+            async::getError[vec::Vector[tstring::TString]](ref failed);
+
+        if lookedUpError->kind != async::AsyncErrorKind=>Timeout { return 11; }
+        if lookedUpError->code != 77 { return 12; }
+
+        var failedCopy: async::AsyncResult[vec::Vector[tstring::TString]] =
+            async::copyAsyncResult[vec::Vector[tstring::TString]](ref failed);
+
+        if failedCopy->ok { return 13; }
+
+        var failedCopyRow: vec::Vector[tstring::TString] = failedCopy->value;
+
+        if vec::getLength[tstring::TString](ref failedCopyRow) != 3 { return 14; }
+
+        carried = async::newAsyncResult[optional::Optional[vec::Vector[tstring::TString]]](
+            makeNested(iteration + 2),
+            async::newAsyncError(async::AsyncErrorKind=>None, 0),
+            true
+        );
+
+        if !carried->ok { return 15; }
+
+        var carriedCopy: async::AsyncResult[optional::Optional[vec::Vector[tstring::TString]]] =
+            async::copyAsyncResult[optional::Optional[vec::Vector[tstring::TString]]](ref carried);
+
+        var carriedCopyValue: optional::Optional[vec::Vector[tstring::TString]] = carriedCopy->value;
+
+        if !optional::isSome[vec::Vector[tstring::TString]](ref carriedCopyValue) { return 16; }
+
+        var carriedCopyRow: vec::Vector[tstring::TString] =
+            optional::unwrap[vec::Vector[tstring::TString]](ref carriedCopyValue);
+
+        if vec::getLength[tstring::TString](ref carriedCopyRow) != iteration + 2 { return 17; }
+
+        var carriedFirstText: tstring::TString =
+            vec::at[tstring::TString](ref carriedCopyRow, 0);
+
+        if tstring::len(ref carriedFirstText) != 6 { return 18; }
+
+        var cancelledError: async::AsyncError =
+            async::newAsyncError(async::AsyncErrorKind=>Cancelled, 9);
+        var cancelled: async::AsyncResult[tstring::TString] =
+            async::newAsyncResult[tstring::TString](
+                tstring::fromCString("ignored"),
+                cancelledError,
+                false
+            );
+
+        if cancelled->ok { return 19; }
+
+        var cancelledCopy: async::AsyncResult[tstring::TString] =
+            async::copyAsyncResult[tstring::TString](ref cancelled);
+
+        if cancelledCopy->ok { return 20; }
+
+        var cancelledText: tstring::TString = cancelledCopy->value;
+
+        if tstring::len(ref cancelledText) != 7 { return 21; }
+
+        iteration = iteration + 1;
+    }
+
+    return 0;
+}

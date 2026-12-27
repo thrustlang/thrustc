@@ -389,7 +389,7 @@ fn emit_struct_field_reference_retains<'ctx>(
     }
 }
 
-pub(crate) fn emit_struct_field_owned_releases<'ctx>(
+pub fn emit_struct_field_owned_releases<'ctx>(
     context: &mut LLVMCodeGenContext<'_, 'ctx>,
     slot_ptr: PointerValue<'ctx>,
     value_type: &Type,
@@ -618,8 +618,7 @@ pub fn compile_deallocator_call<'ctx>(
         }
     });
 
-    // Generated wrapper passes its value as a pointer cast. Pull the
-    // pointed type out of that call to identify the struct being released.
+    // Read the released struct type from the pointer cast in the wrapper.
     if target_type.is_none() {
         if let Ast::Block { nodes, .. } = function_body {
             for node in nodes.iter() {
@@ -796,7 +795,7 @@ pub fn compile_property<'ctx>(
             None => std::borrow::Cow::Borrowed(source_type),
         };
 
-    let source_value: PointerValue<'_> = if context
+    let source_ptr: PointerValue<'_> = if context
         .get_file_options()
         .is_arc_memory_safety_enabled()
         && self::is_arc_strong_struct_reference_type(context, source_type)
@@ -807,7 +806,7 @@ pub fn compile_property<'ctx>(
     };
 
     let mut current_ptr: PointerValue =
-        self::get_payload_ptr(context, source_value, &current_type, span);
+        self::get_payload_ptr(context, source_ptr, &current_type, span);
 
     let mut address: PointerValue = current_ptr;
 
@@ -901,7 +900,20 @@ pub fn compile_property<'ctx>(
             )
         });
 
-    memory::load(context, address, &value_type, span)
+    let property_value: BasicValueEnum = memory::load(context, address, &value_type, span);
+
+    if !self::is_arc_strong_struct_type(context, &value_type)
+        && !self::is_arc_weak_struct_type(context, &value_type)
+    {
+        self::emit_temporary_argument_releases(
+            context,
+            std::slice::from_ref(source),
+            std::slice::from_ref(&source_value),
+            span,
+        );
+    }
+
+    property_value
 }
 
 pub fn emit_retain_function_call<'ctx>(

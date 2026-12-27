@@ -1,0 +1,92 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::tstring;
+
+fn appendSegments(seed: CString, count: usize) tstring::TString {
+    var text := tstring::withCapacity(2);
+    tstring::appendCString(ref text, seed);
+
+    var index: usize = 0;
+
+    while index < count {
+        if index % 3 == 0 {
+            tstring::appendCString(ref text, "++");
+        } else {
+            var chunk := tstring::fromCString("::");
+            tstring::appendTString(ref text, ref chunk);
+        }
+
+        index = index + 1;
+    }
+
+    return text;
+}
+
+fn main() s32 @public {
+    var text := tstring::withCapacity(1);
+
+    if tstring::len(ref text) != 0 { return 1; }
+
+    tstring::appendCString(ref text, "root");
+
+    var index: usize = 0;
+
+    while index < 120 {
+        if index % 3 == 0 {
+            tstring::appendCString(ref text, "++");
+        } else {
+            var chunk := tstring::fromCString("::");
+            tstring::appendTString(ref text, ref chunk);
+        }
+
+        index = index + 1;
+    }
+
+    if tstring::len(ref text) != 244 { return 2; }
+    if tstring::countOccurrences(ref text, "++") != 40 { return 3; }
+    if tstring::countOccurrences(ref text, "::") != 80 { return 4; }
+    if !tstring::startsWith(ref text, "root") { return 5; }
+    if !tstring::endsWith(ref text, "::") { return 6; }
+    if tstring::capacity(ref text) < tstring::len(ref text) { return 7; }
+
+    tstring::reserve(ref text, 2048);
+
+    if tstring::capacity(ref text) < 2048 { return 8; }
+    if tstring::len(ref text) != 244 { return 9; }
+    if tstring::countOccurrences(ref text, "root") != 1 { return 10; }
+
+    tstring::clear(ref text);
+
+    if tstring::len(ref text) != 0 { return 11; }
+    if !tstring::isEmpty(ref text) { return 12; }
+    if tstring::capacity(ref text) < 2048 { return 13; }
+
+    index = 0;
+
+    while index < 64 {
+        tstring::appendCString(ref text, "ab");
+        index = index + 1;
+    }
+
+    if tstring::len(ref text) != 128 { return 14; }
+    if tstring::countOccurrences(ref text, "ab") != 64 { return 15; }
+
+    var tail := tstring::repeat(ref text, 2);
+
+    if tstring::len(ref tail) != 256 { return 16; }
+
+    tstring::appendTString(ref text, ref tail);
+
+    if tstring::len(ref text) != 384 { return 17; }
+    if tstring::countOccurrences(ref text, "ab") != 192 { return 18; }
+    if tstring::len(ref tail) != 256 { return 19; }
+
+    var big := appendSegments("seed", 90);
+
+    if tstring::len(ref big) != 184 { return 20; }
+    if tstring::countOccurrences(ref big, "++") != 30 { return 21; }
+    if tstring::countOccurrences(ref big, "::") != 60 { return 22; }
+
+    return 0;
+}

@@ -1,0 +1,246 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::hashmap;
+import std::collections::queue;
+import std::collections::stack;
+import std::collections::vecdeque;
+import std::tstring;
+
+struct Leaf {
+    name: tstring::TString,
+    trail: vecdeque::VecDeque[tstring::TString]
+}
+
+struct Middle {
+    leaf: Leaf,
+    line: queue::Queue[s32]
+}
+
+struct Root {
+    middle: Middle,
+    ledger: hashmap::HashMap[s32, tstring::TString],
+    marks: stack::Stack[tstring::TString],
+    title: tstring::TString,
+    active: bool
+}
+
+fn makeLeaf(seed: s32, trailCount: usize) Leaf {
+    var trail := vecdeque::newVecDeque[tstring::TString]();
+    var index: usize = 0;
+
+    while index < trailCount {
+        var value := tstring::fromCString("trail");
+        tstring::appendCString(ref value, "-");
+        vecdeque::pushBack[tstring::TString](ref trail, value);
+        index = index + 1;
+    }
+
+    return new Leaf {
+        name: tstring::fromCString("leaf"),
+        trail: trail
+    };
+}
+
+fn makeRoot(seed: s32, trailCount: usize, lineCount: usize, mapCount: usize, markCount: usize) Root {
+    var line := queue::newQueue[s32]();
+    var index: usize = 0;
+
+    while index < lineCount {
+        queue::enqueue[s32](ref line, seed + (index as s32));
+        index = index + 1;
+    }
+
+    var ledger := hashmap::newHashMap[s32, tstring::TString]();
+
+    index = 0;
+    while index < mapCount {
+        var key: s32 = seed + (index as s32);
+
+        hashmap::insert[s32, tstring::TString](ref ledger, (ref key) as ptr, tstring::fromCString("value"));
+        index = index + 1;
+    }
+
+    var marks := stack::newStack[tstring::TString]();
+
+    index = 0;
+    while index < markCount {
+        stack::push[tstring::TString](ref marks, tstring::fromCString("mark"));
+        index = index + 1;
+    }
+
+    var leaf := makeLeaf(seed, trailCount);
+    var middle := new Middle {
+        leaf: leaf,
+        line: line
+    };
+
+    return new Root {
+        middle: middle,
+        ledger: ledger,
+        marks: marks,
+        title: tstring::fromCString("root"),
+        active: true
+    };
+}
+
+fn nestedCheck(flag: bool) s32 {
+    var root := makeRoot(7, 2, 3, 4, 2);
+
+    if flag {
+        var trail: vecdeque::VecDeque[tstring::TString] = root->middle->leaf->trail;
+
+        if vecdeque::getLength[tstring::TString](ref trail) != 2 { return 80; }
+
+        var line: queue::Queue[s32] = root->middle->line;
+
+        if queue::front[s32](ref line) != 7 { return 81; }
+
+        return 82;
+    }
+
+    var ledger: hashmap::HashMap[s32, tstring::TString] = root->ledger;
+    var key: s32 = 9;
+    var found: ptr[tstring::TString] = hashmap::get[s32, tstring::TString](ref ledger, (ref key) as ptr);
+
+    if found == nullptr { return 83; }
+
+    var marks: stack::Stack[tstring::TString] = root->marks;
+
+    if stack::getLength[tstring::TString](ref marks) != 2 { return 84; }
+
+    return 0;
+}
+
+fn main() s32 @public {
+    var root := makeRoot(10, 3, 4, 5, 2);
+
+    if !root->active { return 1; }
+
+    var title: tstring::TString = root->title;
+
+    if tstring::len(ref title) != 4 { return 2; }
+
+    var leafName: tstring::TString = root->middle->leaf->name;
+
+    if tstring::len(ref leafName) != 4 { return 3; }
+
+    var trail: vecdeque::VecDeque[tstring::TString] = root->middle->leaf->trail;
+
+    if vecdeque::getLength[tstring::TString](ref trail) != 3 { return 4; }
+
+    var line: queue::Queue[s32] = root->middle->line;
+
+    if queue::getLength[s32](ref line) != 4 { return 5; }
+    if queue::front[s32](ref line) != 10 { return 6; }
+    if queue::back[s32](ref line) != 13 { return 7; }
+
+    var ledger: hashmap::HashMap[s32, tstring::TString] = root->ledger;
+
+    if hashmap::getLength[s32, tstring::TString](ref ledger) != 5 { return 8; }
+
+    var ledgerKey: s32 = 12;
+    var ledgerFound: ptr[tstring::TString] = hashmap::get[s32, tstring::TString](ref ledger, (ref ledgerKey) as ptr);
+
+    if ledgerFound == nullptr { return 9; }
+
+    var ledgerValue: tstring::TString = ledgerFound->[0];
+
+    if tstring::len(ref ledgerValue) != 5 { return 10; }
+
+    var marks: stack::Stack[tstring::TString] = root->marks;
+
+    if stack::getLength[tstring::TString](ref marks) != 2 { return 11; }
+
+    var topMark: tstring::TString = stack::peek[tstring::TString](ref marks);
+
+    if tstring::len(ref topMark) != 4 { return 12; }
+
+    root->title = tstring::fromCString("changed");
+    root->active = false;
+
+    var changedTitle: tstring::TString = root->title;
+
+    if tstring::len(ref changedTitle) != 7 { return 13; }
+    if root->active { return 14; }
+
+    root = makeRoot(20, 5, 7, 8, 3);
+
+    if !root->active { return 15; }
+
+    var trailAfter: vecdeque::VecDeque[tstring::TString] = root->middle->leaf->trail;
+
+    if vecdeque::getLength[tstring::TString](ref trailAfter) != 5 { return 16; }
+
+    var lineAfter: queue::Queue[s32] = root->middle->line;
+
+    if queue::front[s32](ref lineAfter) != 20 { return 17; }
+    if queue::getLength[s32](ref lineAfter) != 7 { return 18; }
+
+    var ledgerAfter: hashmap::HashMap[s32, tstring::TString] = root->ledger;
+
+    if hashmap::getLength[s32, tstring::TString](ref ledgerAfter) != 8 { return 19; }
+
+    var afterKey: s32 = 27;
+    var afterFound: ptr[tstring::TString] = hashmap::get[s32, tstring::TString](ref ledgerAfter, (ref afterKey) as ptr);
+
+    if afterFound == nullptr { return 20; }
+
+    var afterValue: tstring::TString = afterFound->[0];
+
+    if tstring::len(ref afterValue) != 5 { return 21; }
+
+    var marksAfter: stack::Stack[tstring::TString] = root->marks;
+
+    if stack::getLength[tstring::TString](ref marksAfter) != 3 { return 22; }
+
+    var round: usize = 0;
+
+    while round < 25 {
+        var seed: s32 = 100 + (round as s32);
+        root = makeRoot(seed, (round % 5) + 1, (round % 4) + 2, (round % 3) + 4, (round % 2) + 1);
+
+        if !root->active { return 23; }
+
+        var roundTrail: vecdeque::VecDeque[tstring::TString] = root->middle->leaf->trail;
+
+        if vecdeque::getLength[tstring::TString](ref roundTrail) != (round % 5) + 1 { return 24; }
+
+        var roundLine: queue::Queue[s32] = root->middle->line;
+
+        if queue::getLength[s32](ref roundLine) != (round % 4) + 2 { return 25; }
+        if queue::front[s32](ref roundLine) != seed { return 26; }
+
+        var roundLedger: hashmap::HashMap[s32, tstring::TString] = root->ledger;
+
+        if hashmap::getLength[s32, tstring::TString](ref roundLedger) != (round % 3) + 4 { return 27; }
+
+        var probeKey: s32 = seed + 1;
+        var probeFound: ptr[tstring::TString] = hashmap::get[s32, tstring::TString](ref roundLedger, (ref probeKey) as ptr);
+
+        if probeFound == nullptr { return 28; }
+
+        var probeValue: tstring::TString = probeFound->[0];
+
+        if tstring::len(ref probeValue) != 5 { return 29; }
+
+        var roundMarks: stack::Stack[tstring::TString] = root->marks;
+
+        if stack::getLength[tstring::TString](ref roundMarks) != (round % 2) + 1 { return 30; }
+
+        round = round + 1;
+    }
+
+    root->title = tstring::fromCString("final");
+    root->active = true;
+
+    var finalTitle: tstring::TString = root->title;
+
+    if tstring::len(ref finalTitle) != 5 { return 31; }
+    if !root->active { return 32; }
+
+    if nestedCheck(true) != 82 { return 33; }
+    if nestedCheck(false) != 0 { return 34; }
+
+    return 0;
+}

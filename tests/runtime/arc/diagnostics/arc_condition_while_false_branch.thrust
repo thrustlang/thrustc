@@ -1,0 +1,19 @@
+// test-compile-only: true
+
+struct Node {
+    value: s32,
+}
+
+fn choose() Node {
+    var item: Node = new Node { value: 3 };
+
+    while false {
+        return item;
+    }
+
+    return item;
+}
+
+fn main() s32 @public {
+    return 0;
+}

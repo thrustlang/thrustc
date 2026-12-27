@@ -1,0 +1,17 @@
+// test-expect-error: E0064
+
+import std::result;
+
+fn choose(flag: bool) result::Result[s32, s32] {
+    var value := result::newResult[s32, s32](30, 0, true);
+
+    if flag {
+        return value;
+    }
+
+    return value;
+}
+
+fn main() s32 @public {
+    return 0;
+}

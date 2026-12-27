@@ -645,6 +645,25 @@ fn shutdown(executor: ptr[Executor]) void @public {
         }
     }
 
+    if executor->tasks != nullptr {
+        mem::freeMemory(executor->tasks as ptr);
+        executor->tasks = nullptr;
+    }
+
+    if executor->workers != nullptr {
+        mem::freeMemory(executor->workers as ptr);
+        executor->workers = nullptr;
+    }
+
+    if executor->lock != nullptr {
+        mutex::dropMutex[bool](executor->lock);
+        executor->lock = nullptr;
+    }
+
+    executor->head = 0;
+    executor->tail = 0;
+    executor->pending = 0;
+    executor->active = 0;
     executor->started = 0;
     executor->closed = 1;
 }
@@ -1009,6 +1028,7 @@ fn dropTaskBox [T] (rawContext: ptr) s32 {
     }
 
     if box->header.result != nullptr {
+        mem::dropValueSlot[T](box->header.result as ptr[T]);
         mem::freeMemory(box->header.result);
     }
 

@@ -1,0 +1,188 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::tstring;
+
+struct Leaf {
+    label: tstring::TString,
+    note: tstring::TString
+}
+
+struct Frame {
+    title: tstring::TString,
+    leaf: Leaf,
+    pieces: vec::Vector[tstring::TString]
+}
+
+fn makeLeaf(index: usize) Leaf {
+    var label := tstring::fromCString("leaf-");
+    var i: usize = 0;
+
+    while i < (index % 4) {
+        tstring::appendCString(ref label, "x");
+        i = i + 1;
+    }
+
+    var note := tstring::copy(ref label);
+    tstring::appendCString(ref note, "#");
+
+    return new Leaf {
+        label: label,
+        note: note
+    };
+}
+
+fn makeFrame(index: usize) Frame {
+    var pieces := vec::newVector[tstring::TString]();
+    var count: usize = 2 + (index % 5);
+    var i: usize = 0;
+
+    while i < count {
+        var item := tstring::fromCString("piece");
+        var j: usize = 0;
+
+        while j < (index % 3) {
+            tstring::appendCString(ref item, "!");
+            j = j + 1;
+        }
+
+        vec::push[tstring::TString](ref pieces, item);
+        i = i + 1;
+    }
+
+    var title := tstring::fromCString("frame-");
+    var k: usize = 0;
+
+    while k < (index % 6) {
+        tstring::appendCString(ref title, "t");
+        k = k + 1;
+    }
+
+    return new Frame {
+        title: title,
+        leaf: makeLeaf(index),
+        pieces: pieces
+    };
+}
+
+fn refreshFrame(source: Frame, index: usize) Frame {
+    var title: tstring::TString = source->title;
+    var copiedTitle := tstring::copy(ref title);
+    tstring::appendCString(ref copiedTitle, "!");
+
+    var leaf: Leaf = source->leaf;
+    var label: tstring::TString = leaf->label;
+    var copiedLabel := tstring::copy(ref label);
+    tstring::appendCString(ref copiedLabel, "-mut");
+    var note: tstring::TString = leaf->note;
+    var copiedNote := tstring::copy(ref note);
+    tstring::appendCString(ref copiedNote, "+");
+
+    var pieces: vec::Vector[tstring::TString] = source->pieces;
+    var newPieces := vec::newVector[tstring::TString]();
+    var count: usize = vec::getLength[tstring::TString](ref pieces);
+    var i: usize = 0;
+
+    while i < count {
+        var item: tstring::TString = vec::at[tstring::TString](ref pieces, i);
+        var itemCopy := tstring::copy(ref item);
+        tstring::appendCString(ref itemCopy, "?");
+        vec::push[tstring::TString](ref newPieces, itemCopy);
+        i = i + 1;
+    }
+
+    var extra := tstring::fromCString("extra");
+    tstring::appendCString(ref extra, "-");
+    var suffix: usize = index % 2;
+    var s: usize = 0;
+
+    while s < suffix {
+        tstring::appendCString(ref extra, "e");
+        s = s + 1;
+    }
+
+    vec::push[tstring::TString](ref newPieces, extra);
+
+    var newLeaf := new Leaf {
+        label: copiedLabel,
+        note: copiedNote
+    };
+
+    return new Frame {
+        title: copiedTitle,
+        leaf: newLeaf,
+        pieces: newPieces
+    };
+}
+
+fn earlyFrame(flag: bool) s32 {
+    var frame := makeFrame(3);
+    var title: tstring::TString = frame->title;
+
+    if flag {
+        var sliced := tstring::substring(ref title, 0, 4);
+
+        if tstring::len(ref sliced) != 4 { return 20; }
+
+        return 21;
+    }
+
+    var grown := refreshFrame(frame, 2);
+    var pieces: vec::Vector[tstring::TString] = grown->pieces;
+
+    if vec::getLength[tstring::TString](ref pieces) != 6 { return 22; }
+    if tstring::len(ref title) != 9 { return 23; }
+
+    var grownTitle: tstring::TString = grown->title;
+
+    if tstring::len(ref grownTitle) != 10 { return 24; }
+
+    return 0;
+}
+
+fn main() s32 @public {
+    var frame := makeFrame(0);
+    var index: usize = 0;
+    var steps: usize = 0;
+
+    while index < 32 {
+        var refreshed := refreshFrame(frame, index);
+        frame = refreshed;
+        steps = steps + 1;
+
+        if index % 2 == 0 {
+            var retry := refreshFrame(frame, index + 1);
+            frame = retry;
+            steps = steps + 1;
+        }
+
+        var title: tstring::TString = frame->title;
+        var leaf: Leaf = frame->leaf;
+        var label: tstring::TString = leaf->label;
+        var note: tstring::TString = leaf->note;
+        var pieces: vec::Vector[tstring::TString] = frame->pieces;
+
+        if tstring::len(ref title) != 6 + steps { return 1; }
+        if tstring::len(ref label) != 5 + steps * 4 { return 2; }
+        if tstring::len(ref note) != 6 + steps { return 3; }
+        if vec::getLength[tstring::TString](ref pieces) != 2 + steps { return 4; }
+
+        var first: tstring::TString = vec::at[tstring::TString](ref pieces, 0);
+
+        if tstring::len(ref first) != 5 + steps { return 5; }
+        if !tstring::endsWith(ref first, "?") { return 6; }
+
+        var last: tstring::TString = vec::back[tstring::TString](ref pieces);
+
+        if tstring::len(ref last) < 6 { return 7; }
+        if !tstring::startsWith(ref last, "extra") { return 8; }
+
+        index = index + 1;
+    }
+
+    if earlyFrame(true) != 21 { return 9; }
+    if earlyFrame(false) != 0 { return 10; }
+
+    return 0;
+}

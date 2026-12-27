@@ -1,0 +1,19 @@
+// test-expect-error: E0064
+
+import std::collections::hashmap;
+
+fn choose(flag: bool) hashmap::HashMap[u64, s32] {
+    var value := hashmap::newHashMap[u64, s32]();
+    var key: u64 = 7;
+    hashmap::insert[u64, s32](ref value, (ref key) as ptr, 42);
+
+    if flag {
+        return value;
+    }
+
+    return value;
+}
+
+fn main() s32 @public {
+    return 0;
+}

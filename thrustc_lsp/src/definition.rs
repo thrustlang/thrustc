@@ -174,12 +174,16 @@ pub fn definition(documents: &Documents, analysis: &Analysis, payload: &Value) -
 
     let document_text: String = document.get_text().to_string();
 
-    let target_info: TargetInfo = TargetInfo::new(
+    let mut target_info: TargetInfo = TargetInfo::new(
         compiler_options
             .get_llvm_backend()
             .get_target()
             .get_normalized_target_triple()
             .clone(),
+    );
+
+    target_info.set_arc_memory_safety_enabled(
+        compiler_options.is_arc_memory_safety_enabled(),
     );
 
     let registry: thrustc_builtins::BuiltinRegistry =

@@ -233,8 +233,11 @@ impl ThrustCompiler<'_> {
 
             let builtins: BuiltinRegistry = {
                 let llvm_backend: &LLVMBackend = self.options.get_llvm_backend();
-                let target_info: TargetInfo =
+                let mut target_info: TargetInfo =
                     TargetInfo::new(llvm_backend.get_normalized_target_triple_with_cpu());
+
+                target_info
+                    .set_arc_memory_safety_enabled(self.options.is_arc_memory_safety_enabled());
 
                 thrustc_builtins::default_registry(target_info)
             };
@@ -261,8 +264,11 @@ impl ThrustCompiler<'_> {
 
         let builtins: BuiltinRegistry = {
             let llvm_backend: &LLVMBackend = self.options.get_llvm_backend();
-            let target_info: TargetInfo =
+
+            let mut target_info: TargetInfo =
                 TargetInfo::new(llvm_backend.get_normalized_target_triple_with_cpu());
+
+            target_info.set_arc_memory_safety_enabled(self.options.is_arc_memory_safety_enabled());
 
             thrustc_builtins::default_registry(target_info)
         };
@@ -689,8 +695,11 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
 
         let mut builtins: BuiltinRegistry = {
             let llvm_backend: &LLVMBackend = self.options.get_llvm_backend();
-            let target_info: TargetInfo =
+
+            let mut target_info: TargetInfo =
                 TargetInfo::new(llvm_backend.get_normalized_target_triple_with_cpu());
+
+            target_info.set_arc_memory_safety_enabled(self.options.is_arc_memory_safety_enabled());
 
             thrustc_builtins::default_registry(target_info)
         };
@@ -864,7 +873,9 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
                 );
             })?;
 
-        let target_info: TargetInfo = TargetInfo::new(llvm_target_triple.clone());
+        let mut target_info: TargetInfo = TargetInfo::new(llvm_target_triple.clone());
+
+        target_info.set_arc_memory_safety_enabled(self.options.is_arc_memory_safety_enabled());
 
         let raw_data_layout: String = target_machine
             .get_target_data()
@@ -1434,8 +1445,10 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
 
         let mut builtins: BuiltinRegistry = {
             let llvm_backend: &LLVMBackend = self.options.get_llvm_backend();
-            let target_info: TargetInfo =
+            let mut target_info: TargetInfo =
                 TargetInfo::new(llvm_backend.get_normalized_target_triple_with_cpu());
+
+            target_info.set_arc_memory_safety_enabled(self.options.is_arc_memory_safety_enabled());
 
             thrustc_builtins::default_registry(target_info)
         };
@@ -1597,7 +1610,9 @@ impl<'thrustc> ThrustCompiler<'thrustc> {
                 );
             })?;
 
-        let target_info: TargetInfo = TargetInfo::new(llvm_target_triple.clone());
+        let mut target_info: TargetInfo = TargetInfo::new(llvm_target_triple.clone());
+
+        target_info.set_arc_memory_safety_enabled(self.options.is_arc_memory_safety_enabled());
 
         let raw_data_layout: String = target_machine
             .get_target_data()

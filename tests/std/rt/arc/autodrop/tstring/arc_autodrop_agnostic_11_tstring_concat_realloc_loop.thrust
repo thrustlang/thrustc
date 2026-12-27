@@ -1,0 +1,87 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::tstring;
+
+fn makePart(index: usize) tstring::TString {
+    if index % 2 == 0 {
+        var even := tstring::fromCString("even");
+        tstring::appendCString(ref even, "-part");
+        return even;
+    }
+
+    var odd := tstring::fromCString("odd");
+    tstring::appendCString(ref odd, "-part");
+    return odd;
+}
+
+fn buildConcat(count: usize) tstring::TString {
+    var accumulator := tstring::newTString();
+    var index: usize = 0;
+
+    while index < count {
+        var part := makePart(index);
+        var joined := tstring::concat(ref accumulator, ref part);
+        accumulator = joined;
+        index = index + 1;
+    }
+
+    return accumulator;
+}
+
+fn main() s32 @public {
+    var built := buildConcat(64);
+
+    if tstring::len(ref built) != 544 { return 1; }
+    if !tstring::startsWith(ref built, "even-partodd-part") { return 2; }
+    if !tstring::endsWith(ref built, "odd-part") { return 3; }
+    if tstring::countOccurrences(ref built, "part") != 64 { return 4; }
+
+    var snapshot := tstring::copy(ref built);
+    var aliasCopy := tstring::copyTString(ref built);
+
+    var outer: usize = 0;
+    while outer < 8 {
+        var inner: usize = 0;
+        while inner < 12 {
+            tstring::appendCString(ref built, "!");
+            inner = inner + 1;
+        }
+        outer = outer + 1;
+    }
+
+    if tstring::len(ref built) != 640 { return 5; }
+    if tstring::len(ref snapshot) != 544 { return 6; }
+    if tstring::len(ref aliasCopy) != 544 { return 7; }
+    if !tstring::equals(ref snapshot, ref aliasCopy) { return 8; }
+
+    var combined := tstring::concat(ref snapshot, ref built);
+
+    if tstring::len(ref combined) != 1184 { return 9; }
+    if !tstring::startsWith(ref combined, "even-part") { return 10; }
+    if !tstring::endsWith(ref combined, "!!!!!!!!!!!!!!!!") { return 11; }
+    if tstring::countOccurrences(ref combined, "part") != 128 { return 12; }
+
+    var churn := tstring::fromCString("seed");
+    var round: usize = 0;
+
+    while round < 32 {
+        var left := tstring::fromCString("left");
+        var right := tstring::fromCString("right");
+        churn = tstring::concat(ref left, ref right);
+
+        if tstring::len(ref churn) != 9 { return 13; }
+
+        tstring::appendCString(ref churn, "!");
+        if tstring::len(ref churn) != 10 { return 14; }
+        round = round + 1;
+    }
+
+    var emptyLeft := tstring::newTString();
+    var emptyRight := tstring::newTString();
+    var emptyJoined := tstring::concat(ref emptyLeft, ref emptyRight);
+
+    if !tstring::isEmpty(ref emptyJoined) { return 15; }
+
+    return 0;
+}

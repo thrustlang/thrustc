@@ -1,0 +1,154 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::stack;
+import std::collections::vector as vec;
+import std::tstring;
+
+struct Frame {
+    id: s32,
+    label: tstring::TString,
+    notes: vec::Vector[tstring::TString]
+}
+
+fn makeFrame(id: s32, noteCount: usize, label: CString) Frame {
+    var notes := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < noteCount {
+        vec::push[tstring::TString](ref notes, tstring::fromCString("note"));
+        index = index + 1;
+    }
+
+    return new Frame {
+        id: id,
+        label: tstring::fromCString(label),
+        notes: notes
+    };
+}
+
+fn stackEarly(flag: bool) s32 {
+    var texts := stack::withCapacity[tstring::TString](2);
+    var index: usize = 0;
+
+    while index < 12 {
+        stack::push[tstring::TString](ref texts, tstring::fromCString("frame"));
+        index = index + 1;
+    }
+
+    if flag {
+        var top: tstring::TString = stack::peek[tstring::TString](ref texts);
+
+        if tstring::len(ref top) != 5 { return 40; }
+
+        var popped: tstring::TString = stack::pop[tstring::TString](ref texts);
+
+        if tstring::len(ref popped) != 5 { return 41; }
+        if stack::getLength[tstring::TString](ref texts) != 11 { return 42; }
+
+        return 43;
+    }
+
+    stack::clear[tstring::TString](ref texts);
+
+    if !stack::isEmpty[tstring::TString](ref texts) { return 44; }
+
+    return 0;
+}
+
+fn main() s32 @public {
+    var frames := stack::withCapacity[Frame](4);
+    var index: usize = 0;
+
+    while index < 64 {
+        stack::push[Frame](ref frames, makeFrame(index as s32, (index % 3) + 1, "frame"));
+        index = index + 1;
+    }
+
+    if stack::getLength[Frame](ref frames) != 64 { return 1; }
+    if stack::isEmpty[Frame](ref frames) { return 2; }
+    if stack::getCapacity[Frame](ref frames) < 64 { return 3; }
+
+    var top: Frame = stack::peek[Frame](ref frames);
+
+    if top->id != 63 { return 4; }
+
+    var topLabel: tstring::TString = top->label;
+
+    if tstring::len(ref topLabel) != 5 { return 5; }
+
+    var topNotes: vec::Vector[tstring::TString] = top->notes;
+
+    if vec::getLength[tstring::TString](ref topNotes) != 1 { return 6; }
+
+    var firstPopped: Frame = stack::pop[Frame](ref frames);
+
+    if firstPopped->id != 63 { return 7; }
+
+    var firstNotes: vec::Vector[tstring::TString] = firstPopped->notes;
+
+    if vec::getLength[tstring::TString](ref firstNotes) != 1 { return 8; }
+
+    var secondPopped: Frame = stack::pop[Frame](ref frames);
+
+    if secondPopped->id != 62 { return 9; }
+
+    var secondNotes: vec::Vector[tstring::TString] = secondPopped->notes;
+
+    if vec::getLength[tstring::TString](ref secondNotes) != 3 { return 10; }
+
+    index = 0;
+    while index < 13 {
+        var popped: Frame = stack::pop[Frame](ref frames);
+
+        if popped->id != (61 - (index as s32)) { return 11; }
+        index = index + 1;
+    }
+
+    if stack::getLength[Frame](ref frames) != 49 { return 12; }
+
+    stack::reserveCapacity[Frame](ref frames, 128);
+
+    if stack::getCapacity[Frame](ref frames) < 128 { return 13; }
+
+    var numbers := stack::withCapacity[s32](3);
+    index = 0;
+
+    while index < 10 {
+        stack::push[s32](ref numbers, (index as s32) * 2);
+        index = index + 1;
+    }
+
+    var numbersCopy := stack::copyStack[s32](ref numbers);
+
+    if stack::getLength[s32](ref numbers) != 10 { return 14; }
+    if stack::getLength[s32](ref numbersCopy) != 10 { return 15; }
+    if stack::peek[s32](ref numbers) != 18 { return 16; }
+    if stack::peek[s32](ref numbersCopy) != 18 { return 17; }
+
+    var poppedNumber: s32 = stack::pop[s32](ref numbers);
+
+    if poppedNumber != 18 { return 18; }
+    if stack::getLength[s32](ref numbers) != 9 { return 19; }
+    if stack::getLength[s32](ref numbersCopy) != 10 { return 20; }
+
+    stack::push[s32](ref numbers, 555);
+
+    if stack::peek[s32](ref numbers) != 555 { return 21; }
+    if stack::peek[s32](ref numbersCopy) != 18 { return 22; }
+
+    stack::clear[s32](ref numbers);
+
+    if !stack::isEmpty[s32](ref numbers) { return 23; }
+    if stack::getLength[s32](ref numbers) != 0 { return 24; }
+
+    stack::shrinkToFit[Frame](ref frames);
+    stack::clear[Frame](ref frames);
+
+    if !stack::isEmpty[Frame](ref frames) { return 25; }
+
+    if stackEarly(true) != 43 { return 26; }
+    if stackEarly(false) != 0 { return 27; }
+
+    return 0;
+}

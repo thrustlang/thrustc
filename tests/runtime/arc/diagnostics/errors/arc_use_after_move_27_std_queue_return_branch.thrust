@@ -1,0 +1,18 @@
+// test-expect-error: E0064
+
+import std::collections::queue;
+
+fn choose(flag: bool) queue::Queue[s32] {
+    var value := queue::newQueue[s32]();
+    queue::enqueue[s32](ref value, 1);
+
+    if flag {
+        return value;
+    }
+
+    return value;
+}
+
+fn main() s32 @public {
+    return 0;
+}

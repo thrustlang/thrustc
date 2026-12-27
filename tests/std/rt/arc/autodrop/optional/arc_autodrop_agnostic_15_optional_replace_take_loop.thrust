@@ -1,0 +1,99 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::optional;
+import std::tstring;
+
+fn makeTag(label: CString, count: usize) tstring::TString {
+    var text := tstring::fromCString(label);
+    var index: usize = 0;
+
+    while index < count {
+        tstring::appendCString(ref text, ".");
+        index = index + 1;
+    }
+
+    return text;
+}
+
+fn main() s32 @public {
+    var slot := optional::none[tstring::TString]();
+    var hasValue: bool = false;
+    var currentLength: usize = 0;
+    var index: usize = 0;
+
+    while index < 96 {
+        var suffixCount: usize = index % 7;
+        var next := makeTag("tag", suffixCount);
+        var nextLength: usize = 3 + suffixCount;
+        var previous := optional::replace[tstring::TString](ref slot, next);
+
+        if hasValue {
+            if !optional::isSome[tstring::TString](ref previous) { return 1; }
+
+            var oldText: tstring::TString = optional::unwrap[tstring::TString](ref previous);
+
+            if tstring::len(ref oldText) != currentLength { return 2; }
+        } else {
+            if optional::isSome[tstring::TString](ref previous) { return 3; }
+        }
+
+        hasValue = true;
+        currentLength = nextLength;
+
+        if index % 4 == 0 {
+            var taken := optional::take[tstring::TString](ref slot);
+
+            if !optional::isSome[tstring::TString](ref taken) { return 4; }
+
+            var takenText: tstring::TString = optional::unwrap[tstring::TString](ref taken);
+
+            if tstring::len(ref takenText) != currentLength { return 5; }
+            if optional::isSome[tstring::TString](ref slot) { return 6; }
+
+            var emptyTake := optional::take[tstring::TString](ref slot);
+
+            if optional::isSome[tstring::TString](ref emptyTake) { return 7; }
+
+            hasValue = false;
+        } else if index % 7 == 3 {
+            optional::clear[tstring::TString](ref slot);
+
+            if optional::isSome[tstring::TString](ref slot) { return 8; }
+            if !optional::isNone[tstring::TString](ref slot) { return 9; }
+
+            hasValue = false;
+        }
+
+        if hasValue {
+            if !optional::hasValue[tstring::TString](ref slot) { return 10; }
+
+            var alive: tstring::TString = optional::unwrap[tstring::TString](ref slot);
+
+            if tstring::len(ref alive) != currentLength { return 11; }
+        } else {
+            if optional::hasValue[tstring::TString](ref slot) { return 12; }
+        }
+
+        index = index + 1;
+    }
+
+    optional::clear[tstring::TString](ref slot);
+
+    if optional::isSome[tstring::TString](ref slot) { return 13; }
+
+    var replacement := optional::replace[tstring::TString](ref slot, makeTag("last", 4));
+
+    if optional::isSome[tstring::TString](ref replacement) { return 14; }
+
+    var finalText: tstring::TString = optional::unwrap[tstring::TString](ref slot);
+
+    if tstring::len(ref finalText) != 8 { return 15; }
+
+    var finalTaken := optional::take[tstring::TString](ref slot);
+
+    if !optional::isSome[tstring::TString](ref finalTaken) { return 16; }
+    if optional::isSome[tstring::TString](ref slot) { return 17; }
+
+    return 0;
+}
