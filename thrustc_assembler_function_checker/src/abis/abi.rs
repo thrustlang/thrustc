@@ -20,14 +20,14 @@
 use crate::arch::x86_64::registers::RegisterFamily;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ABIKind {
+pub enum ABIType {
     SystemV,
     WindowsX64,
 }
 
 #[derive(Debug, Clone, Copy)]
 pub struct ABIInfo {
-    kind: ABIKind,
+    kind: ABIType,
     integer_argument_registers: &'static [RegisterFamily],
     float_argument_registers: &'static [RegisterFamily],
     integer_return_registers: &'static [RegisterFamily],
@@ -40,7 +40,7 @@ pub struct ABIInfo {
 impl ABIInfo {
     #[allow(clippy::too_many_arguments)]
     pub const fn new(
-        kind: ABIKind,
+        kind: ABIType,
         integer_argument_registers: &'static [RegisterFamily],
         float_argument_registers: &'static [RegisterFamily],
         integer_return_registers: &'static [RegisterFamily],
@@ -64,7 +64,7 @@ impl ABIInfo {
 
 impl ABIInfo {
     #[inline]
-    pub const fn get_kind(&self) -> ABIKind {
+    pub const fn get_kind(&self) -> ABIType {
         self.kind
     }
 

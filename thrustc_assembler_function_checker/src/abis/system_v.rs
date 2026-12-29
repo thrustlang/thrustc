@@ -22,11 +22,11 @@
 // https://github.com/llvm/llvm-project/blob/llvmorg-17.0.1/llvm/lib/Target/X86/X86RegisterInfo.cpp
 
 use crate::abis::abi::ABIInfo;
-use crate::abis::abi::ABIKind;
+use crate::abis::abi::ABIType;
 use crate::arch::x86_64::registers::RegisterFamily;
 
 pub const SYSTEM_V_ABI_INFO: ABIInfo = ABIInfo::new(
-    ABIKind::SystemV,
+    ABIType::SystemV,
     &[
         RegisterFamily::RDI,
         RegisterFamily::RSI,
