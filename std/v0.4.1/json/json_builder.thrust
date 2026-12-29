@@ -289,7 +289,7 @@ fn setTString(file: ptr[json_file::JsonFile], node: u32, value: ptr[tstring::TSt
     return true;
 }
 
-fn cloneFile(file: ptr[json_file::JsonFile]) json_file::JsonFile @public {
+fn cloneFile(file: ptr[json_file::JsonFile]) json_file::JsonFile @public @copyConstructor(JsonFile) {
     var target: json_file::JsonFile = json_file::newJsonFile();
 
     if file == nullptr || !(json_value::isOk(file)) {

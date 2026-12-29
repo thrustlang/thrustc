@@ -144,7 +144,7 @@ fn toCString(text: ptr[tstring::TString]) CString @public {
     return tstring::toCString(text);
 }
 
-fn copyHmacSha256DecodeResult(value: ptr[HmacSha256DecodeResult]) HmacSha256DecodeResult @public {
+fn copyHmacSha256DecodeResult(value: ptr[HmacSha256DecodeResult]) HmacSha256DecodeResult @public @copyConstructor(HmacSha256DecodeResult) {
     return new HmacSha256DecodeResult {
         digest: value->digest,
         ok: value->ok

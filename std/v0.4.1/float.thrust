@@ -128,7 +128,7 @@ fn parseF80TString(text: ptr[tstring::TString]) ParseF80Result @public {
     return parseF80(tstring::toCString(text));
 }
 
-fn copyParseF32Result(value: ptr[ParseF32Result]) ParseF32Result @public {
+fn copyParseF32Result(value: ptr[ParseF32Result]) ParseF32Result @public @copyConstructor(ParseF32Result) {
     return new ParseF32Result {
         value: value->value,
         end: value->end,
@@ -136,7 +136,7 @@ fn copyParseF32Result(value: ptr[ParseF32Result]) ParseF32Result @public {
     };
 }
 
-fn copyParseF64Result(value: ptr[ParseF64Result]) ParseF64Result @public {
+fn copyParseF64Result(value: ptr[ParseF64Result]) ParseF64Result @public @copyConstructor(ParseF64Result) {
     return new ParseF64Result {
         value: value->value,
         end: value->end,
@@ -144,7 +144,7 @@ fn copyParseF64Result(value: ptr[ParseF64Result]) ParseF64Result @public {
     };
 }
 
-fn copyParseF80Result(value: ptr[ParseF80Result]) ParseF80Result @public {
+fn copyParseF80Result(value: ptr[ParseF80Result]) ParseF80Result @public @copyConstructor(ParseF80Result) {
     return new ParseF80Result {
         value: value->value,
         end: value->end,

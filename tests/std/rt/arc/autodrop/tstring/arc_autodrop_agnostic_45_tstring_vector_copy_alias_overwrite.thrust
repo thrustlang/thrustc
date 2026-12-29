@@ -1,0 +1,30 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::tstring;
+
+fn main() s32 @public {
+    var source := tstring::fromCString("alpha");
+    var words := vec::newVector[tstring::TString]();
+
+    vec::push[tstring::TString](ref words, source);
+    vec::push[tstring::TString](ref words, tstring::copy(ref source));
+
+    if vec::getLength[tstring::TString](ref words) != 2 { return 1; }
+
+    var first: tstring::TString = vec::at[tstring::TString](ref words, 0);
+    var second: tstring::TString = vec::at[tstring::TString](ref words, 1);
+
+    if tstring::len(ref first) != 5 { return 2; }
+    if tstring::len(ref second) != 5 { return 3; }
+
+    tstring::appendCString(ref source, "-source");
+
+    if tstring::len(ref first) != 12 { return 4; }
+    if tstring::len(ref second) != 5 { return 5; }
+
+    vec::clear[tstring::TString](ref words);
+
+    return 0;
+}

@@ -30,8 +30,8 @@ use thrustc_typesystem::type_modificators::{
     LLVMFunctionReferenceTypeModificator,
 };
 
-use thrustc_import::context::ImportContext;
 use thrustc_import::attributes;
+use thrustc_import::context::ImportContext;
 use thrustc_options::CompilerOptions;
 
 use crate::metadata::CopyConstructorMetadata;
@@ -219,11 +219,76 @@ pub fn find_local_copy_constructor_candidate<'parser>(
     None
 }
 
-#[inline]
 fn copy_type_matches(left: &Type, right: &Type) -> bool {
     match (left, right) {
+        (Type::Unresolved { .. }, _) | (_, Type::Unresolved { .. }) => true,
         (Type::Const(left, _), Type::Const(right, _)) => copy_type_matches(left, right),
+        (Type::Const(left, _), right) => copy_type_matches(left, right),
+        (left, Type::Const(right, _)) => copy_type_matches(left, right),
         (Type::Struct { name: left, .. }, Type::Struct { name: right, .. }) => left == right,
-        _ => left == right,
+        (
+            Type::Ptr {
+                subtype: Some(left),
+                ..
+            },
+            Type::Ptr {
+                subtype: Some(right),
+                ..
+            },
+        ) => copy_type_matches(left, right),
+        (Type::Ptr { subtype: None, .. }, Type::Ptr { subtype: None, .. }) => true,
+        (Type::Ptr { .. }, _) | (_, Type::Ptr { .. }) => false,
+        (
+            Type::FixedArray {
+                base_type: left,
+                size: left_size,
+                ..
+            },
+            Type::FixedArray {
+                base_type: right,
+                size: right_size,
+                ..
+            },
+        ) => left_size == right_size && copy_type_matches(left, right),
+        (
+            Type::Array {
+                base_type: left, ..
+            },
+            Type::Array {
+                base_type: right, ..
+            },
+        ) => copy_type_matches(left, right),
+        (
+            Type::NativeVector {
+                element_type: left,
+                element_count: left_count,
+                ..
+            },
+            Type::NativeVector {
+                element_type: right,
+                element_count: right_count,
+                ..
+            },
+        ) => left_count == right_count && copy_type_matches(left, right),
+        (
+            Type::Fn {
+                return_type: left_return,
+                parameter_types: left_parameters,
+                ..
+            },
+            Type::Fn {
+                return_type: right_return,
+                parameter_types: right_parameters,
+                ..
+            },
+        ) => {
+            left_parameters.len() == right_parameters.len()
+                && left_parameters
+                    .iter()
+                    .zip(right_parameters.iter())
+                    .all(|(left, right)| copy_type_matches(left, right))
+                && copy_type_matches(left_return, right_return)
+        }
+        _ => std::mem::discriminant(left) == std::mem::discriminant(right),
     }
 }

@@ -40,7 +40,7 @@ fn dropStack [T] (stack: ptr[Stack[T]]) void @public @deallocator {
     vector::dropVector[T](stack.storage);
 }
 
-fn copyStack [T] (stack: ptr[Stack[T]]) Stack[T] @public {
+fn copyStack [T] (stack: ptr[Stack[T]]) Stack[T] @public @copyConstructor(Stack) {
     return new Stack[T] {
         storage: vector::copyVector[T](stack.storage)
     };

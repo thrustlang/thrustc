@@ -40,7 +40,7 @@ fn dropQueue [T] (queue: ptr[Queue[T]]) void @public @deallocator {
     vecdeque::dropVecDeque[T](queue.storage);
 }
 
-fn copyQueue [T] (queue: ptr[Queue[T]]) Queue[T] @public {
+fn copyQueue [T] (queue: ptr[Queue[T]]) Queue[T] @public @copyConstructor(Queue) {
     return new Queue[T] {
         storage: vecdeque::copyVecDeque[T](queue.storage)
     };

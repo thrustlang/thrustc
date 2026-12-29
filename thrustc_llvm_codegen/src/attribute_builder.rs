@@ -230,6 +230,7 @@ impl<'ctx> AttributeBuilder {
                 | LLVMAttribute::Heap
                 | LLVMAttribute::Dealloc
                 | LLVMAttribute::Deallocator
+                | LLVMAttribute::CopyConstructor
                 | LLVMAttribute::AsmThrow
                 | LLVMAttribute::AsmSyntax(..)
                 | LLVMAttribute::AsmAlignStack
@@ -405,6 +406,7 @@ impl<'ctx> AttributeBuilder {
                 | LLVMAttribute::Heap
                 | LLVMAttribute::Dealloc
                 | LLVMAttribute::Deallocator
+                | LLVMAttribute::CopyConstructor
                 | LLVMAttribute::AsmThrow
                 | LLVMAttribute::AsmSyntax(..)
                 | LLVMAttribute::AsmAlignStack
@@ -458,6 +460,7 @@ impl<'ctx> AttributeBuilder {
                         | LLVMAttribute::Heap
                         | LLVMAttribute::Dealloc
                         | LLVMAttribute::Deallocator
+                        | LLVMAttribute::CopyConstructor
                         | LLVMAttribute::AsmThrow
                         | LLVMAttribute::AsmSyntax(..)
                         | LLVMAttribute::AsmAlignStack

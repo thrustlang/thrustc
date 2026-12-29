@@ -9,6 +9,10 @@ fn choose(flag: bool) tstring::TString {
         return value;
     }
 
+    while !flag {
+        return value;
+    }
+
     return value;
 }
 

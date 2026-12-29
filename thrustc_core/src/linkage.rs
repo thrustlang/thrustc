@@ -84,7 +84,9 @@ impl ClangLinker<'_> {
         clang_command.arg(triple_display);
 
         clang_command.args(self.files.iter());
+
         self::add_sanitizer_link_flags(&mut clang_command, self.sanitizers);
+
         clang_command.args(self.config.get_args().iter());
 
         if self.config.get_debug_clang_commands() {

@@ -119,7 +119,7 @@ fn dropThreadContext [T] (value: ptr[ThreadContext[T]]) void @public @deallocato
     } @else {}
 }
 
-fn copyThreadResult [T] (result: ptr[ThreadResult[T]]) ThreadResult[T] @public {
+fn copyThreadResult [T] (result: ptr[ThreadResult[T]]) ThreadResult[T] @public @copyConstructor(ThreadResult) {
     var value: T = result->value;
 
     @if(hasCopyConstructor(T)) {
@@ -512,20 +512,20 @@ fn sleep(duration: time::Duration) void @public {
     time::sleep(duration);
 }
 
-fn copyThreadId(value: ptr[ThreadId]) ThreadId @public {
+fn copyThreadId(value: ptr[ThreadId]) ThreadId @public @copyConstructor(ThreadId) {
     return new ThreadId {
         raw: value->raw,
         numeric: value->numeric
     };
 }
 
-fn copyThread(value: ptr[Thread]) Thread @public {
+fn copyThread(value: ptr[Thread]) Thread @public @copyConstructor(Thread) {
     return new Thread {
         id: copyThreadId(value.id)
     };
 }
 
-fn copyThreadContext [T] (value: ptr[ThreadContext[T]]) ThreadContext[T] @public {
+fn copyThreadContext [T] (value: ptr[ThreadContext[T]]) ThreadContext[T] @public @copyConstructor(ThreadContext) {
     return new ThreadContext[T] {
         entry: value->entry,
         argument: value->argument,
@@ -535,7 +535,7 @@ fn copyThreadContext [T] (value: ptr[ThreadContext[T]]) ThreadContext[T] @public
     };
 }
 
-fn copyJoinHandle [T] (value: ptr[JoinHandle[T]]) JoinHandle[T] @public {
+fn copyJoinHandle [T] (value: ptr[JoinHandle[T]]) JoinHandle[T] @public @copyConstructor(JoinHandle) {
     return new JoinHandle[T] {
         handle: value->handle,
         numericHandle: value->numericHandle,
@@ -545,14 +545,14 @@ fn copyJoinHandle [T] (value: ptr[JoinHandle[T]]) JoinHandle[T] @public {
     };
 }
 
-fn copyThreadBuilder(value: ptr[ThreadBuilder]) ThreadBuilder @public {
+fn copyThreadBuilder(value: ptr[ThreadBuilder]) ThreadBuilder @public @copyConstructor(ThreadBuilder) {
     return new ThreadBuilder {
         stackSize: value->stackSize,
         name: value->name
     };
 }
 
-fn copyThreadError(value: ptr[ThreadError]) ThreadError @public {
+fn copyThreadError(value: ptr[ThreadError]) ThreadError @public @copyConstructor(ThreadError) {
     return new ThreadError {
         kind: value->kind,
         code: value->code,

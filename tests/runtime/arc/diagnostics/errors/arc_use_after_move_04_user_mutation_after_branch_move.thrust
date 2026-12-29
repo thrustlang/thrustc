@@ -12,6 +12,10 @@ fn choose(flag: bool) Node {
     }
 
     item = new Node { value: 40 };
+    while !flag {
+        return item;
+    }
+
     return item;
 }
 

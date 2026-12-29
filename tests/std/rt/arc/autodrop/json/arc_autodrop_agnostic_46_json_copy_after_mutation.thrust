@@ -1,0 +1,24 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::json::json_file;
+import std::json::json_parser;
+import std::json::json_value;
+
+fn main() s32 @public {
+    var file: json_file::JsonFile = json_parser::parseCString("{\"a\":1,\"b\":true}");
+    if !json_value::isOk(ref file) { return 1; }
+
+    var copy: json_file::JsonFile = json_file::copyJsonFile(ref file);
+
+    if !json_value::isOk(ref copy) { return 2; }
+    if json_value::root(ref copy) == json_value::JSON_NONE { return 3; }
+
+    file = json_parser::parseCString("{\"x\":7}");
+
+    if !json_value::isOk(ref file) { return 4; }
+    if !json_value::isOk(ref copy) { return 5; }
+    if json_value::root(ref copy) == json_value::JSON_NONE { return 6; }
+
+    return 0;
+}

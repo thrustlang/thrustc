@@ -865,7 +865,7 @@ fn build_qualified_generic_call<'parser>(
     }
 
     if let Some(origin) = origin {
-        thrustc_generics::record_pending(origin, symbol.to_string(), env);
+        thrustc_generics::record_pending_module(origin, symbol.to_string(), env);
     }
 
     Ok(Ast::Call {

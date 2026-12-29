@@ -21,12 +21,14 @@ use thrustc_ast::Ast;
 use thrustc_errors::CompilationIssueCode;
 
 use crate::context::ArcMemoryContext;
+use crate::error::UBFound;
 use crate::ub::alias_rules::{PointerAliasUseRule, PointerEscapeRule};
 use crate::ub::rule::UndefinedBehaviorRule;
 
 pub mod alias_rules;
+pub mod copy_analyzer;
+pub mod copy_rules;
 pub mod rule;
-pub mod warning;
 
 #[derive(Debug)]
 pub struct UndefinedBehaviorAnalyzer {
@@ -49,9 +51,8 @@ impl UndefinedBehaviorAnalyzer {
         &mut self,
         context: &ArcMemoryContext,
         node: &Ast,
-    ) -> Vec<(CompilationIssueCode, warning::UBFound)> {
-        let mut found: Vec<(CompilationIssueCode, warning::UBFound)> =
-            Vec::with_capacity(self.rules.len());
+    ) -> Vec<(CompilationIssueCode, UBFound)> {
+        let mut found: Vec<(CompilationIssueCode, UBFound)> = Vec::with_capacity(self.rules.len());
 
         for rule in self.rules.iter_mut() {
             if let Some(result) = rule.examine(context, node) {

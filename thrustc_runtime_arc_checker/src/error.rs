@@ -52,3 +52,37 @@ impl UBFound {
         self.span
     }
 }
+
+#[derive(Debug)]
+pub struct ArcCopyIssue {
+    message: String,
+    help: String,
+    span: Span,
+}
+
+impl ArcCopyIssue {
+    pub fn new(message: String, help: String, span: Span) -> Self {
+        Self {
+            message,
+            help,
+            span,
+        }
+    }
+}
+
+impl ArcCopyIssue {
+    #[inline]
+    pub fn get_message(&self) -> &str {
+        &self.message
+    }
+
+    #[inline]
+    pub fn get_help(&self) -> &str {
+        &self.help
+    }
+
+    #[inline]
+    pub fn get_span(&self) -> Span {
+        self.span
+    }
+}

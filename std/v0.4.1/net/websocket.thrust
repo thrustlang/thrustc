@@ -102,7 +102,7 @@ fn dropWebSocket(socket: ptr[WebSocket]) void @public @deallocator {
     socket->tls = false;
 }
 
-fn copyWebSocket(value: ptr[WebSocket]) WebSocket @public {
+fn copyWebSocket(value: ptr[WebSocket]) WebSocket @public @copyConstructor(WebSocket) {
     return new WebSocket {
         stream: tcp::copyTcpStream(value.stream),
         ssl: value->ssl,
@@ -121,7 +121,7 @@ fn dropWebSocketFrame(value: ptr[WebSocketFrame]) void @public @deallocator(WebS
     } @else {}
 }
 
-fn copyWebSocketFrame(value: ptr[WebSocketFrame]) WebSocketFrame @public {
+fn copyWebSocketFrame(value: ptr[WebSocketFrame]) WebSocketFrame @public @copyConstructor(WebSocketFrame) {
     return new WebSocketFrame {
         fin: value->fin,
         opcode: value->opcode,
@@ -130,7 +130,7 @@ fn copyWebSocketFrame(value: ptr[WebSocketFrame]) WebSocketFrame @public {
     };
 }
 
-fn copyFrameDecodeResult(value: ptr[FrameDecodeResult]) FrameDecodeResult @public {
+fn copyFrameDecodeResult(value: ptr[FrameDecodeResult]) FrameDecodeResult @public @copyConstructor(FrameDecodeResult) {
     return new FrameDecodeResult {
         frame: copyWebSocketFrame(value.frame),
         consumed: value->consumed,

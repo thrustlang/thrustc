@@ -100,7 +100,7 @@ fn dropHashMap [K, V] (map: ptr[HashMap[K, V]]) void @public @deallocator {
     map->tombstones = 0;
 }
 
-fn copyHashMap [K, V] (map: ptr[HashMap[K, V]]) HashMap[K, V] @public {
+fn copyHashMap [K, V] (map: ptr[HashMap[K, V]]) HashMap[K, V] @public @copyConstructor(HashMap) {
     var result: HashMap[K, V] = newHashMap[K, V]();
 
     result->seed0 = map->seed0;
@@ -561,7 +561,7 @@ fn copyEntry [V] (target: ptr[HashMapEntry[V]], source: ptr[HashMapEntry[V]]) vo
     mem::copyMemory(target as ptr, source as ptr, sizeOf(HashMapEntry[V]));
 }
 
-fn copyHashMapEntry [V] (entry: ptr[HashMapEntry[V]]) HashMapEntry[V] @public {
+fn copyHashMapEntry [V] (entry: ptr[HashMapEntry[V]]) HashMapEntry[V] @public @copyConstructor(HashMapEntry) {
     var keyCopy: ptr = nullptr;
 
     if entry->key != nullptr && entry->keySize > 0 {

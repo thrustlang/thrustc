@@ -12,6 +12,10 @@ fn choose(flag: bool) Node {
         return item;
     }
 
+    while flag {
+        return item;
+    }
+
     return item;
 }
 

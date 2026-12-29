@@ -1,0 +1,38 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::optional;
+import std::toml::toml_error;
+import std::toml::toml_file;
+import std::toml::toml_parser;
+import std::toml::toml_value;
+
+fn main() s32 @public {
+    var invalid: toml_file::TomlFile = toml_parser::parseCString("a = 1\na = 2\n");
+
+    if toml_value::isOk(ref invalid) { return 1; }
+    if toml_value::errorKind(ref invalid) != toml_error::TomlErrorKind=>DuplicateKey { return 2; }
+
+    var invalidCopy: toml_file::TomlFile = toml_file::copyTomlFile(ref invalid);
+
+    if toml_value::isOk(ref invalidCopy) { return 3; }
+    if toml_value::errorKind(ref invalidCopy) != toml_error::TomlErrorKind=>DuplicateKey { return 4; }
+
+    var valid: toml_file::TomlFile = toml_parser::parseCString("a = 1\nb = 2\n");
+
+    if !toml_value::isOk(ref valid) { return 5; }
+
+    var validCopy: toml_file::TomlFile = toml_file::copyTomlFile(ref valid);
+
+    if !toml_value::isOk(ref validCopy) { return 6; }
+
+    var root: u32 = toml_value::root(ref validCopy);
+
+    if root == toml_value::TOML_NONE { return 7; }
+
+    invalid = toml_parser::parseCString("a = ");
+
+    if toml_value::isOk(ref invalid) { return 8; }
+
+    return 0;
+}

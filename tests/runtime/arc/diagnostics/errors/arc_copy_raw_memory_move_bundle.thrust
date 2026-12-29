@@ -1,0 +1,17 @@
+// test-expect-error: E0067
+
+import std::mem;
+import std::tstring;
+
+struct Bundle {
+    name: tstring::TString
+}
+
+fn main() s32 @public {
+    var source := new Bundle { name: tstring::fromCString("source") };
+    var destination := new Bundle { name: tstring::fromCString("destination") };
+
+    mem::moveMemory((ref destination) as ptr, (ref source) as ptr, sizeOf(Bundle));
+
+    return 0;
+}

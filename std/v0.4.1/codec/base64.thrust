@@ -330,7 +330,7 @@ fn dropBase64DecodeResult(value: ptr[Base64DecodeResult]) void @public @dealloca
     } @else {}
 }
 
-fn copyBase64DecodeResult(value: ptr[Base64DecodeResult]) Base64DecodeResult @public {
+fn copyBase64DecodeResult(value: ptr[Base64DecodeResult]) Base64DecodeResult @public @copyConstructor(Base64DecodeResult) {
     return new Base64DecodeResult {
         data: tarray::copyTArray[u8](value.data),
         ok: value->ok

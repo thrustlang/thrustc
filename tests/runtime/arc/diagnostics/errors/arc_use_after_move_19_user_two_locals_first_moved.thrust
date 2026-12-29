@@ -13,6 +13,10 @@ fn choose(flag: bool) Node {
     }
 
     if second->value < 0 { return first; }
+    while !flag {
+        return first;
+    }
+
     return first;
 }
 

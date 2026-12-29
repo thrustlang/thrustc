@@ -10,6 +10,10 @@ fn choose(flag: bool) vec::Vector[s32] {
         return value;
     }
 
+    while !flag {
+        return value;
+    }
+
     return value;
 }
 

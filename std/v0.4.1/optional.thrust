@@ -51,7 +51,7 @@ fn dropOptional [T] (optional: ptr[Optional[T]]) void @public @deallocator(Optio
     } @else {}
 }
 
-fn copyOptional [T] (optional: ptr[Optional[T]]) Optional[T] @public {
+fn copyOptional [T] (optional: ptr[Optional[T]]) Optional[T] @public @copyConstructor(Optional) {
     if optional->hasValue {
         var value: T = optional->value;
 

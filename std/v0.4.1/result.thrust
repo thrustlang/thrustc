@@ -35,7 +35,7 @@ fn dropResult [T, E] (result: ptr[Result[T, E]]) void @public @deallocator {
     result->ok = false;
 }
 
-fn copyResult [T, E] (result: ptr[Result[T, E]]) Result[T, E] @public {
+fn copyResult [T, E] (result: ptr[Result[T, E]]) Result[T, E] @public @copyConstructor(Result) {
     var value: T = result->value;
     var error: E = result->error;
 

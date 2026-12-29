@@ -24,6 +24,7 @@ use crate::metadata::{CopyConstructorMetadata, DeallocatorMetadata};
 use crate::{builtins, generics};
 
 use std::collections::{HashMap, HashSet};
+
 use thrustc_ast::{
     Ast, ModuleExpressionValues,
     ast_builtins::{AstBuiltin, DeferredBuiltinArgument},

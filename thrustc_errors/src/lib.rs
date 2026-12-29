@@ -1994,6 +1994,13 @@ Keep managed values in ARC-managed variables and containers. Avoid holding raw a
         );
 
         explanations.insert(
+            CompilationIssueCode::E0067,
+            r##"This copy duplicates managed handles without a copy constructor. The original and the copy will later release the same managed values.
+
+Add @copyConstructor for the type, or call its explicit copy function before copying it."##,
+        );
+
+        explanations.insert(
             CompilationIssueCode::E0063,
             r##"Manual destruction is not allowed when ARC memory safety is enabled. The compiler releases managed values automatically, so manual deallocators conflict with ARC.
 
@@ -2205,6 +2212,7 @@ pub enum CompilationIssueCode {
     E0064,
     E0065,
     E0066,
+    E0067,
     E0068,
     E0070,
     E0071,
@@ -2487,6 +2495,9 @@ impl CompilationIssueCode {
             CompilationIssueCode::E0066 => {
                 format!("UNKNOWN X86_64 REGISTER - {}", "E0066".bright_red())
             }
+            CompilationIssueCode::E0067 => {
+                format!("ARC MANAGED COPY - {}", "E0067".bright_red())
+            }
             CompilationIssueCode::E0068 => {
                 format!("INVALID X86_64 REGISTER SYNTAX - {}", "E0068".bright_red())
             }
@@ -2743,6 +2754,7 @@ impl CompilationIssueCode {
             "E0064" => Ok(CompilationIssueCode::E0064),
             "E0065" => Ok(CompilationIssueCode::E0065),
             "E0066" => Ok(CompilationIssueCode::E0066),
+            "E0067" => Ok(CompilationIssueCode::E0067),
             "E0068" => Ok(CompilationIssueCode::E0068),
             "E0070" => Ok(CompilationIssueCode::E0070),
             "E0071" => Ok(CompilationIssueCode::E0071),

@@ -1,0 +1,17 @@
+// test-expect-error: E0067
+
+import std::tstring;
+
+struct Bundle {
+    name: tstring::TString
+}
+
+fn copyBundle(source: ptr[Bundle]) Bundle @copyConstructor(Bundle) {
+    return new Bundle {
+        name: source->name
+    };
+}
+
+fn main() s32 @public {
+    return 0;
+}

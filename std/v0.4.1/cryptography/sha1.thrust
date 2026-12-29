@@ -66,7 +66,7 @@ fn dropSha1(context: ptr[Sha1]) void @public @deallocator {
     context->bufferLength = 0;
 }
 
-fn copySha1(value: ptr[Sha1]) Sha1 @public {
+fn copySha1(value: ptr[Sha1]) Sha1 @public @copyConstructor(Sha1) {
     var stateCopy: ptr[u32] = nullptr;
     var bufferCopy: ptr[u8] = nullptr;
 

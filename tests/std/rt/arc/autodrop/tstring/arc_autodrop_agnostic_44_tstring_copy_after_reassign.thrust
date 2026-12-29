@@ -1,0 +1,29 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::tstring;
+
+fn main() s32 @public {
+    var source := tstring::fromCString("alpha");
+    var copy := tstring::copy(ref source);
+
+    if tstring::len(ref copy) != 5 { return 1; }
+
+    source = tstring::fromCString("beta-longer");
+    tstring::appendCString(ref source, "!");
+
+    if tstring::len(ref source) != 12 { return 2; }
+    if tstring::len(ref copy) != 5 { return 3; }
+
+    var secondCopy := tstring::copy(ref source);
+
+    if tstring::len(ref secondCopy) != 12 { return 4; }
+
+    tstring::clear(ref source);
+
+    if tstring::len(ref source) != 0 { return 5; }
+    if tstring::len(ref secondCopy) != 12 { return 6; }
+    if tstring::len(ref copy) != 5 { return 7; }
+
+    return 0;
+}

@@ -129,7 +129,7 @@ struct Sleep @public {
     deadline: time::Instant
 }
 
-fn copySleep(value: ptr[Sleep]) Sleep @public {
+fn copySleep(value: ptr[Sleep]) Sleep @public @copyConstructor(Sleep) {
     return new Sleep {
         deadline: value->deadline
     };
@@ -193,7 +193,7 @@ fn dropAsyncResult [T] (result: ptr[AsyncResult[T]]) void @public @deallocator(A
     } @else {}
 }
 
-fn copyPoll [T] (poll: ptr[Poll[T]]) Poll[T] @public {
+fn copyPoll [T] (poll: ptr[Poll[T]]) Poll[T] @public @copyConstructor(Poll) {
     var value: T = poll->value;
 
     @if(hasCopyConstructor(T)) {
@@ -208,7 +208,7 @@ fn copyPoll [T] (poll: ptr[Poll[T]]) Poll[T] @public {
     };
 }
 
-fn copyAsyncResult [T] (result: ptr[AsyncResult[T]]) AsyncResult[T] @public {
+fn copyAsyncResult [T] (result: ptr[AsyncResult[T]]) AsyncResult[T] @public @copyConstructor(AsyncResult) {
     var value: T = result->value;
 
     @if(hasCopyConstructor(T)) {
@@ -1072,14 +1072,14 @@ fn unlockExecutor(executor: ptr[Executor]) void {
     var ignored: bool = mutex::unlock[bool](executor->lock);
 }
 
-fn copyTaskNotifier(value: ptr[TaskNotifier]) TaskNotifier @public {
+fn copyTaskNotifier(value: ptr[TaskNotifier]) TaskNotifier @public @copyConstructor(TaskNotifier) {
     return new TaskNotifier {
         context: value->context,
         notifyFn: value->notifyFn
     };
 }
 
-fn copyExecutor(value: ptr[Executor]) Executor @public {
+fn copyExecutor(value: ptr[Executor]) Executor @public @copyConstructor(Executor) {
     return new Executor {
         capacity: value->capacity,
         workerCount: value->workerCount,
@@ -1096,7 +1096,7 @@ fn copyExecutor(value: ptr[Executor]) Executor @public {
     };
 }
 
-fn copyTask(value: ptr[Task]) Task @public {
+fn copyTask(value: ptr[Task]) Task @public @copyConstructor(Task) {
     return new Task {
         id: value->id,
         pollFn: value->pollFn,
@@ -1114,14 +1114,14 @@ fn copyTask(value: ptr[Task]) Task @public {
     };
 }
 
-fn copyJoinHandle [T] (value: ptr[JoinHandle[T]]) JoinHandle[T] @public {
+fn copyJoinHandle [T] (value: ptr[JoinHandle[T]]) JoinHandle[T] @public @copyConstructor(JoinHandle) {
     return new JoinHandle[T] {
         task: value->task,
         state: value->state
     };
 }
 
-fn copyTaskBox [T] (value: ptr[TaskBox[T]]) TaskBox[T] @public {
+fn copyTaskBox [T] (value: ptr[TaskBox[T]]) TaskBox[T] @public @copyConstructor(TaskBox) {
     return new TaskBox[T] {
         header: copyTask(value.header),
         entry: value->entry,
@@ -1130,7 +1130,7 @@ fn copyTaskBox [T] (value: ptr[TaskBox[T]]) TaskBox[T] @public {
     };
 }
 
-fn copyAsyncError(value: ptr[AsyncError]) AsyncError @public {
+fn copyAsyncError(value: ptr[AsyncError]) AsyncError @public @copyConstructor(AsyncError) {
     return new AsyncError {
         kind: value->kind,
         code: value->code,

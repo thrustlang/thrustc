@@ -150,7 +150,7 @@ fn ensureCapacity [T] (deque: ptr[VecDeque[T]], minimum: usize) void {
     }
 }
 
-fn copyVecDeque [T] (deque: ptr[VecDeque[T]]) VecDeque[T] @public {
+fn copyVecDeque [T] (deque: ptr[VecDeque[T]]) VecDeque[T] @public @copyConstructor(VecDeque) {
     var result: VecDeque[T] = withCapacity[T](deque->length);
 
     var index: usize = 0;

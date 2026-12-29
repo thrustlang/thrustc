@@ -21,6 +21,8 @@ use std::collections::{HashMap, HashSet};
 
 use thrustc_ast::NodeId;
 use thrustc_code_location::Span;
+use thrustc_typesystem::Type;
+use thrustc_typesystem::traits::ConstantTypeExtensions;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct NodeKey {
@@ -717,6 +719,8 @@ pub struct ArcMemoryTable {
     ownership_type_history: HashMap<NodeKey, Vec<ArcDropEvent>>,
     ownership_strategy_table: ArcOwnershipStrategyTable,
     deallocator_functions: HashSet<String>,
+    copy_constructor_types: HashSet<String>,
+    copy_constructor_functions: HashMap<String, Type>,
 }
 
 impl ArcMemoryTable {
@@ -729,6 +733,8 @@ impl ArcMemoryTable {
             ownership_type_history: HashMap::new(),
             ownership_strategy_table: ArcOwnershipStrategyTable::new(),
             deallocator_functions: HashSet::new(),
+            copy_constructor_types: HashSet::new(),
+            copy_constructor_functions: HashMap::new(),
         }
     }
 }
@@ -770,6 +776,25 @@ impl ArcMemoryTable {
     pub fn get_deallocator_functions(&self) -> &HashSet<String> {
         &self.deallocator_functions
     }
+
+    #[inline]
+    pub fn get_copy_constructor_types(&self) -> &HashSet<String> {
+        &self.copy_constructor_types
+    }
+
+    #[inline]
+    pub fn get_copy_constructor_function(&self, name: &str) -> Option<&Type> {
+        self.copy_constructor_functions.get(name)
+    }
+}
+
+impl ArcMemoryTable {
+    #[inline]
+    pub fn has_copy_constructor(&self, kind: &Type) -> bool {
+        let stripped: Type = kind.remove_all_constant_type();
+
+        self.copy_constructor_types.contains(&format!("{}", stripped))
+    }
 }
 
 impl ArcMemoryTable {
@@ -805,5 +830,15 @@ impl ArcMemoryTable {
     #[inline]
     pub fn get_mut_deallocator_functions(&mut self) -> &mut HashSet<String> {
         &mut self.deallocator_functions
+    }
+
+    #[inline]
+    pub fn get_mut_copy_constructor_types(&mut self) -> &mut HashSet<String> {
+        &mut self.copy_constructor_types
+    }
+
+    #[inline]
+    pub fn get_mut_copy_constructor_functions(&mut self) -> &mut HashMap<String, Type> {
+        &mut self.copy_constructor_functions
     }
 }

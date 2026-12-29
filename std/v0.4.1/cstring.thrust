@@ -445,7 +445,7 @@ fn isEmpty(value: CString) bool @public {
     return length(value) == 0;
 }
 
-fn copySearchResult(value: ptr[SearchResult]) SearchResult @public {
+fn copySearchResult(value: ptr[SearchResult]) SearchResult @public @copyConstructor(SearchResult) {
     return new SearchResult {
         found: value->found,
         index: value->index

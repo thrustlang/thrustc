@@ -69,13 +69,13 @@ fn dropTcpStream(stream: ptr[TcpStream]) void @public @deallocator {
     stream->handle = INVALID_HANDLE;
 }
 
-fn copyTcpListener(value: ptr[TcpListener]) TcpListener @public {
+fn copyTcpListener(value: ptr[TcpListener]) TcpListener @public @copyConstructor(TcpListener) {
     return new TcpListener {
         handle: value->handle
     };
 }
 
-fn copyTcpStream(value: ptr[TcpStream]) TcpStream @public {
+fn copyTcpStream(value: ptr[TcpStream]) TcpStream @public @copyConstructor(TcpStream) {
     return new TcpStream {
         handle: value->handle
     };

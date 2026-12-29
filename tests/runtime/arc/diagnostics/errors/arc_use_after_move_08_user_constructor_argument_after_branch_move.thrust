@@ -17,6 +17,10 @@ fn choose(flag: bool) Node {
 
     var wrapped: Wrapper = new Wrapper { node: item };
     if wrapped->node->value < 0 { return item; }
+    while !flag {
+        return item;
+    }
+
     return item;
 }
 

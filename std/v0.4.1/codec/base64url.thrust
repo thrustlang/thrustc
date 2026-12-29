@@ -337,7 +337,7 @@ fn dropBase64UrlDecodeResult(value: ptr[Base64UrlDecodeResult]) void @public @de
     } @else {}
 }
 
-fn copyBase64UrlDecodeResult(value: ptr[Base64UrlDecodeResult]) Base64UrlDecodeResult @public {
+fn copyBase64UrlDecodeResult(value: ptr[Base64UrlDecodeResult]) Base64UrlDecodeResult @public @copyConstructor(Base64UrlDecodeResult) {
     return new Base64UrlDecodeResult {
         data: tarray::copyTArray[u8](value.data),
         ok: value->ok

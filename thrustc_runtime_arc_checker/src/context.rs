@@ -22,6 +22,7 @@ use std::collections::{HashMap, HashSet};
 use thrustc_ast::{Ast, NodeId};
 use thrustc_token_type::TokenType;
 
+use crate::flow::ArcFlowSnapshot;
 use crate::table::{ArcAliasTable, ArcOwnershipState, ArcOwnershipStateSet, NodeKey};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -235,6 +236,7 @@ impl ArcConditionFacts {
     pub fn merge(&mut self, other: &Self) {
         self.constants
             .retain(|name, value| other.constants.get(name) == Some(value));
+
         self.relations
             .retain(|relation| other.relations.contains(relation));
     }
@@ -307,6 +309,8 @@ impl ArcConditionFacts {
 
         let operator = relation_operator?;
 
+        // 0000 0000, 0000, 0000, 0000, 0000, 0000, 0000
+
         let relation: ArcConditionRelation = ArcConditionRelation {
             left: left_operand.clone(),
             operator,
@@ -342,13 +346,6 @@ impl ArcConditionFacts {
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct ArcFlowSnapshot {
-    ownership_states: HashMap<NodeKey, ArcOwnershipStateSet>,
-    facts: ArcConditionFacts,
-    aliases: ArcAliasTable,
-}
-
 #[derive(Debug)]
 pub struct ArcMemoryContext {
     node_depth: u32,
@@ -375,23 +372,25 @@ impl ArcMemoryContext {
 
 impl ArcMemoryContext {
     #[inline]
-    pub fn snapshot_flow(&self) -> ArcFlowSnapshot {
-        ArcFlowSnapshot {
-            ownership_states: self.ownership_states.clone(),
-            facts: self.facts.clone(),
-            aliases: self.aliases.clone(),
-        }
+    pub fn new_snapshot_flow_copy(&self) -> ArcFlowSnapshot {
+        ArcFlowSnapshot::new(
+            self.ownership_states.clone(),
+            self.facts.clone(),
+            self.aliases.clone(),
+        )
     }
 
     #[inline]
-    pub fn restore_flow(&mut self, snapshot: ArcFlowSnapshot) {
-        self.ownership_states = snapshot.ownership_states;
-        self.facts = snapshot.facts;
-        self.aliases = snapshot.aliases;
+    pub fn restore_flow_from_specific_flow_snapshot(&mut self, snapshot: ArcFlowSnapshot) {
+        self.ownership_states = snapshot.ownership_states().clone();
+        self.facts = snapshot.facts().clone();
+        self.aliases = snapshot.aliases().clone();
     }
+}
 
+impl ArcMemoryContext {
     pub fn merge_flow(&mut self, snapshot: &ArcFlowSnapshot) {
-        for (key, states) in snapshot.ownership_states.iter() {
+        for (key, states) in snapshot.ownership_states().iter() {
             match self.ownership_states.get_mut(key) {
                 Some(current) => current.merge(*states),
                 None => {
@@ -400,8 +399,8 @@ impl ArcMemoryContext {
             }
         }
 
-        self.facts.merge(&snapshot.facts);
-        self.aliases.merge(&snapshot.aliases);
+        self.facts.merge(snapshot.facts());
+        self.aliases.merge(snapshot.aliases());
     }
 }
 

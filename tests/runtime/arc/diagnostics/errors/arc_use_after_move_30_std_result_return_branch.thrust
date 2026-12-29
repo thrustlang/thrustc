@@ -9,6 +9,10 @@ fn choose(flag: bool) result::Result[s32, s32] {
         return value;
     }
 
+    while !flag {
+        return value;
+    }
+
     return value;
 }
 

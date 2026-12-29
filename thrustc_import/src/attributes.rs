@@ -346,7 +346,7 @@ fn synthetize_specific_qualified_function_for_deallocator<'parser>(
         );
     }
 
-    thrustc_generics::record_pending(origin, symbol.to_string(), env);
+    thrustc_generics::record_pending_module(origin, symbol.to_string(), env);
 
     Ok(key)
 }
@@ -647,8 +647,11 @@ fn find_copy_constructor_function_in_module(
 
 fn copy_type_matches(declared: &Type, provided: &Type) -> bool {
     match (declared, provided) {
-        (Type::Struct { name: left, .. }, Type::Struct { name: right, .. }) => left == right,
+        (Type::Unresolved { .. }, _) | (_, Type::Unresolved { .. }) => true,
         (Type::Const(left, _), Type::Const(right, _)) => self::copy_type_matches(left, right),
+        (Type::Const(left, _), right) => self::copy_type_matches(left, right),
+        (left, Type::Const(right, _)) => self::copy_type_matches(left, right),
+        (Type::Struct { name: left, .. }, Type::Struct { name: right, .. }) => left == right,
         (
             Type::Ptr {
                 subtype: Some(left),
@@ -659,10 +662,64 @@ fn copy_type_matches(declared: &Type, provided: &Type) -> bool {
                 ..
             },
         ) => self::copy_type_matches(left, right),
-        _ => true,
+        (Type::Ptr { subtype: None, .. }, Type::Ptr { subtype: None, .. }) => true,
+        (Type::Ptr { .. }, _) | (_, Type::Ptr { .. }) => false,
+        (
+            Type::FixedArray {
+                base_type: left,
+                size: left_size,
+                ..
+            },
+            Type::FixedArray {
+                base_type: right,
+                size: right_size,
+                ..
+            },
+        ) => left_size == right_size && self::copy_type_matches(left, right),
+        (
+            Type::Array {
+                base_type: left, ..
+            },
+            Type::Array {
+                base_type: right, ..
+            },
+        ) => self::copy_type_matches(left, right),
+        (
+            Type::NativeVector {
+                element_type: left,
+                element_count: left_count,
+                ..
+            },
+            Type::NativeVector {
+                element_type: right,
+                element_count: right_count,
+                ..
+            },
+        ) => left_count == right_count && self::copy_type_matches(left, right),
+        (
+            Type::Fn {
+                return_type: left_return,
+                parameter_types: left_parameters,
+                ..
+            },
+            Type::Fn {
+                return_type: right_return,
+                parameter_types: right_parameters,
+                ..
+            },
+        ) => {
+            left_parameters.len() == right_parameters.len()
+                && left_parameters
+                    .iter()
+                    .zip(right_parameters.iter())
+                    .all(|(left, right)| self::copy_type_matches(left, right))
+                && self::copy_type_matches(left_return, right_return)
+        }
+        _ => std::mem::discriminant(declared) == std::mem::discriminant(provided),
     }
 }
 
+#[inline]
 fn copy_constructor_name_matches(kind: &Type, function_name: &str) -> bool {
     match kind {
         Type::Const(inner, _) => self::copy_constructor_name_matches(inner, function_name),

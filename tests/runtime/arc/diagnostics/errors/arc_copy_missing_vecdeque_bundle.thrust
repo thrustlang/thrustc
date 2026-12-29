@@ -1,0 +1,14 @@
+// test-expect-error: E0067
+
+import std::collections::vecdeque;
+import std::tstring;
+
+struct Bundle {
+    name: tstring::TString
+}
+
+fn main() s32 @public {
+    var source := vecdeque::newVecDeque[Bundle]();
+    var copy := vecdeque::copyVecDeque[Bundle](ref source);
+    return 0;
+}

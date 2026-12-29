@@ -1,0 +1,58 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::optional;
+import std::tstring;
+
+struct Bundle {
+    name: tstring::TString,
+    values: vec::Vector[tstring::TString]
+}
+
+fn makeBundle(name: CString, count: usize) Bundle {
+    var values := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < count {
+        vec::push[tstring::TString](ref values, tstring::fromCString("item"));
+        index = index + 1;
+    }
+
+    return new Bundle {
+        name: tstring::fromCString(name),
+        values: values
+    };
+}
+
+fn main() s32 @public {
+    var slot := optional::none[Bundle]();
+
+    var first := makeBundle("first", 2);
+    var previous := optional::replace[Bundle](ref slot, first);
+
+    if optional::isSome[Bundle](ref previous) { return 1; }
+
+    var copy := optional::copyOptional[Bundle](ref slot);
+    optional::clear[Bundle](ref slot);
+
+    if optional::isSome[Bundle](ref slot) { return 2; }
+    if !optional::isSome[Bundle](ref copy) { return 3; }
+
+    var taken := optional::take[Bundle](ref copy);
+
+    if optional::isSome[Bundle](ref copy) { return 4; }
+    if !optional::isSome[Bundle](ref taken) { return 5; }
+
+    var takenBundle: Bundle = optional::unwrap[Bundle](ref taken);
+    var takenTitle: tstring::TString = takenBundle->name;
+
+    if tstring::len(ref takenTitle) != 5 { return 6; }
+
+    var fallback := makeBundle("fallback", 1);
+    var picked := optional::orElse[Bundle](ref slot, optional::some[Bundle](fallback));
+
+    if !optional::isSome[Bundle](ref picked) { return 7; }
+
+    return 0;
+}

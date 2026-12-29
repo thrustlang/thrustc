@@ -13,6 +13,10 @@ fn choose(flag: bool) Node {
 
     var ptrItem: ptr[Node] = (ref item);
     if ptrItem == nullptr { return item; }
+    while !flag {
+        return item;
+    }
+
     return item;
 }
 

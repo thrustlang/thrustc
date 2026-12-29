@@ -15,6 +15,10 @@ fn choose(flag: bool) Holder {
         return holder;
     }
 
+    while !flag {
+        return holder;
+    }
+
     return holder;
 }
 

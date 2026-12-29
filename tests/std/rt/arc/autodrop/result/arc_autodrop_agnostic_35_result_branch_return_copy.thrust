@@ -1,0 +1,68 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::result;
+import std::tstring;
+
+struct Payload {
+    name: tstring::TString,
+    items: vec::Vector[tstring::TString]
+}
+
+fn makePayload(label: CString, count: usize) Payload {
+    var items := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < count {
+        vec::push[tstring::TString](ref items, tstring::fromCString(label));
+        index = index + 1;
+    }
+
+    return new Payload {
+        name: tstring::fromCString(label),
+        items: items
+    };
+}
+
+fn choose(flag: bool) result::Result[Payload, Payload] {
+    if flag {
+        var okResult := result::newResult[Payload, Payload](
+            makePayload("ok", 2),
+            makePayload("unused", 1),
+            true
+        );
+
+        return result::copyResult[Payload, Payload](ref okResult);
+    }
+
+    var errResult := result::newResult[Payload, Payload](
+        makePayload("unused", 1),
+        makePayload("err", 3),
+        false
+    );
+
+    return result::copyResult[Payload, Payload](ref errResult);
+}
+
+fn main() s32 @public {
+    var first := choose(true);
+
+    if !result::isOk[Payload, Payload](ref first) { return 1; }
+
+    var firstPayload: Payload = first->value;
+    var firstName: tstring::TString = firstPayload->name;
+
+    if tstring::len(ref firstName) != 2 { return 2; }
+
+    var second := choose(false);
+
+    if result::isOk[Payload, Payload](ref second) { return 3; }
+
+    var secondPayload: Payload = second->error;
+    var secondName: tstring::TString = secondPayload->name;
+
+    if tstring::len(ref secondName) != 3 { return 4; }
+
+    return 0;
+}

@@ -632,7 +632,7 @@ fn cloneNode(file: ptr[toml_file::TomlFile], node: u32) u32 @public {
     return result;
 }
 
-fn cloneFile(file: ptr[toml_file::TomlFile]) toml_file::TomlFile @public {
+fn cloneFile(file: ptr[toml_file::TomlFile]) toml_file::TomlFile @public @copyConstructor(TomlFile) {
     var target: toml_file::TomlFile = toml_file::newTomlFile();
 
     if !(toml_value::isValidNode(file, toml_value::root(file))) {

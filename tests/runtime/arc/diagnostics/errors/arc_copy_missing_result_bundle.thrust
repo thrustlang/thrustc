@@ -1,0 +1,15 @@
+// test-expect-error: E0067
+
+import std::result;
+import std::tstring;
+
+struct Bundle {
+    name: tstring::TString
+}
+
+fn main() s32 @public {
+    var item := new Bundle { name: tstring::fromCString("x") };
+    var source := result::newResult[Bundle, s32](item, 0, true);
+    var copy := result::copyResult[Bundle, s32](ref source);
+    return 0;
+}

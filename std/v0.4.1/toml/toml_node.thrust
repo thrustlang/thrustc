@@ -50,7 +50,7 @@ struct TomlNode @public {
     nextSibling: u32
 }
 
-fn copyTomlNode(value: ptr[TomlNode]) TomlNode @public {
+fn copyTomlNode(value: ptr[TomlNode]) TomlNode @public @copyConstructor(TomlNode) {
     return new TomlNode {
         kind: value->kind,
         numberKind: value->numberKind,

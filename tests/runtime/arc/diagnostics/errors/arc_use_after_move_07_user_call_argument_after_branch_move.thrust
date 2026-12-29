@@ -17,6 +17,10 @@ fn choose(flag: bool) Node {
 
     var value: s32 = readNode(item);
     if value < 0 { return item; }
+    while !flag {
+        return item;
+    }
+
     return item;
 }
 

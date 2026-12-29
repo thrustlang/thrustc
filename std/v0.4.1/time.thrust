@@ -799,28 +799,28 @@ fn orderedSeconds(secs: s64) u64 {
     return (secs as u64) ^ SIGN_BIT;
 }
 
-fn copyDuration(value: ptr[Duration]) Duration @public {
+fn copyDuration(value: ptr[Duration]) Duration @public @copyConstructor(Duration) {
     return new Duration {
         secs: value->secs,
         nanos: value->nanos
     };
 }
 
-fn copySystemTime(value: ptr[SystemTime]) SystemTime @public {
+fn copySystemTime(value: ptr[SystemTime]) SystemTime @public @copyConstructor(SystemTime) {
     return new SystemTime {
         secs: value->secs,
         nanos: value->nanos
     };
 }
 
-fn copyInstant(value: ptr[Instant]) Instant @public {
+fn copyInstant(value: ptr[Instant]) Instant @public @copyConstructor(Instant) {
     return new Instant {
         secs: value->secs,
         nanos: value->nanos
     };
 }
 
-fn copySystemTimeError(value: ptr[SystemTimeError]) SystemTimeError @public {
+fn copySystemTimeError(value: ptr[SystemTimeError]) SystemTimeError @public @copyConstructor(SystemTimeError) {
     return new SystemTimeError {
         duration: copyDuration(value.duration)
     };

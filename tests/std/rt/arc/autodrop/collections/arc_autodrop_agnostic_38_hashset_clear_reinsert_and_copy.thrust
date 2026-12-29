@@ -1,0 +1,45 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::hashset;
+import std::tstring;
+
+fn main() s32 @public {
+    var set := hashset::withCapacity[tstring::TString](4);
+    var key := tstring::fromCString("root");
+    var index: usize = 0;
+
+    while index < 6 {
+        if !hashset::insert[tstring::TString](ref set, (ref key) as ptr) { return 1; }
+        tstring::appendCString(ref key, "a");
+        index = index + 1;
+    }
+
+    var copy := hashset::copyHashSet[tstring::TString](ref set);
+
+    if hashset::getLength[tstring::TString](ref copy) != 6 { return 2; }
+
+    hashset::clear[tstring::TString](ref set);
+
+    if !hashset::isEmpty[tstring::TString](ref set) { return 3; }
+
+    var probe := tstring::fromCString("new");
+
+    index = 0;
+    while index < 4 {
+        tstring::appendCString(ref probe, "x");
+        index = index + 1;
+    }
+
+    index = 0;
+    while index < 4 {
+        if !hashset::insert[tstring::TString](ref set, (ref probe) as ptr) { return 4; }
+        tstring::appendCString(ref probe, "a");
+        index = index + 1;
+    }
+
+    if hashset::getLength[tstring::TString](ref set) != 4 { return 5; }
+    if hashset::getLength[tstring::TString](ref copy) != 6 { return 6; }
+
+    return 0;
+}

@@ -219,7 +219,7 @@ fn dropHexDecodeResult(value: ptr[HexDecodeResult]) void @public @deallocator(He
     } @else {}
 }
 
-fn copyHexDecodeResult(value: ptr[HexDecodeResult]) HexDecodeResult @public {
+fn copyHexDecodeResult(value: ptr[HexDecodeResult]) HexDecodeResult @public @copyConstructor(HexDecodeResult) {
     return new HexDecodeResult {
         data: tarray::copyTArray[u8](value.data),
         ok: value->ok

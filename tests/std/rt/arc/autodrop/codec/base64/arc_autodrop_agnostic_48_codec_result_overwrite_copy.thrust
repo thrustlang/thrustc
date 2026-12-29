@@ -1,0 +1,30 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::codec::hex;
+import std::tstring;
+
+fn main() s32 @public {
+    var text := tstring::fromCString("48656c6c6f");
+    var decoded: hex::HexDecodeResult = hex::decodeCString("48656c6c6f");
+
+    if !decoded->ok { return 1; }
+
+    var copy: hex::HexDecodeResult = hex::copyHexDecodeResult(ref decoded);
+
+    if !copy->ok { return 2; }
+
+    decoded = hex::decodeCString("not-hex");
+
+    if decoded->ok { return 3; }
+
+    if !copy->ok { return 4; }
+
+    var invalid: hex::HexDecodeResult = hex::decodeCString("not-hex");
+    var invalidCopy: hex::HexDecodeResult = hex::copyHexDecodeResult(ref invalid);
+
+    if invalid->ok { return 5; }
+    if invalidCopy->ok { return 6; }
+
+    return 0;
+}

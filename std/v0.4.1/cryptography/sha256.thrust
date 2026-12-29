@@ -85,7 +85,7 @@ fn dropSha256(context: ptr[Sha256]) void @public @deallocator {
     context->bufferLength = 0;
 }
 
-fn copySha256(value: ptr[Sha256]) Sha256 @public {
+fn copySha256(value: ptr[Sha256]) Sha256 @public @copyConstructor(Sha256) {
     var stateCopy: ptr[u32] = nullptr;
     var bufferCopy: ptr[u8] = nullptr;
 

@@ -417,7 +417,7 @@ fn dropCommand(command: ptr[Command]) void @public @deallocator {
     command->clearEnvironment = false;
 }
 
-fn copyExitStatus(status: ptr[ExitStatus]) ExitStatus @public {
+fn copyExitStatus(status: ptr[ExitStatus]) ExitStatus @public @copyConstructor(ExitStatus) {
     return new ExitStatus {
         code: status->code,
         signal: status->signal,
@@ -426,13 +426,13 @@ fn copyExitStatus(status: ptr[ExitStatus]) ExitStatus @public {
     };
 }
 
-fn copyExitStatusError(error: ptr[ExitStatusError]) ExitStatusError @public {
+fn copyExitStatusError(error: ptr[ExitStatusError]) ExitStatusError @public @copyConstructor(ExitStatusError) {
     return new ExitStatusError {
         status: copyExitStatus(error.status)
     };
 }
 
-fn copyStdio(stdio: ptr[Stdio]) Stdio @public {
+fn copyStdio(stdio: ptr[Stdio]) Stdio @public @copyConstructor(Stdio) {
     return new Stdio {
         kind: stdio->kind,
         descriptor: stdio->descriptor,
@@ -441,7 +441,7 @@ fn copyStdio(stdio: ptr[Stdio]) Stdio @public {
     };
 }
 
-fn copyChildStdin(stream: ptr[ChildStdin]) ChildStdin @public {
+fn copyChildStdin(stream: ptr[ChildStdin]) ChildStdin @public @copyConstructor(ChildStdin) {
     return new ChildStdin {
         descriptor: stream->descriptor,
         handle: stream->handle,
@@ -449,7 +449,7 @@ fn copyChildStdin(stream: ptr[ChildStdin]) ChildStdin @public {
     };
 }
 
-fn copyChildStdout(stream: ptr[ChildStdout]) ChildStdout @public {
+fn copyChildStdout(stream: ptr[ChildStdout]) ChildStdout @public @copyConstructor(ChildStdout) {
     return new ChildStdout {
         descriptor: stream->descriptor,
         handle: stream->handle,
@@ -457,7 +457,7 @@ fn copyChildStdout(stream: ptr[ChildStdout]) ChildStdout @public {
     };
 }
 
-fn copyChildStderr(stream: ptr[ChildStderr]) ChildStderr @public {
+fn copyChildStderr(stream: ptr[ChildStderr]) ChildStderr @public @copyConstructor(ChildStderr) {
     return new ChildStderr {
         descriptor: stream->descriptor,
         handle: stream->handle,
@@ -465,7 +465,7 @@ fn copyChildStderr(stream: ptr[ChildStderr]) ChildStderr @public {
     };
 }
 
-fn copyOutput(output: ptr[Output]) Output @public {
+fn copyOutput(output: ptr[Output]) Output @public @copyConstructor(Output) {
     return new Output {
         status: copyExitStatus(output.status),
         stdout: vec::copyVector[u8](output.stdout),
@@ -473,7 +473,7 @@ fn copyOutput(output: ptr[Output]) Output @public {
     };
 }
 
-fn copyChild(child: ptr[Child]) Child @public {
+fn copyChild(child: ptr[Child]) Child @public @copyConstructor(Child) {
     return new Child {
         pid: child->pid,
         processHandle: child->processHandle,
@@ -486,7 +486,7 @@ fn copyChild(child: ptr[Child]) Child @public {
     };
 }
 
-fn copyCommand(command: ptr[Command]) Command @public {
+fn copyCommand(command: ptr[Command]) Command @public @copyConstructor(Command) {
     return new Command {
         program: tstring::copy(command.program),
         arguments: vec::copyVector[tstring::TString](command.arguments),
@@ -501,7 +501,7 @@ fn copyCommand(command: ptr[Command]) Command @public {
     };
 }
 
-fn copyProcessError(value: ptr[ProcessError]) ProcessError @public {
+fn copyProcessError(value: ptr[ProcessError]) ProcessError @public @copyConstructor(ProcessError) {
     return new ProcessError {
         kind: value->kind,
         code: value->code,

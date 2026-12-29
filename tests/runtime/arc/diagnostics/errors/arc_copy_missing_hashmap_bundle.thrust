@@ -1,0 +1,14 @@
+// test-expect-error: E0067
+
+import std::collections::hashmap;
+import std::tstring;
+
+struct Bundle {
+    name: tstring::TString
+}
+
+fn main() s32 @public {
+    var source := hashmap::newHashMap[u64, Bundle]();
+    var copy := hashmap::copyHashMap[u64, Bundle](ref source);
+    return 0;
+}

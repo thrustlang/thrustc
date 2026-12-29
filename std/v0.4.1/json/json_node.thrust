@@ -40,7 +40,7 @@ struct JsonNode @public {
     nextSibling: u32
 }
 
-fn copyJsonNode(value: ptr[JsonNode]) JsonNode @public {
+fn copyJsonNode(value: ptr[JsonNode]) JsonNode @public @copyConstructor(JsonNode) {
     return new JsonNode {
         kind: value->kind,
         numberKind: value->numberKind,

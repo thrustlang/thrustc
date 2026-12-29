@@ -286,7 +286,7 @@ fn next [T] (iterator: ptr[VectorIterator[T]]) optional::Optional[T] @public {
     return optional::some[T](value);
 }
 
-fn copyVector [T] (vector: ptr[Vector[T]]) Vector[T] @public {
+fn copyVector [T] (vector: ptr[Vector[T]]) Vector[T] @public @copyConstructor(Vector) {
     var result: Vector[T] = withCapacity[T](vector->length);
 
     @if(hasCopyConstructor(T)) {
@@ -318,7 +318,7 @@ fn iter [T] (vector: ptr[Vector[T]]) VectorIterator[T] @public {
     };
 }
 
-fn copyVectorIterator [T] (iterator: ptr[VectorIterator[T]]) VectorIterator[T] @public {
+fn copyVectorIterator [T] (iterator: ptr[VectorIterator[T]]) VectorIterator[T] @public @copyConstructor(VectorIterator) {
     return new VectorIterator[T] {
         data: iterator->data,
         length: iterator->length,

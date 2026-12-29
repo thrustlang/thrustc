@@ -1,0 +1,56 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::optional;
+import std::tstring;
+
+struct Bundle {
+    name: tstring::TString,
+    values: vec::Vector[tstring::TString]
+}
+
+fn makeBundle(name: CString, count: usize) Bundle {
+    var values := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < count {
+        vec::push[tstring::TString](ref values, tstring::fromCString("value"));
+        index = index + 1;
+    }
+
+    return new Bundle {
+        name: tstring::fromCString(name),
+        values: values
+    };
+}
+
+fn choose(flag: bool) optional::Optional[Bundle] {
+    if flag {
+        return optional::some[Bundle](makeBundle("first", 2));
+    }
+
+    return optional::some[Bundle](makeBundle("second", 3));
+}
+
+fn main() s32 @public {
+    var first := choose(true);
+
+    if !optional::isSome[Bundle](ref first) { return 1; }
+
+    var firstValue: Bundle = optional::unwrap[Bundle](ref first);
+    var firstTitle: tstring::TString = firstValue->name;
+
+    if tstring::len(ref firstTitle) != 5 { return 2; }
+
+    var second := choose(false);
+
+    if !optional::isSome[Bundle](ref second) { return 3; }
+
+    var secondValue: Bundle = optional::unwrap[Bundle](ref second);
+    var secondTitle: tstring::TString = secondValue->name;
+
+    if tstring::len(ref secondTitle) != 6 { return 4; }
+
+    return 0;
+}

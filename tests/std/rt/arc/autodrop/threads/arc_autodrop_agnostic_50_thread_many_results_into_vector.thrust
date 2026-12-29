@@ -1,0 +1,45 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::threads;
+import std::tstring;
+
+fn textWorker(argument: ptr) tstring::TString {
+    var text: tstring::TString = tstring::fromCString("thread-text");
+    tstring::appendCString(ref text, "-tail");
+    return text;
+}
+
+fn main() s32 @public {
+    var results := vec::newVector[threads::ThreadResult[tstring::TString]]();
+    var index: usize = 0;
+
+    while index < 4 {
+        var spawned: threads::ThreadResult[threads::JoinHandle[tstring::TString]] =
+            threads::spawn(textWorker, nullptr);
+
+        if !spawned->ok { return 1; }
+
+        var handle: threads::JoinHandle[tstring::TString] = spawned->value;
+        var joined: threads::ThreadResult[tstring::TString] = threads::join(ref handle);
+
+        if !joined->ok { return 2; }
+
+        var joinedText: tstring::TString = joined->value;
+
+        if tstring::len(ref joinedText) != 16 { return 3; }
+
+        vec::push[threads::ThreadResult[tstring::TString]](ref results, joined);
+
+        index = index + 1;
+    }
+
+    if vec::getLength[threads::ThreadResult[tstring::TString]](ref results) != 4 { return 4; }
+
+    vec::clear[threads::ThreadResult[tstring::TString]](ref results);
+
+    if !vec::isEmpty[threads::ThreadResult[tstring::TString]](ref results) { return 5; }
+
+    return 0;
+}

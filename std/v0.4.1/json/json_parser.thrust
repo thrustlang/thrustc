@@ -70,14 +70,14 @@ fn dropJsonParser(parser: ptr[JsonParser]) void @public @deallocator(JsonParser)
     } @else {}
 }
 
-fn copyJsonParseOptions(value: ptr[JsonParseOptions]) JsonParseOptions @public {
+fn copyJsonParseOptions(value: ptr[JsonParseOptions]) JsonParseOptions @public @copyConstructor(JsonParseOptions) {
     return new JsonParseOptions {
         maxDepth: value->maxDepth,
         rejectDuplicateKeys: value->rejectDuplicateKeys
     };
 }
 
-fn copyJsonParser(value: ptr[JsonParser]) JsonParser @public {
+fn copyJsonParser(value: ptr[JsonParser]) JsonParser @public @copyConstructor(JsonParser) {
     return new JsonParser {
         data: value->data,
         count: value->count,

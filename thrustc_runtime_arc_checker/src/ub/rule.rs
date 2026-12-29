@@ -21,7 +21,7 @@ use thrustc_ast::Ast;
 use thrustc_errors::CompilationIssueCode;
 
 use crate::context::ArcMemoryContext;
-use crate::ub::warning::UBFound;
+use crate::error::UBFound;
 
 pub trait UndefinedBehaviorRule: std::fmt::Debug {
     fn get_issue_code(&self) -> CompilationIssueCode;

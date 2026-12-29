@@ -62,7 +62,7 @@ fn fromFixedArray [T] (data: ptr[T], length: usize) TArray[T] @public {
     return fromPointer[T](data, length);
 }
 
-fn copyTArrayIterator [T] (iterator: ptr[TArrayIterator[T]]) TArrayIterator[T] @public {
+fn copyTArrayIterator [T] (iterator: ptr[TArrayIterator[T]]) TArrayIterator[T] @public @copyConstructor(TArrayIterator) {
     return new TArrayIterator[T] {
         data: iterator->data,
         length: iterator->length,
@@ -91,7 +91,7 @@ fn dropTArray [T] (value: ptr[TArray[T]]) void @public @deallocator {
     value->length = 0;
 }
 
-fn copyTArray [T] (value: ptr[TArray[T]]) TArray[T] @public {
+fn copyTArray [T] (value: ptr[TArray[T]]) TArray[T] @public @copyConstructor(TArray) {
     var result: TArray[T] = newTArray[T]();
 
     if value->length > 0 && value->data != nullptr {

@@ -88,7 +88,7 @@ fn dropFileResult [T] (result: ptr[FileResult[T]]) void @public @deallocator(Fil
     result->ok = false;
 }
 
-fn copyFileResult [T] (result: ptr[FileResult[T]]) FileResult[T] @public {
+fn copyFileResult [T] (result: ptr[FileResult[T]]) FileResult[T] @public @copyConstructor(FileResult) {
     var value: T = result->value;
 
     @if(hasCopyConstructor(T)) {
@@ -306,7 +306,7 @@ fn dropDirectoryEntries(entries: ptr[vec::Vector[DirectoryEntry]]) void @public 
     vec::dropVector[DirectoryEntry](entries);
 }
 
-fn copyOpenOptions(value: ptr[OpenOptions]) OpenOptions @public {
+fn copyOpenOptions(value: ptr[OpenOptions]) OpenOptions @public @copyConstructor(OpenOptions) {
     return new OpenOptions {
         canRead: value->canRead,
         canWrite: value->canWrite,
@@ -317,14 +317,14 @@ fn copyOpenOptions(value: ptr[OpenOptions]) OpenOptions @public {
     };
 }
 
-fn copyFileHandle(value: ptr[File]) File @public {
+fn copyFileHandle(value: ptr[File]) File @public @copyConstructor(File) {
     return new File {
         stream: value->stream,
         open: value->open
     };
 }
 
-fn copyFileMetadata(value: ptr[FileMetadata]) FileMetadata @public {
+fn copyFileMetadata(value: ptr[FileMetadata]) FileMetadata @public @copyConstructor(FileMetadata) {
     return new FileMetadata {
         kind: value->kind,
         size: value->size,
@@ -336,7 +336,7 @@ fn copyFileMetadata(value: ptr[FileMetadata]) FileMetadata @public {
     };
 }
 
-fn copyDirectoryEntry(value: ptr[DirectoryEntry]) DirectoryEntry @public {
+fn copyDirectoryEntry(value: ptr[DirectoryEntry]) DirectoryEntry @public @copyConstructor(DirectoryEntry) {
     return new DirectoryEntry {
         name: tstring::copy(value.name),
         path: path::copyPath(value.path),
@@ -344,7 +344,7 @@ fn copyDirectoryEntry(value: ptr[DirectoryEntry]) DirectoryEntry @public {
     };
 }
 
-fn copyDirectory(value: ptr[Directory]) Directory @public {
+fn copyDirectory(value: ptr[Directory]) Directory @public @copyConstructor(Directory) {
     return new Directory {
         handle: value->handle,
         first: value->first,
@@ -3085,7 +3085,7 @@ fn writeAllToPath(value: ptr[path::Path], text: ptr[tstring::TString]) FileResul
     return writeAll(path::asCString(value), text);
 }
 
-fn copyFileError(value: ptr[FileError]) FileError @public {
+fn copyFileError(value: ptr[FileError]) FileError @public @copyConstructor(FileError) {
     return new FileError {
         kind: value->kind,
         code: value->code,

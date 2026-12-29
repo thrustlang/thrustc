@@ -226,35 +226,35 @@ fn wrappingMulU32(left: u32, right: u32) u32 @public {
     return unsignedMulWithOverflowU32(left, right)->value; 
 }
 
-fn copyS8OverflowResult(value: ptr[S8OverflowResult]) S8OverflowResult @public {
+fn copyS8OverflowResult(value: ptr[S8OverflowResult]) S8OverflowResult @public @copyConstructor(S8OverflowResult) {
     return new S8OverflowResult { value: value->value, overflow: value->overflow };
 }
 
-fn copyS16OverflowResult(value: ptr[S16OverflowResult]) S16OverflowResult @public {
+fn copyS16OverflowResult(value: ptr[S16OverflowResult]) S16OverflowResult @public @copyConstructor(S16OverflowResult) {
     return new S16OverflowResult { value: value->value, overflow: value->overflow };
 }
 
-fn copyS32OverflowResult(value: ptr[S32OverflowResult]) S32OverflowResult @public {
+fn copyS32OverflowResult(value: ptr[S32OverflowResult]) S32OverflowResult @public @copyConstructor(S32OverflowResult) {
     return new S32OverflowResult { value: value->value, overflow: value->overflow };
 }
 
-fn copyS64OverflowResult(value: ptr[S64OverflowResult]) S64OverflowResult @public {
+fn copyS64OverflowResult(value: ptr[S64OverflowResult]) S64OverflowResult @public @copyConstructor(S64OverflowResult) {
     return new S64OverflowResult { value: value->value, overflow: value->overflow };
 }
 
-fn copyU8OverflowResult(value: ptr[U8OverflowResult]) U8OverflowResult @public {
+fn copyU8OverflowResult(value: ptr[U8OverflowResult]) U8OverflowResult @public @copyConstructor(U8OverflowResult) {
     return new U8OverflowResult { value: value->value, overflow: value->overflow };
 }
 
-fn copyU16OverflowResult(value: ptr[U16OverflowResult]) U16OverflowResult @public {
+fn copyU16OverflowResult(value: ptr[U16OverflowResult]) U16OverflowResult @public @copyConstructor(U16OverflowResult) {
     return new U16OverflowResult { value: value->value, overflow: value->overflow };
 }
 
-fn copyU32OverflowResult(value: ptr[U32OverflowResult]) U32OverflowResult @public {
+fn copyU32OverflowResult(value: ptr[U32OverflowResult]) U32OverflowResult @public @copyConstructor(U32OverflowResult) {
     return new U32OverflowResult { value: value->value, overflow: value->overflow };
 }
 
-fn copyU64OverflowResult(value: ptr[U64OverflowResult]) U64OverflowResult @public {
+fn copyU64OverflowResult(value: ptr[U64OverflowResult]) U64OverflowResult @public @copyConstructor(U64OverflowResult) {
     return new U64OverflowResult { value: value->value, overflow: value->overflow };
 }
 

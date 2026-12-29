@@ -358,7 +358,7 @@ pub fn add_and_check_generic_function_instantiation<'parser>(
         .get_import_origin(symbol_key)
         .map(|path| path.to_path_buf())
     {
-        thrustc_generics::record_pending(origin, entry.get_name().clone(), env);
+        thrustc_generics::record_pending_module(origin, entry.get_name().clone(), env);
     }
 }
 

@@ -1,0 +1,14 @@
+// test-expect-error: E0067
+
+import std::collections::queue;
+import std::tstring;
+
+struct Bundle {
+    name: tstring::TString
+}
+
+fn main() s32 @public {
+    var source := queue::newQueue[Bundle]();
+    var copy := queue::copyQueue[Bundle](ref source);
+    return 0;
+}

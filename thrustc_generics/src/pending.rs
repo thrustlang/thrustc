@@ -155,7 +155,7 @@ impl Drop for SerialPendingGuard {
     }
 }
 
-pub fn record_pending(module: PathBuf, function: String, env: TypeEnv) {
+pub fn record_pending_module(module: PathBuf, function: String, env: TypeEnv) {
     PendingStorage::with(|pending| {
         let key: String = hashing::get_type_env_hash_fingerprint(&env);
 

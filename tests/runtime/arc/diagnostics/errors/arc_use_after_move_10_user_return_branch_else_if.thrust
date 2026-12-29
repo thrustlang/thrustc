@@ -16,6 +16,10 @@ fn choose(first: bool, second: bool) Node {
         if value < 0 { return item; }
     }
 
+    while !first {
+        return item;
+    }
+
     return item;
 }
 

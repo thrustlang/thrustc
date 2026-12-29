@@ -1,0 +1,14 @@
+// test-expect-error: E0067
+
+import std::collections::hashset;
+import std::tstring;
+
+struct Bundle {
+    name: tstring::TString
+}
+
+fn main() s32 @public {
+    var source := hashset::newHashSet[Bundle]();
+    var copy := hashset::copyHashSet[Bundle](ref source);
+    return 0;
+}

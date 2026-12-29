@@ -120,7 +120,7 @@ fn jsonErrorHasError(error: ptr[JsonError]) bool @public {
     return error->hasError;
 }
 
-fn copyJsonError(value: ptr[JsonError]) JsonError @public {
+fn copyJsonError(value: ptr[JsonError]) JsonError @public @copyConstructor(JsonError) {
     return new JsonError {
         kind: value->kind,
         offset: value->offset,

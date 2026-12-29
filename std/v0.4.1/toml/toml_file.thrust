@@ -46,7 +46,7 @@ fn newTomlFile() TomlFile @public {
     };
 }
 
-fn copyTomlFile(value: ptr[TomlFile]) TomlFile @public {
+fn copyTomlFile(value: ptr[TomlFile]) TomlFile @public @copyConstructor(TomlFile) {
     return new TomlFile {
         nodes: vec::copyVector[toml_node::TomlNode](value.nodes),
         root: value->root,

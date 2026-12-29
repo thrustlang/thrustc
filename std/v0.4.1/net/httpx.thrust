@@ -1934,7 +1934,7 @@ fn setTLSVerifyPeer(options: ptr[HttpOptions], value: bool) void @public {
     options->tls.verifyPeer = value;
 }
 
-fn copyHttpError(value: ptr[HttpError]) HttpError @public {
+fn copyHttpError(value: ptr[HttpError]) HttpError @public @copyConstructor(HttpError) {
     return new HttpError {
         kind: value->kind,
         code: value->code,
@@ -1943,14 +1943,14 @@ fn copyHttpError(value: ptr[HttpError]) HttpError @public {
     };
 }
 
-fn copyHttpHeader(value: ptr[HttpHeader]) HttpHeader @public {
+fn copyHttpHeader(value: ptr[HttpHeader]) HttpHeader @public @copyConstructor(HttpHeader) {
     return new HttpHeader {
         name: tstring::copy(value.name),
         value: tstring::copy(value.value)
     };
 }
 
-fn copyHttpTlsOptions(value: ptr[HttpTlsOptions]) HttpTlsOptions @public {
+fn copyHttpTlsOptions(value: ptr[HttpTlsOptions]) HttpTlsOptions @public @copyConstructor(HttpTlsOptions) {
     return new HttpTlsOptions {
         caFile: value->caFile,
         serverName: value->serverName,
@@ -1959,7 +1959,7 @@ fn copyHttpTlsOptions(value: ptr[HttpTlsOptions]) HttpTlsOptions @public {
     };
 }
 
-fn copyHttpOptions(value: ptr[HttpOptions]) HttpOptions @public {
+fn copyHttpOptions(value: ptr[HttpOptions]) HttpOptions @public @copyConstructor(HttpOptions) {
     return new HttpOptions {
         maxStartLine: value->maxStartLine,
         maxHeaderBytes: value->maxHeaderBytes,
@@ -1974,7 +1974,7 @@ fn copyHttpOptions(value: ptr[HttpOptions]) HttpOptions @public {
     };
 }
 
-fn copyHttpUrl(value: ptr[HttpUrl]) HttpUrl @public {
+fn copyHttpUrl(value: ptr[HttpUrl]) HttpUrl @public @copyConstructor(HttpUrl) {
     return new HttpUrl {
         scheme: tstring::copy(value.scheme),
         host: tstring::copy(value.host),
@@ -1987,7 +1987,7 @@ fn copyHttpUrl(value: ptr[HttpUrl]) HttpUrl @public {
     };
 }
 
-fn copyHttpRequest(value: ptr[HttpRequest]) HttpRequest @public {
+fn copyHttpRequest(value: ptr[HttpRequest]) HttpRequest @public @copyConstructor(HttpRequest) {
     return new HttpRequest {
         method: tstring::copy(value.method),
         target: tstring::copy(value.target),
@@ -1998,7 +1998,7 @@ fn copyHttpRequest(value: ptr[HttpRequest]) HttpRequest @public {
     };
 }
 
-fn copyHttpResponse(value: ptr[HttpResponse]) HttpResponse @public {
+fn copyHttpResponse(value: ptr[HttpResponse]) HttpResponse @public @copyConstructor(HttpResponse) {
     return new HttpResponse {
         version: tstring::copy(value.version),
         status: value->status,
@@ -2009,28 +2009,28 @@ fn copyHttpResponse(value: ptr[HttpResponse]) HttpResponse @public {
     };
 }
 
-fn copyHttpRequestParse(value: ptr[HttpRequestParse]) HttpRequestParse @public {
+fn copyHttpRequestParse(value: ptr[HttpRequestParse]) HttpRequestParse @public @copyConstructor(HttpRequestParse) {
     return new HttpRequestParse {
         request: copyHttpRequest(value.request),
         consumed: value->consumed
     };
 }
 
-fn copyHttpResponseParse(value: ptr[HttpResponseParse]) HttpResponseParse @public {
+fn copyHttpResponseParse(value: ptr[HttpResponseParse]) HttpResponseParse @public @copyConstructor(HttpResponseParse) {
     return new HttpResponseParse {
         response: copyHttpResponse(value.response),
         consumed: value->consumed
     };
 }
 
-fn copyHttpChunkedParse(value: ptr[HttpChunkedParse]) HttpChunkedParse @public {
+fn copyHttpChunkedParse(value: ptr[HttpChunkedParse]) HttpChunkedParse @public @copyConstructor(HttpChunkedParse) {
     return new HttpChunkedParse {
         body: vec::copyVector[u8](value.body),
         consumed: value->consumed
     };
 }
 
-fn copyHttpConnection(value: ptr[HttpConnection]) HttpConnection @public {
+fn copyHttpConnection(value: ptr[HttpConnection]) HttpConnection @public @copyConstructor(HttpConnection) {
     return new HttpConnection {
         stream: value->stream,
         ssl: value->ssl,
@@ -2042,7 +2042,7 @@ fn copyHttpConnection(value: ptr[HttpConnection]) HttpConnection @public {
     };
 }
 
-fn copyHttpServer(value: ptr[HttpServer]) HttpServer @public {
+fn copyHttpServer(value: ptr[HttpServer]) HttpServer @public @copyConstructor(HttpServer) {
     return new HttpServer {
         listener: value->listener,
         options: copyHttpOptions(value.options),

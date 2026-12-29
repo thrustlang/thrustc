@@ -342,7 +342,7 @@ fn read2(text: CString, start: usize, count: usize, outValue: ptr[u8]) bool {
     return true;
 }
 
-fn copyTomlDateTime(value: ptr[TomlDateTime]) TomlDateTime @public {
+fn copyTomlDateTime(value: ptr[TomlDateTime]) TomlDateTime @public @copyConstructor(TomlDateTime) {
     return new TomlDateTime {
         kind: value->kind,
         year: value->year,

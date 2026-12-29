@@ -160,7 +160,7 @@ fn toCString(text: ptr[tstring::TString]) CString @public {
     return tstring::toCString(text);
 }
 
-fn copySha256DecodeResult(value: ptr[Sha256DecodeResult]) Sha256DecodeResult @public {
+fn copySha256DecodeResult(value: ptr[Sha256DecodeResult]) Sha256DecodeResult @public @copyConstructor(Sha256DecodeResult) {
     return new Sha256DecodeResult {
         digest: value->digest,
         ok: value->ok

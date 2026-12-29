@@ -1,0 +1,32 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::hashmap;
+import std::tstring;
+
+fn main() s32 @public {
+    var words := hashmap::newHashMap[tstring::TString, tstring::TString]();
+    var key := tstring::fromCString("alpha");
+    var value := tstring::fromCString("one");
+
+    hashmap::insert[tstring::TString, tstring::TString](ref words, (ref key) as ptr, value);
+
+    var copy := hashmap::copyHashMap[tstring::TString, tstring::TString](ref words);
+
+    tstring::appendCString(ref key, "-changed");
+
+    if hashmap::containsKey[tstring::TString, tstring::TString](ref words, (ref key) as ptr) { return 1; }
+
+    var probe := tstring::fromCString("alpha");
+    if !hashmap::containsKey[tstring::TString, tstring::TString](ref copy, (ref probe) as ptr) { return 2; }
+
+    var found: ptr[tstring::TString] = hashmap::get[tstring::TString, tstring::TString](ref copy, (ref probe) as ptr);
+
+    if found == nullptr { return 3; }
+
+    var text: tstring::TString = found->[0];
+
+    if tstring::len(ref text) != 3 { return 4; }
+
+    return 0;
+}

@@ -13,6 +13,10 @@ fn choose(flag: bool) Node {
 
     var value: s32 = item->value;
     if value < 0 { return item; }
+    while !flag {
+        return item;
+    }
+
     return item;
 }
 

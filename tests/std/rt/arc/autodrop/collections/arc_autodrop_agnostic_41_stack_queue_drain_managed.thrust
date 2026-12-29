@@ -1,0 +1,42 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::queue as q;
+import std::collections::stack as st;
+import std::tstring;
+
+fn main() s32 @public {
+    var stack := st::newStack[tstring::TString]();
+    var queue := q::newQueue[tstring::TString]();
+
+    var index: usize = 0;
+    while index < 4 {
+        st::push[tstring::TString](ref stack, tstring::fromCString("stack"));
+        q::enqueue[tstring::TString](ref queue, tstring::fromCString("queue"));
+        index = index + 1;
+    }
+
+    var top: tstring::TString = st::pop[tstring::TString](ref stack);
+    var front: tstring::TString = q::dequeue[tstring::TString](ref queue);
+
+    if st::getLength[tstring::TString](ref stack) != 3 { return 1; }
+    if q::getLength[tstring::TString](ref queue) != 3 { return 2; }
+
+    st::clear[tstring::TString](ref stack);
+    q::clear[tstring::TString](ref queue);
+
+    if !st::isEmpty[tstring::TString](ref stack) { return 3; }
+    if !q::isEmpty[tstring::TString](ref queue) { return 4; }
+
+    index = 0;
+    while index < 2 {
+        st::push[tstring::TString](ref stack, tstring::fromCString("again"));
+        q::enqueue[tstring::TString](ref queue, tstring::fromCString("again"));
+        index = index + 1;
+    }
+
+    if st::getLength[tstring::TString](ref stack) != 2 { return 5; }
+    if q::getLength[tstring::TString](ref queue) != 2 { return 6; }
+
+    return 0;
+}

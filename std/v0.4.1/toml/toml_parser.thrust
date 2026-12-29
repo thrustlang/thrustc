@@ -73,13 +73,13 @@ fn dropTomlParser(parser: ptr[TomlParser]) void @public @deallocator(TomlParser)
     } @else {}
 }
 
-fn copyTomlParseOptions(value: ptr[TomlParseOptions]) TomlParseOptions @public {
+fn copyTomlParseOptions(value: ptr[TomlParseOptions]) TomlParseOptions @public @copyConstructor(TomlParseOptions) {
     return new TomlParseOptions {
         maxDepth: value->maxDepth
     };
 }
 
-fn copyTomlParser(value: ptr[TomlParser]) TomlParser @public {
+fn copyTomlParser(value: ptr[TomlParser]) TomlParser @public @copyConstructor(TomlParser) {
     return new TomlParser {
         data: value->data,
         count: value->count,

@@ -912,11 +912,11 @@ fn cstringLength(text: CString) usize @public {
     return cstring::length(text);
 }
 
-fn copy(text: ptr[TString]) TString @public {
+fn copy(text: ptr[TString]) TString @public @copyConstructor(TString) {
     return copyByteRange(text, 0, len(text));
 }
 
-fn copyTString(text: ptr[TString]) TString @public {
+fn copyTString(text: ptr[TString]) TString @public @copyConstructor(TString) {
     return copy(text);
 }
 

@@ -1,0 +1,45 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::hashmap;
+import std::collections::vector as vec;
+import std::tstring;
+
+fn main() s32 @public {
+    var ledger := hashmap::newHashMap[s32, tstring::TString]();
+    var index: usize = 0;
+
+    while index < 6 {
+        var key: s32 = index as s32;
+        hashmap::insert[s32, tstring::TString](ref ledger, (ref key) as ptr, tstring::fromCString("value"));
+        index = index + 1;
+    }
+
+    if hashmap::getLength[s32, tstring::TString](ref ledger) != 6 { return 1; }
+
+    hashmap::clear[s32, tstring::TString](ref ledger);
+
+    if hashmap::getLength[s32, tstring::TString](ref ledger) != 0 { return 2; }
+
+    index = 0;
+    while index < 4 {
+        var key: s32 = 100 + (index as s32);
+        hashmap::insert[s32, tstring::TString](ref ledger, (ref key) as ptr, tstring::fromCString("new"));
+        index = index + 1;
+    }
+
+    if hashmap::getLength[s32, tstring::TString](ref ledger) != 4 { return 3; }
+
+    var key: s32 = 101;
+    var found: ptr[tstring::TString] = hashmap::get[s32, tstring::TString](ref ledger, (ref key) as ptr);
+
+    if found == nullptr { return 4; }
+
+    var value: tstring::TString = found->[0];
+
+    if tstring::len(ref value) != 3 { return 5; }
+
+    hashmap::clear[s32, tstring::TString](ref ledger);
+
+    return 0;
+}

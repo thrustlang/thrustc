@@ -106,3 +106,35 @@ pub fn is_arc_managed_layout_type(kind: &Type) -> bool {
 
     true
 }
+
+pub fn type_needs_deep_copy(kind: &Type) -> bool {
+    let stripped: Type = kind.remove_all_constant_type();
+
+    match &stripped {
+        Type::Ptr { .. } => false,
+        Type::FixedArray { base_type, .. } | Type::Array { base_type, .. } => {
+            self::type_needs_deep_copy(base_type)
+        }
+        Type::NativeVector { element_type, .. } => self::type_needs_deep_copy(element_type),
+        Type::Struct { fields, .. } => {
+            let is_std_managed: bool = self::is_arc_managed_layout_type(&stripped)
+                && stripped
+                    .get_struct_origin()
+                    .is_some_and(|origin| origin.get_module_path().starts_with("std::"));
+
+            if is_std_managed {
+                fields.iter().any(|field| {
+                    let stripped_field: Type = field.remove_all_constant_type();
+
+                    match stripped_field {
+                        Type::Ptr { .. } => true,
+                        other => self::type_needs_deep_copy(&other),
+                    }
+                })
+            } else {
+                fields.iter().any(self::type_needs_deep_copy)
+            }
+        }
+        _ => false,
+    }
+}

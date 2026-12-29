@@ -17,6 +17,10 @@ fn choose(flag: bool) Holder {
 
     var child: Node = holder->node;
     if child->value < 0 { return holder; }
+    while !flag {
+        return holder;
+    }
+
     return holder;
 }
 

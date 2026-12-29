@@ -26,7 +26,7 @@ mod substitution;
 pub use self::hashing::get_key;
 pub use self::pending::{
     PendingInstantiation, SerialPendingGuard, has_pending_for, has_pending_instantiations,
-    pending_module_paths, record_pending, reset_pending_instantiations, take_pending,
+    pending_module_paths, record_pending_module, reset_pending_instantiations, take_pending,
 };
 pub use self::scope::GenericScope;
 pub use self::solve::{SolveResult, TypeEnv, solve_generic_call, solve_explicit_generic_arguments_only};

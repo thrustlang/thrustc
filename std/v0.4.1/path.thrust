@@ -57,7 +57,7 @@ struct PathPart @public {
     length: usize
 }
 
-fn copyPathPart(value: ptr[PathPart]) PathPart @public {
+fn copyPathPart(value: ptr[PathPart]) PathPart @public @copyConstructor(PathPart) {
     return new PathPart {
         found: value->found,
         start: value->start,
@@ -83,7 +83,7 @@ fn fromTString(value: ptr[tstring::TString]) Path @public {
     return tstring::copy(value);
 }
 
-fn copyPath(value: ptr[Path]) Path @public {
+fn copyPath(value: ptr[Path]) Path @public @copyConstructor(Path) {
     return tstring::copy(value);
 }
 

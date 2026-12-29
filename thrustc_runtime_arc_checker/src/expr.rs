@@ -77,6 +77,8 @@ pub fn validate_node<'arc_analyzer>(
             span,
             ..
         } => {
+            checker.check_copy_call(name, *span);
+
             if checker
                 .get_table()
                 .get_deallocator_functions()

@@ -1,0 +1,66 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::result;
+import std::tstring;
+
+struct Payload {
+    name: tstring::TString,
+    items: vec::Vector[tstring::TString]
+}
+
+fn makePayload(label: CString, count: usize) Payload {
+    var items := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < count {
+        vec::push[tstring::TString](ref items, tstring::fromCString(label));
+        index = index + 1;
+    }
+
+    return new Payload {
+        name: tstring::fromCString(label),
+        items: items
+    };
+}
+
+fn main() s32 @public {
+    var outcome := result::newResult[Payload, Payload](
+        makePayload("ok", 2),
+        makePayload("err", 1),
+        true
+    );
+
+    var index: usize = 0;
+    while index < 8 {
+        var okPayload := makePayload("ok", 1 + (index % 3));
+        var errPayload := makePayload("err", 2 + (index % 2));
+        var isOk: bool = (index % 2) == 0;
+
+        outcome = result::newResult[Payload, Payload](okPayload, errPayload, isOk);
+
+        var copied := result::copyResult[Payload, Payload](ref outcome);
+
+        if result::isOk[Payload, Payload](ref copied) != isOk { return 1; }
+
+        var copiedValue: Payload = copied->value;
+        var copiedError: Payload = copied->error;
+        var valueName: tstring::TString = copiedValue->name;
+        var errorName: tstring::TString = copiedError->name;
+
+        if tstring::len(ref valueName) == 0 { return 2; }
+        if tstring::len(ref errorName) == 0 { return 3; }
+
+        index = index + 1;
+    }
+
+    if result::isOk[Payload, Payload](ref outcome) { return 4; }
+
+    var finalPayload: Payload = outcome->error;
+    var finalName: tstring::TString = finalPayload->name;
+
+    if tstring::len(ref finalName) == 0 { return 5; }
+
+    return 0;
+}

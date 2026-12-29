@@ -190,7 +190,7 @@ fn tomlErrorHasError(error: ptr[TomlError]) bool @public {
     return error->hasError;
 }
 
-fn copyTomlError(value: ptr[TomlError]) TomlError @public {
+fn copyTomlError(value: ptr[TomlError]) TomlError @public @copyConstructor(TomlError) {
     return new TomlError {
         kind: value->kind,
         offset: value->offset,

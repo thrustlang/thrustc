@@ -1,0 +1,14 @@
+// test-expect-error: E0067
+
+import std::collections::vector as vec;
+import std::tstring;
+
+struct Bundle {
+    name: tstring::TString
+}
+
+fn main() s32 @public {
+    var source := vec::newVector[Bundle]();
+    var copy := vec::copyVector[Bundle](ref source);
+    return 0;
+}

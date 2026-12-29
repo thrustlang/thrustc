@@ -1,0 +1,25 @@
+// test-expect-error: E0067
+
+import std::tstring;
+
+struct Inner {
+    name: tstring::TString
+}
+
+struct Outer {
+    inner: Inner
+}
+
+fn copyOuter(source: ptr[Outer]) Outer @copyConstructor(Outer) {
+    return new Outer {
+        inner: new Inner { name: tstring::fromCString("fresh") }
+    };
+}
+
+fn main() s32 @public {
+    var source := new Outer {
+        inner: new Inner { name: tstring::fromCString("source") }
+    };
+    var copy := copyOuter(ref source);
+    return 0;
+}

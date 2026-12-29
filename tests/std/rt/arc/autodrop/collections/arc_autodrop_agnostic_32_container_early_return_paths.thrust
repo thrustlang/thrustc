@@ -1,0 +1,43 @@
+directive "--sanitizer=address";
+// test-compiler-args: -safe -mode unstable
+
+import std::collections::vector as vec;
+import std::tstring;
+
+fn makeRow(label: CString, count: usize) vec::Vector[tstring::TString] {
+    var row := vec::newVector[tstring::TString]();
+    var index: usize = 0;
+
+    while index < count {
+        vec::push[tstring::TString](ref row, tstring::fromCString(label));
+        index = index + 1;
+    }
+
+    return row;
+}
+
+fn chooseRow(flag: bool) vec::Vector[tstring::TString] {
+    var row: vec::Vector[tstring::TString] = makeRow("branch", 4);
+
+    if flag {
+        var localCopy := vec::copyVector[tstring::TString](ref row);
+        return localCopy;
+    }
+
+    return row;
+}
+
+fn main() s32 @public {
+    var first: vec::Vector[tstring::TString] = chooseRow(true);
+
+    if vec::getLength[tstring::TString](ref first) != 4 { return 1; }
+
+    var second: vec::Vector[tstring::TString] = chooseRow(false);
+
+    if vec::getLength[tstring::TString](ref second) != 4 { return 2; }
+
+    vec::clear[tstring::TString](ref first);
+    vec::clear[tstring::TString](ref second);
+
+    return 0;
+}

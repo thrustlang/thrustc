@@ -51,7 +51,7 @@ fn dropUdpSocket(socket: ptr[UdpSocket]) void @public @deallocator {
     socket->handle = INVALID_HANDLE;
 }
 
-fn copyUdpSocket(value: ptr[UdpSocket]) UdpSocket @public {
+fn copyUdpSocket(value: ptr[UdpSocket]) UdpSocket @public @copyConstructor(UdpSocket) {
     return new UdpSocket {
         handle: value->handle
     };

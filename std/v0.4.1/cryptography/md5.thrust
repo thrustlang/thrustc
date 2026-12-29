@@ -127,7 +127,7 @@ fn dropMd5(context: ptr[Md5]) void @public @deallocator {
     context->bufferLength = 0;
 }
 
-fn copyMd5(value: ptr[Md5]) Md5 @public {
+fn copyMd5(value: ptr[Md5]) Md5 @public @copyConstructor(Md5) {
     var stateCopy: ptr[u32] = nullptr;
     var bufferCopy: ptr[u8] = nullptr;
 

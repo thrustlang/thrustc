@@ -98,7 +98,7 @@ fn dropHashSet [K] (set: ptr[HashSet[K]]) void @public @deallocator {
     set->tombstones = 0;
 }
 
-fn copyHashSet [K] (set: ptr[HashSet[K]]) HashSet[K] @public {
+fn copyHashSet [K] (set: ptr[HashSet[K]]) HashSet[K] @public @copyConstructor(HashSet) {
     var result: HashSet[K] = newHashSet[K]();
 
     result->seed0 = set->seed0;
@@ -495,7 +495,7 @@ fn copyEntry(target: ptr[HashSetEntry], source: ptr[HashSetEntry]) void {
     target->state = source->state;
 }
 
-fn copyHashSetEntry(entry: ptr[HashSetEntry]) HashSetEntry @public {
+fn copyHashSetEntry(entry: ptr[HashSetEntry]) HashSetEntry @public @copyConstructor(HashSetEntry) {
     var keyCopy: ptr = nullptr;
 
     if entry->key != nullptr && entry->keySize > 0 {

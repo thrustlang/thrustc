@@ -1,0 +1,15 @@
+// test-expect-error: E0067
+
+import std::optional;
+import std::tstring;
+
+struct Bundle {
+    name: tstring::TString
+}
+
+fn main() s32 @public {
+    var item := new Bundle { name: tstring::fromCString("x") };
+    var source := optional::some[Bundle](item);
+    var copy := optional::copyOptional[Bundle](ref source);
+    return 0;
+}

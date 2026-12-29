@@ -11,6 +11,10 @@ fn choose(flag: bool) hashset::HashSet[u64] {
         return value;
     }
 
+    while !flag {
+        return value;
+    }
+
     return value;
 }
 

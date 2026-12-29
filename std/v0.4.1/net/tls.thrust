@@ -53,7 +53,7 @@ fn dropTlsConnection(connection: ptr[TlsConnection]) void @public @deallocator {
     connection->stream = tcp::newTcpStream(tcp::INVALID_HANDLE);
 }
 
-fn copyTlsConnection(value: ptr[TlsConnection]) TlsConnection @public {
+fn copyTlsConnection(value: ptr[TlsConnection]) TlsConnection @public @copyConstructor(TlsConnection) {
     return new TlsConnection {
         stream: tcp::copyTcpStream(value.stream),
         ssl: value->ssl,
