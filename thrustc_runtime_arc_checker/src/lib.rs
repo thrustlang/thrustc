@@ -579,199 +579,21 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
 
         let result: Result<ArcFlowOutcome, CompilationIssue> = self.analyze_stmt_inner(node);
 
-        self.run_undefined_behavior(node);
+        if !self.is_std_compilation_unit() {
+            let found = self.ub_analyzer.analyze(&self.context, node);
+
+            for (code, result) in found {
+                self.add_warning(CompilationIssue::Warning(
+                    code,
+                    result.get_message().to_string(),
+                    result.get_span(),
+                ));
+            }
+        }
+
         self.get_mut_context().leave_node();
 
         result
-    }
-
-    fn run_undefined_behavior(&mut self, node: &'arc_analyzer Ast) {
-        if self.is_std_compilation_unit() {
-            return;
-        }
-
-        let found = self.ub_analyzer.analyze(&self.context, node);
-
-        for (code, result) in found {
-            self.add_warning(CompilationIssue::Warning(
-                code,
-                result.get_message().to_string(),
-                result.get_span(),
-            ));
-        }
-    }
-
-    fn analyze_if(
-        &mut self,
-        condition: &'arc_analyzer Ast,
-        then_branch: &'arc_analyzer Ast,
-        else_if_branch: &'arc_analyzer [Ast<'arc_analyzer>],
-        else_branch: Option<&'arc_analyzer Ast>,
-    ) -> Result<ArcFlowOutcome, CompilationIssue> {
-        let entry: ArcFlowSnapshot = self.get_context().snapshot_flow();
-
-        let condition_truth: Option<bool> =
-            self.get_context().get_facts().evaluate_condition(condition);
-
-        let mut merged: Option<ArcFlowSnapshot> = None;
-        let mut fallthrough: Option<ArcFlowSnapshot> = None;
-        let mut any_reachable: bool = false;
-
-        if condition_truth != Some(false) {
-            self.get_mut_context().restore_flow(entry.clone());
-
-            if condition_truth != Some(true) {
-                self.get_mut_context()
-                    .get_mut_facts()
-                    .assume_condition(condition, true);
-            }
-
-            let outcome: ArcFlowOutcome = self.analyze_stmt(then_branch)?;
-
-            if outcome == ArcFlowOutcome::Reachable {
-                any_reachable = true;
-
-                let branch_snapshot: ArcFlowSnapshot = self.get_context().snapshot_flow();
-                self.merge_branch_snapshot(&mut merged, branch_snapshot);
-            }
-        }
-
-        if condition_truth != Some(true) {
-            self.get_mut_context().restore_flow(entry.clone());
-
-            self.get_mut_context()
-                .get_mut_facts()
-                .assume_condition(condition, false);
-
-            fallthrough = Some(self.get_context().snapshot_flow());
-        }
-
-        for branch in else_if_branch.iter() {
-            let Some(previous) = fallthrough.clone() else {
-                break;
-            };
-
-            let Ast::Elif {
-                condition, block, ..
-            } = branch
-            else {
-                continue;
-            };
-
-            self.get_mut_context().restore_flow(previous.clone());
-            self.analyze_expr(condition)?;
-
-            let truth: Option<bool> = self.get_context().get_facts().evaluate_condition(condition);
-
-            if truth != Some(false) {
-                self.get_mut_context().restore_flow(previous.clone());
-
-                if truth != Some(true) {
-                    self.get_mut_context()
-                        .get_mut_facts()
-                        .assume_condition(condition, true);
-                }
-
-                let outcome: ArcFlowOutcome = self.analyze_stmt(block)?;
-
-                if outcome == ArcFlowOutcome::Reachable {
-                    any_reachable = true;
-
-                    let branch_snapshot: ArcFlowSnapshot = self.get_context().snapshot_flow();
-
-                    self.merge_branch_snapshot(&mut merged, branch_snapshot);
-                }
-            }
-
-            if truth != Some(true) {
-                self.get_mut_context().restore_flow(previous);
-                self.get_mut_context()
-                    .get_mut_facts()
-                    .assume_condition(condition, false);
-
-                fallthrough = Some(self.get_context().snapshot_flow());
-            } else {
-                fallthrough = None;
-            }
-        }
-
-        if let Some(else_branch) = else_branch {
-            if let Some(previous) = fallthrough.clone() {
-                self.get_mut_context().restore_flow(previous);
-                let outcome: ArcFlowOutcome = self.analyze_stmt(else_branch)?;
-
-                if outcome == ArcFlowOutcome::Reachable {
-                    any_reachable = true;
-
-                    let branch_snapshot: ArcFlowSnapshot = self.get_context().snapshot_flow();
-
-                    self.merge_branch_snapshot(&mut merged, branch_snapshot);
-                }
-            }
-        } else if let Some(previous) = fallthrough {
-            any_reachable = true;
-
-            self.merge_branch_snapshot(&mut merged, previous);
-        }
-
-        if let Some(merged_snapshot) = merged {
-            self.get_mut_context().restore_flow(merged_snapshot);
-
-            if any_reachable {
-                return Ok(ArcFlowOutcome::Reachable);
-            }
-        } else {
-            self.get_mut_context().restore_flow(entry);
-        }
-
-        Ok(ArcFlowOutcome::Terminated)
-    }
-
-    fn analyze_loop_body(
-        &mut self,
-        condition: &'arc_analyzer Ast,
-        block: &'arc_analyzer Ast,
-    ) -> Result<ArcFlowOutcome, CompilationIssue> {
-        let entry: ArcFlowSnapshot = self.get_context().snapshot_flow();
-        let condition_truth: Option<bool> =
-            self.get_context().get_facts().evaluate_condition(condition);
-
-        if condition_truth == Some(false) {
-            return Ok(ArcFlowOutcome::Reachable);
-        }
-
-        let mut current: ArcFlowSnapshot = entry.clone();
-
-        for _ in 0..3 {
-            self.get_mut_context().restore_flow(current.clone());
-
-            if condition_truth != Some(true) {
-                self.get_mut_context()
-                    .get_mut_facts()
-                    .assume_condition(condition, true);
-            }
-
-            let outcome: ArcFlowOutcome = self.analyze_stmt(block)?;
-            let body_snapshot: ArcFlowSnapshot = self.get_context().snapshot_flow();
-
-            self.get_mut_context().restore_flow(entry.clone());
-            self.get_mut_context().merge_flow(&body_snapshot);
-            current = self.get_context().snapshot_flow();
-
-            if outcome != ArcFlowOutcome::Reachable {
-                break;
-            }
-        }
-
-        self.get_mut_context().restore_flow(current);
-
-        if condition_truth != Some(true) {
-            self.get_mut_context()
-                .get_mut_facts()
-                .assume_condition(condition, false);
-        }
-
-        Ok(ArcFlowOutcome::Reachable)
     }
 
     fn analyze_stmt_inner(
@@ -924,6 +746,7 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                 self.analyze_expr(condition)?;
 
                 let entry: ArcFlowSnapshot = self.get_context().snapshot_flow();
+
                 let truth: Option<bool> =
                     self.get_context().get_facts().evaluate_condition(condition);
 
@@ -1270,6 +1093,179 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
         }
     }
 
+    fn analyze_if(
+        &mut self,
+        condition: &'arc_analyzer Ast,
+        then_branch: &'arc_analyzer Ast,
+        else_if_branch: &'arc_analyzer [Ast<'arc_analyzer>],
+        else_branch: Option<&'arc_analyzer Ast>,
+    ) -> Result<ArcFlowOutcome, CompilationIssue> {
+        let entry: ArcFlowSnapshot = self.get_context().snapshot_flow();
+
+        let condition_truth: Option<bool> =
+            self.get_context().get_facts().evaluate_condition(condition);
+
+        let mut merged: Option<ArcFlowSnapshot> = None;
+        let mut fallthrough: Option<ArcFlowSnapshot> = None;
+        let mut any_reachable: bool = false;
+
+        if condition_truth != Some(false) {
+            self.get_mut_context().restore_flow(entry.clone());
+
+            if condition_truth != Some(true) {
+                self.get_mut_context()
+                    .get_mut_facts()
+                    .assume_condition(condition, true);
+            }
+
+            let outcome: ArcFlowOutcome = self.analyze_stmt(then_branch)?;
+
+            if outcome == ArcFlowOutcome::Reachable {
+                any_reachable = true;
+
+                let branch_snapshot: ArcFlowSnapshot = self.get_context().snapshot_flow();
+                self.merge_branch_snapshot(&mut merged, branch_snapshot);
+            }
+        }
+
+        if condition_truth != Some(true) {
+            self.get_mut_context().restore_flow(entry.clone());
+
+            self.get_mut_context()
+                .get_mut_facts()
+                .assume_condition(condition, false);
+
+            fallthrough = Some(self.get_context().snapshot_flow());
+        }
+
+        for branch in else_if_branch.iter() {
+            let Some(previous) = fallthrough.clone() else {
+                break;
+            };
+
+            let Ast::Elif {
+                condition, block, ..
+            } = branch
+            else {
+                continue;
+            };
+
+            self.get_mut_context().restore_flow(previous.clone());
+            self.analyze_expr(condition)?;
+
+            let truth: Option<bool> = self.get_context().get_facts().evaluate_condition(condition);
+
+            if truth != Some(false) {
+                self.get_mut_context().restore_flow(previous.clone());
+
+                if truth != Some(true) {
+                    self.get_mut_context()
+                        .get_mut_facts()
+                        .assume_condition(condition, true);
+                }
+
+                let outcome: ArcFlowOutcome = self.analyze_stmt(block)?;
+
+                if outcome == ArcFlowOutcome::Reachable {
+                    any_reachable = true;
+
+                    let branch_snapshot: ArcFlowSnapshot = self.get_context().snapshot_flow();
+
+                    self.merge_branch_snapshot(&mut merged, branch_snapshot);
+                }
+            }
+
+            if truth != Some(true) {
+                self.get_mut_context().restore_flow(previous);
+                self.get_mut_context()
+                    .get_mut_facts()
+                    .assume_condition(condition, false);
+
+                fallthrough = Some(self.get_context().snapshot_flow());
+            } else {
+                fallthrough = None;
+            }
+        }
+
+        if let Some(else_branch) = else_branch {
+            if let Some(previous) = fallthrough.clone() {
+                self.get_mut_context().restore_flow(previous);
+                let outcome: ArcFlowOutcome = self.analyze_stmt(else_branch)?;
+
+                if outcome == ArcFlowOutcome::Reachable {
+                    any_reachable = true;
+
+                    let branch_snapshot: ArcFlowSnapshot = self.get_context().snapshot_flow();
+
+                    self.merge_branch_snapshot(&mut merged, branch_snapshot);
+                }
+            }
+        } else if let Some(previous) = fallthrough {
+            any_reachable = true;
+
+            self.merge_branch_snapshot(&mut merged, previous);
+        }
+
+        if let Some(merged_snapshot) = merged {
+            self.get_mut_context().restore_flow(merged_snapshot);
+
+            if any_reachable {
+                return Ok(ArcFlowOutcome::Reachable);
+            }
+        } else {
+            self.get_mut_context().restore_flow(entry);
+        }
+
+        Ok(ArcFlowOutcome::Terminated)
+    }
+
+    fn analyze_loop_body(
+        &mut self,
+        condition: &'arc_analyzer Ast,
+        block: &'arc_analyzer Ast,
+    ) -> Result<ArcFlowOutcome, CompilationIssue> {
+        let entry: ArcFlowSnapshot = self.get_context().snapshot_flow();
+        let condition_truth: Option<bool> =
+            self.get_context().get_facts().evaluate_condition(condition);
+
+        if condition_truth == Some(false) {
+            return Ok(ArcFlowOutcome::Reachable);
+        }
+
+        let mut current: ArcFlowSnapshot = entry.clone();
+
+        for _ in 0..3 {
+            self.get_mut_context().restore_flow(current.clone());
+
+            if condition_truth != Some(true) {
+                self.get_mut_context()
+                    .get_mut_facts()
+                    .assume_condition(condition, true);
+            }
+
+            let outcome: ArcFlowOutcome = self.analyze_stmt(block)?;
+            let body_snapshot: ArcFlowSnapshot = self.get_context().snapshot_flow();
+
+            self.get_mut_context().restore_flow(entry.clone());
+            self.get_mut_context().merge_flow(&body_snapshot);
+            current = self.get_context().snapshot_flow();
+
+            if outcome != ArcFlowOutcome::Reachable {
+                break;
+            }
+        }
+
+        self.get_mut_context().restore_flow(current);
+
+        if condition_truth != Some(true) {
+            self.get_mut_context()
+                .get_mut_facts()
+                .assume_condition(condition, false);
+        }
+
+        Ok(ArcFlowOutcome::Reachable)
+    }
+
     fn analyze_expr(&mut self, node: &'arc_analyzer Ast) -> Result<(), CompilationIssue> {
         self.get_mut_context().enter_node();
 
@@ -1291,7 +1287,18 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
 
         let result: Result<(), CompilationIssue> = expr::validate_node(self, node);
 
-        self.run_undefined_behavior(node);
+        if !self.is_std_compilation_unit() {
+            let found = self.ub_analyzer.analyze(&self.context, node);
+
+            for (code, result) in found {
+                self.add_warning(CompilationIssue::Warning(
+                    code,
+                    result.get_message().to_string(),
+                    result.get_span(),
+                ));
+            }
+        }
+
         self.get_mut_context().leave_node();
 
         result
@@ -1321,6 +1328,7 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
 }
 
 impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
+    #[inline]
     fn is_std_compilation_unit(&self) -> bool {
         let root: PathBuf = self
             .options
@@ -1364,6 +1372,7 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
         ArcManagedType::Strong
     }
 
+    #[inline]
     fn is_arc_managed_reference_type(&self, kind: &Type) -> bool {
         let stripped: Type = kind.remove_all_constant_type();
 
@@ -1378,6 +1387,7 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
         self.is_arc_managed_type(subtype.as_ref())
     }
 
+    #[inline]
     fn is_arc_managed_type(&self, kind: &Type) -> bool {
         matches!(
             self.classify_arc_type(kind),
