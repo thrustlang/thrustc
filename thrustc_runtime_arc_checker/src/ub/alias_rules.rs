@@ -26,10 +26,9 @@ use thrustc_errors::CompilationIssueCode;
 use thrustc_token_type::TokenType;
 
 use crate::context::ArcMemoryContext;
+use crate::error::UBFound;
 use crate::table::{ArcAliasStatus, ArcAliasTarget, NodeKey};
-use crate::ub::context::UndefinedBehaviorContext;
 use crate::ub::rule::UndefinedBehaviorRule;
-use crate::ub::warning::UBFound;
 
 #[derive(Debug)]
 pub struct PointerAliasUseRule;
@@ -45,9 +44,8 @@ impl UndefinedBehaviorRule for PointerAliasUseRule {
         CompilationIssueCode::W0041
     }
 
-    fn examine(&mut self, context: &UndefinedBehaviorContext<'_>, node: &Ast) -> Option<UBFound> {
-        let memory: &ArcMemoryContext = context.get_memory();
-        let query: ArcAliasContext<'_> = ArcAliasContext::new(memory);
+    fn examine(&mut self, context: &ArcMemoryContext, node: &Ast) -> Option<UBFound> {
+        let query: ArcAliasContext<'_> = ArcAliasContext::new(context);
 
         match node {
             Ast::Deref { value, span, .. }
@@ -72,11 +70,11 @@ impl UndefinedBehaviorRule for PointerAliasUseRule {
             } => {
                 let pointer_targets: Option<&HashSet<ArcAliasTarget>> = query
                     .resolve_pointer_key(left)
-                    .and_then(|pointer| memory.get_aliases().get_targets(&pointer))
+                    .and_then(|pointer| context.get_aliases().get_targets(&pointer))
                     .or_else(|| {
                         query
                             .resolve_pointer_key(right)
-                            .and_then(|pointer| memory.get_aliases().get_targets(&pointer))
+                            .and_then(|pointer| context.get_aliases().get_targets(&pointer))
                     });
 
                 let pointer_targets = pointer_targets?;
@@ -85,7 +83,7 @@ impl UndefinedBehaviorRule for PointerAliasUseRule {
                     return None;
                 }
 
-                Some(UBFound::new_warning(
+                Some(UBFound::new(
                     "The raw alias points to a managed value, so pointer arithmetic can bypass ARC tracking.".to_string(),
                     "Use an index or offset with the container API instead of moving the raw pointer.".to_string(),
                     *span,
@@ -118,7 +116,7 @@ impl UndefinedBehaviorRule for PointerEscapeRule {
         CompilationIssueCode::W0041
     }
 
-    fn examine(&mut self, context: &UndefinedBehaviorContext<'_>, node: &Ast) -> Option<UBFound> {
+    fn examine(&mut self, context: &ArcMemoryContext, node: &Ast) -> Option<UBFound> {
         let Ast::Return {
             expression: Some(expression),
             span,
@@ -128,15 +126,14 @@ impl UndefinedBehaviorRule for PointerEscapeRule {
             return None;
         };
 
-        let memory: &ArcMemoryContext = context.get_memory();
-        let query: ArcAliasContext<'_> = ArcAliasContext::new(memory);
+        let query: ArcAliasContext<'_> = ArcAliasContext::new(context);
 
         let pointer_targets: Option<&HashSet<ArcAliasTarget>> = query
             .resolve_pointer_key(expression)
-            .and_then(|pointer| memory.get_aliases().get_targets(&pointer));
+            .and_then(|pointer| context.get_aliases().get_targets(&pointer));
 
         if pointer_targets.is_some_and(|targets| !targets.is_empty()) {
-            return Some(UBFound::new_warning(
+            return Some(UBFound::new(
                 "Returning this raw pointer alias lets the caller reach a managed value outside ARC tracking.".to_string(),
                 "Return the managed value itself, or copy it explicitly with its copy constructor.".to_string(),
                 *span,
@@ -144,7 +141,7 @@ impl UndefinedBehaviorRule for PointerEscapeRule {
         }
 
         if query.resolve_address_slot(expression).is_some() {
-            return Some(UBFound::new_warning(
+            return Some(UBFound::new(
                 "Returning the address of this local managed value leaves a dangling pointer when the function returns.".to_string(),
                 "Return the managed value itself, or copy it explicitly before returning.".to_string(),
                 *span,
@@ -201,7 +198,7 @@ impl<'query> ArcAliasContext<'query> {
             return None;
         }
 
-        Some(UBFound::new_warning(
+        Some(UBFound::new(
             "The raw pointer points to a managed value that was already moved or released."
                 .to_string(),
             "Use the managed value directly, or make an explicit copy with its copy constructor."
