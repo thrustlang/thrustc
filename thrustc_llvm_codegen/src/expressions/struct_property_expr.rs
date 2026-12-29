@@ -196,7 +196,11 @@ fn compile_gep_property<'ctx>(
     let source_is_pointer: bool = source.get_type_for_llvm().is_ptr_like_type();
 
     let source_value: BasicValueEnum<'_> = if source_is_pointer {
-        codegen::compile_as_value(context, source, None)
+        context.add_codegen_location(CodeGenLocation::RValue);
+        let source_value: BasicValueEnum<'_> = codegen::compile_as_value(context, source, None);
+        context.pop_current_codegen_location();
+
+        source_value
     } else {
         context.add_codegen_location(CodeGenLocation::LValue);
         let source_value: BasicValueEnum<'_> = codegen::compile_as_ptr_value(context, source, None);
@@ -224,7 +228,11 @@ fn compile_gep_property<'ctx>(
     let mut address: PointerValue =
         memory::gep_struct_anon(context, ptr_value, ptr_type, index, span);
 
-    for field in data.iter().skip(1) {
+    for (previous_field, field) in data.iter().zip(data.iter().skip(1)) {
+        if previous_field.get_property_type().is_ptr_like_type() {
+            address = memory::load_pointer(context, address, span).into_pointer_value();
+        }
+
         let base_type: Type = field.get_base_type();
         let index: u32 = field.get_index();
 

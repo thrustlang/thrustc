@@ -364,9 +364,8 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                     let mut target_info: thrustc_typesystem::type_layout::TargetInfo =
                         thrustc_typesystem::type_layout::TargetInfo::new(target_triple);
 
-                    target_info.set_arc_memory_safety_enabled(
-                        self.options.is_arc_memory_safety_enabled(),
-                    );
+                    target_info
+                        .set_arc_memory_safety_enabled(self.options.is_arc_memory_safety_enabled());
 
                     let structure_layout: either::Either<
                         thrustc_typesystem::type_layout::TypeLayout,
@@ -631,10 +630,10 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
 
             if outcome == ArcFlowOutcome::Reachable {
                 any_reachable = true;
-            }
 
-            let branch_snapshot: ArcFlowSnapshot = self.get_context().snapshot_flow();
-            self.merge_branch_snapshot(&mut merged, branch_snapshot);
+                let branch_snapshot: ArcFlowSnapshot = self.get_context().snapshot_flow();
+                self.merge_branch_snapshot(&mut merged, branch_snapshot);
+            }
         }
 
         if condition_truth != Some(true) {
@@ -677,10 +676,11 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
 
                 if outcome == ArcFlowOutcome::Reachable {
                     any_reachable = true;
-                }
 
-                let branch_snapshot: ArcFlowSnapshot = self.get_context().snapshot_flow();
-                self.merge_branch_snapshot(&mut merged, branch_snapshot);
+                    let branch_snapshot: ArcFlowSnapshot = self.get_context().snapshot_flow();
+
+                    self.merge_branch_snapshot(&mut merged, branch_snapshot);
+                }
             }
 
             if truth != Some(true) {
@@ -688,6 +688,7 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                 self.get_mut_context()
                     .get_mut_facts()
                     .assume_condition(condition, false);
+
                 fallthrough = Some(self.get_context().snapshot_flow());
             } else {
                 fallthrough = None;
@@ -701,13 +702,15 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
 
                 if outcome == ArcFlowOutcome::Reachable {
                     any_reachable = true;
-                }
 
-                let branch_snapshot: ArcFlowSnapshot = self.get_context().snapshot_flow();
-                self.merge_branch_snapshot(&mut merged, branch_snapshot);
+                    let branch_snapshot: ArcFlowSnapshot = self.get_context().snapshot_flow();
+
+                    self.merge_branch_snapshot(&mut merged, branch_snapshot);
+                }
             }
         } else if let Some(previous) = fallthrough {
             any_reachable = true;
+
             self.merge_branch_snapshot(&mut merged, previous);
         }
 
