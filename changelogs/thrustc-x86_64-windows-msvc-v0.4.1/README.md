@@ -5,6 +5,23 @@ All notable changes to the Thrust Compiler (thrustc) are documented here.
 ## [thrustc-x86_64-windows-msvc-v0.4.1] - 2026-12-30
 
 ### Bug Fixes
+- **frontend**: (fix(frontend),fix(llvm_codegen)) A bug found in defer stmt code
+generation. ([`e99d2b3`](https://github.com/thrustlang/thrustc/commit/e99d2b3fdd60b6b6ea75de005a5da89f20bd2b5d))
+
+
+### Documentation
+- **doc**: Feat(doc) Updating the attribute specification for @unsafe and @copyConstructor.
+
+Updating the syntax submodule with the new ARC attribute documentation. ([`f13b9e6`](https://github.com/thrustlang/thrustc/commit/f13b9e65e86ec04db74af12feb978fc052166e61))
+
+
+### Features
+- Feat(fuzzing) Adding some test for defer issue. ([`4636574`](https://github.com/thrustlang/thrustc/commit/4636574fed867a3d4c16b431c8114e0622318eb8))
+
+
+## [thrustc-x86_64-macos-v0.4.1] - 2026-12-30
+
+### Bug Fixes
 - **frontend**: Fix(frontend) Hardening copy analysis in the ARC checker frontend. ([`00dadba`](https://github.com/thrustlang/thrustc/commit/00dadba7fa325aa533851f087eef7674d5aa20b8))
 - **frontend**: Fix(frontend) Error in module importation in arc checker
 `alias_rules.rs` ([`7d4321b`](https://github.com/thrustlang/thrustc/commit/7d4321b2a7a69b650224889cff8d05dd99657cc5))
