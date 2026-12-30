@@ -522,7 +522,9 @@ impl ArcCopyAnalyzer {
                     other => other,
                 };
 
-                args_tainted && std_type::type_needs_deep_copy(&result_type)
+                let result_needs_copy: bool = std_type::type_needs_deep_copy(&result_type);
+
+                result_needs_copy || args_tainted
             }
             Ast::IndirectCall { function, args, .. } => {
                 self.analyze_expr(function);

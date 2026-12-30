@@ -20,13 +20,14 @@
 use std::collections::HashMap;
 
 use crate::context::ArcConditionFacts;
-use crate::table::{ArcAliasTable, ArcOwnershipStateSet, NodeKey};
+use crate::table::{ArcAliasTable, ArcCopyTaint, ArcOwnershipStateSet, NodeKey};
 
 #[derive(Debug, Clone)]
 pub struct ArcFlowSnapshot {
     ownership_states: HashMap<NodeKey, ArcOwnershipStateSet>,
     facts: ArcConditionFacts,
     aliases: ArcAliasTable,
+    copy_taints: HashMap<NodeKey, ArcCopyTaint>,
 }
 
 impl ArcFlowSnapshot {
@@ -35,11 +36,13 @@ impl ArcFlowSnapshot {
         ownership_states: HashMap<NodeKey, ArcOwnershipStateSet>,
         facts: ArcConditionFacts,
         aliases: ArcAliasTable,
+        copy_taints: HashMap<NodeKey, ArcCopyTaint>,
     ) -> Self {
         Self {
             ownership_states,
             facts,
             aliases,
+            copy_taints,
         }
     }
 }
@@ -58,6 +61,11 @@ impl ArcFlowSnapshot {
     #[inline]
     pub fn aliases(&self) -> &ArcAliasTable {
         &self.aliases
+    }
+
+    #[inline]
+    pub fn copy_taints(&self) -> &HashMap<NodeKey, ArcCopyTaint> {
+        &self.copy_taints
     }
 }
 

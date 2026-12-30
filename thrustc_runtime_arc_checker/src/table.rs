@@ -196,6 +196,26 @@ pub enum ArcManagedType {
     NotManaged,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ArcCopyTaint {
+    Safe,
+    ManagedCopy(Type),
+    Unknown,
+}
+
+impl ArcCopyTaint {
+    #[inline]
+    pub fn merge(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Unknown, _) | (_, Self::Unknown) => Self::Unknown,
+            (Self::ManagedCopy(kind), _) | (_, Self::ManagedCopy(kind)) => {
+                Self::ManagedCopy(kind)
+            }
+            (Self::Safe, Self::Safe) => Self::Safe,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct ArcStructInfo {
     role: ArcStructRole,

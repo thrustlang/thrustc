@@ -24,7 +24,9 @@ use thrustc_typesystem::Type;
 use thrustc_typesystem::std_type;
 use thrustc_typesystem::traits::ConstantTypeExtensions;
 
+use crate::context::ArcMemoryContext;
 use crate::error::ArcCopyIssue;
+use crate::table::{ArcCopyTaint, NodeKey};
 
 #[derive(Debug)]
 pub struct ArcCopyRule;
@@ -37,46 +39,78 @@ impl ArcCopyRule {
 }
 
 impl ArcCopyRule {
-    fn raw_copy_type(&self, node: &Ast) -> Option<Type> {
-        match node {
-            Ast::Group { node, .. } => self.raw_copy_type(node),
-            Ast::As { from, .. } => {
-                let kind: Type = from.get_any_type().remove_all_constant_type();
+    pub fn classify_copy_type(&self, kind: &Type) -> ArcCopyTaint {
+        let stripped: Type = kind.remove_all_constant_type();
 
-                match kind {
-                    Type::Ptr {
-                        subtype: Some(subtype),
-                        ..
-                    } => Some(subtype.as_ref().remove_all_constant_type()),
-                    _ => Some(kind),
+        match &stripped {
+            Type::Ptr {
+                subtype: Some(subtype),
+                ..
+            } => {
+                if std_type::type_needs_deep_copy(subtype) {
+                    ArcCopyTaint::ManagedCopy(subtype.as_ref().remove_all_constant_type())
+                } else {
+                    ArcCopyTaint::Safe
                 }
             }
-            Ast::Property { kind, .. } | Ast::Index { kind, .. } => {
-                let stripped: Type = kind.remove_all_constant_type();
-
-                match stripped {
-                    Type::Ptr {
-                        subtype: Some(subtype),
-                        ..
-                    } => Some(subtype.as_ref().remove_all_constant_type()),
-                    _ => Some(stripped),
-                }
-            }
-            _ => {
-                let kind: Type = node.get_any_type().remove_all_constant_type();
-
-                match kind {
-                    Type::Ptr {
-                        subtype: Some(subtype),
-                        ..
-                    } => Some(subtype.as_ref().remove_all_constant_type()),
-                    _ => Some(kind),
-                }
-            }
+            Type::Ptr { subtype: None, .. } => ArcCopyTaint::Unknown,
+            _ if std_type::type_needs_deep_copy(&stripped) => ArcCopyTaint::ManagedCopy(stripped),
+            _ => ArcCopyTaint::Safe,
         }
     }
+}
 
-    pub fn examine_raw_copy(&self, node: &Ast) -> Option<ArcCopyIssue> {
+impl ArcCopyRule {
+    pub fn classify_copy_expression(&self, node: &Ast, context: &ArcMemoryContext) -> ArcCopyTaint {
+        match node {
+            Ast::Group { node, .. } => self.classify_copy_expression(node, context),
+            Ast::As { from, .. } => {
+                let source_taint: ArcCopyTaint = self.classify_copy_expression(from, context);
+
+                if matches!(source_taint, ArcCopyTaint::Safe) {
+                    self.classify_copy_type(node.get_any_type())
+                } else {
+                    source_taint
+                }
+            }
+
+            Ast::Reference { name, kind, .. } => context
+                .find_local(name)
+                .and_then(|key: &NodeKey| context.get_copy_taint(key))
+                .cloned()
+                .unwrap_or_else(|| self.classify_copy_type(kind)),
+
+            Ast::Property { source, .. }
+            | Ast::Index { source, .. }
+            | Ast::Deref { value: source, .. }
+            | Ast::Load { source, .. }
+            | Ast::Address { source, .. }
+            | Ast::GetLocation { expr: source, .. } => {
+                let source_taint: ArcCopyTaint = self.classify_copy_expression(source, context);
+
+                if matches!(source_taint, ArcCopyTaint::Safe) {
+                    self.classify_copy_type(node.get_any_type())
+                } else {
+                    source_taint
+                }
+            }
+            _ => self.classify_copy_type(node.get_any_type()),
+        }
+    }
+}
+
+impl ArcCopyRule {
+    #[inline]
+    fn has_managed_copy_taint(&self, node: &Ast, context: &ArcMemoryContext) -> bool {
+        !matches!(
+            self.classify_copy_expression(node, context),
+            ArcCopyTaint::Safe
+        )
+    }
+}
+
+impl ArcCopyRule {
+    pub fn examine_raw_copy(&self, node: &Ast, context: &ArcMemoryContext) -> Option<ArcCopyIssue> {
         match node {
             Ast::Builtin {
                 builtin: AstBuiltin::MemCpy { src, dst, span, .. },
@@ -86,16 +120,9 @@ impl ArcCopyRule {
                 builtin: AstBuiltin::MemMove { src, dst, span, .. },
                 ..
             } => {
-                let source_type: Option<Type> = self.raw_copy_type(src);
-                let destination_type: Option<Type> = self.raw_copy_type(dst);
-                let needs_copy: bool = source_type
-                    .as_ref()
-                    .is_some_and(std_type::type_needs_deep_copy)
-                    || destination_type
-                        .as_ref()
-                        .is_some_and(std_type::type_needs_deep_copy);
-
-                if !needs_copy {
+                if !self.has_managed_copy_taint(src, context)
+                    && !self.has_managed_copy_taint(dst, context)
+                {
                     return None;
                 }
 
@@ -106,10 +133,7 @@ impl ArcCopyRule {
                 ))
             }
             Ast::Call {
-                name,
-                args,
-                span,
-                ..
+                name, args, span, ..
             } => {
                 let raw_copy: bool = name.ends_with("copyMemory")
                     || name.ends_with("moveMemory")
@@ -123,9 +147,7 @@ impl ArcCopyRule {
                 }
 
                 for argument in args.iter() {
-                    let argument_type: Option<Type> = self.raw_copy_type(argument);
-
-                    if argument_type.as_ref().is_some_and(std_type::type_needs_deep_copy) {
+                    if self.has_managed_copy_taint(argument, context) {
                         return Some(ArcCopyIssue::new(
                             "Raw memory copying duplicates managed handles.".to_string(),
                             "Copy the value with its copy constructor instead.".to_string(),

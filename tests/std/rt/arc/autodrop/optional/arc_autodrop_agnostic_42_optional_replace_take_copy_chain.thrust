@@ -10,6 +10,15 @@ struct Bundle {
     values: vec::Vector[tstring::TString]
 }
 
+fn copyBundle(source: ptr[Bundle]) Bundle @copyConstructor(Bundle) {
+    var values := vec::copyVector[tstring::TString](source.values);
+
+    return new Bundle {
+        name: tstring::copy(source.name),
+        values: values
+    };
+}
+
 fn makeBundle(name: CString, count: usize) Bundle {
     var values := vec::newVector[tstring::TString]();
     var index: usize = 0;

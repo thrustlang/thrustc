@@ -22,7 +22,7 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
-use thrustc_ast::traits::AstCodeLocation;
+use thrustc_ast::traits::{AstCodeLocation, AstGetType};
 use thrustc_ast::{Ast, NodeId};
 use thrustc_attributes::{ThrustAttributeComparator, traits::ThrustAttributesExtensions};
 use thrustc_code_location::Span;
@@ -38,7 +38,7 @@ use thrustc_typesystem::traits::{
 
 use crate::context::ArcMemoryContext;
 use crate::flow::{ArcFlowSnapshot, ArcIfElseFlowOutcome};
-use crate::table::{ArcAliasStatus, ArcAliasTarget};
+use crate::table::{ArcAliasStatus, ArcAliasTarget, ArcCopyTaint};
 use crate::table::{
     ArcDropEvent, ArcFunctionSignature, ArcManagedType, ArcMemoryTable, ArcOwnershipAction,
     ArcOwnershipState, ArcParameterMode, ArcReturnMode, ArcStructInfo, ArcStructRole, BranchPath,
@@ -96,7 +96,9 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
             diagnostician: Diagnostician::new(file, options),
             context: ArcMemoryContext::new(),
             table: ArcMemoryTable::new(),
+
             ub_analyzer: UndefinedBehaviorAnalyzer::new(),
+
             warned_std_types: HashSet::new(),
         }
     }
@@ -509,11 +511,19 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                 self.get_mut_context().begin_scope();
 
                 for parameter in parameters.iter() {
-                    if let Ast::FunctionParameter { name, id, .. } = parameter {
-                        self.get_mut_context().declare_local(
-                            name.clone(),
-                            NodeKey::new(*id, NodeRoot::Parameter(*id), Vec::new()),
-                        );
+                    if let Ast::FunctionParameter { name, id, kind, .. } = parameter {
+                        let node: NodeKey =
+                            NodeKey::new(*id, NodeRoot::Parameter(*id), Vec::new());
+
+                        self.get_mut_context().declare_local(name.clone(), node.clone());
+
+                        if kind.is_just_ptr_type() {
+                            let copy_taint: ArcCopyTaint =
+                                ArcCopyRule::new().classify_copy_type(kind);
+
+                            self.get_mut_context()
+                                .set_copy_taint(node, copy_taint);
+                        }
                     }
                 }
 
@@ -682,6 +692,17 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                 let function: NodeId = self.get_context().get_current_function().unwrap_or(*id);
                 let local_node: NodeKey = NodeKey::new(function, NodeRoot::Local(*id), Vec::new());
 
+                if kind.is_just_ptr_type() {
+                    let copy_taint: ArcCopyTaint = match value {
+                        Some(value) => ArcCopyRule::new()
+                            .classify_copy_expression(value, self.get_context()),
+                        None => ArcCopyRule::new().classify_copy_type(kind),
+                    };
+
+                    self.get_mut_context()
+                        .set_copy_taint(local_node.clone(), copy_taint);
+                }
+
                 if self.is_arc_managed_type(kind) {
                     if let Some(value) = value {
                         if let Ast::Reference {
@@ -816,9 +837,12 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                 }
 
                 let entry: ArcFlowSnapshot = self.get_context().new_snapshot_flow_copy();
+
                 let mut current: ArcFlowSnapshot = entry.clone();
 
-                for _ in 0..2 {
+                loop {
+                    let previous_ownership = current.ownership_states().clone();
+
                     self.get_mut_context()
                         .restore_flow_from_specific_flow_snapshot(current.clone());
 
@@ -836,10 +860,12 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                     self.get_mut_context()
                         .restore_flow_from_specific_flow_snapshot(entry.clone());
                     self.get_mut_context().merge_flow(&body_snapshot);
+
                     current = self.get_context().new_snapshot_flow_copy();
 
                     if block_outcome != ArcIfElseFlowOutcome::Reachable
                         || actions_outcome != ArcIfElseFlowOutcome::Reachable
+                        || current.ownership_states() == &previous_ownership
                     {
                         break;
                     }
@@ -993,6 +1019,12 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                         if let Some(target_key) =
                             self.get_context().find_local(target_name).cloned()
                         {
+                            let copy_taint: ArcCopyTaint = ArcCopyRule::new()
+                                .classify_copy_expression(value, self.get_context());
+
+                            self.get_mut_context()
+                                .set_copy_taint(target_key.clone(), copy_taint);
+
                             if let Some((targets, status)) =
                                 self.get_pointer_alias_from_expression(value)
                             {
@@ -1022,8 +1054,14 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
 
                 let mut outcome: ArcIfElseFlowOutcome = ArcIfElseFlowOutcome::Reachable;
                 let mut pending_error: Option<CompilationIssue> = None;
+                let mut node_defers: Vec<&Ast> = Vec::new();
 
                 for node in nodes.iter() {
+                    if matches!(node, Ast::Defer { .. }) {
+                        node_defers.push(node);
+                        continue;
+                    }
+
                     match self.analyze_stmt(node) {
                         Ok(node_outcome) => {
                             if node_outcome == ArcIfElseFlowOutcome::Terminated {
@@ -1038,8 +1076,25 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                     }
                 }
 
-                if pending_error.is_none() && outcome == ArcIfElseFlowOutcome::Reachable {
-                    for node in post.iter() {
+                if pending_error.is_none() {
+                    for node in post.iter().rev() {
+                        match self.analyze_stmt(node) {
+                            Ok(node_outcome) => {
+                                if node_outcome == ArcIfElseFlowOutcome::Terminated {
+                                    outcome = ArcIfElseFlowOutcome::Terminated;
+                                    break;
+                                }
+                            }
+                            Err(error) => {
+                                pending_error = Some(error);
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                if pending_error.is_none() {
+                    for node in node_defers.iter().rev() {
                         match self.analyze_stmt(node) {
                             Ok(node_outcome) => {
                                 if node_outcome == ArcIfElseFlowOutcome::Terminated {
@@ -1097,18 +1152,37 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                 if let Some(expression) = expression {
                     self.analyze_expr(expression)?;
 
-                    if let Ast::Reference { name, kind, .. } = expression.as_ref() {
-                        if self.is_arc_managed_type(kind) {
-                            if let Some(node) = self.get_context().find_local(name).cloned() {
-                                let action: ArcOwnershipAction = match node.get_root() {
-                                    NodeRoot::Parameter(_) => {
-                                        ArcOwnershipAction::Retain { node: node.clone() }
-                                    }
-                                    _ => ArcOwnershipAction::Move { node: node.clone() },
-                                };
+                    let expression_type: Type =
+                        expression.get_any_type().remove_all_constant_type();
 
-                                self.push_ownership_action(*id, node, action, *span);
+                    if self.is_arc_managed_type(&expression_type) {
+                        let mut current: &Ast = expression;
+                        let mut base: Option<NodeKey> = None;
+
+                        loop {
+                            match current {
+                                Ast::Group { node, .. } => current = node,
+                                Ast::As { from, .. } => current = from,
+                                Ast::Property { source, .. } | Ast::Index { source, .. } => {
+                                    current = source;
+                                }
+                                Ast::Reference { name, .. } => {
+                                    base = self.get_context().find_local(name).cloned();
+                                    break;
+                                }
+                                _ => break,
                             }
+                        }
+
+                        if let Some(node) = base {
+                            let action: ArcOwnershipAction = match node.get_root() {
+                                NodeRoot::Parameter(_) => {
+                                    ArcOwnershipAction::Retain { node: node.clone() }
+                                }
+                                _ => ArcOwnershipAction::Move { node: node.clone() },
+                            };
+
+                            self.push_ownership_action(*id, node, action, *span);
                         }
                     }
                 }
@@ -1279,7 +1353,9 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
 
         let mut current: ArcFlowSnapshot = entry.clone();
 
-        for _ in 0..3 {
+        loop {
+            let previous_ownership = current.ownership_states().clone();
+
             self.get_mut_context()
                 .restore_flow_from_specific_flow_snapshot(current.clone());
 
@@ -1294,11 +1370,14 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
 
             self.get_mut_context()
                 .restore_flow_from_specific_flow_snapshot(entry.clone());
+
             self.get_mut_context().merge_flow(&body_snapshot);
 
             current = self.get_context().new_snapshot_flow_copy();
 
-            if outcome != ArcIfElseFlowOutcome::Reachable {
+            if outcome != ArcIfElseFlowOutcome::Reachable
+                || current.ownership_states() == &previous_ownership
+            {
                 break;
             }
         }
@@ -1713,7 +1792,7 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
         }
 
         let Some(issue): Option<crate::error::ArcCopyIssue> =
-            ArcCopyRule::new().examine_raw_copy(node)
+            ArcCopyRule::new().examine_raw_copy(node, self.get_context())
         else {
             return;
         };

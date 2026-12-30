@@ -10,6 +10,15 @@ struct Payload {
     items: vec::Vector[tstring::TString]
 }
 
+fn copyPayload(source: ptr[Payload]) Payload @copyConstructor(Payload) {
+    var items := vec::copyVector[tstring::TString](source.items);
+
+    return new Payload {
+        name: tstring::copy(source.name),
+        items: items
+    };
+}
+
 fn makePayload(label: CString, count: usize) Payload {
     var items := vec::newVector[tstring::TString]();
     var index: usize = 0;

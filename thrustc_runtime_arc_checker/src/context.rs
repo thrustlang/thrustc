@@ -23,7 +23,9 @@ use thrustc_ast::{Ast, NodeId};
 use thrustc_token_type::TokenType;
 
 use crate::flow::ArcFlowSnapshot;
-use crate::table::{ArcAliasTable, ArcOwnershipState, ArcOwnershipStateSet, NodeKey};
+use crate::table::{
+    ArcAliasTable, ArcCopyTaint, ArcOwnershipState, ArcOwnershipStateSet, NodeKey,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArcConstantValue {
@@ -354,6 +356,7 @@ pub struct ArcMemoryContext {
     ownership_states: HashMap<NodeKey, ArcOwnershipStateSet>,
     facts: ArcConditionFacts,
     aliases: ArcAliasTable,
+    copy_taints: HashMap<NodeKey, ArcCopyTaint>,
 }
 
 impl ArcMemoryContext {
@@ -366,6 +369,7 @@ impl ArcMemoryContext {
             ownership_states: HashMap::new(),
             facts: ArcConditionFacts::new(),
             aliases: ArcAliasTable::new(),
+            copy_taints: HashMap::new(),
         }
     }
 }
@@ -377,6 +381,7 @@ impl ArcMemoryContext {
             self.ownership_states.clone(),
             self.facts.clone(),
             self.aliases.clone(),
+            self.copy_taints.clone(),
         )
     }
 
@@ -385,6 +390,7 @@ impl ArcMemoryContext {
         self.ownership_states = snapshot.ownership_states().clone();
         self.facts = snapshot.facts().clone();
         self.aliases = snapshot.aliases().clone();
+        self.copy_taints = snapshot.copy_taints().clone();
     }
 }
 
@@ -401,6 +407,27 @@ impl ArcMemoryContext {
 
         self.facts.merge(snapshot.facts());
         self.aliases.merge(snapshot.aliases());
+
+        for (key, taint) in snapshot.copy_taints().iter() {
+            match self.copy_taints.get_mut(key) {
+                Some(current) => *current = current.clone().merge(taint.clone()),
+                None => {
+                    self.copy_taints.insert(key.clone(), taint.clone());
+                }
+            }
+        }
+    }
+}
+
+impl ArcMemoryContext {
+    #[inline]
+    pub fn get_copy_taint(&self, key: &NodeKey) -> Option<&ArcCopyTaint> {
+        self.copy_taints.get(key)
+    }
+
+    #[inline]
+    pub fn set_copy_taint(&mut self, key: NodeKey, taint: ArcCopyTaint) {
+        self.copy_taints.insert(key, taint);
     }
 }
 
