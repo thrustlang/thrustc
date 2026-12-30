@@ -1,0 +1,58 @@
+/*
+ * Single-statement branches and loop bodies create implicit blocks.
+ * A defer inside them is scoped to that implicit block and runs only
+ * when the branch or iteration is entered.
+ */
+
+static mut trace: s32 = 0;
+
+fn push(value: s32) void {
+    trace = trace * 10 + value;
+}
+
+fn advance(value: ptr[s32]) s32 {
+    value->[0] = value->[0] + 1;
+    return value->[0];
+}
+
+fn choose(which: s32) s32 {
+    if which == 0
+        defer push(1);
+    else if which == 1
+        defer push(2);
+    else
+        defer push(3);
+
+    return 0;
+}
+
+fn loopBodies() s32 {
+    for var i: s32 = 0; i < 2; i++; defer push(4);
+
+    while var j: s32 = 0; advance(ref j) < 3; defer push(5);
+
+    @if(true)
+        defer push(6);
+    @else
+        defer push(7);
+
+    return 0;
+}
+
+fn main() s32 @public {
+    if choose(0) != 0 { return 1; }
+    if trace != 1 { return 2; }
+
+    if choose(1) != 0 { return 3; }
+    if trace != 12 { return 4; }
+
+    if choose(2) != 0 { return 5; }
+    if trace != 123 { return 6; }
+
+    trace = 0;
+
+    if loopBodies() != 0 { return 7; }
+    if trace != 44556 { return 8; }
+
+    return 0;
+}

@@ -1,0 +1,41 @@
+/*
+ * A defer becomes active only when execution reaches its statement.
+ * Early returns before the defer must not capture locals declared later,
+ * and statements on the same line keep source order.
+ */
+
+static mut trace: s32 = 0;
+
+fn push(value: s32) void {
+    trace = trace * 10 + value;
+}
+
+fn run(flag: bool) s32 {
+    if flag { return 1; }
+
+    var value: s32 = 4;
+    defer push(value);
+    defer push(5);
+
+    return 0;
+}
+
+fn sameLine(flag: bool) s32 {
+    if flag { return 2; } var other: s32 = 7; defer push(other); defer push(8); return 0;
+}
+
+fn main() s32 @public {
+    if run(true) != 1 { return 10; }
+    if trace != 0 { return 11; }
+
+    if run(false) != 0 { return 12; }
+    if trace != 54 { return 13; }
+
+    if sameLine(true) != 2 { return 20; }
+    if trace != 54 { return 21; }
+
+    if sameLine(false) != 0 { return 22; }
+    if trace != 5487 { return 23; }
+
+    return 0;
+}
