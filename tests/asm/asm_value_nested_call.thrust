@@ -1,0 +1,19 @@
+/*
+ * Assembler value nested inside a function call argument.
+ */
+
+// test-requires: x86_64
+
+fn identity(value: s32) s32 {
+    return value;
+}
+
+fn main() s32 @public {
+    var value: s32 = identity(asm () s32 #asm{
+        mov $0, 42
+    });
+
+    if value != 42 { return 1; }
+
+    return 0;
+}

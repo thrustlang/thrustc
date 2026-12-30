@@ -1,0 +1,15 @@
+/*
+ * Assembler value with a named AT&T register under an active ABI.
+ */
+
+// test-requires: x86_64
+
+fn main() s32 @public {
+    var value: s32 = asm () s32 @asmSyntax("AT&T") #asm{
+        mov $$42, %eax
+    };
+
+    if value != 42 { return 1; }
+
+    return 0;
+}

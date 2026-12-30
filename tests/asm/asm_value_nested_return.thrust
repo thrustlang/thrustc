@@ -1,0 +1,17 @@
+/*
+ * Assembler value nested inside a return expression.
+ */
+
+// test-requires: x86_64
+
+fn produce() s32 {
+    return asm () s32 #asm{
+        mov $0, 42
+    };
+}
+
+fn main() s32 @public {
+    if produce() != 42 { return 1; }
+
+    return 0;
+}

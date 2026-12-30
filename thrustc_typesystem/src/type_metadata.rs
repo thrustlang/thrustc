@@ -225,13 +225,19 @@ impl StructTypeOrigin {
 pub struct StructTypeMetadata {
     type_modificator: StructureTypeModificator,
     origin: StructTypeOrigin,
+    is_unsafe: bool,
 }
 
 impl StructTypeMetadata {
-    pub fn new(type_modificator: StructureTypeModificator, origin: StructTypeOrigin) -> Self {
+    pub fn new(
+        type_modificator: StructureTypeModificator,
+        origin: StructTypeOrigin,
+        is_unsafe: bool,
+    ) -> Self {
         Self {
             type_modificator,
             origin,
+            is_unsafe,
         }
     }
 }
@@ -251,12 +257,24 @@ impl StructTypeMetadata {
     pub fn get_struct_type_modificator(&self) -> &StructureTypeModificator {
         &self.type_modificator
     }
+
+    #[inline]
+    pub fn is_unsafe(&self) -> bool {
+        self.is_unsafe
+    }
 }
 
 impl StructTypeMetadata {
     #[inline]
     pub fn get_mut_origin(&mut self) -> &mut StructTypeOrigin {
         &mut self.origin
+    }
+}
+
+impl StructTypeMetadata {
+    #[inline]
+    pub fn set_unsafe(&mut self, is_unsafe: bool) {
+        self.is_unsafe = is_unsafe;
     }
 }
 

@@ -86,6 +86,13 @@ pub fn is_arc_managed_layout_type(kind: &Type) -> bool {
         return false;
     }
 
+    if stripped
+        .get_struct_metadata()
+        .is_some_and(|metadata| metadata.is_unsafe())
+    {
+        return false;
+    }
+
     let Some(name) = stripped.get_struct_name() else {
         return false;
     };
@@ -116,7 +123,13 @@ pub fn type_needs_deep_copy(kind: &Type) -> bool {
             self::type_needs_deep_copy(base_type)
         }
         Type::NativeVector { element_type, .. } => self::type_needs_deep_copy(element_type),
-        Type::Struct { fields, .. } => {
+        Type::Struct {
+            fields, metadata, ..
+        } => {
+            if metadata.is_unsafe() {
+                return false;
+            }
+
             let is_std_managed: bool = self::is_arc_managed_layout_type(&stripped)
                 && stripped
                     .get_struct_origin()

@@ -21,6 +21,7 @@ use thrustc_ast::NodeId;
 use thrustc_ast::traits::{AstStructFieldsDataExtensions, AstStructureDataExtensions};
 use thrustc_ast::{Ast, ast_logic_data::StructureData};
 use thrustc_attributes::ThrustAttributes;
+use thrustc_attributes::traits::ThrustAttributesExtensions;
 use thrustc_code_location::Span;
 use thrustc_entities::parser_entities::Struct;
 use thrustc_errors::{CompilationIssue, CompilationIssueCode};
@@ -68,7 +69,10 @@ pub fn parse_structure_stmt<'parser>(
         .to_string_lossy()
         .into_owned();
     let origin: StructTypeOrigin = StructTypeOrigin::from_source_path(&source_path);
-    let metadata: StructTypeMetadata = StructTypeMetadata::new(modificator, origin);
+    let is_unsafe: bool = attributes.has_unsafe_attribute();
+
+    let metadata: StructTypeMetadata =
+        StructTypeMetadata::new(modificator, origin, is_unsafe);
 
     let mut data: StructureData = StructureData::new(name.to_string(), metadata.clone(), span);
     let mut field_position: u32 = 0;

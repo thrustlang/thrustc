@@ -853,6 +853,7 @@ impl<'attr_checker> AttributeChecker<'attr_checker> {
             ThrustAttributeComparator::Packed,
             ThrustAttributeComparator::Align,
             ThrustAttributeComparator::RuntimeDealloc,
+            ThrustAttributeComparator::Unsafe,
         ];
 
         const VALID_LOCAL_ATTRIBUTES: &[ThrustAttributeComparator] = &[

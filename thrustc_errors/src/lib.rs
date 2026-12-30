@@ -2070,6 +2070,13 @@ Declare the missing label or fix the label name."##,
         );
 
         explanations.insert(
+            CompilationIssueCode::E0073,
+            r##"Assembler functions and assembler values can return a scalar, pointer, function reference, or void. Structs, arrays, fixed arrays, and NativeVector values are not supported as return values because the backend does not implement their ABI return handling yet.
+
+Write the result through a pointer parameter and return void, or return one scalar or pointer value."##,
+        );
+
+        explanations.insert(
             CompilationIssueCode::E0100,
             r##"The compiler could not import C declarations through `importC`. Clang probably reported an error or fatal error while parsing the header.
 
@@ -2217,6 +2224,7 @@ pub enum CompilationIssueCode {
     E0070,
     E0071,
     E0072,
+    E0073,
 
     // importC / cbindgen
     E0100,
@@ -2510,6 +2518,9 @@ impl CompilationIssueCode {
             CompilationIssueCode::E0072 => {
                 format!("UNKNOWN ASSEMBLER LABEL - {}", "E0072".bright_red())
             }
+            CompilationIssueCode::E0073 => {
+                format!("ASSEMBLER UNSUPPORTED OPERATION - {}", "E0073".bright_red())
+            }
 
             CompilationIssueCode::E0100 => {
                 format!("C IMPORT FAILED - {}", "E0100".bright_red())
@@ -2759,6 +2770,7 @@ impl CompilationIssueCode {
             "E0070" => Ok(CompilationIssueCode::E0070),
             "E0071" => Ok(CompilationIssueCode::E0071),
             "E0072" => Ok(CompilationIssueCode::E0072),
+            "E0073" => Ok(CompilationIssueCode::E0073),
 
             "E0100" => Ok(CompilationIssueCode::E0100),
 

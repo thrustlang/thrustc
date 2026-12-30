@@ -95,6 +95,7 @@ lazy_static! {
         attributes.insert("@noReturn", TokenType::NoReturn);
         attributes.insert("@noSafeMath", TokenType::NoSafeMath);
         attributes.insert("@packed", TokenType::Packed);
+        attributes.insert("@unsafe", TokenType::Unsafe);
         attributes.insert("@heap", TokenType::Heap);
         attributes.insert("@public", TokenType::Public);
         attributes.insert("@entrypoint", TokenType::EntryPoint);

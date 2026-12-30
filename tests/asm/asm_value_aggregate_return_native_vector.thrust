@@ -1,0 +1,14 @@
+/*
+ * Assembler value returning a NativeVector by value is unsupported.
+ */
+
+// test-requires: x86_64
+// test-expect-error: E0073
+
+fn main() s32 @public {
+    var values: NativeVector[f32; 4] = asm () NativeVector[f32; 4] #asm{
+        nop
+    };
+
+    return 0;
+}

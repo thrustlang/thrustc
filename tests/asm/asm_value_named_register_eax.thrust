@@ -1,0 +1,16 @@
+/*
+ * Assembler value with the eax named register under an active ABI.
+ */
+
+// test-requires: x86_64
+
+fn main() s32 @public {
+    var value: s32 = asm () s32 #asm{
+        mov $0, 42,
+        mov eax, eax
+    };
+
+    if value != 42 { return 1; }
+
+    return 0;
+}

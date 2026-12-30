@@ -103,7 +103,10 @@ pub fn parse_structure<'module_parser>(
     let source_path: String = ctx.get_module().get_path().to_string_lossy().into_owned();
 
     let origin: StructTypeOrigin = StructTypeOrigin::from_source_path(&source_path);
-    let metadata: StructTypeMetadata = StructTypeMetadata::new(structure_modificator, origin);
+    let is_unsafe: bool = attributes.has_unsafe_attribute();
+
+    let metadata: StructTypeMetadata =
+        StructTypeMetadata::new(structure_modificator, origin, is_unsafe);
 
     let field_names: Vec<String> = fields
         .iter()

@@ -1133,7 +1133,7 @@ name = "thrustc_abi"
 version = "0.4.1"
 
 [[package]]
-name = "thrustc_assembler_function_checker"
+name = "thrustc_assembler_checker"
 version = "0.4.1"
 dependencies = [
  "thrustc_abi",
@@ -1145,6 +1145,7 @@ dependencies = [
  "thrustc_llvm_target_triple",
  "thrustc_logging",
  "thrustc_options",
+ "thrustc_typesystem",
 ]
 
 [[package]]
@@ -2053,7 +2054,7 @@ name = "thrustc_semantic_analysis"
 version = "0.4.1"
 dependencies = [
  "either",
- "thrustc_assembler_function_checker",
+ "thrustc_assembler_checker",
  "thrustc_ast",
  "thrustc_ast_verifier",
  "thrustc_attribute_checker",

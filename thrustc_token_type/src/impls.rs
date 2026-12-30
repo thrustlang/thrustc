@@ -242,6 +242,7 @@ impl TokenTypeAttributesExtensions for TokenType {
                 | TokenType::Simd
                 | TokenType::Promote
                 | TokenType::Cuda
+                | TokenType::Unsafe
         )
     }
 }
@@ -414,6 +415,7 @@ impl std::fmt::Display for TokenType {
             TokenType::RuntimeDealloc => write!(f, "@runtimeDealloc"),
             TokenType::CopyConstructor => write!(f, "@copyConstructor"),
             TokenType::Promote => write!(f, "@promote"),
+            TokenType::Unsafe => write!(f, "@unsafe"),
 
             // Operators, Punctuation, and Special Constructs
             TokenType::Or => write!(f, "||"),

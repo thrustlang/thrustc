@@ -77,6 +77,7 @@ pub enum ThrustAttribute {
     RuntimeDealloc(Vec<String>, Span),
     Deallocator(Option<Vec<String>>, Span),
     CopyConstructor(Option<Vec<String>>, Span),
+    Unsafe(Span),
 
     AsmThrow(Span),
     AsmSyntax(String, Span),
@@ -130,6 +131,7 @@ pub enum ThrustAttributeComparator {
     RuntimeDealloc,
     Deallocator,
     CopyConstructor,
+    Unsafe,
 
     AsmThrow,
     AsmSyntax,
@@ -140,6 +142,13 @@ pub enum ThrustAttributeComparator {
     Destructor,
 
     Cuda,
+}
+
+impl ThrustAttribute {
+    #[inline]
+    pub fn is_unsafe_attribute(&self) -> bool {
+        matches!(self, ThrustAttribute::Unsafe(..))
+    }
 }
 
 impl ThrustAttribute {
@@ -314,6 +323,7 @@ impl ThrustAttribute {
             ThrustAttribute::RuntimeDealloc(_, span) => *span,
             ThrustAttribute::Deallocator(_, span) => *span,
             ThrustAttribute::CopyConstructor(_, span) => *span,
+            ThrustAttribute::Unsafe(span) => *span,
             ThrustAttribute::Packed(span) => *span,
             ThrustAttribute::NoUnwind(span) => *span,
             ThrustAttribute::NoReturn(span) => *span,
@@ -362,6 +372,7 @@ pub fn as_attribute(token_type: TokenType, span: Span) -> Option<ThrustAttribute
         TokenType::Destructor => Some(ThrustAttribute::Destructor(span)),
         TokenType::Deallocator => Some(ThrustAttribute::Deallocator(None, span)),
         TokenType::CopyConstructor => Some(ThrustAttribute::CopyConstructor(None, span)),
+        TokenType::Unsafe => Some(ThrustAttribute::Unsafe(span)),
         TokenType::Cuda => Some(ThrustAttribute::Cuda(span)),
 
         _ => None,
@@ -369,6 +380,11 @@ pub fn as_attribute(token_type: TokenType, span: Span) -> Option<ThrustAttribute
 }
 
 impl ThrustAttributesExtensions for ThrustAttributes {
+    #[inline]
+    fn has_unsafe_attribute(&self) -> bool {
+        self.iter().any(|attr| attr.is_unsafe_attribute())
+    }
+
     fn has_align_attribute(&self) -> bool {
         self.iter().any(|attr| attr.is_align_attribute())
     }
@@ -530,6 +546,7 @@ impl ThrustAttributeComparatorExtensions for ThrustAttribute {
             ThrustAttribute::RuntimeDealloc(..) => ThrustAttributeComparator::RuntimeDealloc,
             ThrustAttribute::Deallocator(..) => ThrustAttributeComparator::Deallocator,
             ThrustAttribute::CopyConstructor(..) => ThrustAttributeComparator::CopyConstructor,
+            ThrustAttribute::Unsafe(..) => ThrustAttributeComparator::Unsafe,
             ThrustAttribute::Public(..) => ThrustAttributeComparator::Public,
             ThrustAttribute::EntryPoint(..) => ThrustAttributeComparator::EntryPoint,
             ThrustAttribute::Ignore(..) => ThrustAttributeComparator::Ignore,

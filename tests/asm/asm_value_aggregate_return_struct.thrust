@@ -1,0 +1,19 @@
+/*
+ * Assembler value returning a struct by value is unsupported.
+ */
+
+// test-requires: x86_64
+// test-expect-error: E0073
+
+struct Pair {
+    left: s32,
+    right: s32,
+}
+
+fn main() s32 @public {
+    var pair: Pair = asm () Pair #asm{
+        nop
+    };
+
+    return 0;
+}

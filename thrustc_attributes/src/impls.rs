@@ -47,6 +47,7 @@ impl std::fmt::Display for ThrustAttribute {
                 write!(f, "@copyConstructor({})", access.join("::"))
             }
             ThrustAttribute::CopyConstructor(None, ..) => write!(f, "@copyConstructor"),
+            ThrustAttribute::Unsafe(..) => write!(f, "@unsafe"),
             ThrustAttribute::Public(..) => write!(f, "@public"),
             ThrustAttribute::EntryPoint(..) => write!(f, "@entrypoint"),
             ThrustAttribute::StrongStack(..) => write!(f, "@strongStack"),

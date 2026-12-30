@@ -21,4 +21,5 @@ pub mod abis;
 pub mod arch;
 pub mod checker;
 pub mod context;
+pub mod expr_checker;
 pub mod operands;

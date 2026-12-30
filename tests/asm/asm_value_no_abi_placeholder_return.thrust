@@ -1,0 +1,16 @@
+/*
+ * Assembler value returning with placeholders and no active ABI.
+ */
+
+// test-requires: x86_64
+// test-compiler-args: --disable-abi
+
+fn main() s32 @public {
+    var value: s32 = asm () s32 #asm{
+        mov $0, 42
+    };
+
+    if value != 42 { return 1; }
+
+    return 0;
+}

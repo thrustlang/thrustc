@@ -1,0 +1,16 @@
+/*
+ * Named register in an assembler value requires an active ABI.
+ */
+
+// test-requires: x86_64
+// test-compiler-args: --disable-abi
+// test-expect-error: E0065
+
+fn main() s32 @public {
+    var value: s32 = asm () s32 #asm{
+        mov rax, 42,
+        mov $0, rax
+    };
+
+    return value;
+}

@@ -1,0 +1,14 @@
+/*
+ * Void assembler value with placeholders and no active ABI.
+ */
+
+// test-requires: x86_64
+// test-compiler-args: --disable-abi
+
+fn main() s32 @public {
+    asm () void #asm{
+        nop
+    } ();
+
+    return 0;
+}

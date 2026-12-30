@@ -305,7 +305,11 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
                     .get_struct_origin()
                     .is_some_and(|origin| origin.get_module_path().starts_with("std::"));
 
-                if !self.is_std_compilation_unit() && !is_imported_std_struct {
+                let is_unsafe: bool = kind
+                    .get_struct_metadata()
+                    .is_some_and(|metadata| metadata.is_unsafe());
+
+                if !self.is_std_compilation_unit() && !is_imported_std_struct && !is_unsafe {
                     if attributes.has_deallocator_attribute()
                         || attributes
                             .iter()
@@ -1392,6 +1396,13 @@ impl<'arc_analyzer> ArcMemoryChecker<'arc_analyzer> {
         let stripped: Type = kind.remove_all_constant_type();
 
         if !stripped.is_struct_type() {
+            return ArcManagedType::NotManaged;
+        }
+
+        if stripped
+            .get_struct_metadata()
+            .is_some_and(|metadata| metadata.is_unsafe())
+        {
             return ArcManagedType::NotManaged;
         }
 

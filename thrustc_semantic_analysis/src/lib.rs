@@ -19,7 +19,7 @@
 
 use thrustc_ast::Ast;
 use thrustc_ast_verifier::AstVerifier;
-use thrustc_assembler_function_checker::checker::AssemblerFunctionChecker;
+use thrustc_assembler_checker::checker::AssemblerFunctionChecker;
 use thrustc_attribute_checker::AttributeChecker;
 use thrustc_directive::FileOptions;
 use thrustc_general_analyzer::GeneralAnalyzer;

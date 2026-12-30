@@ -279,6 +279,13 @@ pub fn supports_arc_derived_drop(ty: &Type, options: &CompilerOptions) -> bool {
         return false;
     }
 
+    if stripped
+        .get_struct_metadata()
+        .is_some_and(|metadata| metadata.is_unsafe())
+    {
+        return false;
+    }
+
     let Some(origin) = stripped.get_struct_origin() else {
         return false;
     };

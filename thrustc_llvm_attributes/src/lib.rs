@@ -67,6 +67,7 @@ pub enum LLVMAttribute<'ctx> {
     Dealloc,
     Deallocator,
     CopyConstructor,
+    Unsafe,
 
     // Assembler Attributes
     AsmThrow,
@@ -223,6 +224,7 @@ pub enum LLVMAttributeComparator {
     Dealloc,
     Deallocator,
     CopyConstructor,
+    Unsafe,
 
     AsmThrow,
     AsmSyntax,
@@ -266,6 +268,7 @@ pub fn into_llvm_attribute(attribute: &ThrustAttribute) -> LLVMAttribute<'_> {
         ThrustAttribute::RuntimeDealloc(..) => LLVMAttribute::Dealloc,
         ThrustAttribute::Deallocator(..) => LLVMAttribute::Deallocator,
         ThrustAttribute::CopyConstructor(..) => LLVMAttribute::CopyConstructor,
+        ThrustAttribute::Unsafe(..) => LLVMAttribute::Unsafe,
         ThrustAttribute::Packed(..) => LLVMAttribute::Packed,
         ThrustAttribute::NoUnwind(..) => LLVMAttribute::NoUnwind,
         ThrustAttribute::NoReturn(..) => LLVMAttribute::NoReturn,

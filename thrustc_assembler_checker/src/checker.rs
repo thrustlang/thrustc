@@ -24,11 +24,14 @@ use thrustc_attributes::traits::ThrustAttributesExtensions;
 use thrustc_diagnostician::Diagnostician;
 use thrustc_errors::{CompilationIssue, CompilationIssueCode};
 use thrustc_options::{CompilationUnit, CompilerOptions};
+use thrustc_typesystem::Type;
+use thrustc_typesystem::traits::{ConstantTypeExtensions, TypeIsExtensions};
 
 use crate::abis::abi::ABIInfo;
-use crate::abis::selection::select_abi;
+use crate::abis::selection;
 use crate::arch::x86_64::registers::RegisterInfo;
 use crate::context::AssemblerCheckerContext;
+use crate::expr_checker::AssemblerExpressionChecker;
 use crate::operands;
 use crate::operands::AssemblerSyntax;
 use crate::operands::RegisterReference;
@@ -56,7 +59,7 @@ impl<'checker> AssemblerFunctionChecker<'checker> {
             errors: Vec::with_capacity(u8::MAX as usize),
 
             diagnostician: Diagnostician::new(file, options),
-            context: AssemblerCheckerContext::new(select_abi(options)),
+            context: AssemblerCheckerContext::new(selection::select_abi(options)),
         }
     }
 }
@@ -66,6 +69,12 @@ impl<'checker> AssemblerFunctionChecker<'checker> {
         for node in self.ast.iter() {
             self.analyze_node(node);
         }
+
+        let mut expression_checker: AssemblerExpressionChecker<'_> =
+            AssemblerExpressionChecker::new(&self.context);
+        let expression_errors: Vec<CompilationIssue> = expression_checker.start(self.ast);
+
+        self.errors.extend(expression_errors);
 
         self.check()
     }
@@ -91,12 +100,35 @@ impl AssemblerFunctionChecker<'_> {
         let Ast::AssemblerFunction {
             assembler,
             attributes,
+            return_type,
             span,
             ..
         } = node
         else {
             return;
         };
+
+        let return_type: Type = return_type.remove_all_constant_type();
+
+        let is_aggregate_return: bool = return_type.is_struct_type()
+            || return_type.is_array_type()
+            || return_type.is_fixed_array_type()
+            || return_type.is_native_vector_type();
+
+        if is_aggregate_return {
+            self.add_error(CompilationIssue::Error(
+                CompilationIssueCode::E0073,
+                format!(
+                    "Assembler functions cannot return '{}' by value.",
+                    return_type
+                ),
+                "Write the result through a pointer parameter and return 'void', or return one scalar or pointer value.".into(),
+                None,
+                *span,
+            ));
+
+            return;
+        }
 
         let syntax: AssemblerSyntax =
             match attributes.get_attr(ThrustAttributeComparator::AsmSyntax) {

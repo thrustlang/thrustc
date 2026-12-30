@@ -1,0 +1,14 @@
+/*
+ * Assembler value returning a fixed array by value is unsupported.
+ */
+
+// test-requires: x86_64
+// test-expect-error: E0073
+
+fn main() s32 @public {
+    var values: array[s32; 2] = asm () array[s32; 2] #asm{
+        nop
+    };
+
+    return 0;
+}

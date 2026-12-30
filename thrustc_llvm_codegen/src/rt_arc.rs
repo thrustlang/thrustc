@@ -1197,6 +1197,13 @@ pub fn is_arc_strong_struct_type(context: &LLVMCodeGenContext<'_, '_>, kind: &Ty
         return false;
     }
 
+    if stripped
+        .get_struct_metadata()
+        .is_some_and(|metadata| metadata.is_unsafe())
+    {
+        return false;
+    }
+
     let Some(name) = stripped.get_struct_name() else {
         return false;
     };

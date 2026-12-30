@@ -41,6 +41,7 @@ pub fn select_abi(options: &CompilerOptions) -> Option<ABIInfo> {
 
     match options.abi_configuration().get_specific_abi() {
         SpecificABI::SystemV => Some(SYSTEM_V_ABI_INFO),
+
         SpecificABI::None if target_triple.is_windows_based() => Some(WINDOWS_X64_ABI_INFO),
         SpecificABI::None if target_triple.has_sysv_abi() => Some(SYSTEM_V_ABI_INFO),
         _ => None,

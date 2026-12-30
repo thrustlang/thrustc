@@ -123,6 +123,7 @@ pub enum TokenType {
     RuntimeDealloc,
     CopyConstructor,
     Promote,
+    Unsafe,
 
     // Compile-time conditional compilation
     IfAttribute,

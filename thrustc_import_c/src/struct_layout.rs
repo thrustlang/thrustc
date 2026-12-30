@@ -89,7 +89,7 @@ pub fn build_struct<'clang>(
     let gcc_mod: GCCStructureTypeModificator = GCCStructureTypeModificator::new();
     let modificator: StructureTypeModificator = StructureTypeModificator::new(llvm_mod, gcc_mod);
     let metadata: StructTypeMetadata =
-        StructTypeMetadata::new(modificator, StructTypeOrigin::unknown());
+        StructTypeMetadata::new(modificator, StructTypeOrigin::unknown(), false);
 
     // Seed the cache before walking fields so self-referential pointer fields do not recurse forever.
     let placeholder_kind: Type = Type::Struct {
