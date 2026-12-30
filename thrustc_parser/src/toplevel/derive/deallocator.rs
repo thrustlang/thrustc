@@ -158,6 +158,7 @@ pub fn build_function_deallocator<'parser>(
         let then_branch: Ast<'parser> = Ast::Block {
             nodes: vec![drop_variable, call],
             post: Vec::new(),
+            post_positions: Vec::new(),
             kind: Type::Void { span: *field_span },
             span: *field_span,
             id: NodeId::new(),
@@ -167,6 +168,7 @@ pub fn build_function_deallocator<'parser>(
             block: std::boxed::Box::new(Ast::Block {
                 nodes: Vec::new(),
                 post: Vec::new(),
+                post_positions: Vec::new(),
                 kind: Type::Void { span: *field_span },
                 span: *field_span,
                 id: NodeId::new(),
@@ -200,6 +202,7 @@ pub fn build_function_deallocator<'parser>(
     let body: Ast<'parser> = Ast::Block {
         nodes,
         post: Vec::new(),
+        post_positions: Vec::new(),
         kind: Type::Void { span },
         span,
         id: NodeId::new(),

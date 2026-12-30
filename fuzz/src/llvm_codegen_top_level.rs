@@ -339,9 +339,12 @@ fn gen_function_body<'ast>(
 
     scope.pop();
 
+    let post_positions: Vec<u32> = vec![0; post.len()];
+
     Ok(Ast::Block {
         nodes,
         post,
+        post_positions,
         kind: return_type.clone(),
         span: u.arbitrary()?,
         id: NodeId::new(),
@@ -628,9 +631,12 @@ fn gen_block<'ast>(
 
     scope.pop();
 
+    let post_positions: Vec<u32> = vec![0; post.len()];
+
     Ok(Ast::Block {
         nodes,
         post,
+        post_positions,
         kind: u.arbitrary()?,
         span: u.arbitrary()?,
         id: NodeId::new(),

@@ -26,7 +26,7 @@ use thrustc_token::{Token, traits::TokenExtensions};
 use thrustc_token_type::TokenType;
 use thrustc_typesystem::Type;
 
-use crate::{ParserContext, expressions, statements, statements::code_block};
+use crate::{ParserContext, expressions, statements::code_block};
 
 pub fn build_compiletime_conditional<'parser>(
     ctx: &mut ParserContext<'parser>,
@@ -38,7 +38,9 @@ pub fn build_compiletime_conditional<'parser>(
     let mut active: Option<Ast<'parser>> = None;
 
     match first_condition {
-        CompileTimeCondition::Known(true) => active = Some(self::parse_branch(ctx)?),
+        CompileTimeCondition::Known(true) => {
+            active = Some(code_block::parse_code_block_or_statement(ctx)?)
+        }
         CompileTimeCondition::Known(false) => self::parse_discarded_branch(ctx)?,
         CompileTimeCondition::Deferred(condition) => {
             return self::parse_deferred_compiletime_conditional(ctx, *condition, span);
@@ -57,7 +59,7 @@ pub fn build_compiletime_conditional<'parser>(
 
             match condition {
                 CompileTimeCondition::Known(true) if active.is_none() => {
-                    active = Some(self::parse_branch(ctx)?)
+                    active = Some(code_block::parse_code_block_or_statement(ctx)?)
                 }
                 CompileTimeCondition::Known(_) => self::parse_discarded_branch(ctx)?,
                 CompileTimeCondition::Deferred(condition) if active.is_none() => {
@@ -77,7 +79,7 @@ pub fn build_compiletime_conditional<'parser>(
             )?;
 
             if active.is_none() {
-                active = Some(self::parse_branch(ctx)?);
+                active = Some(code_block::parse_code_block_or_statement(ctx)?);
             } else {
                 self::parse_discarded_branch(ctx)?;
             }
@@ -109,7 +111,7 @@ fn parse_deferred_compiletime_conditional<'parser>(
     condition: Ast<'parser>,
     span: Span,
 ) -> Result<Ast<'parser>, CompilationIssue> {
-    let then_branch: Ast<'parser> = self::parse_branch(ctx)?;
+    let then_branch: Ast<'parser> = code_block::parse_code_block_or_statement(ctx)?;
     let mut else_if_branch: Vec<Ast<'parser>> = Vec::with_capacity(4);
     let mut else_branch: Option<std::boxed::Box<Ast<'parser>>> = None;
 
@@ -124,7 +126,7 @@ fn parse_deferred_compiletime_conditional<'parser>(
             )?;
 
             let condition: Ast<'parser> = self::evaluate_condition(ctx)?.into_ast();
-            let block: Ast<'parser> = self::parse_branch(ctx)?;
+            let block: Ast<'parser> = code_block::parse_code_block_or_statement(ctx)?;
 
             else_if_branch.push(Ast::Elif {
                 condition: std::boxed::Box::new(condition),
@@ -146,7 +148,7 @@ fn parse_deferred_compiletime_conditional<'parser>(
                 "Expected '@else'.".into(),
             )?;
 
-            let block: Ast<'parser> = self::parse_branch(ctx)?;
+            let block: Ast<'parser> = code_block::parse_code_block_or_statement(ctx)?;
 
             else_branch = Some(std::boxed::Box::new(Ast::Else {
                 block: std::boxed::Box::new(block),
@@ -312,16 +314,6 @@ fn skip_conditional_branch<'parser>(
     }
 
     Ok(())
-}
-
-fn parse_branch<'parser>(
-    ctx: &mut ParserContext<'parser>,
-) -> Result<Ast<'parser>, CompilationIssue> {
-    if ctx.check(TokenType::LBrace) {
-        code_block::parse_code_block_stmt(ctx)
-    } else {
-        statements::parse(ctx)
-    }
 }
 
 fn parse_discarded_branch<'parser>(

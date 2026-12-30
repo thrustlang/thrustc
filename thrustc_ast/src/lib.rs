@@ -254,6 +254,7 @@ pub enum Ast<'ast> {
     Block {
         nodes: std::vec::Vec<Ast<'ast>>,
         post: std::vec::Vec<Ast<'ast>>,
+        post_positions: std::vec::Vec<u32>,
         kind: Type,
         span: Span,
         id: NodeId,

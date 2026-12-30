@@ -419,7 +419,11 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
     pub fn codegen_block(&mut self, node: &'ctx Ast) {
         match node {
             Ast::Block {
-                nodes, post, span, ..
+                nodes,
+                post,
+                post_positions,
+                span,
+                ..
             } => {
                 self.get_mut_context().add_dbg_block_data(*span);
 
@@ -427,7 +431,7 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
 
                 let stack_depth: usize = self.context.pending_defer_scope_depth();
 
-                self.context.push_pending_defer_scope(post);
+                let mut post_index: usize = 0;
 
                 self.context.push_rt_scope();
 
@@ -435,6 +439,20 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                     let nodes_size: usize = nodes.len();
 
                     for (idx, node) in nodes.iter().enumerate() {
+                        while let Some(defer) = post.get(post_index) {
+                            let activates_here: bool = post_positions
+                                .get(post_index)
+                                .is_some_and(|position| (*position as usize) <= idx);
+
+                            if !activates_here {
+                                break;
+                            }
+
+                            self.context.push_pending_defer_node(defer);
+
+                            post_index = post_index.saturating_add(1);
+                        }
+
                         let is_final_node: bool = idx == nodes_size.saturating_sub(1);
 
                         let is_terminator_node: bool = node.is_unreacheable_keyword()
@@ -461,6 +479,12 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                                 if current_block
                                     .is_some_and(|block| block.get_terminator().is_none())
                                 {
+                                    while post_index < post.len() {
+                                        self.context.push_pending_defer_node(&post[post_index]);
+
+                                        post_index = post_index.saturating_add(1);
+                                    }
+
                                     self.codegen_block_defers_from(stack_depth);
                                 }
                             }
@@ -472,6 +496,11 @@ impl<'a, 'ctx> LLVMCodegen<'a, 'ctx> {
                     }
 
                     if nodes.is_empty() {
+                        while post_index < post.len() {
+                            self.context.push_pending_defer_node(&post[post_index]);
+                            post_index = post_index.saturating_add(1);
+                        }
+
                         self.codegen_block_defers_from(stack_depth);
                     }
                 }

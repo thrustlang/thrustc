@@ -26,7 +26,7 @@ use thrustc_typesystem::Type;
 
 use crate::{
     ParserContext, expressions,
-    statements::{self, code_block, variable},
+    statements::{code_block, variable},
 };
 
 pub fn parse_for_loop_stmt<'parser>(
@@ -52,11 +52,7 @@ pub fn parse_for_loop_stmt<'parser>(
     } else if ctx.match_token(TokenType::SemiColon)? {
         while ctx.match_token(TokenType::SemiColon)? {}
 
-        let body: Ast<'_> = if ctx.check(TokenType::LBrace) {
-            code_block::parse_code_block_stmt(ctx)?
-        } else {
-            statements::parse(ctx)?
-        };
+        let body: Ast<'_> = code_block::parse_code_block_or_statement(ctx)?;
 
         Ok(Ast::Loop {
             block: body.into(),
@@ -74,16 +70,12 @@ pub fn parse_for_loop_stmt<'parser>(
         ctx.get_mut_symbols().begin_scope();
         ctx.begin_scope();
 
-        let actions: Ast = statements::parse(ctx)?;
+        let actions: Ast = code_block::parse_code_block_or_statement(ctx)?;
 
         ctx.get_mut_symbols().end_scope();
         ctx.end_scope();
 
-        let body: Ast = if ctx.check(TokenType::LBrace) {
-            code_block::parse_code_block_stmt(ctx)?
-        } else {
-            statements::parse(ctx)?
-        };
+        let body: Ast = code_block::parse_code_block_or_statement(ctx)?;
 
         ctx.get_mut_symbols().end_scope();
         ctx.end_scope();
@@ -111,11 +103,7 @@ pub fn parse_loop_stmt<'parser>(
 
     let span: Span = loop_tk.get_code_location();
 
-    let body: Ast = if ctx.check(TokenType::LBrace) {
-        code_block::parse_code_block_stmt(ctx)?
-    } else {
-        statements::parse(ctx)?
-    };
+    let body: Ast = code_block::parse_code_block_or_statement(ctx)?;
 
     Ok(Ast::Loop {
         block: body.into(),
@@ -143,11 +131,7 @@ pub fn parse_while_loop_stmt<'parser>(
         let local: Ast<'_> = variable::build_variable_stmt(ctx)?;
         let condition: Ast = expressions::parse_expression(ctx)?;
 
-        let body: Ast = if ctx.check(TokenType::LBrace) {
-            code_block::parse_code_block_stmt(ctx)?
-        } else {
-            statements::parse(ctx)?
-        };
+        let body: Ast = code_block::parse_code_block_or_statement(ctx)?;
 
         ctx.get_mut_symbols().end_scope();
         ctx.end_scope();

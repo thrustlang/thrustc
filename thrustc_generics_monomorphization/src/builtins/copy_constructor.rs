@@ -96,6 +96,7 @@ pub fn build_copy_constructor_value<'parser>(
     let body: Ast<'parser> = Ast::Block {
         nodes: vec![return_node],
         post: Vec::new(),
+        post_positions: Vec::new(),
         kind: Type::Void { span },
         span,
         id: NodeId::new(),

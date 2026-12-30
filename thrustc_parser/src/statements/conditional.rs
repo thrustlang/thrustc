@@ -26,7 +26,7 @@ use thrustc_typesystem::Type;
 
 use crate::{
     ParserContext, expressions,
-    statements::{self, code_block},
+    statements::code_block,
 };
 
 pub fn build_conditional<'parser>(
@@ -42,11 +42,7 @@ pub fn build_conditional<'parser>(
 
     let condition: Ast = expressions::parse_expr(ctx)?;
 
-    let body: Ast = if ctx.check(TokenType::LBrace) {
-        code_block::parse_code_block_stmt(ctx)?
-    } else {
-        statements::parse(ctx)?
-    };
+    let body: Ast = code_block::parse_code_block_or_statement(ctx)?;
 
     let mut elseif: Vec<Ast> = Vec::with_capacity(u8::MAX as usize);
 
@@ -67,11 +63,7 @@ pub fn build_conditional<'parser>(
 
         let condition: Ast = expressions::parse_expr(ctx)?;
 
-        let body: Ast = if ctx.check(TokenType::LBrace) {
-            code_block::parse_code_block_stmt(ctx)?
-        } else {
-            statements::parse(ctx)?
-        };
+        let body: Ast = code_block::parse_code_block_or_statement(ctx)?;
 
         if !body.is_empty_code_block() {
             elseif.push(Ast::Elif {
@@ -87,11 +79,7 @@ pub fn build_conditional<'parser>(
     if ctx.match_token(TokenType::Else)? {
         let span: Span = ctx.previous().get_code_location();
 
-        let else_body: Ast = if ctx.check(TokenType::LBrace) {
-            code_block::parse_code_block_stmt(ctx)?
-        } else {
-            statements::parse(ctx)?
-        };
+        let else_body: Ast = code_block::parse_code_block_or_statement(ctx)?;
 
         if !else_body.is_empty_code_block() {
             let else_node: Ast = Ast::Else {

@@ -439,12 +439,14 @@ pub fn resolve_children<'parser>(
         Ast::Block {
             nodes,
             post,
+            post_positions,
             kind,
             span,
             id,
         } => Ast::Block {
             nodes: self::resolve_node_ast_list(ctx, nodes, templates, memo, output),
             post: self::resolve_node_ast_list(ctx, post, templates, memo, output),
+            post_positions: post_positions.clone(),
             kind,
             span,
             id,

@@ -20,7 +20,7 @@
 use thrustc_ast::{
     Ast, NodeId,
     ast_metadata::{ReferenceMetadata, ReferenceType},
-    traits::AstStandardExtensions,
+    traits::{AstCodeLocation, AstStandardExtensions},
 };
 use thrustc_attributes::{
     ThrustAttribute, ThrustAttributeComparator, traits::ThrustAttributesExtensions,
@@ -55,11 +55,13 @@ pub fn parse_code_block_stmt<'parser>(
 
     let mut nodes: Vec<Ast> = Vec::new();
     let mut post: Vec<Ast> = Vec::new();
+    let mut post_positions: Vec<u32> = Vec::new();
 
     while !ctx.match_token(TokenType::RBrace)? {
         let statement: Ast<'_> = statements::parse(ctx)?;
 
         if statement.is_defer_keyword() {
+            post_positions.push(nodes.len() as u32);
             post.push(statement);
         } else {
             let dealloc: Option<Ast> = self::build_dealloc_defer(ctx, &statement)?;
@@ -80,8 +82,29 @@ pub fn parse_code_block_stmt<'parser>(
     Ok(Ast::Block {
         nodes,
         post,
+        post_positions,
         span,
         kind: Type::Void { span },
+        id: NodeId::new(),
+    })
+}
+
+pub fn parse_code_block_or_statement<'parser>(
+    ctx: &mut ParserContext<'parser>,
+) -> Result<Ast<'parser>, CompilationIssue> {
+    if ctx.check(TokenType::LBrace) {
+        return self::parse_code_block_stmt(ctx);
+    }
+
+    let statement: Ast<'parser> = statements::parse(ctx)?;
+    let span: Span = statement.get_code_location();
+
+    Ok(Ast::Block {
+        nodes: vec![statement],
+        post: Vec::new(),
+        post_positions: Vec::new(),
+        kind: Type::Void { span },
+        span,
         id: NodeId::new(),
     })
 }
@@ -96,11 +119,13 @@ pub fn parse_code_block_without_start_stmt<'parser>(
 
     let mut nodes: Vec<Ast> = Vec::new();
     let mut post: Vec<Ast> = Vec::new();
+    let mut post_positions: Vec<u32> = Vec::new();
 
     while !ctx.check(TokenType::RBrace) {
         let statement: Ast<'_> = statements::parse(ctx)?;
 
         if statement.is_defer_keyword() {
+            post_positions.push(nodes.len() as u32);
             post.push(statement);
         } else {
             let dealloc: Option<Ast> = self::build_dealloc_defer(ctx, &statement)?;
@@ -129,6 +154,7 @@ pub fn parse_code_block_without_start_stmt<'parser>(
     Ok(Ast::Block {
         nodes,
         post,
+        post_positions,
         span,
         kind: Type::Void { span },
         id: NodeId::new(),

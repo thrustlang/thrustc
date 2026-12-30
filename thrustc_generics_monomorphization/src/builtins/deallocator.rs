@@ -158,6 +158,7 @@ pub fn build_deallocator_value<'parser>(
     let body: Ast<'parser> = Ast::Block {
         nodes: body_nodes,
         post: Vec::new(),
+        post_positions: Vec::new(),
         kind: Type::Void { span },
         span,
         id: NodeId::new(),

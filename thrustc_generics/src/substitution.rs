@@ -438,12 +438,14 @@ pub fn substitute_ast<'ast>(node: &Ast<'ast>, env: &TypeEnv) -> Ast<'ast> {
         Ast::Block {
             nodes,
             post,
+            post_positions,
             kind,
             span,
             id,
         } => Ast::Block {
             nodes: self::substitute_ast_list(nodes, env),
             post: self::substitute_ast_list(post, env),
+            post_positions: post_positions.clone(),
             kind: self::substitute(kind, env),
             span: *span,
             id: *id,
